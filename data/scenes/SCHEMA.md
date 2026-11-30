@@ -47,3 +47,54 @@ export const SCENE = {
 - 状態・メトリクスは「初期値 + そのステップまでの差分」で決まる(シーク・巻き戻しで一致させるため)。異常にしたノードは復旧ステップで必ず running などに戻す。
 - 制御面(ASG・CloudWatch アラームなど)は kind: control / metric で表し、ユーザーのリクエストを中継させない。
 - 正常系 → 異常・条件変更 → 復旧 の順で 8〜14 ステップ程度。
+
+---
+
+# スキーマ v2(Phase 2〜3 仕様対応。`schemaVersion: 2`)
+
+v1 の項目はそのまま有効。v2 では次を追加・変更する(プレーヤー・検証器は v1 / v2 の両方を扱う)。
+
+## 1. 状態の多軸化(P2-04)
+ノードの状態を軸ごとに別管理する。Running と Healthy を同一視しない。
+```js
+nodes: [{ id: "c", ..., states: { lifecycle: "absent" } }],          // 初期状態(軸 → 値)
+steps: [{ ..., states: [{ node: "c", axis: "lifecycle", state: "pending" }] }],
+```
+軸と値(これ以外は検証エラー):
+- `lifecycle`(EC2 などのインスタンス): absent | pending | running | stopping | stopped | shutting-down | terminated
+- `asg`(ASG の中のライフサイクル): pending | inservice | terminating | detached
+- `health`(ALB ターゲット / ヘルスチェック): initial | healthy | unhealthy | draining | unused
+- `app`(アプリの待受・稼働): listening | not-listening | error
+- `role`(DB の役割): primary | standby | writer | reader | none
+- `status`(その他のサービス全般): available | unavailable | failover | pending
+v1 の `state: "running"` は `lifecycle` / `health` の簡易表記として引き続き使える(混在させない)。
+**absent / terminated / stopped のノードへは通常の通信ステップを流さない**。意図した失敗(届かない通信)は step に `expect: "fail"` を付ける。
+
+## 2. 処理イベント(P2-03)
+通信と別に、ノード内の処理を種類付きで表す(ノード内ステップの `process`):
+`evaluate`(ルール評価) | `authenticate` | `authorize` | `encrypt` | `decrypt` | `block`(遮断) | `cache`(キャッシュ判定) | `replicate` | `promote`(昇格) | `launch` | `terminate` | `register` | `deregister` | `healthCheck` | `resolve`(DNS 解決) | `process`(一般)
+```js
+{ node: "sg", process: "evaluate", title: "...", badge: "deny", ... }
+```
+edge の kind に `dns`(名前解決)と `healthCheck` を追加。
+
+## 3. 領域(P2-05)
+zones に `kind` を付ける: `cloud | account | region | az | vpc | subnet | onprem | edge | group`(ASG などの論理グループ)。DNS 名・SG を物理的な中継機器のように通信経路の途中に置かない(SG/NACL はノードとして置く場合も「判定」の process で表し、ラベルで論理的な仕組みと明記)。
+
+## 4. 内部ビュー(P3-01〜04)
+図の下に、サービス内部の論理モデルを状態スナップショットから描く。ステップの `internal` 操作を 0〜現在ステップまで順に適用して求める(独自タイマーで架空の状態を作らない)。
+```js
+internalView: { kind: "queue", title: "キューの中身(論理モデル)" },   // kind: queue | cache | capacity | replication
+steps: [{ ..., internal: [{ op: "send", id: "msg-1" }] }],
+```
+- queue: `send {id}` / `receive {id}`(受信回数+1・不可視・受信ハンドル発行) / `delete {id}` / `timeout {id}`(再可視化) / `toDlq {id}` / `duplicate {id}`(標準キューの重複配信)
+- cache: `miss {key}` / `store {key, ttl}` / `hit {key}` / `expire {key}` / `revalidate {key}`(条件付きリクエスト・304) / `invalidateStart {key}` / `invalidateDone {key}`
+- capacity: `set {min, max, desired}` / `launch {id}` / `inService {id}` / `terminate {id}` / `remove {id}`
+- replication: `write {target}` / `copy {from, to, sync: true|false}` / `role {node, role}` / `fail {node}` / `recover {node}` / `dns {name, to}`
+
+## 5. 期待結果(assertions)
+異常状態を最後まで残すかどうかは教材の意図で決める。最終状態を宣言し、検証器が照合する。
+```js
+assertions: { final: { states: [{ node: "b", axis: "lifecycle", state: "terminated" }], metrics: { healthy: 3 } } },
+```
+メトリクスには範囲 `min` / `max` を付けられる(例: 台数は 0 以上、ASG の max 以下)。

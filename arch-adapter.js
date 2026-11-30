@@ -63,44 +63,125 @@ export function prepArch(a, desc = () => "") {
   };
 }
 
-/* ---------- レビュー済みシナリオ(data/scenes/*.js、スキーマは data/scenes/SCHEMA.md) ---------- */
-// 接続の種類ごとの色と名前(凡例にも使う)
+/* ---------- レビュー済みシナリオ(data/scenes/*.js、スキーマは data/scenes/SCHEMA.md。v1 / v2 対応) ---------- */
+// 接続の種類: 色に加えて線種(dash)でも区別する(色だけに頼らない)
 export const EDGE_KIND = {
-  request: { label: "リクエスト", p: "#ffb347", e: "#ed922b" },
-  response: { label: "応答", p: "#7cc8ff", e: "#3a9ad9" },
-  event: { label: "イベント", p: "#f7a1cf", e: "#d9468f" },
-  poll: { label: "ポーリング(取りに行く)", p: "#c9a2ff", e: "#8b5cf6" },
-  metric: { label: "メトリクス・監視", p: "#5fe0d0", e: "#0f9f8f" },
-  control: { label: "制御(管理操作)", p: "#a8b3c4", e: "#526178" },
-  replication: { label: "レプリケーション", p: "#7be0a6", e: "#16a34a" },
-  association: { label: "論理的な関係(通信なし)", p: "#9ca3af", e: "#9ca3af" },
+  request: { label: "リクエスト", p: "#ffb347", e: "#ed922b", dash: "" },
+  response: { label: "応答", p: "#7cc8ff", e: "#3a9ad9", dash: "10 4" },
+  event: { label: "イベント", p: "#f7a1cf", e: "#d9468f", dash: "2 5" },
+  poll: { label: "ポーリング(取りに行く)", p: "#c9a2ff", e: "#8b5cf6", dash: "12 4 2 4" },
+  metric: { label: "メトリクス・監視", p: "#5fe0d0", e: "#0f9f8f", dash: "1 4" },
+  control: { label: "制御(管理操作)", p: "#a8b3c4", e: "#526178", dash: "6 3" },
+  replication: { label: "レプリケーション", p: "#7be0a6", e: "#16a34a", dash: "14 3 3 3" },
+  dns: { label: "DNS 名前解決", p: "#ffd66b", e: "#c99a06", dash: "4 3" },
+  healthCheck: { label: "ヘルスチェック", p: "#b8e06b", e: "#6f9a1f", dash: "3 3" },
+  association: { label: "論理的な関係(通信なし)", p: "#9ca3af", e: "#9ca3af", dash: "2 4" },
 };
+// 処理イベント(通信とは別。認証・暗号化・遮断などはノード内の処理として表す)
+export const PROCESS_KIND = {
+  evaluate: "ルール評価", authenticate: "認証", authorize: "認可", encrypt: "暗号化", decrypt: "復号", block: "遮断",
+  cache: "キャッシュ判定", replicate: "複製", promote: "昇格", launch: "起動", terminate: "終了", register: "登録",
+  deregister: "登録解除", healthCheck: "ヘルスチェック", resolve: "名前解決", process: "処理",
+};
+// 状態の軸と取りうる値(Running と Healthy を別の軸で管理する)
+export const STATE_AXES = {
+  lifecycle: { label: "インスタンス", values: { absent: "未作成", pending: "起動中", running: "実行中", stopping: "停止中", stopped: "停止", "shutting-down": "終了処理中", terminated: "終了" } },
+  asg: { label: "ASG", values: { pending: "Pending", inservice: "InService", terminating: "Terminating", detached: "Detached" } },
+  health: { label: "ターゲット", values: { initial: "initial", healthy: "healthy", unhealthy: "unhealthy", draining: "draining", unused: "unused" } },
+  app: { label: "アプリ", values: { listening: "待受中", "not-listening": "待受なし", error: "エラー" } },
+  role: { label: "役割", values: { primary: "プライマリ", standby: "スタンバイ", writer: "Writer", reader: "Reader", none: "—" } },
+  status: { label: "状態", values: { available: "利用可能", unavailable: "利用不可", failover: "フェイルオーバー中", pending: "準備中" } },
+};
+// v1 の state(単一値)→ v2 の軸。v1 教材の互換用
+const V1_AXIS = { running: ["lifecycle", "running"], pending: ["lifecycle", "pending"], stopped: ["lifecycle", "shutting-down"], absent: ["lifecycle", "absent"], unhealthy: ["health", "unhealthy"], standby: ["role", "standby"] };
+const DOWN = new Set(["absent", "stopped", "terminated"]);
+export const ZONE_KINDS = ["cloud", "account", "region", "az", "vpc", "subnet", "onprem", "edge", "group"];
 
-/** シナリオの整合性を検査する。問題の一覧(文字列)を返す。空なら OK */
+/** ノードの初期状態 → { axis: value } */
+export function initialStates(n) {
+  if (n.states && typeof n.states === "object") return { ...n.states };
+  if (n.state && V1_AXIS[n.state]) { const [ax, v] = V1_AXIS[n.state]; return { [ax]: v }; }
+  return {};
+}
+/** ステップの状態変更 → [{ node, axis, state }] */
+export function stateChanges(st) {
+  return (st.states || []).map((c) => (c.axis ? c : V1_AXIS[c.state] ? { node: c.node, axis: V1_AXIS[c.state][0], state: V1_AXIS[c.state][1] } : { node: c.node, axis: "status", state: c.state }));
+}
+/** 初期値 + ステップ 0〜upto-1 の差分 → 状態とメトリクスのスナップショット(シーク・巻き戻しはこれを使う) */
+export function snapshotAt(sc, upto) {
+  const states = new Map((sc.nodes || []).map((n) => [n.id, initialStates(n)]));
+  const metrics = new Map((sc.metrics || []).map((m) => [m.key, +m.initial || 0]));
+  const internal = [];
+  for (let k = 0; k < Math.min(upto, (sc.steps || []).length); k++) {
+    const st = sc.steps[k];
+    for (const c of stateChanges(st)) { if (!states.has(c.node)) states.set(c.node, {}); states.get(c.node)[c.axis] = c.state; }
+    for (const m of st.metrics || []) metrics.set(m.key, m.op === "set" ? +m.value : (metrics.get(m.key) || 0) + (+m.value || 0));
+    for (const op of st.internal || []) internal.push(op);
+  }
+  return { states, metrics, internal };
+}
+const isDown = (axes) => DOWN.has(axes?.lifecycle);
+
+/** シナリオの構造・意味検証。問題の一覧(文字列)を返す。空なら OK */
 export function validateScene(sc) {
   const errs = [];
+  const dup = (list, what) => { const seen = new Set(); for (const x of list || []) { if (seen.has(x.id)) errs.push(`${what} ${x.id} が重複`); seen.add(x.id); } };
+  dup(sc.nodes, "node"); dup(sc.edges, "edge");
   const nodes = new Map((sc.nodes || []).map((n) => [n.id, n]));
   const edges = new Map((sc.edges || []).map((e) => [e.id, e]));
-  const mkeys = new Set((sc.metrics || []).map((m) => m.key));
+  const metricDef = new Map((sc.metrics || []).map((m) => [m.key, m]));
   for (const e of sc.edges || []) {
     if (!nodes.has(e.from) || !nodes.has(e.to)) errs.push(`edge ${e.id}: 未定義のノード`);
     if (!EDGE_KIND[e.kind]) errs.push(`edge ${e.id}: 種類 ${e.kind} が不正`);
+    if (e.from === e.to) errs.push(`edge ${e.id}: 始点と終点が同じ`);
   }
-  const state = new Map((sc.nodes || []).map((n) => [n.id, n.state || "running"]));
-  (sc.steps || []).forEach((st, i) => {
+  for (const z of sc.zones || []) if (z.kind && !ZONE_KINDS.includes(z.kind)) errs.push(`zone ${z.label}: kind ${z.kind} が不正`);
+  const checkAxis = (where, axis, v) => {
+    if (!STATE_AXES[axis]) errs.push(`${where}: 状態の軸 ${axis} が不正`);
+    else if (!(v in STATE_AXES[axis].values)) errs.push(`${where}: ${axis} の値 ${v} が不正`);
+  };
+  for (const n of sc.nodes || []) for (const [ax, v] of Object.entries(initialStates(n))) checkAxis(`node ${n.id}`, ax, v);
+  const steps = sc.steps || [];
+  steps.forEach((st, i) => {
     const at = `step ${i + 1}`;
+    const snap = snapshotAt(sc, i);
     if (st.edge) {
       const e = edges.get(st.edge);
       if (!e) errs.push(`${at}: 未定義の edge ${st.edge}`);
-      else if (e.kind === "association") errs.push(`${at}: association(論理関係)に通信を流している`);
+      else {
+        if (e.kind === "association") errs.push(`${at}: association(論理関係)に通信を流している`);
+        // 未作成・終了済みのノードとの通常通信は禁止(意図した失敗は expect: "fail")
+        // ただし制御(起動命令など)で未作成のノードを作るのは可
+        const down = [e.from, e.to].filter((id) => isDown(snap.states.get(id)) && !(e.kind === "control" && id === e.to && snap.states.get(id)?.lifecycle === "absent"));
+        if (down.length && st.expect !== "fail") errs.push(`${at}: 未作成・停止・終了済みの ${down.join(",")} と通信している(意図した失敗なら expect: "fail")`);
+      }
     } else if (!nodes.has(st.node)) errs.push(`${at}: edge も node も無い`);
-    for (const c of st.states || []) {
+    if (st.process && !PROCESS_KIND[st.process]) errs.push(`${at}: process ${st.process} が不正`);
+    for (const c of stateChanges(st)) {
       if (!nodes.has(c.node)) errs.push(`${at}: states の未定義ノード ${c.node}`);
-      else state.set(c.node, c.state);
+      else checkAxis(at, c.axis, c.state);
     }
-    for (const m of st.metrics || []) if (!mkeys.has(m.key)) errs.push(`${at}: 未定義のメトリクス ${m.key}`);
+    for (const m of st.metrics || []) if (!metricDef.has(m.key)) errs.push(`${at}: 未定義のメトリクス ${m.key}`);
+    // メトリクスの範囲
+    const after = snapshotAt(sc, i + 1);
+    for (const [k, v] of after.metrics) {
+      const d = metricDef.get(k);
+      if (d && d.min != null && v < d.min) errs.push(`${at}: メトリクス ${k}=${v} が最小値 ${d.min} 未満`);
+      if (d && d.max != null && v > d.max) errs.push(`${at}: メトリクス ${k}=${v} が最大値 ${d.max} 超過`);
+    }
   });
-  for (const [id, s] of state) if (s === "unhealthy") errs.push(`ノード ${id} の異常状態が最後まで解除されていない`);
+  // 期待結果(assertions)。宣言が無い v1 教材は「異常のまま終わらない」ことを確認する
+  const fin = snapshotAt(sc, steps.length);
+  const a = sc.assertions?.final;
+  if (a) {
+    for (const c of a.states || []) {
+      const v = fin.states.get(c.node)?.[c.axis];
+      if (v !== c.state) errs.push(`assertions: ${c.node}.${c.axis} は ${c.state} のはずが ${v ?? "未設定"}`);
+    }
+    for (const [k, v] of Object.entries(a.metrics || {})) if (fin.metrics.get(k) !== v) errs.push(`assertions: メトリクス ${k} は ${v} のはずが ${fin.metrics.get(k)}`);
+  } else {
+    for (const [id, ax] of fin.states) if (ax.health === "unhealthy") errs.push(`ノード ${id} の異常状態が最後まで残っている(意図的なら assertions で宣言)`);
+  }
   return errs;
 }
 
@@ -110,25 +191,45 @@ export function sceneToPlayer(sc, desc = () => "") {
   const steps = (sc.steps || []).map((st, i) => {
     const e = st.edge ? edges.get(st.edge) : null;
     const k = EDGE_KIND[e?.kind] || EDGE_KIND.control;
-    const src = e ? e.from : st.node;
-    const tgt = e ? e.to : st.node;
+    const proc = st.process ? PROCESS_KIND[st.process] : "";
     return {
-      order: i + 1, source: src, target: tgt, title: st.title || "", operation: st.operation || (e?.protocol || ""),
+      order: i + 1, source: e ? e.from : st.node, target: e ? e.to : st.node, title: st.title || "",
+      operation: st.operation || e?.protocol || proc || "",
       description: st.description || "", duration_ms: st.duration_ms || 1600,
-      packet_color: e ? k.p : "#c9a2ff", edge_color: e ? k.e : "#9b6bea", kind: e?.kind || "process",
-      states: st.states || [], metrics: st.metrics || [], badge: st.badge || null, why: e?.why || "", requirements: e?.requirements || "",
+      packet_color: e ? k.p : "#c9a2ff", edge_color: e ? k.e : "#9b6bea", kind: e?.kind || "process", dash: e ? k.dash : "",
+      process: proc, expect: st.expect || null,
+      states: stateChanges(st), metrics: st.metrics || [], internal: st.internal || [],
+      badge: st.badge || (st.expect === "fail" ? "fail" : null), why: e?.why || "", requirements: e?.requirements || "",
     };
   });
   return {
     id: sc.id, title: sc.title, canvas: sc.canvas || { width: 900, height: 480 }, zones: sc.zones || [],
-    nodes: (sc.nodes || []).map((n) => ({ ...n, description: n.description || desc(n.svc) || "" })),
+    nodes: (sc.nodes || []).map((n) => ({ ...n, states: initialStates(n), state: undefined, description: n.description || desc(n.svc) || "" })),
     steps,
-    // 通信しない論理的な関係は点線で描くだけ。通信する edge は基本の線として全部描く
     links: (sc.edges || []).filter((e) => e.kind !== "association").map((e) => [e.from, e.to]),
     extra_connections: (sc.edges || []).filter((e) => e.kind === "association").map((e) => ({ source: e.from, target: e.to, kind: "論理的な関係", label: e.why || "" })),
     metrics: sc.metrics || [],
     kinds: [...new Set((sc.edges || []).map((e) => e.kind))].filter((k) => EDGE_KIND[k]),
-    notes: [sc.objective, ...(sc.assumptions || []).map((a) => `前提: ${a}`)].filter(Boolean),
-    reviewed: sc.reviewed, sources: sc.sources || [],
+    internalView: sc.internalView || null,
+    notes: [sc.objective, ...(sc.assumptions || []).map((a) => `前提: ${a}`), ...(sc.limitations || []).map((a) => `簡略化: ${a}`)].filter(Boolean),
+    reviewed: sc.reviewed || sc.reviewedAt, sources: sc.sources || [],
   };
+}
+
+/** 参考図: 関連データから並べた図を、通信を流さない「無向の関係図」に変える(P2-01) */
+export function toReference(arch) {
+  const seen = new Set();
+  const rel = [];
+  for (const st of arch.steps || []) {
+    const ids = [st.source, ...(st.via || []), st.target];
+    for (let i = 1; i < ids.length; i++) {
+      const [a, b] = [ids[i - 1], ids[i]];
+      const k = [a, b].sort().join("|");
+      if (a === b || seen.has(k)) continue;
+      seen.add(k);
+      rel.push({ source: a, target: b, kind: "関連", label: "" });
+    }
+  }
+  for (const c of arch.extra_connections || []) { const k = [c.source, c.target].sort().join("|"); if (!seen.has(k)) { seen.add(k); rel.push({ ...c, kind: "関連" }); } }
+  return { ...arch, steps: [], links: [], extra_connections: rel, reference: true, notes: ["未検証の参考図: 関連データから自動で並べた図です。線は「関連がある」ことだけを表し、通信の向き・経路・順序を示すものではありません。", ...(arch.notes || [])] };
 }

@@ -2,6 +2,8 @@
 // data/aws-animation/*.json 形式(拡張あり)を SVG で再生する。依存なしの ES モジュール。
 import { SVC_ICONS } from './data/service-icons.js?v=20261130a';
 import { MOTION } from './data/service-motion.js?v=20261130a';
+import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261130f';
+import { computeInternal, renderInternal } from './components/internal-viewer.js?v=20261130f';
 const NS = 'http://www.w3.org/2000/svg';
 const SPEEDS = [0.5, 1, 1.5, 2];
 const MOTIONS = new Set(['spin', 'store', 'query', 'route', 'queue', 'fanout', 'guard', 'watch', 'think']);
@@ -12,7 +14,6 @@ const DEF_PACKET = '#ffb347';
 const DEF_EDGE = '#ed922b';
 const DEF_DUR = 1900;
 const NODE_H = 40;
-const STATE_LABEL = { running: '稼働中', pending: '起動中', stopped: '終了処理中', unhealthy: '異常', standby: '待機', absent: '' };
 const BADGE = { hit: ['HIT', 'ok'], miss: ['MISS', 'warn'], allow: ['ALLOW', 'ok'], deny: ['DENY', 'bad'], fail: ['FAIL', 'bad'], ok: ['OK', 'ok'], retry: ['RETRY', 'warn'] };
 const KIND_LABEL = { alternate_route: '代替経路', association: '関連付け', async: '非同期', replication: 'レプリケーション' };
 
@@ -154,7 +155,8 @@ export class ArchPlayer {
     this.logEl = h('ol', 'ap-segs');
     this.logEl.setAttribute('aria-label', 'ステップ(押すとそのステップへ)');
     const below = h('div', 'ap-below');
-    below.append(this.logEl, bar, this.legendEl, this.notesEl, this.info);
+    this.ivEl = h('div', 'ap-internal');
+    below.append(this.logEl, bar, this.ivEl, this.legendEl, this.notesEl, this.info);
 
     host.append(head, main, below);
 
@@ -238,11 +240,16 @@ export class ArchPlayer {
       .filter((s) => this.nodeMap.has(s.source) && this.nodeMap.has(s.target))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     this.titleEl.textContent = this.arch.title || '通信フロー';
-    this.hasState = nodes.some((n) => n.state) || this.steps.some((s) => s.states && s.states.length);
+    // 状態は軸(lifecycle / health / role など)ごとに管理する。v1 の単一 state は軸に読み替える
+    nodes.forEach((n) => { n._axes = initialStates(n); });
+    this.hasState = nodes.some((n) => Object.keys(n._axes).length) || this.steps.some((s) => s.states && s.states.length);
     // 状態のバッジは、初期状態を持つか途中で状態が変わるノードにだけ付ける
-    this.stateNodes = new Set([...nodes.filter((n) => n.state).map((n) => n.id), ...this.steps.flatMap((s) => (s.states || []).map((c) => c.node))]);
+    this.stateNodes = new Set([...nodes.filter((n) => Object.keys(n._axes).length).map((n) => n.id), ...this.steps.flatMap((s) => (s.states || []).map((c) => c.node))]);
+    this.root.classList.toggle('ap-reference', !!this.arch.reference);
     this._renderSvg();
     this._renderMetrics();
+    this.ivEl.hidden = !this.arch.internalView;
+    if (!this.arch.internalView) this.ivEl.textContent = '';
     this._renderNotes();
     this._renderLegend();
     this._renderInfo();
@@ -447,7 +454,7 @@ export class ArchPlayer {
       // 状態(稼働中・起動中・異常 など)のバッジ。状態を持つシナリオだけ表示
       if (this.hasState && this.stateNodes.has(n.id)) {
         const sg = el('g', { class: 'ap-state', transform: `translate(0,${b.h / 2})` }, g);
-        el('rect', { x: -30, y: -9, width: 60, height: 18, rx: 9 }, sg);
+        n._stRect = el('rect', { x: -30, y: -9, width: 60, height: 18, rx: 9 }, sg);
         n._stText = el('text', { x: 0, y: 0.5, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, sg);
       }
       const sel = () => this._select(n.id);
@@ -516,27 +523,59 @@ export class ArchPlayer {
   /** 状態とメトリクスを「初期値 + ステップ 0〜upto-1 の差分」から求めて表示する(シーク・巻き戻しでも一致する) */
   _applyState(upto, flash = false) {
     if (!this.nodeEls) return;
-    const state = new Map((this.arch.nodes || []).map((n) => [n.id, n.state || (this.hasState ? 'running' : null)]));
+    const axes = new Map((this.arch.nodes || []).map((n) => [n.id, { ...(n._axes || {}) }]));
     const met = new Map((this.arch.metrics || []).map((m) => [m.key, +m.initial || 0]));
     const changed = new Set();
+    const ops = [];
+    let lastOps = [];
     for (let k = 0; k < Math.min(upto, this.steps.length); k++) {
       const st = this.steps[k];
-      for (const c of st.states || []) state.set(c.node, c.state);
+      for (const c of st.states || []) {
+        const ax = c.axis || (c.state === 'unhealthy' ? 'health' : c.state === 'standby' ? 'role' : 'lifecycle');
+        const v = !c.axis && c.state === 'stopped' ? 'shutting-down' : c.state;
+        if (!axes.has(c.node)) axes.set(c.node, {});
+        axes.get(c.node)[ax] = v;
+      }
       for (const m of st.metrics || []) { met.set(m.key, m.op === 'set' ? +m.value : (met.get(m.key) || 0) + (+m.value || 0)); if (k === upto - 1) changed.add(m.key); }
+      for (const op of st.internal || []) ops.push(op);
+      if (k === upto - 1) lastOps = st.internal || [];
     }
+    const gone = new Set();
     for (const [id, g] of this.nodeEls) {
-      const s = state.get(id);
+      const a = axes.get(id) || {};
       for (const c of [...g.classList]) if (c.startsWith('st-')) g.classList.remove(c);
-      if (s) g.classList.add('st-' + s);
+      // 見た目: 未作成は隠す、終了・停止は薄く、起動中は点線、異常は赤
+      const lc = a.lifecycle;
+      if (lc === 'absent' || lc === 'terminated') { g.classList.add('st-absent'); gone.add(id); }
+      else if (lc === 'shutting-down' || lc === 'stopping' || lc === 'stopped' || a.asg === 'terminating') g.classList.add('st-stopped');
+      else if (lc === 'pending' || a.asg === 'pending' || a.status === 'pending') g.classList.add('st-pending');
+      if (a.health === 'unhealthy' || a.app === 'error' || a.status === 'unavailable') g.classList.add('st-unhealthy');
+      else if (a.health === 'draining' || a.status === 'failover' || a.app === 'not-listening') g.classList.add('st-warn');
+      if (a.role === 'standby' || a.role === 'reader') g.classList.add('st-standby');
       const n = this.nodeMap.get(id);
-      if (n && n._stText) n._stText.textContent = STATE_LABEL[s] ?? s ?? '';
+      if (n && n._stText) {
+        // 軸ごとの値を並べる(例: 実行中 · healthy)。Running と Healthy を混同しないよう両方出す
+        const order = ['role', 'lifecycle', 'asg', 'health', 'app', 'status'];
+        const txt = order.filter((k) => a[k] && !(k === 'lifecycle' && a[k] === 'absent')).map((k) => STATE_AXES[k]?.values[a[k]] ?? a[k]).join(' · ');
+        n._stText.textContent = txt;
+        const w = Math.max(44, Math.ceil(textW(txt, 10.5)) + 16);
+        n._stRect.setAttribute('width', w);
+        n._stRect.setAttribute('x', -w / 2);
+      }
     }
     // 図に無い(未作成・終了済み)ノードにつながる線は隠す
-    const gone = new Set([...state].filter(([, v]) => v === 'absent').map(([k]) => k));
     for (const ln of this.svg.querySelectorAll('.ap-link, .ap-arrow-done')) ln.style.display = gone.has(ln.dataset.a) || gone.has(ln.dataset.b) ? 'none' : '';
     this._absent = gone;
     this._metricVals = met;
     this._paintMetrics(flash ? changed : new Set());
+    // 内部ビュー: 同じステップ列から論理モデルの状態を計算して描く(独自のタイマーは持たない)
+    if (this.ivEl && this.arch.internalView) {
+      try {
+        const snap = computeInternal(this.arch.internalView.kind, ops);
+        const ch = new Set(lastOps.map((o) => o.id || o.key || o.node || o.target).filter(Boolean));
+        renderInternal(this.ivEl, this.arch.internalView.kind, snap, { title: this.arch.internalView.title, changed: flash ? ch : new Set() });
+      } catch (e) { this.ivEl.textContent = ''; }
+    }
   }
 
   _renderMetrics() {
@@ -652,7 +691,7 @@ export class ArchPlayer {
     if (st.source === st.target) return null;
     const color = st.edge_color || DEF_EDGE;
     const mk = this._marker(color);
-    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done'), 'data-a': st.source, 'data-b': st.target }, this.arrowLayer);
+    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done') + (st.expect === 'fail' ? ' ap-arrow-fail' : ''), 'data-a': st.source, 'data-b': st.target }, this.arrowLayer);
     g.style.setProperty('--ac', color);
     const segs = this._segments(st);
     const total = segs.reduce((s, x) => s + x.len, 0) || 1;
@@ -662,6 +701,8 @@ export class ArchPlayer {
       const last = i === segs.length - 1;
       if (current) el('line', { x1: s.p.x, y1: s.p.y, x2: s.q.x, y2: s.q.y, stroke: color, class: 'ap-arrow-flow' }, g);
       const ln = el('line', { x1: s.p.x, y1: s.p.y, x2: s.q.x, y2: s.q.y, stroke: color, class: 'ap-arrow-line', 'marker-end': last ? `url(#${mk})` : null }, g);
+      // 通過済みの線は種類ごとの線種(色だけに頼らない)
+      if (!current && st.dash) ln.setAttribute('stroke-dasharray', st.dash);
       if (current) {
         ln.setAttribute('stroke-dasharray', `${s.len.toFixed(1)} ${s.len.toFixed(1)}`);
         ln.setAttribute('stroke-dashoffset', s.len.toFixed(1));
@@ -887,9 +928,10 @@ export class ArchPlayer {
       const dur = this._dur(st);
       const hold = this._hold(st);
       if (st.source !== st.target) {
-        const f = this.reduce ? 1 : ease(Math.min(1, this.t / dur));
+        // 意図した失敗(届かない通信)は途中で止まる
+        const f = (this.reduce ? 1 : ease(Math.min(1, this.t / dur))) * (st.expect === 'fail' ? 0.62 : 1);
         if (this.t < dur) { this._placePacket(st, f); this._growArrow(f); }
-        else if (!this._arrived) { this._growArrow(1); this._hidePacket(); this._arrive(st); }
+        else if (!this._arrived) { this._growArrow(st.expect === 'fail' ? 0.62 : 1); if (st.expect !== 'fail') this._hidePacket(); this._arrive(st); }
       }
       this._stepBar(Math.min(1, this.t / (dur + hold)));
       if (this.t >= dur + hold) this._completeStep();
@@ -961,6 +1003,7 @@ export class ArchPlayer {
     this.cap.classList.toggle('ap-cap-done', n > 0 && this.idx >= n);
     this.cap.style.removeProperty('--ac');
     this.cap.removeAttribute('title');
+    if (!n && this.arch?.reference) { this.capHead.textContent = '参考図(未検証)— 通信は再生しません'; this.capDesc.textContent = '関連データから自動で並べた図です。線は関連があることだけを表し、通信の向きや順序は表しません。ノードを押すと役割を確認できます。'; return; }
     if (!n) { this.capHead.textContent = this.arch?.title || ''; this.capDesc.textContent = 'ステップがありません。'; return; }
     if (this.idx >= n) {
       this.capHead.textContent = `✓ 完了 · 全${n}ステップ`;
