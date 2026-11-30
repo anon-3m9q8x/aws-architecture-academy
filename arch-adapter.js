@@ -110,12 +110,12 @@ export function stateChanges(st) {
 /** 初期値 + ステップ 0〜upto-1 の差分 → 状態とメトリクスのスナップショット(シーク・巻き戻しはこれを使う) */
 export function snapshotAt(sc, upto) {
   const states = new Map((sc.nodes || []).map((n) => [n.id, initialStates(n)]));
-  const metrics = new Map((sc.metrics || []).map((m) => [m.key, +m.initial || 0]));
+  const metrics = new Map((sc.metrics || []).map((m) => [m.key, typeof m.initial === "string" && isNaN(+m.initial) ? m.initial : +m.initial || 0]));
   const internal = [];
   for (let k = 0; k < Math.min(upto, (sc.steps || []).length); k++) {
     const st = sc.steps[k];
     for (const c of stateChanges(st)) { if (!states.has(c.node)) states.set(c.node, {}); states.get(c.node)[c.axis] = c.state; }
-    for (const m of st.metrics || []) metrics.set(m.key, m.op === "set" ? +m.value : (metrics.get(m.key) || 0) + (+m.value || 0));
+    for (const m of st.metrics || []) metrics.set(m.key, m.op === "set" ? (typeof m.value === "number" ? m.value : isNaN(+m.value) ? m.value : +m.value) : (metrics.get(m.key) || 0) + (+m.value || 0));
     for (const op of st.internal || []) internal.push(op);
   }
   return { states, metrics, internal };

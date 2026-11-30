@@ -86,7 +86,7 @@ function computeCache(ops) {
         s.log.push(`revalidate ${op.key}: 条件付きリクエスト → 304、本体は転送しない`);
         break;
       case "invalidateStart":
-        e.state = "invalidating"; e.note = "無効化中";
+        e.state = "invalidating"; e.note = "完了待ち";
         s.log.push(`invalidateStart ${op.key}: 無効化を開始(完了まで時間がかかる)`);
         break;
       case "invalidateDone":
@@ -221,7 +221,7 @@ function renderCache(s, ch) {
   const rows = s.entries.map((e) => `<tr class="iv-c-${e.state}${hl(ch, e.key)}">
     <td class="iv-mono">${esc(e.key)}</td>
     <td><span class="iv-badge">${esc(LABEL[e.state])}</span>${e.note ? ` <span class="iv-note">${esc(e.note)}</span>` : ""}</td>
-    <td>${e.ttl == null ? "-" : esc(e.ttl) + "s"}</td><td>${e.hits}</td></tr>`).join("");
+    <td class="iv-nowrap">${e.ttl == null ? "-" : esc(e.ttl) + "s"}</td><td>${e.hits}</td></tr>`).join("");
   return `<div class="iv-cache">
     <div class="iv-table-wrap"><table class="iv-table"><thead><tr><th>キー</th><th>状態</th><th>TTL</th><th>HIT</th></tr></thead>
     <tbody>${rows || `<tr><td colspan="4" class="iv-empty">エントリなし</td></tr>`}</tbody></table></div>
@@ -231,6 +231,7 @@ function renderCache(s, ch) {
 function renderCapacity(s, ch) {
   const scale = Math.max(s.max, s.running, s.desired, 1);
   const pct = (n) => `${Math.min(100, (n / scale) * 100)}%`;
+  const edge = (n) => { const r = n / scale; return r > 0.8 ? " iv-edge-r" : r < 0.2 ? " iv-edge-l" : ""; };
   const cells = s.instances.map((i) => `<li class="iv-cell iv-i-${i.state}${hl(ch, i.id)}" title="${esc(i.id)}">
     <span class="iv-mono">${esc(i.id)}</span><span class="iv-badge">${esc(LABEL[i.state])}</span></li>`).join("");
   const gap = s.gap === 0 ? "希望数どおり" : s.gap > 0 ? `あと ${s.gap} 台不足` : `${-s.gap} 台超過`;
@@ -238,7 +239,7 @@ function renderCapacity(s, ch) {
     <div class="iv-gauge" role="img" aria-label="min ${s.min} / desired ${s.desired} / max ${s.max} / 実台数 ${s.running}">
       <div class="iv-gauge-fill" style="width:${pct(s.running)}"></div>
       <span class="iv-mark iv-mark-min${hl(ch, "min")}" style="left:${pct(s.min)}">min ${s.min}</span>
-      <span class="iv-mark iv-mark-des${hl(ch, "desired")}" style="left:${pct(s.desired)}">desired ${s.desired}</span>
+      <span class="iv-mark iv-mark-des${edge(s.desired)}${hl(ch, "desired")}" style="left:${pct(s.desired)}">desired ${s.desired}</span>
       <span class="iv-mark iv-mark-max${hl(ch, "max")}" style="left:${pct(s.max)}">max ${s.max}</span>
     </div>
     <p class="iv-stat">起動中+稼働 <strong>${s.running}</strong> 台 / 稼働 <strong>${s.inService}</strong> 台 ・ ${esc(gap)}

@@ -524,7 +524,7 @@ export class ArchPlayer {
   _applyState(upto, flash = false) {
     if (!this.nodeEls) return;
     const axes = new Map((this.arch.nodes || []).map((n) => [n.id, { ...(n._axes || {}) }]));
-    const met = new Map((this.arch.metrics || []).map((m) => [m.key, +m.initial || 0]));
+    const met = new Map((this.arch.metrics || []).map((m) => [m.key, typeof m.initial === 'string' && isNaN(+m.initial) ? m.initial : +m.initial || 0]));
     const changed = new Set();
     const ops = [];
     let lastOps = [];
@@ -536,7 +536,7 @@ export class ArchPlayer {
         if (!axes.has(c.node)) axes.set(c.node, {});
         axes.get(c.node)[ax] = v;
       }
-      for (const m of st.metrics || []) { met.set(m.key, m.op === 'set' ? +m.value : (met.get(m.key) || 0) + (+m.value || 0)); if (k === upto - 1) changed.add(m.key); }
+      for (const m of st.metrics || []) { met.set(m.key, m.op === 'set' ? (isNaN(+m.value) ? m.value : +m.value) : (met.get(m.key) || 0) + (+m.value || 0)); if (k === upto - 1) changed.add(m.key); }
       for (const op of st.internal || []) ops.push(op);
       if (k === upto - 1) lastOps = st.internal || [];
     }
@@ -596,7 +596,7 @@ export class ArchPlayer {
     if (!this.metricEls) return;
     for (const [k, { c, v }] of this.metricEls) {
       const val = this._metricVals?.get(k) ?? 0;
-      const t = String(Math.round(val * 10) / 10);
+      const t = typeof val === 'number' ? String(Math.round(val * 10) / 10) : String(val);
       if (v.textContent !== t) {
         v.textContent = t;
         if (changed.has(k)) { c.classList.remove('ap-metric-flash'); void c.offsetWidth; c.classList.add('ap-metric-flash'); }
