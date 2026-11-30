@@ -14,7 +14,8 @@ let conf = (() => {
   try { v = store.get(KEY, null); } catch { v = null; }
   const mode = MODES.includes(v?.mode) ? v.mode : "up";
   const minutes = Number.isFinite(v?.minutes) && v.minutes >= 1 && v.minutes <= 600 ? Math.round(v.minutes) : 20;
-  return { mode, minutes, multiAdjust: v?.multiAdjust === true };
+  // view: タイマーの大きい表示 = total(演習全体)/ question(この問題)。タイマーを押すと切り替わる
+  return { mode, minutes, multiAdjust: v?.multiAdjust === true, view: v?.view === "question" ? "question" : "total" };
 })();
 const saveConf = () => { try { store.set(KEY, conf); } catch { /* 保存できなくても動作は続ける */ } };
 
@@ -88,14 +89,27 @@ export function mount(box, workspace) {
   clock.append(label, main);
   box.append(clock, q, toggle, reset);
   const flip = () => { if (!st.active || st.frozen) return; st.running ? pause() : resume(); };
-  // タイマーの表示部分のどこを押しても一時停止/再開(リセットボタンだけは別)
+  // タイマーの表示部分を押すと「全体の経過時間」と「この問題の時間」の大きい表示を切り替える。
+  // 一時停止 / 再開は ⏸ ボタン、リセットは ↺ ボタン
+  const switchView = () => {
+    conf.view = conf.view === "question" ? "total" : "question";
+    saveConf();
+    paint();
+    ui?.box.classList.remove("qt-swap");
+    void ui?.box.offsetWidth;
+    ui?.box.classList.add("qt-swap");
+  };
   box.tabIndex = 0;
   box.setAttribute("role", "button");
-  box.addEventListener("click", (e) => { if (e.target.closest(".qt-reset")) return; flip(); });
+  box.addEventListener("click", (e) => {
+    if (e.target.closest(".qt-reset")) return;
+    if (e.target.closest(".qt-toggle")) { e.stopPropagation(); flip(); return; }
+    switchView();
+  });
   box.addEventListener("keydown", (e) => {
     if (e.target !== box || (e.key !== "Enter" && e.key !== " ")) return;
     e.preventDefault();
-    flip();
+    switchView();
   });
   // 一時停止中は、ぼかした問題パネルを押しても再開できる
   workspace?.addEventListener("click", (e) => {
@@ -104,7 +118,7 @@ export function mount(box, workspace) {
     e.stopPropagation();
     resume();
   }, true);
-  toggle.tabIndex = -1;
+  toggle.classList.add("qt-toggle");
   reset.classList.add("qt-reset");
   reset.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -133,12 +147,20 @@ function paint() {
   const limited = st.limit > 0;
   const left = st.limit - st.total;
   ui.box.hidden = !st.active;
-  ui.label.textContent = limited ? (left >= 0 ? "残り" : "超過") : "経過";
-  ui.main.textContent = limited ? (left >= 0 ? fmt(left + 999) : "+" + fmt(-left)) : fmt(st.total);
+  const totalLabel = limited ? (left >= 0 ? "残り" : "超過") : "経過";
+  const totalText = limited ? (left >= 0 ? fmt(left + 999) : "+" + fmt(-left)) : fmt(st.total);
   const qms = st.per[st.pos] || 0, fixed = st.fixed.has(st.pos);
-  ui.q.textContent = `この問題 ${fmt(qms)}${st.target > 0 ? ` / 目標 ${mmssOf(st.target)}` : ""}${fixed ? "(確定)" : ""}`;
-  ui.q.classList.toggle("q-over", st.target > 0 && qms > st.target);
+  const qOver = st.target > 0 && qms > st.target;
+  const goal = st.target > 0 ? ` / 目標 ${mmssOf(st.target)}` : "";
+  const byQ = conf.view === "question";
+  // 大きい表示と小さい表示を入れ替える(押すたびに切り替え)
+  ui.label.textContent = byQ ? (fixed ? "この問題(確定)" : "この問題") : totalLabel;
+  ui.main.textContent = byQ ? fmt(qms) : totalText;
+  ui.main.classList.toggle("q-over", byQ && qOver);
+  ui.q.textContent = byQ ? `全体 ${limited ? `${totalLabel} ` : ""}${totalText}${goal ? ` · 目標 ${mmssOf(st.target)}` : ""}` : `この問題 ${fmt(qms)}${goal}${fixed ? "(確定)" : ""}`;
+  ui.q.classList.toggle("q-over", !byQ && qOver);
   ui.q.title = st.target > 0 ? "目標時間を超えても回答は続けられます(独自の学習基準)" : "";
+  ui.box.dataset.view = conf.view;
   const low = limited && left >= 0 && left <= lowAt();
   ui.box.classList.toggle("low", low);
   ui.box.classList.toggle("over", limited && left < 0);
@@ -147,7 +169,8 @@ function paint() {
   ui.toggle.innerHTML = st.running ? ICON_PAUSE : ICON_PLAY;
   ui.toggle.title = st.running ? "タイマーを一時停止" : "タイマーを再開";
   ui.toggle.setAttribute("aria-label", ui.toggle.title);
-  ui.box.setAttribute("aria-label", (st.running ? "タイマーを一時停止" : "タイマーを再開") + "(タイマーを押す)");
+  ui.box.setAttribute("aria-label", `${byQ ? "この問題の時間" : "演習全体の時間"}を表示中。押すと${byQ ? "演習全体の時間" : "この問題の時間"}の表示に切り替え`);
+  ui.box.title = `${ui.box.title}\nタイマーを押すと「全体」と「この問題」の表示を切り替えます(一時停止は ⏸ ボタン)`;
   ui.toggle.hidden = st.frozen;
   ui.reset.hidden = st.frozen;
   ui.workspace?.classList.toggle("timer-paused", !st.running && st.active && !st.frozen);

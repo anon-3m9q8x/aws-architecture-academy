@@ -8,7 +8,7 @@ import { findTerms, termButton, termify } from "./glossary.js?v=20261128a";
 import { EXAMS, LEVELS, examByCode, probability, probBand, BAND_LABEL, primaryExam, TIER } from "./data/exams.js";
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261118e";
 import { shuffledOrder, labelsFor } from "./ui.js";
-import * as timer from "./timer.js?v=20261130h";
+import * as timer from "./timer.js?v=20261130i";
 import { targetMs, tierOf, evaluate, aggregate, familyOf, TIER_LABEL, GRADES, SPEED_TIERS, SPEED_VERSION, MULTI_FACTOR, mmss } from "./speed.js?v=20261130h";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 const $ = (id) => document.getElementById(id);
