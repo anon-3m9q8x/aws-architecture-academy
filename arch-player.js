@@ -2,7 +2,7 @@
 // data/aws-animation/*.json 形式(拡張あり)を SVG で再生する。依存なしの ES モジュール。
 import { SVC_ICONS } from './data/service-icons.js?v=20261130a';
 import { MOTION } from './data/service-motion.js?v=20261130a';
-import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261130g';
+import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261130k';
 import { computeInternal, renderInternal } from './components/internal-viewer.js?v=20261130g';
 const NS = 'http://www.w3.org/2000/svg';
 const SPEEDS = [0.5, 1, 1.5, 2];
@@ -1065,7 +1065,7 @@ export class ArchPlayer {
       li.tabIndex = 0;
       li.setAttribute('role', 'button');
       li.style.setProperty('--ap-c', st.edge_color || DEF_EDGE);
-      const route = st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
+      const route = st.par ? [...new Set(st.par.map((x) => x.source))].map((id) => this._name(id)).join(' / ') + ' → ' + st.par.map((x) => this._name(x.target) + (x.expect === 'fail' ? '(失敗)' : '')).join(' / ') : st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
       li.title = `${k + 1}. ${st.title || ''}(${route})`;
       li.setAttribute('aria-label', li.title);
       li.append(h('i'));
@@ -1138,7 +1138,7 @@ export class ArchPlayer {
     if (st.mode) this.capHead.append(h('span', 'ap-cap-chip ' + st.mode, st.mode === 'sync' ? '同期(応答を待つ)' : '非同期(待たない)'));
     if (st.plane) this.capHead.append(h('span', 'ap-cap-chip ' + st.plane, st.plane === 'control' ? '制御プレーン' : 'データプレーン'));
     const tgt = this.nodeMap.get(st.target);
-    const route = st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
+    const route = st.par ? [...new Set(st.par.map((x) => x.source))].map((id) => this._name(id)).join(' / ') + ' → ' + st.par.map((x) => this._name(x.target) + (x.expect === 'fail' ? '(失敗)' : '')).join(' / ') : st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
     this.capDesc.textContent = '';
     this.capDesc.append(h('span', 'ap-cap-route', route));
     const desc = st.description || (tgt?.description ? `${tgt.name}：${tgt.description}` : '');

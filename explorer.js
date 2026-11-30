@@ -3,9 +3,9 @@ import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261130g";
-import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130g";
-import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261130g";
+import { ArchPlayer } from "./arch-player.js?v=20261130l";
+import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130k";
+import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261130k";
 import { labsFor, labById } from "./engine/index.js?v=20261130h";
 import { mountLab, mountFault } from "./components/lab-panel.js?v=20261130h";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";

@@ -49,7 +49,7 @@ export const SCENE = {
   steps: [
     { edge: "c1-lam", title: "イベント受信", operation: "Invoke", description: "呼び出し元 A が関数を同期で呼び出しました。同期呼び出しでは、呼び出し元は関数の処理が終わるまで接続を開いたまま応答を待ちます。まだこの関数の実行環境は 1 つもありません。" },
     { node: "lam", process: "launch", title: "コールドスタート", operation: "Init", description: "空いた実行環境が無いので、Lambda は新しい実行環境を作り、コードを読み込んで初期化(Init)を行います。この準備の時間がコールドスタートで、ハンドラー外の初期化コードもここで動きます。", states: [{ node: "e1", axis: "lifecycle", state: "pending" }], metrics: [{ key: "conc", op: "set", value: 1 }, { key: "cold", op: "add", value: 1 }] },
-    { edge: "lam-e1", title: "ハンドラー実行", operation: "Invoke", description: "初期化が終わった実行環境 1 にイベントが渡され、ハンドラー関数が実行されます。この間、実行環境 1 はこのリクエスト専用で、同時実行数は 1 と数えます。", states: [{ node: "e1", axis: "lifecycle", state: "running" }] },
+    { edge: "lam-e1", title: "ハンドラー実行", operation: "Invoke", description: "初期化が終わった実行環境 1 にイベントが渡され、ハンドラー関数が実行されます。この間、実行環境 1 はこのリクエスト専用で、同時実行数は 1 と数えます(実行環境の数と一致)。", states: [{ node: "e1", axis: "lifecycle", state: "running" }] },
     { edge: "lam-c1", title: "結果を返す", operation: "200 OK", badge: "ok", description: "ハンドラーの戻り値が呼び出し元 A に返りました。処理を終えた実行環境 1 はすぐには破棄されず、次の呼び出しのために一定時間待機します。同時実行数は 0 に戻ります。", metrics: [{ key: "conc", op: "set", value: 0 }] },
     { edge: "c1-lam", title: "次のリクエスト", operation: "Invoke", description: "呼び出し元 A が再び関数を呼び出しました。今回は待機中の実行環境 1 があるので、新しく作る必要はありません。Lambda は空いている実行環境を優先して使います。" },
     { edge: "lam-e1", title: "ウォームスタート", operation: "Invoke(warm)", badge: "hit", description: "実行環境 1 を再利用し、初期化を省いてすぐにハンドラーを実行します。これがウォームスタートです。グローバル変数やハンドラー外で作った接続も再利用できますが、必ず残る保証はありません。", metrics: [{ key: "conc", op: "set", value: 1 }] },

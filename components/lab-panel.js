@@ -2,8 +2,8 @@
 // 入力 → 検証 → ラボの run(仮想時刻のシミュレーション)→ 結果・ログ・メトリクス → trace をアニメーションで再生。
 // 実際の AWS API は呼ばない教育用モデル。仕様: engine/LAB-SPEC.md
 import { validateParams } from "../engine/sim-engine.js?v=20261130g";
-import { ArchPlayer } from "../arch-player.js?v=20261130g";
-import { sceneToPlayer, EDGE_KIND } from "../arch-adapter.js?v=20261130g";
+import { ArchPlayer } from "../arch-player.js?v=20261130l";
+import { sceneToPlayer, EDGE_KIND } from "../arch-adapter.js?v=20261130k";
 
 const h = (tag, cls, text) => {
   const n = document.createElement(tag);
