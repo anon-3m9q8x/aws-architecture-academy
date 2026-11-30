@@ -7,7 +7,7 @@ import { store } from "./storage.js";
 import { questions } from "./data/questions.js";
 import { EXAMS, examByCode } from "./data/exams.js";
 import { reviewCard, recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261119a";
-import { studyMinutes, dailyReport } from "./report.js?v=20261119a";
+import { studyMinutes, dailyReport } from "./report.js?v=20261130m";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const KEY = "aaa.plan.v1";
@@ -95,7 +95,8 @@ function analyze(code) {
   const days = new Map(); // 日付 → { total, correct, newByDom, review }
   const seen = new Set(), wrongBefore = new Set();
   for (const a of atts) {
-    const d = ymd(new Date(a.at));
+    // 「取り戻す」で過去の日の課題として解いた回答は、その日(planDay)の実施として数える
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(a.planDay || "") ? a.planDay : ymd(new Date(a.at));
     const s = days.get(d) || days.set(d, { total: 0, correct: 0, newByDom: {}, totalByDom: {}, review: 0, newTotal: 0 }).get(d);
     const dom = qById.get(a.id).exams[code][0];
     s.total++;
@@ -337,10 +338,13 @@ function goBox(btn, left, onGo) {
   box.append(sel, btn);
   return box;
 }
-function startTask(t, st, left) {
+function startTask(t, st, left, forDay) {
   const ids = idsFor(t, st, left);
   if (!ids.length) return;
-  window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids, label: `学習計画：${taskLabel(t, st.ex)}` } }));
+  // 過去の日の課題を「取り戻す」ときは、回答をその日の実施として記録する(今日の課題には数えない)
+  const planDay = forDay && forDay < today() ? forDay : null;
+  const label = planDay ? `学習計画：${md(planDay)} の取り戻し・${taskLabel(t, st.ex)}` : `学習計画：${taskLabel(t, st.ex)}`;
+  window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids, label, planDay } }));
   $("quiz-start")?.click();
   location.hash = "practice";
 }
@@ -693,11 +697,11 @@ function dayPanel(st) {
     if (n && tk.k !== "final" && !future && done < n) {
       const go = el("button", "button primary plan-go", selected === t ? "はじめる" : "取り戻す");
       go.type = "button";
-      li.append(goBox(go, n - done, (k) => startTask(tk, st, k)));
+      li.append(goBox(go, n - done, (k) => startTask(tk, st, k, selected)));
     } else if (n && tk.k !== "final" && done >= n && !future) {
       const more = el("button", "goal-btn plan-go", "もう少し");
       more.type = "button";
-      more.addEventListener("click", () => startTask(tk, st, plan.pick > 0 ? plan.pick : Math.max(5, Math.round(n / 3))));
+      more.addEventListener("click", () => startTask(tk, st, plan.pick > 0 ? plan.pick : Math.max(5, Math.round(n / 3)), selected));
       li.append(more);
     }
     list.append(li);

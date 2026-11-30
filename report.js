@@ -22,9 +22,11 @@ const addDays = (s, n) => {
   return ymd(d);
 };
 
+/** 回答を数える日。学習計画の「取り戻す」で過去の日の課題として解いた回答は、その日(planDay)に数える */
+export const dayOf = (a) => (/^\d{4}-\d{2}-\d{2}$/.test(a.planDay || "") ? a.planDay : ymd(new Date(a.at)));
 /** その日の回答(時刻順) */
 function dayAttempts(d, atts) {
-  return atts.filter((a) => ymd(new Date(a.at)) === d).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return atts.filter((a) => dayOf(a) === d).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 /** 学習時間(分)。回答の間隔から推定する */
 export function studyMinutes(d, atts = readAttempts()) {
@@ -55,7 +57,7 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 export function analyzeDay(d, atts = readAttempts()) {
   const list = dayAttempts(d, atts);
   if (!list.length) return null;
-  const before = atts.filter((a) => ymd(new Date(a.at)) < d);
+  const before = atts.filter((a) => dayOf(a) < d);
   const wrongBefore = new Set(before.filter((a) => !a.correct).map((a) => a.id));
   const seenBefore = new Set(before.map((a) => a.id));
   // 問題ごとのその日の結果
@@ -80,7 +82,7 @@ export function analyzeDay(d, atts = readAttempts()) {
   const doms = [...dom.values()].sort((a, b) => b.n - a.n);
   // 直近 7 日(この日を除く)
   const from = addDays(d, -7);
-  const week = before.filter((a) => ymd(new Date(a.at)) >= from);
+  const week = before.filter((a) => dayOf(a) >= from);
   const weekAcc = week.length ? pct(week.filter((a) => a.correct).length, week.length) : null;
   return {
     d, list, recs,

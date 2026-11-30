@@ -425,6 +425,8 @@ function pool() {
   );
 }
 let presetIds = null;
+// 学習計画の「取り戻す」(過去の日の課題)から始めた演習は、回答をその日の実施として数える(planDay = YYYY-MM-DD)
+let presetPlanDay = null, sessionPlanDay = null;
 /** 演習を始めた時点の、問題ごとの前回の結果(今回の回答で上書きしない) */
 let prevResults = new Map();
 function updatePool() {
@@ -822,6 +824,7 @@ document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
     if (kind === b.dataset.kind) return;
     kind = b.dataset.kind;
     presetIds = null;
+    presetPlanDay = null;
     fillDomains();
     renderOverview();
     syncKind();
@@ -844,6 +847,7 @@ syncKind();
 window.addEventListener("practice-preset", (e) => {
   const ids = e.detail?.ids || [];
   presetIds = ids.length ? new Set(ids) : null;
+  presetPlanDay = presetIds && /^\d{4}-\d{2}-\d{2}$/.test(e.detail?.planDay || "") ? e.detail.planDay : null;
   $("preset-label").textContent = e.detail?.label || "";
   ["quiz-cert", "quiz-prob", "quiz-difficulty", "quiz-mode"].forEach((id) => ($(id).value = "all"));
   if (!$("quiz-cert").value) $("quiz-cert").value = defaultCert(); // 目標に集中しているときは「すべて」が無い
@@ -854,6 +858,7 @@ window.addEventListener("practice-preset", (e) => {
 });
 $("preset-clear")?.addEventListener("click", () => {
   presetIds = null;
+  presetPlanDay = null;
   updatePool();
 });
 
@@ -1198,6 +1203,7 @@ $("quiz-start").addEventListener("click", () => {
   sessionLabel = presetIds ? $("preset-label").textContent : [$("quiz-cert").selectedOptions[0]?.textContent.replace(/ · .*$/, ""), $("quiz-domain").value !== "all" ? $("quiz-domain").selectedOptions[0]?.textContent.replace(/ · .*$/, "") : ""].filter(Boolean).join(" / ");
   states = session.map((q) => ({ sel: new Set(), submitted: false, correct: false, visited: false, first: !prevResults.has(q.id) }));
   sessionMode = $("quiz-limit").value === "real" ? "mock" : "study";
+  sessionPlanDay = presetIds ? presetPlanDay : null;
   position = 0;
   maxVisited = -1;
   sessionId++;
@@ -1230,7 +1236,7 @@ $("answer-form").addEventListener("submit", (event) => {
   s.ms = ms;
   const sp = speedOf(q);
   const ev = evaluate(ms, sp.target);
-  const attempt = { id: q.id, correct, chosen: [...selections], at: new Date().toISOString(), ms, target: sp.target, factor: sp.factor, grade: ev?.grade || null, exam: sp.exam, tier: sp.tier, mode: sessionMode, firstTime: s.first !== false, sv: SPEED_VERSION };
+  const attempt = { id: q.id, correct, chosen: [...selections], at: new Date().toISOString(), ms, target: sp.target, factor: sp.factor, grade: ev?.grade || null, exam: sp.exam, tier: sp.tier, mode: sessionMode, firstTime: s.first !== false, sv: SPEED_VERSION, ...(sessionPlanDay ? { planDay: sessionPlanDay } : {}) };
   attempts.push(attempt);
   indexAttempt(attempt);
   setupDirty = true;
@@ -1284,6 +1290,7 @@ function savePaused() {
     position,
     maxVisited,
     mode: sessionMode,
+    planDay: sessionPlanDay,
     states: states.map((s) => ({ sel: [...s.sel], submitted: s.submitted, correct: s.correct, visited: s.visited, order: s.submitted ? s.order || null : null, ms: s.ms ?? null, first: s.first !== false })),
     timer: timer.snapshot(),
   });
@@ -1299,6 +1306,7 @@ function resumePaused() {
   session = p.ids.map((id) => questionMap.get(id));
   states = p.states.map((s) => ({ sel: new Set(s.sel || []), submitted: !!s.submitted, correct: !!s.correct, visited: !!s.visited, order: s.submitted && Array.isArray(s.order) ? s.order : null, ms: Number.isFinite(s.ms) ? s.ms : undefined, first: s.first !== false }));
   sessionMode = p.mode === "mock" ? "mock" : "study";
+  sessionPlanDay = /^\d{4}-\d{2}-\d{2}$/.test(p.planDay || "") ? p.planDay : null;
   position = Math.min(session.length - 1, Math.max(0, p.position || 0));
   maxVisited = p.maxVisited ?? -1;
   sessionLabel = p.label || "";
