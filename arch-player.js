@@ -1,7 +1,13 @@
 // arch-player.js — AWS アーキテクチャ通信アニメーションプレーヤー
 // data/aws-animation/*.json 形式(拡張あり)を SVG で再生する。依存なしの ES モジュール。
+import { SVC_ICONS } from './data/service-icons.js?v=20261130a';
+import { MOTION } from './data/service-motion.js?v=20261130a';
 const NS = 'http://www.w3.org/2000/svg';
-const SPEEDS = [0.5, 1, 2];
+const SPEEDS = [0.5, 1, 1.5, 2];
+const MOTIONS = new Set(['spin', 'store', 'query', 'route', 'queue', 'fanout', 'guard', 'watch', 'think']);
+// 移動時間の倍率(元データの duration_ms をそのまま使うと 1 区間が長く感じるため少し速める)
+const TRAVEL = 0.78;
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const DEF_PACKET = '#ffb347';
 const DEF_EDGE = '#ed922b';
 const DEF_DUR = 1900;
@@ -80,6 +86,7 @@ export class ArchPlayer {
   _build() {
     const host = this.host;
     host.classList.add('ap-root');
+    this.root = host;
     if (!host.hasAttribute('tabindex')) host.tabIndex = 0;
     host.innerHTML = '';
     this.cap = h('div', 'ap-caption');
@@ -109,7 +116,7 @@ export class ArchPlayer {
     this.btnPlay.title = '再生 / 一時停止 (Space)';
     const seg = h('select', 'ap-btn ap-speed');
     seg.setAttribute('aria-label', '再生速度');
-    for (const sp of SPEEDS) { const o = h('option', null, `${sp}× 速度`); o.value = sp; seg.append(o); }
+    for (const sp of SPEEDS) { const o = h('option', null, `${sp}×`); o.value = sp; seg.append(o); }
     this.speedSel = seg;
     this.speedBtns = [];
     this.progress = h('span', 'ap-progress', '0 / 0');
@@ -166,8 +173,15 @@ export class ArchPlayer {
     });
     if (typeof IntersectionObserver === 'function') {
       this.io = new IntersectionObserver((ents) => {
-        for (const en of ents) if (!en.isIntersecting && this.playing) this.pause();
-      }, { threshold: 0.05 });
+        for (const en of ents) {
+          if (!en.isIntersecting && this.playing) this.pause();
+          // 画面に入ったら自動で再生を始める(最初の 1 回だけ。読み込み直後に押さなくても動きが見える)
+          else if (en.isIntersecting && en.intersectionRatio >= 0.35 && this.opts.autoView && !this._autoDone && !this.reduce && this.idx === 0 && !this.playing && this.steps?.length) {
+            this._autoDone = true;
+            this.play();
+          }
+        }
+      }, { threshold: [0.05, 0.35] });
       this.io.observe(host);
     }
     this._syncSpeed();
@@ -275,11 +289,14 @@ export class ArchPlayer {
     i = Math.max(0, Math.min(n, Math.floor(+i || 0)));
     this.idx = i;
     this.t = 0;
-    this.arrowLayer.textContent = '';
+    this._curArrow = null;
+    this._drawHistory();
     this._renderSteps();
 
     this._hidePacket();
     this._clearActive();
+    if (this.bubbleLayer) this.bubbleLayer.textContent = '';
+    this.root.classList.toggle('ap-focus', i > 0 && i < n);
     if (this.playing && i < n) this._beginStep();
     else if (i < n) this._previewStep();
     this._caption();
@@ -371,8 +388,14 @@ export class ArchPlayer {
       const m = this._meta(n);
       g.classList.add('c-' + m.color);
       const ik = n.svc === 'onprem' ? 'onprem' : (!n.svc || n.svc === 'user' || n.svc === 'internet') ? 'user' : (ICONS[m.color] ? m.color : 'gray');
+      const mo = this._motion(n);
+      g.classList.add('m-' + mo[1]);
+      // 処理中の枠(カテゴリ色の点線が回る)と、到着時の波紋のための層
+      el('rect', { x: -b.w / 2 - 4, y: -b.h / 2 - 4, width: b.w + 8, height: b.h + 8, rx: 12, class: 'ap-node-ring' }, g);
       const ig = el('g', { class: 'ap-node-icon', transform: `translate(-11,${-b.h / 2 + 7}) scale(0.92)` }, g);
-      el('path', { d: ICONS[ik], fill: 'none', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ig);
+      const ic = el('g', { class: 'ap-ic' }, ig);
+      el('rect', { x: 0, y: 0, width: 24, height: 24, fill: 'none', stroke: 'none' }, ic);
+      el('path', { d: SVC_ICONS[n.svc] || ICONS[ik], fill: 'none', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ic);
       const lh = b.fs + 3;
       const top = -b.h / 2 + 41;
       b.lines.forEach((l, i) => {
@@ -385,10 +408,19 @@ export class ArchPlayer {
       this.nodeEls.set(n.id, g);
     }
     // packet
+    this.bubbleLayer = el('g', { class: 'ap-bubbles' }, svg);
+    // パケット: 尾(軌跡)+ 光の輪 + 本体 + 操作名のラベル
+    this.trail = el('g', { class: 'ap-trail', style: 'display:none' }, svg);
+    this.trailDots = [0, 1, 2, 3, 4, 5].map((k) => el('circle', { r: 6 - k * 0.8, opacity: (0.42 - k * 0.065).toFixed(2) }, this.trail));
     this.pkt = el('g', { class: 'ap-packet', style: 'display:none' }, svg);
-    this.pktCircle = el('circle', { r: 7 }, this.pkt);
-    this.pktLabel = el('text', { y: -13, 'text-anchor': 'middle', class: 'ap-packet-label' }, this.pkt);
+    this.pktHalo = el('circle', { r: 15, class: 'ap-packet-halo' }, this.pkt);
+    this.pktCircle = el('circle', { r: 8, class: 'ap-packet-core' }, this.pkt);
+    el('circle', { r: 2.6, class: 'ap-packet-dot' }, this.pkt);
+    this.pktTag = el('g', { class: 'ap-packet-tag' }, this.pkt);
+    this.pktTagBg = el('rect', { rx: 8, height: 18, y: -36 }, this.pktTag);
+    this.pktLabel = el('text', { y: -27, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'ap-packet-label' }, this.pktTag);
     this.stage.appendChild(svg);
+    this.stage.appendChild(this.cap);
     // 余白を詰めて、図の内容がある範囲だけを表示する(スマホで図が小さくなりすぎないように)
     {
       const xs = [], ys = [];
@@ -499,36 +531,63 @@ export class ArchPlayer {
     return id;
   }
 
+  /** 矢印を描く。current = 再生中(パケットに合わせて線が伸びる)、それ以外 = 通過済み(細い実線で残す) */
   _drawArrow(st, current) {
-    if (st.source === st.target) return;
+    if (st.source === st.target) return null;
     const color = st.edge_color || DEF_EDGE;
     const mk = this._marker(color);
-    const g = el('g', { class: 'ap-arrow' + (current ? ' ap-arrow-current' : '') }, this.arrowLayer);
+    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done') }, this.arrowLayer);
+    g.style.setProperty('--ac', color);
     const segs = this._segments(st);
-    for (const s of segs) {
-      el('line', { x1: s.p.x, y1: s.p.y, x2: s.q.x, y2: s.q.y, stroke: color, 'marker-end': `url(#${mk})` }, g);
-    }
-    // 操作名(GetItem など)を矢印の中央、線の横に表示する(再生中の矢印だけ)
-    if (st.operation && segs.length) {
-      const s0 = segs[Math.floor((segs.length - 1) / 2)];
-      const mx = (s0.p.x + s0.q.x) / 2, my = (s0.p.y + s0.q.y) / 2;
-      const dx = s0.q.x - s0.p.x, dy = s0.q.y - s0.p.y, len = Math.hypot(dx, dy) || 1;
-      const horiz = Math.abs(dx) >= Math.abs(dy);
-      const t = el('text', horiz
-        ? { x: mx, y: my - 11, 'text-anchor': 'middle', class: 'ap-arrow-op' }
-        : { x: mx + (dy > 0 ? -12 : 12), y: my, 'text-anchor': dy > 0 ? 'end' : 'start', 'dominant-baseline': 'central', class: 'ap-arrow-op' }, g);
-      t.textContent = st.operation;
-      t.setAttribute('fill', color);
-    }
+    const total = segs.reduce((s, x) => s + x.len, 0) || 1;
+    let acc = 0;
+    const draws = [];
+    segs.forEach((s, i) => {
+      const last = i === segs.length - 1;
+      if (current) el('line', { x1: s.p.x, y1: s.p.y, x2: s.q.x, y2: s.q.y, stroke: color, class: 'ap-arrow-flow' }, g);
+      const ln = el('line', { x1: s.p.x, y1: s.p.y, x2: s.q.x, y2: s.q.y, stroke: color, class: 'ap-arrow-line', 'marker-end': last ? `url(#${mk})` : null }, g);
+      if (current) {
+        ln.setAttribute('stroke-dasharray', `${s.len.toFixed(1)} ${s.len.toFixed(1)}`);
+        ln.setAttribute('stroke-dashoffset', s.len.toFixed(1));
+        if (last) ln.setAttribute('marker-end', 'none');
+        draws.push({ ln, a: acc / total, b: (acc + s.len) / total, len: s.len, last, mk });
+      }
+      acc += s.len;
+    });
+    g._draws = draws;
+    // 操作名(GetItem など)はパケットのラベルとして一緒に動かす(矢印の横には重ねて出さない)
     el('title', {}, g).textContent = `${st.order ?? ''}. ${st.title || ''} (${st.operation || ''})`;
     return g;
   }
 
+  /** 再生中の矢印を、パケットの位置(0〜1)まで伸ばす */
+  _growArrow(f) {
+    const g = this._curArrow;
+    if (!g || !g._draws) return;
+    for (const d of g._draws) {
+      const r = Math.max(0, Math.min(1, (f - d.a) / ((d.b - d.a) || 1)));
+      d.ln.setAttribute('stroke-dashoffset', (d.len * (1 - r)).toFixed(1));
+      if (d.last) d.ln.setAttribute('marker-end', r >= 0.98 ? `url(#${d.mk})` : 'none');
+    }
+  }
+
+  /** 通過済みのステップの矢印を描き直す(ジャンプ・リセット時) */
+  _drawHistory() {
+    this.arrowLayer.textContent = '';
+    for (let k = 0; k < Math.min(this.idx, this.steps.length); k++) this._drawArrow(this.steps[k], false);
+  }
+
   /* ---------- playback ---------- */
-  /** 到着後に説明を読むための待ち時間(説明が長いほど長く。速度に合わせて短縮) */
+  /** サービスの「働き」: [動詞句, 動きの種類] */
+  _motion(n) {
+    const m = (n && n.svc && MOTION[n.svc]) || null;
+    const kind = m && MOTIONS.has(m[1]) ? m[1] : 'query';
+    return [m ? m[0] : '', kind];
+  }
+
+  /** 到着後の短い余韻(説明はパケットの移動中から表示しているので、待たせない) */
   _hold(st) {
-    const len = String(st.title || '').length + String(st.description || '').length;
-    return Math.min(7000, Math.max(1400, 900 + len * 45)) / this.speed;
+    return (st.source === st.target ? 1500 : 520) / this.speed;
   }
 
   _stepBar(f) {
@@ -536,17 +595,25 @@ export class ArchPlayer {
     if (li) li.style.setProperty('--ap-p', (f * 100).toFixed(1) + '%');
   }
 
-  _dur(st) { return (+st.duration_ms > 0 ? +st.duration_ms : DEF_DUR) / this.speed; }
+  _dur(st) {
+    if (st.source === st.target) return 700 / this.speed;
+    return ((+st.duration_ms > 0 ? +st.duration_ms : DEF_DUR) * TRAVEL) / this.speed;
+  }
 
   _clearActive() {
-    for (const g of this.nodeEls.values()) g.classList.remove('ap-active', 'ap-pulse');
+    for (const g of this.nodeEls.values()) g.classList.remove('ap-active', 'ap-pulse', 'ap-proc', 'ap-dim', 'ap-src', 'ap-tgt');
     for (const g of this.arrowLayer.querySelectorAll('.ap-arrow-current')) g.classList.remove('ap-arrow-current');
   }
 
   _markActive(st) {
     this._clearActive();
+    const ids = st.source === st.target ? [st.source] : [st.source, ...(st.via || []), st.target];
     if (st.source === st.target) this.nodeEls.get(st.source)?.classList.add('ap-active', 'ap-pulse');
-    else for (const id of [st.source, ...(st.via || []), st.target]) this.nodeEls.get(id)?.classList.add('ap-active');
+    else for (const id of ids) this.nodeEls.get(id)?.classList.add('ap-active');
+    this.nodeEls.get(st.source)?.classList.add('ap-src');
+    if (st.source !== st.target) this.nodeEls.get(st.target)?.classList.add('ap-tgt');
+    // 関係しないノードは薄くして、いま動いている所に目が行くようにする
+    for (const [id, g] of this.nodeEls) if (!ids.includes(id)) g.classList.add('ap-dim');
   }
 
   _previewStep() {
@@ -563,36 +630,108 @@ export class ArchPlayer {
     const st = this.steps[this.idx];
     if (!st) return;
     this.t = 0;
+    this._arrived = false;
     this._markActive(st);
     this._curSegs = this._segments(st);
+    if (this._curArrow) this._curArrow.remove();
     this._curArrow = this._drawArrow(st, true);
-    if (st.source === st.target || !this._curSegs.length) this._hidePacket();
-    else this._placePacket(st, this.reduce ? 1 : 0);
+    this.root?.classList.add('ap-focus');
+    if (st.source === st.target || !this._curSegs.length) {
+      this._hidePacket();
+      this._arrive(st);
+    } else {
+      this._placePacket(st, this.reduce ? 1 : 0);
+      this._growArrow(this.reduce ? 1 : 0);
+    }
     this._caption();
+  }
+
+  /** パケットが届いた(またはノード内の処理): 波紋 + サービスの働きの動き + 吹き出し */
+  _arrive(st) {
+    if (this._arrived) return;
+    this._arrived = true;
+    const id = st.target;
+    const g = this.nodeEls.get(id);
+    const n = this.nodeMap.get(id);
+    if (!g || !n) return;
+    g.classList.remove('ap-proc');
+    void g.getBBox; // 再付与でアニメーションをやり直す
+    requestAnimationFrame(() => g.classList.add('ap-proc'));
+    const b = this._box(n);
+    const rp = el('rect', { x: n.x - b.w / 2, y: n.y - b.h / 2, width: b.w, height: b.h, rx: 10, class: 'ap-ripple' }, this.bubbleLayer);
+    rp.style.stroke = st.edge_color || DEF_EDGE;
+    setTimeout(() => rp.remove(), 1100);
+    // IAM・KMS・監視など「機能として足す」サービスが届いたときは、届いた先ではなく足した機能の働きを出す
+    const src = this.nodeMap.get(st.source);
+    const sm = src && st.source !== id ? this._motion(src) : null;
+    const verb = sm && sm[0] && (sm[1] === 'guard' || sm[1] === 'watch') ? `＋ ${sm[0]}` : this._motion(n)[0];
+    if (!verb) return;
+    // 吹き出し: ノードの上(上端に近いときは下)に「働き」を表示
+    const W = Math.ceil(textW(verb, 12)) + 30;
+    const vb = this.svg.viewBox.baseVal;
+    const above = n.y - b.h / 2 - 30 > (vb ? vb.y : 0);
+    const y = above ? n.y - b.h / 2 - 26 : n.y + b.h / 2 + 8;
+    let x = n.x - W / 2;
+    if (vb && vb.width) x = Math.max(vb.x + 2, Math.min(vb.x + vb.width - W - 2, x));
+    // 同じノードの古い吹き出しは消してから出す
+    this.bubbleLayer.querySelectorAll(`[data-n="${CSS.escape(id)}"]`).forEach((x) => x.remove());
+    const bg = el('g', { class: 'ap-bubble c-' + this._meta(n).color, 'data-n': id }, this.bubbleLayer);
+    setTimeout(() => bg.remove(), 2400);
+    el('rect', { x, y, width: W, height: 20, rx: 10 }, bg);
+    el('circle', { cx: x + 11, cy: y + 10, r: 3.2 }, bg);
+    const t = el('text', { x: x + 19, y: y + 10.5, 'dominant-baseline': 'central' }, bg);
+    t.textContent = verb;
   }
 
   _placePacket(st, f) {
     const segs = this._curSegs || [];
     const total = segs.reduce((s, x) => s + x.len, 0);
-    let d = total * Math.max(0, Math.min(1, f));
-    let pt = segs.length ? segs[0].p : { x: 0, y: 0 };
-    for (const s of segs) {
-      if (d <= s.len) { const r = s.len ? d / s.len : 0; pt = { x: s.p.x + (s.q.x - s.p.x) * r, y: s.p.y + (s.q.y - s.p.y) * r }; break; }
-      d -= s.len;
-      pt = s.q;
-    }
+    const at = (ff) => {
+      let d = total * Math.max(0, Math.min(1, ff));
+      let pt = segs.length ? segs[0].p : { x: 0, y: 0 };
+      for (const s of segs) {
+        if (d <= s.len) { const r = s.len ? d / s.len : 0; return { x: s.p.x + (s.q.x - s.p.x) * r, y: s.p.y + (s.q.y - s.p.y) * r }; }
+        d -= s.len;
+        pt = s.q;
+      }
+      return pt;
+    };
+    const pt = at(f);
+    const color = st.packet_color || DEF_PACKET;
     this.pkt.style.display = '';
     this.pkt.setAttribute('transform', `translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})`);
-    this.pktCircle.setAttribute('fill', st.packet_color || DEF_PACKET);
-    if (this.pktLabel.textContent) this.pktLabel.textContent = '';
+    this.pktCircle.setAttribute('fill', color);
+    this.pktHalo.setAttribute('fill', color);
+    // 尾: 少し前の位置に小さな点を並べる
+    const show = f > 0.02 && f < 1 && !this.reduce;
+    this.trail.style.display = show ? '' : 'none';
+    if (show) this.trailDots.forEach((c, k) => {
+      const q = at(f - (k + 1) * 0.022);
+      c.setAttribute('cx', q.x.toFixed(1));
+      c.setAttribute('cy', q.y.toFixed(1));
+      c.setAttribute('fill', color);
+    });
+    const label = st.operation || '';
+    if (this.pktLabel.textContent !== label) {
+      this.pktLabel.textContent = label;
+      const w = Math.ceil(textW(label, 11)) + 16;
+      this.pktTagBg.setAttribute('width', w);
+      this.pktTagBg.setAttribute('x', -w / 2);
+      this.pktTag.style.display = label ? '' : 'none';
+    }
+    this.pktTagBg.setAttribute('fill', st.edge_color || DEF_EDGE);
   }
 
-  _hidePacket() { if (this.pkt) this.pkt.style.display = 'none'; }
+  _hidePacket() {
+    if (this.pkt) this.pkt.style.display = 'none';
+    if (this.trail) this.trail.style.display = 'none';
+  }
 
   _completeStep() {
     const k = this.idx;
     if (this._curArrow) this._curArrow.remove();
     this._curArrow = null;
+    this._drawArrow(this.steps[k], false);
     this._appendLog(k);
     this.idx++;
     this.t = 0;
@@ -601,6 +740,7 @@ export class ArchPlayer {
       this.playing = false;
       this.stepOnce = false;
       this._clearActive();
+      this.root?.classList.remove('ap-focus');
     } else if (this.stepOnce || this.chkHold.checked) {
       this.playing = false;
       this.stepOnce = false;
@@ -625,7 +765,11 @@ export class ArchPlayer {
       this.t += dt;
       const dur = this._dur(st);
       const hold = this._hold(st);
-      if (st.source !== st.target && !this.reduce) this._placePacket(st, Math.min(1, this.t / dur));
+      if (st.source !== st.target) {
+        const f = this.reduce ? 1 : ease(Math.min(1, this.t / dur));
+        if (this.t < dur) { this._placePacket(st, f); this._growArrow(f); }
+        else if (!this._arrived) { this._growArrow(1); this._hidePacket(); this._arrive(st); }
+      }
       this._stepBar(Math.min(1, this.t / (dur + hold)));
       if (this.t >= dur + hold) this._completeStep();
       if (this.playing) this.raf = requestAnimationFrame(tick);
@@ -675,25 +819,34 @@ export class ArchPlayer {
 
   _appendLog() { this._markSteps(); }
 
+  /** 図の下部に重ねる字幕: いまのステップ・経路・説明(説明が無いデータは、届く先のサービスの役割で補う) */
   _caption() {
     const n = this.steps?.length || 0;
+    this.cap.classList.toggle('ap-cap-idle', !n || (this.idx === 0 && this.t === 0 && !this.playing));
+    this.cap.classList.toggle('ap-cap-done', n > 0 && this.idx >= n);
+    this.cap.style.removeProperty('--ac');
     if (!n) { this.capHead.textContent = this.arch?.title || ''; this.capDesc.textContent = 'ステップがありません。'; return; }
     if (this.idx >= n) {
-      this.capHead.textContent = `完了 · 全${n}ステップ`;
-      this.capDesc.textContent = '↺ リセットでもう一度再生できます。';
+      this.capHead.textContent = `✓ 完了 · 全${n}ステップ`;
+      this.capDesc.textContent = '通った経路は図に残っています。↺ でもう一度、右の一覧から任意のステップへ移動できます。';
       return;
     }
     if (this.idx === 0 && this.t === 0 && !this.playing) {
-      this.capHead.textContent = this.arch.title || '通信フロー';
-      this.capDesc.textContent = `▶ 再生で ${n} ステップの通信の流れを順に表示します。`;
+      this.capHead.textContent = `▶ ${n} ステップの流れ`;
+      this.capDesc.textContent = '再生すると、リクエストが各サービスを順に通り、届いた先のサービスが何をするかを表示します。';
       return;
     }
     const st = this.steps[this.idx];
+    this.cap.style.setProperty('--ac', st.edge_color || DEF_EDGE);
     this.capHead.textContent = '';
-    this.capHead.append(h('span', 'ap-cap-step', `STEP ${this.idx + 1}/${n}`), ` · ${st.title || ''} `);
-    if (st.operation) this.capHead.append(h('span', 'ap-cap-op', `[${st.operation}]`));
-    const route = st.source === st.target ? `${this._name(st.source)} 内で処理` : `${this._name(st.source)} → ${this._name(st.target)}`;
-    this.capDesc.textContent = st.description ? `${route} — ${st.description}` : route;
+    this.capHead.append(h('span', 'ap-cap-step', `${this.idx + 1}/${n}`), h('b', 'ap-cap-title', st.title || ''));
+    if (st.operation) this.capHead.append(h('span', 'ap-cap-op', st.operation));
+    const tgt = this.nodeMap.get(st.target);
+    const route = st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
+    this.capDesc.textContent = '';
+    this.capDesc.append(h('span', 'ap-cap-route', route));
+    const desc = st.description || (tgt?.description ? `${tgt.name}：${tgt.description}` : '');
+    if (desc) this.capDesc.append(h('span', 'ap-cap-text', desc));
   }
 
   _syncSpeed() { if (this.speedSel) this.speedSel.value = String(this.speed); }

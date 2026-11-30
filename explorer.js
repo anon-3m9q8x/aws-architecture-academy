@@ -3,7 +3,7 @@ import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261127j";
+import { ArchPlayer } from "./arch-player.js?v=20261130a";
 import { sceneToArch, prepArch } from "./arch-adapter.js?v=20261127c";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
@@ -517,7 +517,7 @@ function openDetail(s) {
     curAnim = k;
     pick.querySelectorAll(".ex-anim").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === k)));
     animSlide();
-    if (!player) player = new ArchPlayer(stage, { meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
+    if (!player) player = new ArchPlayer(stage, { autoView: true, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
     player.load(a.arch ? a.scene() : toArch(a.scene()), { autoplay: auto });
     animNote.textContent = a.key === "auto"
       ? "利用者側から奥へ、連携を一連の流れとして再生します。つなぐ前に必要な設定は「＋」のチップで、IAM・KMS・監視などはあとから追加する機能として登場します。ノードをタップするとそのサービスの解説へ移動します。"
