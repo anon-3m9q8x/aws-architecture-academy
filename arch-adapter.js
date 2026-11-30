@@ -42,6 +42,8 @@ export function sceneToArch(sc, desc = () => "") {
       title: t.label || k.op, operation: chips || k.op,
       description: t.narration || "", duration_ms: Math.max(1200, Math.min(2600, t.dur || 1900)),
       packet_color: k.p, edge_color: k.e,
+      // 状態変化は明示的な状態(t.state)を優先し、無い古い教材だけラベルから判断する。復旧で異常を解除する
+      states: t.type === "healthChange" ? [{ node: src, state: t.state || (/unhealthy|異常|停止|障害|失敗/.test(t.label || "") ? "unhealthy" : "running") }] : [],
     });
   });
   const extra_connections = (sc.edges || [])
@@ -58,5 +60,75 @@ export function prepArch(a, desc = () => "") {
     ...a,
     nodes: a.nodes.map((n) => ({ ...n, description: n.description || desc(n.svc) || "" })),
     extra_connections: (a.extra_connections || []).map((c) => ({ ...c, kind: NOTE_KEYS[c.kind] || c.kind })),
+  };
+}
+
+/* ---------- レビュー済みシナリオ(data/scenes/*.js、スキーマは data/scenes/SCHEMA.md) ---------- */
+// 接続の種類ごとの色と名前(凡例にも使う)
+export const EDGE_KIND = {
+  request: { label: "リクエスト", p: "#ffb347", e: "#ed922b" },
+  response: { label: "応答", p: "#7cc8ff", e: "#3a9ad9" },
+  event: { label: "イベント", p: "#f7a1cf", e: "#d9468f" },
+  poll: { label: "ポーリング(取りに行く)", p: "#c9a2ff", e: "#8b5cf6" },
+  metric: { label: "メトリクス・監視", p: "#5fe0d0", e: "#0f9f8f" },
+  control: { label: "制御(管理操作)", p: "#a8b3c4", e: "#526178" },
+  replication: { label: "レプリケーション", p: "#7be0a6", e: "#16a34a" },
+  association: { label: "論理的な関係(通信なし)", p: "#9ca3af", e: "#9ca3af" },
+};
+
+/** シナリオの整合性を検査する。問題の一覧(文字列)を返す。空なら OK */
+export function validateScene(sc) {
+  const errs = [];
+  const nodes = new Map((sc.nodes || []).map((n) => [n.id, n]));
+  const edges = new Map((sc.edges || []).map((e) => [e.id, e]));
+  const mkeys = new Set((sc.metrics || []).map((m) => m.key));
+  for (const e of sc.edges || []) {
+    if (!nodes.has(e.from) || !nodes.has(e.to)) errs.push(`edge ${e.id}: 未定義のノード`);
+    if (!EDGE_KIND[e.kind]) errs.push(`edge ${e.id}: 種類 ${e.kind} が不正`);
+  }
+  const state = new Map((sc.nodes || []).map((n) => [n.id, n.state || "running"]));
+  (sc.steps || []).forEach((st, i) => {
+    const at = `step ${i + 1}`;
+    if (st.edge) {
+      const e = edges.get(st.edge);
+      if (!e) errs.push(`${at}: 未定義の edge ${st.edge}`);
+      else if (e.kind === "association") errs.push(`${at}: association(論理関係)に通信を流している`);
+    } else if (!nodes.has(st.node)) errs.push(`${at}: edge も node も無い`);
+    for (const c of st.states || []) {
+      if (!nodes.has(c.node)) errs.push(`${at}: states の未定義ノード ${c.node}`);
+      else state.set(c.node, c.state);
+    }
+    for (const m of st.metrics || []) if (!mkeys.has(m.key)) errs.push(`${at}: 未定義のメトリクス ${m.key}`);
+  });
+  for (const [id, s] of state) if (s === "unhealthy") errs.push(`ノード ${id} の異常状態が最後まで解除されていない`);
+  return errs;
+}
+
+/** シナリオ → プレーヤー形式。通信は定義した edge の向きにだけ流す */
+export function sceneToPlayer(sc, desc = () => "") {
+  const edges = new Map((sc.edges || []).map((e) => [e.id, e]));
+  const steps = (sc.steps || []).map((st, i) => {
+    const e = st.edge ? edges.get(st.edge) : null;
+    const k = EDGE_KIND[e?.kind] || EDGE_KIND.control;
+    const src = e ? e.from : st.node;
+    const tgt = e ? e.to : st.node;
+    return {
+      order: i + 1, source: src, target: tgt, title: st.title || "", operation: st.operation || (e?.protocol || ""),
+      description: st.description || "", duration_ms: st.duration_ms || 1600,
+      packet_color: e ? k.p : "#c9a2ff", edge_color: e ? k.e : "#9b6bea", kind: e?.kind || "process",
+      states: st.states || [], metrics: st.metrics || [], badge: st.badge || null, why: e?.why || "", requirements: e?.requirements || "",
+    };
+  });
+  return {
+    id: sc.id, title: sc.title, canvas: sc.canvas || { width: 900, height: 480 }, zones: sc.zones || [],
+    nodes: (sc.nodes || []).map((n) => ({ ...n, description: n.description || desc(n.svc) || "" })),
+    steps,
+    // 通信しない論理的な関係は点線で描くだけ。通信する edge は基本の線として全部描く
+    links: (sc.edges || []).filter((e) => e.kind !== "association").map((e) => [e.from, e.to]),
+    extra_connections: (sc.edges || []).filter((e) => e.kind === "association").map((e) => ({ source: e.from, target: e.to, kind: "論理的な関係", label: e.why || "" })),
+    metrics: sc.metrics || [],
+    kinds: [...new Set((sc.edges || []).map((e) => e.kind))].filter((k) => EDGE_KIND[k]),
+    notes: [sc.objective, ...(sc.assumptions || []).map((a) => `前提: ${a}`)].filter(Boolean),
+    reviewed: sc.reviewed, sources: sc.sources || [],
   };
 }

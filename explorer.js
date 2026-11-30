@@ -3,8 +3,9 @@ import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261130d";
-import { sceneToArch, prepArch } from "./arch-adapter.js?v=20261127c";
+import { ArchPlayer } from "./arch-player.js?v=20261130e";
+import { sceneToArch, prepArch, sceneToPlayer, EDGE_KIND } from "./arch-adapter.js?v=20261130e";
+import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261130e";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
@@ -401,9 +402,12 @@ function section(id, title, eyebrow) {
 function animsFor(s) {
   const list = [];
   const rels = relsOf(s.id);
-  // 資料(サービス間通信アニメーション)の構成に登場するサービスは、その構成を先頭に置く
+  // 公式ドキュメントと照合したレビュー済みシナリオ(仕組み・状態・異常と復旧まで描く)を最優先で先頭に
+  REVIEWED.filter((sc) => sc.services.includes(s.id)).forEach((sc) => list.push({ key: "rv-" + sc.id, label: `✓ 仕組み: ${sc.title.replace(/[:：].*$/, "")}`, arch: true, reviewed: sc, scene: () => sceneToPlayer(sc, svcDesc) }));
+  // 資料(サービス間通信アニメーション)の構成に登場するサービスは、その構成を次に置く
   ARCHITECTURES.filter((a) => a.nodes.some((n) => n.svc === s.id)).forEach((a) => list.push({ key: "arch-" + a.id, label: `通信: ${a.title}`, arch: true, scene: () => prepArch(a, svcDesc) }));
-  if (rels.length) list.push({ key: "auto", label: `${s.name} の連携`, scene: () => serviceScene(s, rels, metaOf) });
+  // 関連データから自動で並べた参考図(実際の通信経路とは限らない)
+  if (rels.length) list.push({ key: "auto", label: `${s.name} の連携(参考図)`, scene: () => serviceScene(s, rels, metaOf) });
   scenes.filter((sc) => sc.nodes.some((n) => n.svc === s.id)).forEach((sc) => list.push({ key: sc.id, label: sc.title, scene: () => sc }));
   patternsOf(s.id).forEach((p) => list.push({ key: "pt-" + p.id, label: `${p.id} ${p.t}`, scene: () => patternScene(p, metaOf), pattern: p }));
   BUILD.filter((pb) => Object.keys(pb.layout).includes(s.id)).forEach((pb) => list.push({ key: pb.id, label: `構築: ${pb.title}`, scene: () => problemScene(pb, metaOf), pb }));
@@ -517,10 +521,25 @@ function openDetail(s) {
     curAnim = k;
     pick.querySelectorAll(".ex-anim").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === k)));
     animSlide();
-    if (!player) player = new ArchPlayer(stage, { autoView: true, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
+    if (!player) player = new ArchPlayer(stage, { autoView: true, kinds: EDGE_KIND, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
     player.load(a.arch ? a.scene() : toArch(a.scene()), { autoplay: auto });
+    if (a.reviewed) {
+      const r = a.reviewed;
+      animNote.textContent = "";
+      const box = el("span", "ap-reviewed");
+      box.append(el("b", "", `✓ 公式ドキュメントと照合済み(${r.reviewed})`), el("span", "", r.objective || ""));
+      (r.sources || []).forEach((src) => {
+        const l = el("a", "", `${src.title} ↗`);
+        l.href = src.url;
+        l.target = "_blank";
+        l.rel = "noopener noreferrer";
+        box.append(l);
+      });
+      animNote.append(box);
+      return;
+    }
     animNote.textContent = a.key === "auto"
-      ? "利用者側から奥へ、連携を一連の流れとして再生します。つなぐ前に必要な設定は「＋」のチップで、IAM・KMS・監視などはあとから追加する機能として登場します。ノードをタップするとそのサービスの解説へ移動します。"
+      ? "【参考図】関連データから自動で並べた図で、実際の通信経路や向きとは限りません。仕組みは「✓ 仕組み」や「通信:」の教材で確認してください。利用者側から奥へ、連携を一連の流れとして再生します。つなぐ前に必要な設定は「＋」のチップで、IAM・KMS・監視などはあとから追加する機能として登場します。ノードをタップするとそのサービスの解説へ移動します。"
       : a.arch ? "実際の通信の順番どおりに、送信元から宛先へパケットが移動します。ステップで 1 つずつ進められ、ノードを押すと役割を確認できます。"
       : a.pb ? `構築問題「${a.pb.title}」の模範解答の動きです。`
       : a.pattern ? `SAP 設計パターン ${a.pattern.id}: ${a.pattern.why}` : (a.scene().rule || "");
