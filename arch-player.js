@@ -239,6 +239,8 @@ export class ArchPlayer {
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     this.titleEl.textContent = this.arch.title || '通信フロー';
     this.hasState = nodes.some((n) => n.state) || this.steps.some((s) => s.states && s.states.length);
+    // 状態のバッジは、初期状態を持つか途中で状態が変わるノードにだけ付ける
+    this.stateNodes = new Set([...nodes.filter((n) => n.state).map((n) => n.id), ...this.steps.flatMap((s) => (s.states || []).map((c) => c.node))]);
     this._renderSvg();
     this._renderMetrics();
     this._renderNotes();
@@ -413,7 +415,7 @@ export class ArchPlayer {
         const s1 = this.nodeMap.get(ids[i - 1]), t1 = this.nodeMap.get(ids[i]);
         if (!s1 || !t1) continue;
         const [p, q] = this._clipSeg(s1, t1);
-        el('line', { x1: p.x, y1: p.y, x2: q.x, y2: q.y, class: 'ap-link' }, ll);
+        el('line', { x1: p.x, y1: p.y, x2: q.x, y2: q.y, class: 'ap-link', 'data-a': ids[i - 1], 'data-b': ids[i] }, ll);
       }
     }
     this.arrowLayer = el('g', { class: 'ap-arrows' }, svg);
@@ -443,7 +445,7 @@ export class ArchPlayer {
         t.textContent = l;
       });
       // 状態(稼働中・起動中・異常 など)のバッジ。状態を持つシナリオだけ表示
-      if (this.hasState) {
+      if (this.hasState && this.stateNodes.has(n.id)) {
         const sg = el('g', { class: 'ap-state', transform: `translate(0,${b.h / 2})` }, g);
         el('rect', { x: -30, y: -9, width: 60, height: 18, rx: 9 }, sg);
         n._stText = el('text', { x: 0, y: 0.5, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, sg);
@@ -529,6 +531,10 @@ export class ArchPlayer {
       const n = this.nodeMap.get(id);
       if (n && n._stText) n._stText.textContent = STATE_LABEL[s] ?? s ?? '';
     }
+    // 図に無い(未作成・終了済み)ノードにつながる線は隠す
+    const gone = new Set([...state].filter(([, v]) => v === 'absent').map(([k]) => k));
+    for (const ln of this.svg.querySelectorAll('.ap-link, .ap-arrow-done')) ln.style.display = gone.has(ln.dataset.a) || gone.has(ln.dataset.b) ? 'none' : '';
+    this._absent = gone;
     this._metricVals = met;
     this._paintMetrics(flash ? changed : new Set());
   }
@@ -646,7 +652,7 @@ export class ArchPlayer {
     if (st.source === st.target) return null;
     const color = st.edge_color || DEF_EDGE;
     const mk = this._marker(color);
-    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done') }, this.arrowLayer);
+    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done'), 'data-a': st.source, 'data-b': st.target }, this.arrowLayer);
     g.style.setProperty('--ac', color);
     const segs = this._segments(st);
     const total = segs.reduce((s, x) => s + x.len, 0) || 1;
@@ -845,7 +851,8 @@ export class ArchPlayer {
     const k = this.idx;
     if (this._curArrow) this._curArrow.remove();
     this._curArrow = null;
-    this._drawArrow(this.steps[k], false);
+    const done = this._drawArrow(this.steps[k], false);
+    if (done && this._absent && (this._absent.has(done.dataset.a) || this._absent.has(done.dataset.b))) done.style.display = 'none';
     this._appendLog(k);
     this.idx++;
     this.t = 0;

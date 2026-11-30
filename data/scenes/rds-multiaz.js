@@ -1,0 +1,52 @@
+export const SCENE = {
+  id: "rds-multiaz",
+  services: ["rds"],
+  title: "RDS Multi-AZ：同期スタンバイと自動フェイルオーバー",
+  objective: "Multi-AZ DB インスタンスが同期レプリケーションと DNS 切り替えでどう障害に耐えるかを理解する。",
+  assumptions: [
+    "スタンバイ 1 台の Multi-AZ DB インスタンス配置(Multi-AZ DB クラスターではない)",
+    "障害検知やフェイルオーバーにかかる時間は省略",
+    "アプリの再接続処理(リトライ)は実装済みとする",
+  ],
+  reviewed: "2026-11-30",
+  sources: [
+    { title: "Amazon RDS ユーザーガイド: Multi-AZ DB インスタンスのデプロイ", url: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html" },
+    { title: "Amazon RDS ユーザーガイド", url: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { x: 200, y: 50, width: 680, height: 410, label: "VPC" },
+    { x: 420, y: 80, width: 440, height: 150, label: "Availability Zone A" },
+    { x: 420, y: 280, width: 440, height: 150, label: "Availability Zone B" },
+  ],
+  nodes: [
+    { id: "app", name: "アプリ (EC2)", svc: "ec2", x: 100, y: 255, description: "DB エンドポイント名で接続するアプリ" },
+    { id: "ep", name: "DB エンドポイント", svc: "rds", x: 300, y: 255, description: "DNS 名。CNAME が現在のプライマリを指す" },
+    { id: "a", name: "DB インスタンス A", svc: "rds", x: 560, y: 155, description: "最初のプライマリ。読み書きを処理する", state: "running" },
+    { id: "b", name: "DB インスタンス B", svc: "rds", x: 560, y: 355, description: "別 AZ の同期スタンバイ。通常は読み取りにも使えない", state: "standby" },
+  ],
+  edges: [
+    { id: "app-ep", from: "app", to: "ep", kind: "request", protocol: "DNS / SQL", why: "アプリは IP ではなくエンドポイント名で DB に接続する", requirements: "SG で DB ポートへの接続を許可" },
+    { id: "ep-a", from: "ep", to: "a", kind: "request", protocol: "SQL", why: "エンドポイントの CNAME がプライマリ A を指している" },
+    { id: "ep-b", from: "ep", to: "b", kind: "request", protocol: "SQL", why: "フェイルオーバー後は CNAME が B を指す" },
+    { id: "a-b", from: "a", to: "b", kind: "replication", protocol: "同期", why: "A への書き込みを別 AZ のスタンバイへ同期的に複製する" },
+    { id: "b-a", from: "b", to: "a", kind: "replication", protocol: "同期", why: "新プライマリ B から新スタンバイ A へ同期的に複製する" },
+  ],
+  metrics: [
+    { key: "standby", label: "同期中のスタンバイ", initial: 1, unit: "台" },
+    { key: "failovers", label: "フェイルオーバー回数", initial: 0, unit: "回" },
+  ],
+  steps: [
+    { edge: "app-ep", title: "エンドポイントへ接続", operation: "DNS", description: "アプリは DB エンドポイントの DNS 名で接続します。この名前は CNAME で現在のプライマリを指すため、アプリはどのインスタンスがプライマリかを知らなくても接続できます。" },
+    { edge: "ep-a", title: "プライマリへ書き込み", operation: "INSERT", badge: "ok", description: "CNAME が指すプライマリ A が SQL を受け取り、書き込みを処理します。Multi-AZ DB インスタンスでは、読み取りも書き込みもこのプライマリ 1 台だけが担当します。" },
+    { edge: "a-b", title: "スタンバイへ同期複製", operation: "同期", badge: "ok", description: "書き込みは別 AZ のスタンバイ B へ同期的に複製されます。両方に記録されてから書き込みが完了するので、AZ 障害が起きてもコミット済みのデータを失わずに済みます。" },
+    { node: "b", title: "スタンバイは読めない", operation: "待機", badge: "deny", description: "スタンバイ B は障害に備えて待機するだけで、読み取りの接続先には使えません。読み取りを増やしたいときは、非同期で複製するリードレプリカという別の仕組みを使います。" },
+    { node: "a", title: "プライマリ障害", operation: "障害", badge: "fail", states: [{ node: "a", state: "unhealthy" }], metrics: [{ key: "standby", op: "set", value: 0 }], description: "AZ A の障害などでプライマリ A が応答しなくなりました。RDS はこの異常を自動で検知し、人の操作を待たずにフェイルオーバーを開始します。この間、書き込みは一時的にできません。" },
+    { node: "b", title: "スタンバイを昇格", operation: "昇格", badge: "ok", states: [{ node: "b", state: "running" }], metrics: [{ key: "failovers", op: "add", value: 1 }], description: "スタンバイ B が新しいプライマリに昇格します。同期複製で最新のデータを持っているため、そのまま読み書きを引き継げます。データを別の場所から復元する必要はありません。" },
+    { node: "ep", title: "CNAME を切り替え", operation: "DNS 更新", badge: "ok", description: "RDS は DB エンドポイントの CNAME を新プライマリ B に向け直します。エンドポイント名そのものは変わらないので、アプリの接続設定を書き換える必要はありません。" },
+    { edge: "app-ep", title: "同じ名前で再接続", operation: "再接続", badge: "retry", description: "切り替え中は既存の接続が切れるため、アプリは同じエンドポイント名で再接続します。DNS を引き直すと、今度は新しいプライマリ B のアドレスが返ります。DNS をキャッシュし続けないことが大切です。" },
+    { edge: "ep-b", title: "新プライマリへ書き込み", operation: "INSERT", badge: "ok", description: "再接続後の書き込みは新プライマリ B が処理します。アプリから見ると、短い中断のあと同じエンドポイントで処理が再開されたことになります。ただしこの時点では、まだスタンバイがありません。" },
+    { node: "a", title: "新スタンバイを作成", operation: "復旧", states: [{ node: "a", state: "standby" }], description: "RDS は AZ A 側に新しいスタンバイを用意します。役割が入れ替わり、今度は B がプライマリ、A がスタンバイという構成で冗長性を取り戻します。元の役割に自動で戻すわけではありません。" },
+    { edge: "b-a", title: "同期複製を再開", operation: "同期", badge: "ok", metrics: [{ key: "standby", op: "set", value: 1 }], description: "新プライマリ B から新スタンバイ A への同期レプリケーションが始まりました。これで再び、どちらかの AZ が止まってもフェイルオーバーできる状態に戻ります。" },
+  ],
+};
