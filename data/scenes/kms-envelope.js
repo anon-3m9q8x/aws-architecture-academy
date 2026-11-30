@@ -1,0 +1,67 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "kms-envelope",
+  services: ["kms", "s3"],
+  title: "KMS：エンベロープ暗号化(GenerateDataKey と Decrypt)",
+  objective: "KMS キーは KMS の外に出ず、データ本体も KMS に送らないこと、データはアプリが平文データキーでローカルに暗号化し、復号時は暗号化済みデータキーだけを KMS で復号するエンベロープ暗号化の流れを理解する。",
+  assumptions: [
+    "KMS キーは対称暗号化キー(カスタマーマネージドキー)。アプリはクライアント側で AES-256-GCM により暗号化する",
+    "アプリの IAM ロールには kms:GenerateDataKey と kms:Decrypt を許可し、キーポリシーも IAM ポリシーによる許可を有効にしている",
+    "暗号化済みデータキーは暗号文と一緒に S3 のオブジェクトメタデータとして保存する例(S3 側の SSE は説明の対象外)",
+    "KMS API の呼び出しは同期の HTTPS リクエスト。利用者の操作として発生するため data plane として描き、鍵の作成・ポリシー変更などの管理操作は描かない",
+  ],
+  reviewed: "2026-11-30",
+  sources: [
+    { title: "AWS KMS デベロッパーガイド: データキー", url: "https://docs.aws.amazon.com/kms/latest/developerguide/data-keys.html" },
+    { title: "AWS KMS デベロッパーガイド: AWS KMS の概念", url: "https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html" },
+    { title: "AWS KMS デベロッパーガイド: キーポリシー", url: "https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html" },
+    { title: "AWS KMS API リファレンス: GenerateDataKey", url: "https://docs.aws.amazon.com/kms/latest/APIReference/API_GenerateDataKey.html" },
+    { title: "AWS KMS API リファレンス: Decrypt", url: "https://docs.aws.amazon.com/kms/latest/APIReference/API_Decrypt.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "region", x: 40, y: 20, width: 840, height: 450, label: "AWS Region" },
+    { kind: "group", x: 520, y: 40, width: 220, height: 150, label: "AWS KMS(KMS キーは HSM 内のみ)" },
+  ],
+  nodes: [
+    { id: "app", name: "アプリ(EC2)", svc: "ec2", x: 200, y: 240, description: "データキーを使ってデータをローカルで暗号化・復号する", states: { lifecycle: "running" } },
+    { id: "kms", name: "AWS KMS", svc: "kms", x: 630, y: 110, description: "KMS キーでデータキーを暗号化・復号する。KMS キー自体は KMS の外に出ない", states: { status: "available" } },
+    { id: "s3", name: "S3 バケット", svc: "s3", x: 630, y: 380, description: "暗号文と暗号化済みデータキーを保存する", states: { status: "available" } },
+  ],
+  edges: [
+    { id: "app-kms", from: "app", to: "kms", kind: "request", mode: "sync", plane: "data", protocol: "HTTPS (KMS API)", why: "データキーの生成・復号を KMS に依頼する。送るのはキー ID や暗号化済みデータキーだけでデータ本体は送らない", requirements: "キーポリシーと IAM ポリシーで kms:GenerateDataKey / kms:Decrypt が許可されていること" },
+    { id: "kms-app", from: "kms", to: "app", kind: "response", mode: "sync", plane: "data", protocol: "HTTPS", why: "データキー(平文・暗号化済み)を返す" },
+    { id: "app-s3", from: "app", to: "s3", kind: "request", mode: "sync", plane: "data", protocol: "HTTPS", why: "暗号文と暗号化済みデータキーを保存・取得する" },
+    { id: "s3-app", from: "s3", to: "app", kind: "response", mode: "sync", plane: "data", protocol: "HTTPS", why: "保存済みの暗号文と暗号化済みデータキーを返す" },
+  ],
+  metrics: [
+    { key: "plainKey", label: "メモリ上の平文データキー", initial: 0, unit: "個", min: 0 },
+    { key: "kmsCalls", label: "KMS API 呼び出し", initial: 0, unit: "回", min: 0 },
+    { key: "dataToKms", label: "KMS に送ったデータ本体", initial: 0, unit: "バイト", min: 0, max: 0 },
+    { key: "keyExported", label: "KMS の外に出た KMS キー", initial: 0, unit: "個", min: 0, max: 0 },
+  ],
+  steps: [
+    { edge: "app-kms", title: "GenerateDataKey を呼ぶ", operation: "GenerateDataKey", description: "アプリが KMS キーの ID と KeySpec=AES_256 を指定して GenerateDataKey を呼びます。送るのはキー ID などのパラメータだけで、暗号化したいデータ本体は KMS に送りません。", metrics: [{ key: "kmsCalls", op: "add", value: 1 }] },
+    { node: "kms", process: "authorize", title: "キーポリシーと IAM を評価", operation: "kms:GenerateDataKey", badge: "allow", description: "KMS はキーポリシーと、それが有効にした IAM ポリシーを評価します。KMS キーへのアクセスは必ずキーポリシーが起点で、キーポリシーが許可しなければ IAM ポリシーだけでは使えません。" },
+    { node: "kms", process: "encrypt", title: "データキーを生成・暗号化", operation: "Generate + Encrypt", description: "KMS は一意のデータキーを生成し、その写しを KMS キーで暗号化します。KMS キーは HSM の中で使われるだけで、平文のまま KMS の外に出ることはありません。" },
+    { edge: "kms-app", title: "2 種類のデータキー", operation: "Plaintext + CiphertextBlob", badge: "ok", description: "KMS は平文のデータキーと、暗号化済みのデータキーの両方を返します。KMS はデータキーを保存も管理もしないので、暗号化済みデータキーはアプリ側で暗号文と一緒に保管する必要があります。", metrics: [{ key: "plainKey", op: "add", value: 1 }] },
+    { node: "app", process: "encrypt", title: "データをローカルで暗号化", operation: "AES-256-GCM", description: "アプリは平文データキーでデータを自分のメモリ内で暗号化します。大きなデータでも KMS に送る必要がなく、KMS の 4 KB の入力上限やネットワークの往復に縛られないのがエンベロープ暗号化の利点です。" },
+    { node: "app", process: "process", title: "平文データキーを破棄", operation: "Discard key", badge: "ok", description: "暗号化が終わったら、平文データキーはできるだけ早くメモリから消去します。手元に残るのは暗号化済みデータキーだけなので、それが漏れても KMS で復号する許可がなければデータは読めません。", metrics: [{ key: "plainKey", op: "add", value: -1 }] },
+    { edge: "app-s3", title: "暗号文と鍵を保存", operation: "PutObject", description: "アプリは暗号文と暗号化済みデータキーを一緒に S3 へ保存します。鍵とデータを同じ場所に置いても、データキーは KMS キーで暗号化されているので安全です。これがエンベロープ(封筒)の意味です。" },
+    { edge: "app-s3", title: "復号のため取得", operation: "GetObject", description: "後でデータを読むとき、アプリは S3 からオブジェクトを取得します。この時点のアプリはデータキーを持っていないので、まず暗号化済みデータキーを KMS で復号してもらう必要があります。" },
+    { edge: "s3-app", title: "暗号文と暗号化済み鍵", operation: "200 OK", description: "S3 は暗号文と、メタデータに保存した暗号化済みデータキーを返します。どちらも暗号化されたままで、アプリにも S3 にも、この段階では平文のデータや平文のデータキーはありません。" },
+    { edge: "app-kms", title: "データキーだけを Decrypt", operation: "Decrypt", description: "アプリは暗号化済みデータキー(CiphertextBlob)だけを KMS に送って Decrypt を呼びます。データ本体は送りません。対称キーの暗号文には KMS キーの情報が含まれるため、キー ID は省略できます。", metrics: [{ key: "kmsCalls", op: "add", value: 1 }] },
+    { node: "kms", process: "authorize", title: "Decrypt の許可を評価", operation: "kms:Decrypt", badge: "allow", description: "KMS は再びキーポリシーと IAM ポリシーを評価し、kms:Decrypt が許可されているかを確かめます。暗号化の許可と復号の許可は別のアクションなので、暗号化だけできるロールも作れます。" },
+    { edge: "kms-app", title: "平文データキーを返す", operation: "Plaintext", badge: "ok", description: "KMS は HSM の中で KMS キーを使ってデータキーを復号し、平文データキーだけをアプリに返します。KMS キー自体はこの往復でも一度も KMS の外に出ていません。", metrics: [{ key: "plainKey", op: "add", value: 1 }] },
+    { node: "app", process: "decrypt", title: "データを復号して破棄", operation: "AES-256-GCM", badge: "ok", description: "アプリは平文データキーで暗号文をローカルに復号し、使い終わった平文データキーをすぐに破棄します。KMS が扱ったのはデータキーだけで、データ本体は一度も KMS を通っていません。", metrics: [{ key: "plainKey", op: "add", value: -1 }] },
+  ],
+  assertions: {
+    final: {
+      states: [
+        { node: "kms", axis: "status", state: "available" },
+        { node: "app", axis: "lifecycle", state: "running" },
+      ],
+      metrics: { plainKey: 0, kmsCalls: 2, dataToKms: 0, keyExported: 0 },
+    },
+  },
+};

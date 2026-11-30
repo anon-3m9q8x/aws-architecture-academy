@@ -1,0 +1,65 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "tgw-routing",
+  services: ["tgw", "vpc"],
+  title: "Transit Gateway：関連付け・伝播と戻りルート",
+  objective: "VPC アタッチメントを TGW ルートテーブルに関連付け・伝播すると転送先が決まること、送信元 VPC のルートテーブルで TGW へ向けた通信が相手 VPC へ届いても、相手側に戻りルートが無いと片道になることを理解する。",
+  assumptions: [
+    "同じリージョン・同じアカウントの VPC A(10.1.0.0/16)と VPC B(10.2.0.0/16)を 1 つの TGW に接続する",
+    "両方の VPC アタッチメントを同じ TGW ルートテーブルに関連付け、両方からルートを伝播している(既定のルートテーブルの関連付け・伝播と同じ構成)",
+    "VPC 側のルートテーブルには TGW への静的ルートを手動で追加する必要がある(TGW から VPC へは自動で伝播されない)",
+    "セキュリティグループ・ネットワーク ACL は通信を許可している前提で省略。TCP の応答を「戻り」として描く",
+  ],
+  reviewed: "2026-11-30",
+  sources: [
+    { title: "Amazon VPC Transit Gateways: Transit Gateway の仕組み", url: "https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html" },
+    { title: "Amazon VPC Transit Gateways: Transit Gateway のルートテーブル", url: "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html" },
+    { title: "Amazon VPC Transit Gateways: Transit Gateway の VPC アタッチメント", url: "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html" },
+    { title: "Amazon VPC ユーザーガイド: ルートテーブルを設定する", url: "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "region", x: 20, y: 30, width: 860, height: 430, label: "AWS Region" },
+    { kind: "vpc", x: 40, y: 110, width: 220, height: 240, label: "VPC A 10.1.0.0/16" },
+    { kind: "vpc", x: 640, y: 110, width: 220, height: 240, label: "VPC B 10.2.0.0/16" },
+  ],
+  internalView: { kind: "route", title: "VPC と TGW のルートテーブル(論理モデル)" },
+  nodes: [
+    { id: "a", name: "EC2 A 10.1.0.10", svc: "ec2", x: 150, y: 230, description: "VPC A のアプリ。VPC B のサーバーへ接続する", states: { lifecycle: "running" } },
+    { id: "tgw", name: "Transit Gateway", svc: "tgw", x: 450, y: 230, description: "アタッチメント間でパケットを転送するリージョンのルーター。転送先は TGW ルートテーブルで決まる", states: { status: "available" } },
+    { id: "b", name: "EC2 B 10.2.0.20", svc: "ec2", x: 750, y: 230, description: "VPC B のサーバー。応答を VPC A へ返す", states: { lifecycle: "running" } },
+  ],
+  edges: [
+    { id: "a-tgw", from: "a", to: "tgw", kind: "request", mode: "sync", plane: "data", protocol: "TCP(attach-A 経由)", why: "VPC A のルート 10.2.0.0/16 → TGW に従い、アタッチメントを通って TGW へ送る", requirements: "VPC A のサブネットのルートテーブルに 10.2.0.0/16 → tgw を追加" },
+    { id: "tgw-b", from: "tgw", to: "b", kind: "request", mode: "sync", plane: "data", protocol: "TCP(attach-B 経由)", why: "TGW ルートテーブルで 10.2.0.0/16 → attach-B が選ばれ、VPC B へ転送する", requirements: "attach-B からのルートが TGW ルートテーブルへ伝播している" },
+    { id: "b-tgw", from: "b", to: "tgw", kind: "response", mode: "sync", plane: "data", protocol: "TCP 応答", why: "VPC B の戻りルート 10.1.0.0/16 → TGW に従い、応答を TGW へ送る", requirements: "VPC B のサブネットのルートテーブルに 10.1.0.0/16 → tgw を追加" },
+    { id: "tgw-a", from: "tgw", to: "a", kind: "response", mode: "sync", plane: "data", protocol: "TCP 応答", why: "TGW ルートテーブルで 10.1.0.0/16 → attach-A が選ばれ、VPC A へ戻す", requirements: "attach-A からのルートが TGW ルートテーブルへ伝播している" },
+  ],
+  metrics: [
+    { key: "dropped", label: "破棄されたパケット", initial: 0, unit: "件", min: 0 },
+    { key: "roundtrip", label: "往復が成立した通信", initial: 0, unit: "件", min: 0 },
+  ],
+  steps: [
+    { node: "tgw", process: "register", title: "アタッチメントを関連付け", operation: "関連付け", badge: "ok", description: "VPC A と VPC B のアタッチメントを TGW ルートテーブルに関連付けます。関連付けは「そのアタッチメントから入ったパケットを、どのルートテーブルで転送先を決めるか」を指定するものです。", internal: [{ op: "table", id: "tgw-rtb", routes: [] }] },
+    { node: "tgw", process: "process", title: "ルートを伝播", operation: "伝播", badge: "ok", description: "両方のアタッチメントからルートを伝播すると、VPC の CIDR が TGW ルートテーブルに自動で入ります。10.1.0.0/16 は attach-A、10.2.0.0/16 は attach-B が転送先になります。", internal: [{ op: "table", id: "tgw-rtb", routes: [{ dest: "10.1.0.0/16", target: "attach-A" }, { dest: "10.2.0.0/16", target: "attach-B" }] }] },
+    { node: "a", process: "evaluate", title: "VPC A のルート", operation: "10.2/16 → tgw", description: "VPC A のサブネットのルートテーブルには、local に加えて 10.2.0.0/16 → TGW の静的ルートを追加済みです。TGW のルートは VPC 側へ自動では入らないため、手動で追加します。", internal: [{ op: "table", id: "rtb-a", routes: [{ dest: "10.1.0.0/16", target: "local" }, { dest: "10.2.0.0/16", target: "tgw-0abc" }] }] },
+    { node: "b", process: "evaluate", title: "VPC B は local だけ", operation: "戻りルートなし", badge: "deny", description: "一方、VPC B のサブネットのルートテーブルには 10.2.0.0/16 → local しかありません。VPC A への戻りのルートを追加し忘れた状態で、このまま通信を始めるとどうなるかを見ます。", internal: [{ op: "table", id: "rtb-b", routes: [{ dest: "10.2.0.0/16", target: "local" }] }] },
+    { edge: "a-tgw", title: "A から TGW へ送信", operation: "→ 10.2.0.20", description: "EC2 A が 10.2.0.20 へ接続します。VPC A のルートテーブルで最長一致を調べると 10.2.0.0/16 → TGW が選ばれ、パケットはアタッチメントを通って TGW へ送られます。", internal: [{ op: "lookup", table: "rtb-a", dest: "10.2.0.20" }, { op: "forward", target: "tgw-0abc" }] },
+    { node: "tgw", process: "evaluate", title: "TGW で転送先を決定", operation: "→ attach-B", badge: "ok", description: "パケットは attach-A から入ったので、attach-A を関連付けた TGW ルートテーブルで宛先を調べます。10.2.0.0/16 → attach-B が一致し、転送先は VPC B のアタッチメントに決まります。", internal: [{ op: "lookup", table: "tgw-rtb", dest: "10.2.0.20" }, { op: "forward", target: "attach-B" }] },
+    { edge: "tgw-b", title: "VPC B に到着", operation: "→ 10.2.0.20", badge: "ok", description: "パケットは attach-B を通って VPC B に入り、EC2 B に届きます。行きの経路はこれで成立しました。EC2 B は接続要求に応答を返そうとします。" },
+    { edge: "b-tgw", expect: "fail", title: "応答の戻りルートなし", operation: "→ 10.1.0.10", badge: "fail", metrics: [{ key: "dropped", op: "add", value: 1 }], description: "EC2 B の応答の宛先 10.1.0.10 は、VPC B のルートテーブルのどのルートにも一致しません。応答は TGW へ送られずに破棄され、通信は片道になり、EC2 A ではタイムアウトします。", internal: [{ op: "lookup", table: "rtb-b", dest: "10.1.0.10" }, { op: "drop", reason: "一致するルートなし(戻りルートの追加漏れ)" }] },
+    { node: "b", process: "process", title: "戻りルートを追加", operation: "10.1/16 → tgw", badge: "ok", description: "管理者が VPC B のサブネットのルートテーブルに 10.1.0.0/16 → TGW を追加しました。TGW 経由の通信は、両方の VPC 側と TGW 側のすべてにルートがそろって初めて往復できます。", internal: [{ op: "table", id: "rtb-b", routes: [{ dest: "10.2.0.0/16", target: "local" }, { dest: "10.1.0.0/16", target: "tgw-0abc" }] }] },
+    { edge: "b-tgw", title: "応答を TGW へ", operation: "→ 10.1.0.10", badge: "ok", description: "EC2 A が接続を再送し、EC2 B が再び応答します。今度は VPC B のルートテーブルで 10.1.0.0/16 → TGW が一致し、応答は attach-B を通って TGW へ送られます。", internal: [{ op: "lookup", table: "rtb-b", dest: "10.1.0.10" }, { op: "forward", target: "tgw-0abc" }] },
+    { node: "tgw", process: "evaluate", title: "戻り先を決定", operation: "→ attach-A", badge: "ok", description: "応答は attach-B から入ったので、attach-B を関連付けた TGW ルートテーブルで調べます。伝播された 10.1.0.0/16 → attach-A が一致し、転送先は VPC A のアタッチメントになります。", internal: [{ op: "lookup", table: "tgw-rtb", dest: "10.1.0.10" }, { op: "forward", target: "attach-A" }] },
+    { edge: "tgw-a", title: "往復が成立", operation: "→ 10.1.0.10", badge: "ok", metrics: [{ key: "roundtrip", op: "add", value: 1 }], description: "応答が attach-A を通って EC2 A に届き、往復の通信が成立しました。行きと戻りは別々にルートを調べるので、片方だけの設定では通信が成り立たないことに注意します。" },
+  ],
+  assertions: {
+    final: {
+      states: [
+        { node: "tgw", axis: "status", state: "available" },
+        { node: "b", axis: "lifecycle", state: "running" },
+      ],
+      metrics: { dropped: 1, roundtrip: 1 },
+    },
+  },
+};
