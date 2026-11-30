@@ -1,0 +1,63 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "vpce-gateway-s3",
+  services: ["vpce", "s3"],
+  title: "VPC エンドポイント(ゲートウェイ型)で S3 へ",
+  objective: "ゲートウェイ型の VPC エンドポイントはルートテーブルにプレフィックスリストのルートを追加して S3 への通信を VPC 内から届けること、エンドポイントポリシーとバケットポリシーで絞り込めることを理解する。",
+  assumptions: [
+    "扱うのはゲートウェイ型エンドポイント(S3 と DynamoDB が対象)。ENI・セキュリティグループ・プライベート DNS を使うのはインターフェイス型で、ここでは扱わない",
+    "実際のルートテーブルには宛先としてプレフィックスリスト ID(pl-xxxx、com.amazonaws.<region>.s3)が入る。内部ビューではその中の CIDR の一つ(例: 52.216.0.0/15)で代表して描く",
+    "プライベートサブネットに NAT ゲートウェイは無く、ルートテーブルは local だけから始まる",
+    "エンドポイントポリシーは reports バケットへの s3:GetObject だけを許可する例。セキュリティグループ・NACL は許可している前提",
+  ],
+  reviewed: "2026-11-30",
+  sources: [
+    { title: "AWS PrivateLink: ゲートウェイ VPC エンドポイント", url: "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html" },
+    { title: "AWS PrivateLink: Amazon S3 のゲートウェイエンドポイント", url: "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html" },
+    { title: "AWS PrivateLink: エンドポイントポリシーを使用して VPC エンドポイントへのアクセスを制御する", url: "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html" },
+    { title: "Amazon S3 ユーザーガイド: バケットポリシーを使用して VPC エンドポイントからのアクセスを制御する", url: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "region", x: 20, y: 30, width: 865, height: 440, label: "AWS Region" },
+    { kind: "vpc", x: 40, y: 80, width: 500, height: 370, label: "VPC 10.0.0.0/16" },
+    { kind: "subnet", x: 60, y: 160, width: 230, height: 270, label: "Private subnet" },
+  ],
+  internalView: { kind: "route", title: "ルートテーブル(論理モデル)" },
+  nodes: [
+    { id: "ec2", name: "EC2 アプリ", svc: "ec2", x: 175, y: 290, description: "プライベートサブネットのアプリ。パブリック IP も NAT も持たない", states: { lifecycle: "running" } },
+    { id: "vpce", name: "ゲートウェイエンドポイント", svc: "vpce", x: 440, y: 290, description: "ルートテーブルのターゲットになる。ENI や IP アドレスは持たない", states: { status: "pending" } },
+    { id: "s3", name: "S3 バケット reports", svc: "s3", x: 730, y: 290, description: "リージョンの S3。バケットポリシーで aws:SourceVpce を条件にできる", states: { status: "available" } },
+  ],
+  edges: [
+    { id: "ec2-vpce", from: "ec2", to: "vpce", kind: "request", protocol: "HTTPS", why: "S3 のプレフィックスリスト宛てのルートのターゲットがエンドポイント", requirements: "サブネットのルートテーブルにエンドポイントのルートがある" },
+    { id: "vpce-s3", from: "vpce", to: "s3", kind: "request", protocol: "HTTPS", why: "インターネットを経由せずに同じリージョンの S3 へ届ける", requirements: "エンドポイントポリシーで許可されている" },
+    { id: "s3-vpce", from: "s3", to: "vpce", kind: "response", protocol: "HTTPS", why: "応答はエンドポイント経由で戻る" },
+    { id: "vpce-ec2", from: "vpce", to: "ec2", kind: "response", protocol: "HTTPS", why: "応答がアプリに届く" },
+  ],
+  metrics: [
+    { key: "dropped", label: "ルートなしで破棄", initial: 0, unit: "件", min: 0 },
+    { key: "denied", label: "ポリシーで拒否", initial: 0, unit: "件", min: 0 },
+    { key: "ok", label: "成功", initial: 0, unit: "件", min: 0 },
+  ],
+  steps: [
+    { node: "ec2", process: "block", title: "S3 へのルートなし", operation: "52.216.10.5", badge: "deny", metrics: [{ key: "dropped", op: "add", value: 1 }], description: "アプリが S3 のパブリックアドレスへ接続しようとしますが、ルートテーブルには local しかなく一致するルートがありません。NAT も IGW も無いので、パケットは破棄されてタイムアウトします。", internal: [{ op: "table", id: "rtb-private", routes: [{ dest: "10.0.0.0/16", target: "local" }] }, { op: "lookup", table: "rtb-private", dest: "52.216.10.5" }, { op: "drop", reason: "一致するルートなし" }] },
+    { node: "vpce", process: "process", title: "エンドポイントを作成", operation: "ルート自動追加", badge: "ok", states: [{ node: "vpce", axis: "status", state: "available" }], description: "管理者が S3 のゲートウェイエンドポイントを作成し、プライベートサブネットのルートテーブルを選びました。そのルートテーブルに、S3 のプレフィックスリストを宛先とするルートが自動で追加されます。", internal: [{ op: "table", id: "rtb-private", routes: [{ dest: "10.0.0.0/16", target: "local" }, { dest: "52.216.0.0/15", target: "vpce-0abc (pl-xxxx の一部)" }] }] },
+    { node: "ec2", process: "evaluate", title: "プレフィックスリストに一致", operation: "52.216.10.5", badge: "allow", description: "S3 のアドレス 52.216.10.5 はプレフィックスリストの範囲に含まれるので、エンドポイントへのルートが選ばれます。アプリは S3 の通常のエンドポイント名をそのまま使い、DNS の変更は不要です。", internal: [{ op: "lookup", table: "rtb-private", dest: "52.216.10.5" }, { op: "forward", target: "vpce-0abc" }] },
+    { edge: "ec2-vpce", title: "エンドポイントへ", operation: "GetObject", description: "アプリが reports バケットのオブジェクトを GetObject で要求し、パケットはエンドポイントへ向かいます。ゲートウェイ型は ENI を持たないので、セキュリティグループは関連付けられません。" },
+    { node: "vpce", process: "authorize", title: "エンドポイントポリシー", operation: "ポリシー評価", badge: "allow", description: "エンドポイントポリシーを評価します。reports バケットへの s3:GetObject が許可されているので通過します。エンドポイントポリシーは IAM のポリシーに代わるものではなく、さらに絞り込むためのものです。" },
+    { edge: "vpce-s3", title: "S3 へ届く", operation: "GetObject", description: "リクエストはインターネットや NAT を経由せずに、同じリージョンの S3 に届きます。ゲートウェイエンドポイントは追加料金が無く、NAT ゲートウェイのデータ処理料金も避けられます。" },
+    { node: "s3", process: "authorize", title: "バケットポリシーで確認", operation: "aws:SourceVpce", badge: "allow", description: "S3 は IAM ロールのポリシーとバケットポリシーを評価します。バケットポリシーで aws:SourceVpce がこのエンドポイント ID であることを条件にすれば、VPC 外からのアクセスを拒否できます。" },
+    { edge: "s3-vpce", title: "応答を返す", operation: "200 OK", description: "S3 がオブジェクトを返します。応答はエンドポイントを経由して VPC に戻ります。リクエストの送信元は EC2 のプライベート IP アドレスのままで、パブリック IP は使われません。" },
+    { edge: "vpce-ec2", title: "アプリに届く", operation: "200 OK", badge: "ok", metrics: [{ key: "ok", op: "add", value: 1 }], description: "応答がアプリに届きました。プライベートサブネットから、インターネットへの経路を作らずに S3 を利用できます。ゲートウェイ型は同じリージョンの S3 だけが対象です。" },
+    { edge: "ec2-vpce", title: "別バケットへ要求", operation: "PutObject", description: "続いてアプリが別アカウントのバケット other へ PutObject を送ります。ルートテーブルではこのリクエストもプレフィックスリストに一致するので、同じエンドポイントへ向かいます。" },
+    { node: "vpce", process: "block", title: "ポリシーで拒否", operation: "ポリシー評価", badge: "deny", metrics: [{ key: "denied", op: "add", value: 1 }], description: "エンドポイントポリシーは reports バケットへの GetObject だけを許可しているので、other への PutObject は拒否されます。これにより、許可していないバケットへのデータ持ち出しを防げます。" },
+    { edge: "vpce-ec2", title: "403 AccessDenied", operation: "403", badge: "deny", description: "アプリには 403 AccessDenied が返ります。ENI・セキュリティグループ・プライベート DNS で制御し、オンプレミスからも使えるのはインターフェイス型です。用途に合わせて型を選びます。" },
+  ],
+  assertions: {
+    final: {
+      states: [{ node: "vpce", axis: "status", state: "available" }, { node: "ec2", axis: "lifecycle", state: "running" }],
+      metrics: { dropped: 1, denied: 1, ok: 1 },
+    },
+  },
+};
