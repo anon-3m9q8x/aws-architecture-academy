@@ -131,6 +131,8 @@ export function validateScene(sc) {
   const edges = new Map((sc.edges || []).map((e) => [e.id, e]));
   const metricDef = new Map((sc.metrics || []).map((m) => [m.key, m]));
   for (const e of sc.edges || []) {
+    if (e.mode && !["sync", "async"].includes(e.mode)) errs.push(`edge ${e.id}: mode ${e.mode} が不正`);
+    if (e.plane && !["data", "control"].includes(e.plane)) errs.push(`edge ${e.id}: plane ${e.plane} が不正`);
     if (!nodes.has(e.from) || !nodes.has(e.to)) errs.push(`edge ${e.id}: 未定義のノード`);
     if (!EDGE_KIND[e.kind]) errs.push(`edge ${e.id}: 種類 ${e.kind} が不正`);
     if (e.from === e.to) errs.push(`edge ${e.id}: 始点と終点が同じ`);
@@ -145,7 +147,19 @@ export function validateScene(sc) {
   steps.forEach((st, i) => {
     const at = `step ${i + 1}`;
     const snap = snapshotAt(sc, i);
-    if (st.edge) {
+    // 並行ステップ: edges の各通信を同じ規則で検査する
+    if (Array.isArray(st.edges)) {
+      if (!st.edges.length) errs.push(`${at}: edges が空`);
+      for (const id of st.edges) {
+        const e = edges.get(id);
+        if (!e) { errs.push(`${at}: 未定義の edge ${id}`); continue; }
+        if (e.kind === "association") errs.push(`${at}: association(論理関係)に通信を流している`);
+        const fail = (st.failEdges || []).includes(id) || st.expect === "fail";
+        const down = [e.from, e.to].filter((n) => isDown(snap.states.get(n)) && !(e.kind === "control" && n === e.to && snap.states.get(n)?.lifecycle === "absent"));
+        if (down.length && !fail) errs.push(`${at}: 未作成・停止・終了済みの ${down.join(",")} と通信している(意図した失敗なら failEdges)`);
+      }
+      for (const id of st.failEdges || []) if (!st.edges.includes(id)) errs.push(`${at}: failEdges の ${id} が edges に無い`);
+    } else if (st.edge) {
       const e = edges.get(st.edge);
       if (!e) errs.push(`${at}: 未定義の edge ${st.edge}`);
       else {
@@ -188,8 +202,10 @@ export function validateScene(sc) {
 /** シナリオ → プレーヤー形式。通信は定義した edge の向きにだけ流す */
 export function sceneToPlayer(sc, desc = () => "") {
   const edges = new Map((sc.edges || []).map((e) => [e.id, e]));
+  const planeOf = (e) => e.plane || (e.kind === "control" || e.kind === "metric" ? "control" : "data");
   const steps = (sc.steps || []).map((st, i) => {
-    const e = st.edge ? edges.get(st.edge) : null;
+    const par = Array.isArray(st.edges) ? st.edges.map((id) => edges.get(id)).filter(Boolean) : null;
+    const e = par ? par[0] : st.edge ? edges.get(st.edge) : null;
     const k = EDGE_KIND[e?.kind] || EDGE_KIND.control;
     const proc = st.process ? PROCESS_KIND[st.process] : "";
     return {
@@ -200,6 +216,12 @@ export function sceneToPlayer(sc, desc = () => "") {
       process: proc, expect: st.expect || null,
       states: stateChanges(st), metrics: st.metrics || [], internal: st.internal || [],
       badge: st.badge || (st.expect === "fail" ? "fail" : null), why: e?.why || "", requirements: e?.requirements || "",
+      mode: e?.mode || null, plane: e ? planeOf(e) : null,
+      // 並行ステップ: 同時に流す通信の一覧(先頭は source / target と同じ)
+      par: par && par.length > 1 ? par.map((x) => {
+        const kk = EDGE_KIND[x.kind] || EDGE_KIND.request;
+        return { source: x.from, target: x.to, via: [], packet_color: kk.p, edge_color: kk.e, dash: kk.dash, mode: x.mode || null, plane: planeOf(x), expect: (st.failEdges || []).includes(x.id) || st.expect === "fail" ? "fail" : null, operation: x.protocol || "" };
+      }) : null,
     };
   });
   return {
@@ -210,6 +232,8 @@ export function sceneToPlayer(sc, desc = () => "") {
     extra_connections: (sc.edges || []).filter((e) => e.kind === "association").map((e) => ({ source: e.from, target: e.to, kind: "論理的な関係", label: e.why || "" })),
     metrics: sc.metrics || [],
     kinds: [...new Set((sc.edges || []).map((e) => e.kind))].filter((k) => EDGE_KIND[k]),
+    modes: [...new Set((sc.edges || []).map((e) => e.mode).filter(Boolean))],
+    planes: [...new Set((sc.edges || []).filter((e) => e.kind !== "association").map(planeOf))],
     internalView: sc.internalView || null,
     notes: [sc.objective, ...(sc.assumptions || []).map((a) => `前提: ${a}`), ...(sc.limitations || []).map((a) => `簡略化: ${a}`)].filter(Boolean),
     reviewed: sc.reviewed || sc.reviewedAt, sources: sc.sources || [],

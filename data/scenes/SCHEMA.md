@@ -101,3 +101,9 @@ steps: [{ ..., internal: [{ op: "send", id: "msg-1" }] }],
 assertions: { final: { states: [{ node: "b", axis: "lifecycle", state: "terminated" }], metrics: { healthy: 3 } } },
 ```
 メトリクスには範囲 `min` / `max` を付けられる(例: 台数は 0 以上、ASG の max 以下)。
+
+## 6. 並行処理・同期 / 非同期・制御 / データプレーン(レビュー 2026-11-30 対応)
+- **並行ステップ**: `edges: ["e1", "e2", "e3"]`(edge の代わり)で、複数の通信を**同時に**流す(SNS の複数宛先への独立配信、EventBridge で一致した複数ルールのターゲット、Step Functions の Parallel など)。そのうち失敗するものは `failEdges: ["e2"]`(途中で止まる)。同時に描いても**完了時刻が一致する意味ではない**ことを description で補う。
+- edge に `mode: "sync" | "async"`(同期 = 呼び出し元が応答を待つ / 非同期 = 送ったら待たない)を付けられる。線の矢印と凡例で区別される。
+- edge に `plane: "data" | "control"`(データプレーン = 利用者のデータが流れる / 制御プレーン = 管理操作・設定・起動命令)を付けられる。省略時は kind が control / metric なら control、それ以外は data。
+- アニメーションの時間は説明用の縮尺で、実測のレイテンシではない(プレーヤーが常に注記する)。

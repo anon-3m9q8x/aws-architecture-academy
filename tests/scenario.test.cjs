@@ -79,3 +79,26 @@ test('参考図は通信ステップを持たない', async () => {
   assert.equal(r.reference, true);
   assert.equal(r.extra_connections.length, 1);
 });
+
+test('並行ステップ: edges の参照・failEdges・終了済みノードへの通信・mode / plane を検査し、プレーヤー形式に par を出す', async () => {
+  const { validateScene, sceneToPlayer } = await load('arch-adapter.js');
+  const base = {
+    nodes: [{ id: 'p' }, { id: 'a' }, { id: 'b' }, { id: 'c', states: { lifecycle: 'terminated' } }],
+    edges: [
+      { id: 'pa', from: 'p', to: 'a', kind: 'event', mode: 'async' },
+      { id: 'pb', from: 'p', to: 'b', kind: 'event', mode: 'async', plane: 'data' },
+      { id: 'pc', from: 'p', to: 'c', kind: 'event' },
+    ],
+  };
+  assert.deepEqual(validateScene({ ...base, steps: [{ edges: ['pa', 'pb'] }] }), []);
+  assert.ok(validateScene({ ...base, steps: [{ edges: ['pa', 'zz'] }] }).some((e) => e.includes('未定義の edge')));
+  assert.ok(validateScene({ ...base, steps: [{ edges: ['pa', 'pc'] }] }).some((e) => e.includes('終了済み')));
+  assert.deepEqual(validateScene({ ...base, steps: [{ edges: ['pa', 'pc'], failEdges: ['pc'] }] }), []);
+  assert.ok(validateScene({ ...base, steps: [{ edges: ['pa'], failEdges: ['pb'] }] }).some((e) => e.includes('failEdges')));
+  assert.ok(validateScene({ ...base, edges: [...base.edges, { id: 'x', from: 'a', to: 'b', kind: 'request', mode: 'fast' }], steps: [] }).some((e) => e.includes('mode')));
+  const pl = sceneToPlayer({ ...base, steps: [{ edges: ['pa', 'pc'], failEdges: ['pc'] }] });
+  assert.equal(pl.steps[0].par.length, 2);
+  assert.equal(pl.steps[0].par[1].expect, 'fail');
+  assert.equal(pl.steps[0].par[0].mode, 'async');
+  assert.deepEqual(pl.modes, ['async']);
+});

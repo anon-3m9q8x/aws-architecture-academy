@@ -388,6 +388,8 @@ export class ArchPlayer {
     this.idx = i;
     this.t = 0;
     this._curArrow = null;
+    this._par = null;
+    if (this.parLayer) this.parLayer.textContent = '';
     this._drawHistory();
     this._renderSteps();
 
@@ -514,6 +516,8 @@ export class ArchPlayer {
     }
     // packet
     this.bubbleLayer = el('g', { class: 'ap-bubbles' }, svg);
+    this.parLayer = el('g', { class: 'ap-par' }, svg);
+    this._par = null;
     // パケット: 尾(軌跡)+ 光の輪 + 本体 + 操作名のラベル
     this.trail = el('g', { class: 'ap-trail', style: 'display:none' }, svg);
     this.trailDots = [0, 1, 2, 3, 4, 5].map((k) => el('circle', { r: 6 - k * 0.8, opacity: (0.42 - k * 0.065).toFixed(2) }, this.trail));
@@ -549,7 +553,9 @@ export class ArchPlayer {
   _renderNotes() {
     const notes = this.arch.notes;
     this.notesEl.textContent = '';
-    const list = Array.isArray(notes) ? notes : (notes ? [notes] : []);
+    const list = [...(Array.isArray(notes) ? notes : (notes ? [notes] : []))];
+    // 時間は説明用の縮尺(レビュー 2026-11-30 の表示ルール)
+    if ((this.steps || []).length) list.push('アニメーションの時間・速さは説明用の縮尺で、実際のレイテンシや処理時間ではありません。同時に動くパケットも、完了時刻が一致することを意味しません。');
     if (!list.length) { this.notesEl.hidden = true; return; }
     this.notesEl.hidden = false;
     const ul = h('ul', 'ap-notes-list');
@@ -690,6 +696,10 @@ export class ArchPlayer {
         c.append(i, d.label);
         this.legendEl.append(c);
       }
+      if ((this.arch.modes || []).length) {
+        for (const m of this.arch.modes) { const c = h('span', 'ap-leg ap-leg-mode ' + m); c.append(h('i'), m === 'sync' ? '▶ 同期(応答を待つ)' : '▷ 非同期(待たない)'); this.legendEl.append(c); }
+      }
+      if ((this.arch.planes || []).includes('control')) { const c = h('span', 'ap-leg ap-leg-plane'); c.append(h('i'), '制御プレーン(管理操作・半透明の線)'); this.legendEl.append(c); }
       return;
     }
     const seen = new Map();
@@ -731,12 +741,16 @@ export class ArchPlayer {
     return segs;
   }
 
-  _marker(color) {
-    if (this.markers.has(color)) return this.markers.get(color);
+  /** 矢じり。同期 = 塗りつぶしの三角(応答を待つ)、非同期 = 白抜きの三角(送ったら待たない)、指定なし = 線の矢じり */
+  _marker(color, mode = null) {
+    const key = color + '|' + (mode || '');
+    if (this.markers.has(key)) return this.markers.get(key);
     const id = `ap-m-${Math.random().toString(36).slice(2, 8)}`;
-    const m = el('marker', { id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }, this.defs);
-    el('path', { d: 'M1,1 L9,5 L1,9', fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, m);
-    this.markers.set(color, id);
+    const m = el('marker', { id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: mode ? 7 : 6, markerHeight: mode ? 7 : 6, orient: 'auto-start-reverse' }, this.defs);
+    if (mode === 'sync') el('path', { d: 'M1,1 L9,5 L1,9 Z', fill: color, stroke: color, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, m);
+    else if (mode === 'async') el('path', { d: 'M1.5,1.5 L9,5 L1.5,8.5 Z', fill: '#fff', stroke: color, 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, m);
+    else el('path', { d: 'M1,1 L9,5 L1,9', fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, m);
+    this.markers.set(key, id);
     return id;
   }
 
@@ -744,8 +758,8 @@ export class ArchPlayer {
   _drawArrow(st, current) {
     if (st.source === st.target) return null;
     const color = st.edge_color || DEF_EDGE;
-    const mk = this._marker(color);
-    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done') + (st.expect === 'fail' ? ' ap-arrow-fail' : ''), 'data-a': st.source, 'data-b': st.target }, this.arrowLayer);
+    const mk = this._marker(color, st.mode);
+    const g = el('g', { class: 'ap-arrow ' + (current ? 'ap-arrow-current' : 'ap-arrow-done') + (st.plane === 'control' ? ' ap-plane-control' : '') + (st.expect === 'fail' ? ' ap-arrow-fail' : ''), 'data-a': st.source, 'data-b': st.target }, this.arrowLayer);
     g.style.setProperty('--ac', color);
     const segs = this._segments(st);
     const total = segs.reduce((s, x) => s + x.len, 0) || 1;
@@ -772,8 +786,7 @@ export class ArchPlayer {
   }
 
   /** 再生中の矢印を、パケットの位置(0〜1)まで伸ばす */
-  _growArrow(f) {
-    const g = this._curArrow;
+  _growArrow(f, g = this._curArrow) {
     if (!g || !g._draws) return;
     for (const d of g._draws) {
       const r = Math.max(0, Math.min(1, (f - d.a) / ((d.b - d.a) || 1)));
@@ -785,7 +798,7 @@ export class ArchPlayer {
   /** 通過済みのステップの矢印を描き直す(ジャンプ・リセット時) */
   _drawHistory() {
     this.arrowLayer.textContent = '';
-    for (let k = 0; k < Math.min(this.idx, this.steps.length); k++) this._drawArrow(this.steps[k], false);
+    for (let k = 0; k < Math.min(this.idx, this.steps.length); k++) for (const x of this.steps[k].par || [this.steps[k]]) this._drawArrow(x, false);
   }
 
   /* ---------- playback ---------- */
@@ -818,7 +831,8 @@ export class ArchPlayer {
 
   _markActive(st) {
     this._clearActive();
-    const ids = st.source === st.target ? [st.source] : [st.source, ...(st.via || []), st.target];
+    const ids = st.par ? [...new Set(st.par.flatMap((x) => [x.source, x.target]))] : st.source === st.target ? [st.source] : [st.source, ...(st.via || []), st.target];
+    if (st.par) for (const x of st.par) this.nodeEls.get(x.target)?.classList.add('ap-tgt');
     if (st.source === st.target) this.nodeEls.get(st.source)?.classList.add('ap-active', 'ap-pulse');
     else for (const id of ids) this.nodeEls.get(id)?.classList.add('ap-active');
     this.nodeEls.get(st.source)?.classList.add('ap-src');
@@ -847,8 +861,23 @@ export class ArchPlayer {
     this._markActive(st);
     this._curSegs = this._segments(st);
     if (this._curArrow) this._curArrow.remove();
-    this._curArrow = this._drawArrow(st, true);
+    this._clearPar();
     this.root?.classList.add('ap-focus');
+    if (st.par) {
+      // 並行ステップ: 複数のパケットを同時に流す(同時に描いても完了時刻が一致する意味ではない)
+      this._curArrow = null;
+      this._hidePacket();
+      this._par = st.par.map((x) => {
+        const g = el('g', { class: 'ap-ppkt' }, this.parLayer);
+        el('circle', { r: 7, fill: x.packet_color, class: 'ap-packet-core' }, g);
+        el('circle', { r: 2.4, class: 'ap-packet-dot' }, g);
+        return { x, segs: this._segments(x), arrow: this._drawArrow(x, true), g };
+      });
+      this._parStep(0);
+      this._caption();
+      return;
+    }
+    this._curArrow = this._drawArrow(st, true);
     if (st.source === st.target || !this._curSegs.length) {
       this._hidePacket();
       this._arrive(st);
@@ -937,6 +966,23 @@ export class ArchPlayer {
     this.pktTagBg.setAttribute('fill', st.edge_color || DEF_EDGE);
   }
 
+  /** 並行ステップのパケットを f(0〜1)の位置へ。失敗する通信は途中で止まる */
+  _parStep(f) {
+    for (const p of this._par || []) {
+      const ff = f * (p.x.expect === 'fail' ? 0.62 : 1);
+      const segs = p.segs, total = segs.reduce((a, x) => a + x.len, 0);
+      let d = total * ff, pt = segs.length ? segs[0].p : { x: 0, y: 0 };
+      for (const sg of segs) { if (d <= sg.len) { const r = sg.len ? d / sg.len : 0; pt = { x: sg.p.x + (sg.q.x - sg.p.x) * r, y: sg.p.y + (sg.q.y - sg.p.y) * r }; break; } d -= sg.len; pt = sg.q; }
+      p.g.setAttribute('transform', `translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})`);
+      p.g.style.display = f >= 1 && p.x.expect !== 'fail' ? 'none' : '';
+      this._growArrow(ff, p.arrow);
+    }
+  }
+  _clearPar() {
+    for (const p of this._par || []) { p.arrow?.remove(); p.g.remove(); }
+    this._par = null;
+  }
+
   _hidePacket() {
     if (this.pkt) this.pkt.style.display = 'none';
     if (this.trail) this.trail.style.display = 'none';
@@ -946,8 +992,11 @@ export class ArchPlayer {
     const k = this.idx;
     if (this._curArrow) this._curArrow.remove();
     this._curArrow = null;
-    const done = this._drawArrow(this.steps[k], false);
-    if (done && this._absent && (this._absent.has(done.dataset.a) || this._absent.has(done.dataset.b))) done.style.display = 'none';
+    this._clearPar();
+    for (const x of this.steps[k].par || [this.steps[k]]) {
+      const done = this._drawArrow(x, false);
+      if (done && this._absent && (this._absent.has(done.dataset.a) || this._absent.has(done.dataset.b))) done.style.display = 'none';
+    }
     this._appendLog(k);
     this.idx++;
     this.t = 0;
@@ -981,7 +1030,17 @@ export class ArchPlayer {
       this.t += dt;
       const dur = this._dur(st);
       const hold = this._hold(st);
-      if (st.source !== st.target) {
+      if (st.par && this._par) {
+        const f = this.reduce ? 1 : ease(Math.min(1, this.t / dur));
+        if (this.t < dur) this._parStep(f);
+        else if (!this._arrived) {
+          this._parStep(1);
+          // 届いた各宛先で働き・判定を表示(状態とメトリクスの更新は 1 回だけ)
+          this._arrive({ ...st.par[0], states: st.states, metrics: st.metrics, badge: st.par[0].expect === 'fail' ? 'fail' : st.badge });
+          for (const x of st.par.slice(1)) { this._arrived = false; this._arrive({ ...x, states: [], metrics: [], badge: x.expect === 'fail' ? 'fail' : st.badge }); }
+          this._arrived = true;
+        }
+      } else if (st.source !== st.target) {
         // 意図した失敗(届かない通信)は途中で止まる
         const f = (this.reduce ? 1 : ease(Math.min(1, this.t / dur))) * (st.expect === 'fail' ? 0.62 : 1);
         if (this.t < dur) { this._placePacket(st, f); this._growArrow(f); }
@@ -1074,6 +1133,10 @@ export class ArchPlayer {
     this.capHead.textContent = '';
     this.capHead.append(h('span', 'ap-cap-step', `${this.idx + 1}/${n}`), h('b', 'ap-cap-title', st.title || ''));
     if (st.operation) this.capHead.append(h('span', 'ap-cap-op', st.operation));
+    // 同期 / 非同期、制御プレーン / データプレーン、並行の区別を文字でも示す(色だけに頼らない)
+    if (st.par) this.capHead.append(h('span', 'ap-cap-chip par', `並行 ×${st.par.length}`));
+    if (st.mode) this.capHead.append(h('span', 'ap-cap-chip ' + st.mode, st.mode === 'sync' ? '同期(応答を待つ)' : '非同期(待たない)'));
+    if (st.plane) this.capHead.append(h('span', 'ap-cap-chip ' + st.plane, st.plane === 'control' ? '制御プレーン' : 'データプレーン'));
     const tgt = this.nodeMap.get(st.target);
     const route = st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
     this.capDesc.textContent = '';
