@@ -36,6 +36,21 @@ export function traceToScene(lab, result) {
     if (!edges.has(id)) edges.set(id, { id, from: t.from, to: t.to, kind });
     steps.push({ ...base, edge: id, expect: t.ok === false ? "fail" : undefined, badge: t.badge || undefined });
   }
+  // 長いシミュレーション(数百イベント)は再生しきれないので、失敗・判定・ノード内処理を必ず残し、
+  // 同じ経路が続く通常の通信は間引いて最大 MAX_STEPS ステップにする(結果・ログ・メトリクスは全イベントから計算済み)
+  const MAX_STEPS = 48;
+  if (steps.length > MAX_STEPS) {
+    const keep = new Set(steps.map((st, i) => (st.expect === "fail" || st.badge || st.node ? i : -1)).filter((i) => i >= 0));
+    keep.add(0); keep.add(steps.length - 1);
+    const rest = steps.map((_, i) => i).filter((i) => !keep.has(i));
+    const room = Math.max(0, MAX_STEPS - keep.size);
+    for (let k = 0; k < room && rest.length; k++) keep.add(rest[Math.floor((k * rest.length) / room)]);
+    const total = steps.length;
+    const kept = steps.filter((_, i) => keep.has(i)).slice(0, Math.max(MAX_STEPS, 2));
+    steps.length = 0;
+    steps.push(...kept);
+    if (steps[0]) steps[0].description = `【全 ${total} イベントのうち主要な ${steps.length} ステップを再生】 ` + steps[0].description;
+  }
   return {
     id: `lab-${lab.id}`, title: lab.title, canvas: d.canvas || { width: 900, height: 420 }, zones: d.zones || [],
     nodes: d.nodes || [], edges: [...edges.values()], steps, metrics: [],
