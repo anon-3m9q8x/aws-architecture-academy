@@ -173,6 +173,14 @@ export const LAB = {
   ],
   validate,
   run,
+  // コスト概算(P4-08)。Send / Receive / Delete をそれぞれ 1 リクエストと数える簡略計算。単価は仮の値
+  cost(values, result, prices = {}) {
+    const m = result?.metrics || {};
+    const reqs = (m.sent || 0) + (m.receives || 0) + (m.deleted || 0);
+    const unitPrice = prices.request ?? 0.0000004;
+    const subtotal = Math.round(reqs * unitPrice * 1e8) / 1e8;
+    return { region: "ap-northeast-1", currency: "USD", items: [{ key: "request", label: "SQS 標準キューのリクエスト(送信 + 受信 + 削除)", qty: reqs, unit: "リクエスト", unitPrice, subtotal }], total: subtotal, note: "無料利用枠・空の受信(ポーリング)・64KB 単位の課金は考慮しない。単価は仮の値です。" };
+  },
   diagram: {
     canvas: { width: 900, height: 420 },
     zones: [{ kind: "region", x: 230, y: 90, width: 280, height: 320, label: "AWS Region" }],

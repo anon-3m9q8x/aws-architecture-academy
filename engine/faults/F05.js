@@ -2,6 +2,8 @@
 const DIST = "E2NEWDIST0001";
 const OLD_DIST = "E1OLDDIST0001";
 
+const J = (o) => JSON.stringify(o, null, 2);
+
 export const CASE = {
   id: "F05",
   title: "CloudFront で 403 が出る・更新が反映されない",
@@ -32,13 +34,26 @@ export const CASE = {
     "403 を直すと次は古いコンテンツが返ります。TTL が 1 年のままだと更新後もキャッシュが使われ続けます",
     "更新後に CreateInvalidation を出す(完了まで時間がかかる)か、TTL を適切な長さにしましょう",
   ],
+  cli: [
+    { cmd: `aws cloudfront get-distribution-config --id ${DIST}`, output(values) {
+      return J({ DistributionConfig: { Origins: { Items: [{ Id: "s3-app-assets", DomainName: "app-assets-bucket.s3.ap-northeast-1.amazonaws.com", OriginAccessControlId: values.useOac ? "E3OACEXAMPLE" : "" }] }, DefaultCacheBehavior: { DefaultTTL: values.ttl, CachePolicy: { QueryStringsInCacheKey: values.queryInKey ? "all" : "none" } } } });
+    } },
+    { cmd: "aws s3api get-bucket-policy --bucket app-assets-bucket", output(values) {
+      const st = [{ Sid: "AllowCloudFrontServicePrincipal", Effect: "Allow", Principal: { Service: "cloudfront.amazonaws.com" }, Action: "s3:GetObject", Resource: "arn:aws:s3:::app-assets-bucket/*", Condition: { StringEquals: { "AWS:SourceArn": `arn:aws:cloudfront::111122223333:distribution/${values.policyAllowsDistribution ? DIST : OLD_DIST}` } } }];
+      if (values.publicRead) st.push({ Sid: "PublicRead", Effect: "Allow", Principal: "*", Action: "s3:GetObject", Resource: "arn:aws:s3:::app-assets-bucket/*" });
+      return J({ Policy: { Version: "2012-10-17", Statement: st } });
+    } },
+    { cmd: `aws cloudfront list-invalidations --distribution-id ${DIST}`, output(values) {
+      return J({ InvalidationList: { Quantity: values.invalidateAt >= 0 ? 1 : 0, Items: values.invalidateAt >= 0 ? [{ Id: "I1EXAMPLE", Status: "Completed", CreateTime: `T+${values.invalidateAt}s`, Paths: ["/*"] }] : [] } });
+    } },
+  ],
   investigate(values, result) {
     const reqs = result.requests || [];
     return [
-      { tab: "ログ", title: "CloudFront アクセスログ(教育用の簡略形式)", rows: [["時刻", "cs-uri-stem", "sc-status", "x-edge-result-type"], ...reqs.map((r) => [`${r.t / 1000}s`, r.path, String(r.status), r.edgeResult])], note: "x-edge-result-type: Hit = キャッシュから応答、RefreshHit = 期限切れを再検証して応答、Miss = オリジンから取得、Error = エラー" },
-      { tab: "ログ", title: "S3 サーバーアクセスログ(教育用の簡略形式)", rows: [["時刻", "Operation", "Requester", "HTTP", "Error Code"], ...reqs.filter((r) => r.result !== "HIT").map((r) => [`${r.t / 1000}s`, "REST.GET.OBJECT", values.useOac ? "cloudfront.amazonaws.com" : "-", r.status === 403 ? "403" : r.result === "REVALIDATED" ? "304" : "200", r.status === 403 ? "AccessDenied" : "-"])], note: "HIT のリクエストは S3 に届かないため記録されない" },
-      { tab: "設定", title: "ディストリビューション設定", rows: [["ディストリビューション ID", DIST], ["オリジン", "app-assets-bucket.s3.ap-northeast-1.amazonaws.com"], ["オリジンアクセス", values.useOac ? "OAC(署名: 常に)" : "なし(パブリック)"], ["Default TTL", `${values.ttl} 秒`], ["キャッシュキーのクエリ文字列", values.queryInKey ? "すべて含める" : "含めない"], ["無効化", Number(values.invalidateAt) >= 0 ? `/* を ${values.invalidateAt}s に作成(所要 ${values.invalidationDuration}s)` : "なし"]] },
-      { tab: "設定", title: "バケットポリシー(app-assets-bucket)", rows: [["Sid", "AllowCloudFrontServicePrincipal"], ["Effect", "Allow"], ["Principal", "Service: cloudfront.amazonaws.com"], ["Action", "s3:GetObject"], ["Resource", "arn:aws:s3:::app-assets-bucket/*"], ["Condition", `StringEquals AWS:SourceArn = arn:aws:cloudfront::111122223333:distribution/${values.policyAllowsDistribution ? DIST : OLD_DIST}`], ["ブロックパブリックアクセス", values.publicRead ? "オフ(パブリック読み取りあり)" : "オン"]] },
+      { tab: "ログ: CloudFront", title: "CloudFront アクセスログ(教育用の簡略形式)", rows: [["時刻", "cs-uri-stem", "sc-status", "x-edge-result-type"], ...reqs.map((r) => [`${r.t / 1000}s`, r.path, String(r.status), r.edgeResult])], note: "x-edge-result-type: Hit = キャッシュから応答、RefreshHit = 期限切れを再検証して応答、Miss = オリジンから取得、Error = エラー" },
+      { tab: "ログ: S3", title: "S3 サーバーアクセスログ(教育用の簡略形式)", rows: [["時刻", "Operation", "Requester", "HTTP", "Error Code"], ...reqs.filter((r) => r.result !== "HIT").map((r) => [`${r.t / 1000}s`, "REST.GET.OBJECT", values.useOac ? "cloudfront.amazonaws.com" : "-", r.status === 403 ? "403" : r.result === "REVALIDATED" ? "304" : "200", r.status === 403 ? "AccessDenied" : "-"])], note: "HIT のリクエストは S3 に届かないため記録されない" },
+      { tab: "設定: ディストリビューション", title: "ディストリビューション設定", rows: [["ディストリビューション ID", DIST], ["オリジン", "app-assets-bucket.s3.ap-northeast-1.amazonaws.com"], ["オリジンアクセス", values.useOac ? "OAC(署名: 常に)" : "なし(パブリック)"], ["Default TTL", `${values.ttl} 秒`], ["キャッシュキーのクエリ文字列", values.queryInKey ? "すべて含める" : "含めない"], ["無効化", Number(values.invalidateAt) >= 0 ? `/* を ${values.invalidateAt}s に作成(所要 ${values.invalidationDuration}s)` : "なし"]] },
+      { tab: "設定: バケットポリシー", title: "バケットポリシー(app-assets-bucket)", rows: [["Sid", "AllowCloudFrontServicePrincipal"], ["Effect", "Allow"], ["Principal", "Service: cloudfront.amazonaws.com"], ["Action", "s3:GetObject"], ["Resource", "arn:aws:s3:::app-assets-bucket/*"], ["Condition", `StringEquals AWS:SourceArn = arn:aws:cloudfront::111122223333:distribution/${values.policyAllowsDistribution ? DIST : OLD_DIST}`], ["ブロックパブリックアクセス", values.publicRead ? "オフ(パブリック読み取りあり)" : "オン"]] },
       { tab: "メトリクス", title: "集計", rows: [["リクエスト", String(result.metrics?.requests ?? 0)], ["403", String(result.metrics?.errors ?? 0)], ["古いコンテンツ", String(result.metrics?.stale ?? 0)], ["オリジンへのリクエスト", String(result.metrics?.originRequests ?? 0)]] },
     ];
   },

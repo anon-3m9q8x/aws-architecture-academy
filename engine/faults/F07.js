@@ -3,6 +3,8 @@ import { LAB, evaluate } from "../labs/iam.js";
 
 const BROAD = (s) => String(s || "").split(",").map((x) => x.trim()).some((p) => p === "*" || /^s3:\*$/i.test(p) || p === "arn:aws:s3:::*");
 
+const J = (o) => JSON.stringify(o, null, 2);
+
 export const CASE = {
   id: "F07",
   title: "S3 のレポートを読もうとすると AccessDenied になる",
@@ -38,6 +40,25 @@ export const CASE = {
     "Deny を直しても拒否される場合、Allow 文の Resource がオブジェクトに一致しているか確認しましょう",
     "arn:aws:s3:::bucket はバケット自体(ListBucket 用)、arn:aws:s3:::bucket/* はその中のオブジェクト(GetObject 用)です",
   ],
+  cli: [
+    { cmd: "aws iam get-role-policy --role-name AnalystRole --policy-name ReportsAccess", output(values) {
+      const v = { ...CASE.broken, ...values };
+      const cond = (t) => v.conditionKey === "none" || v.conditionTarget !== t ? undefined : v.conditionKey === "aws:SourceIp" ? { [t === "deny" ? "NotIpAddress" : "IpAddress"]: { "aws:SourceIp": v.conditionValue } } : { Bool: { "aws:SecureTransport": v.conditionValue } };
+      const list = (s) => String(s).split(",").map((x) => x.trim()).filter(Boolean);
+      const st = [{ Sid: "AllowReadReports", Effect: "Allow", Action: list(v.allowAction), Resource: list(v.allowResource), Condition: cond("allow") }];
+      if (v.denyEnabled) st.push({ Sid: "DenyOutsideOffice", Effect: "Deny", Action: list(v.denyAction), Resource: list(v.denyResource), Condition: cond("deny") });
+      return J({ RoleName: "AnalystRole", PolicyDocument: { Version: "2012-10-17", Statement: st } });
+    } },
+    { cmd: "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::111122223333:role/AnalystRole --action-names s3:GetObject ...", output(values, result) {
+      const v = { ...CASE.broken, ...values };
+      const ev = result?.basis?.length ? result : evaluate(v);
+      return J({ EvaluationResults: [{ EvalActionName: v.action, EvalResourceName: v.resource, EvalDecision: ev.decision === "Allow" ? "allowed" : ev.decision === "ExplicitDeny" ? "explicitDeny" : "implicitDeny", ContextEntries: [{ ContextKeyName: "aws:SourceIp", ContextKeyValues: [v.requestValue] }] }] });
+    } },
+    { cmd: "aws s3api get-bucket-policy --bucket reports-bucket", output(values) {
+      const v = { ...CASE.broken, ...values };
+      return v.bucketPolicy === "none" ? "An error occurred (NoSuchBucketPolicy) when calling the GetBucketPolicy operation: The bucket policy does not exist" : J({ Policy: { Statement: [{ Effect: v.bucketPolicy === "allow" ? "Allow" : "Deny", Principal: { AWS: "arn:aws:iam::111122223333:role/AnalystRole" }, Action: "s3:GetObject", Resource: "arn:aws:s3:::reports-bucket/*" }] } });
+    } },
+  ],
   investigate(values, result) {
     const v = { ...CASE.broken, ...values };
     const rows = [["Sid", "Effect", "Action", "Resource", "Condition"],
@@ -45,8 +66,8 @@ export const CASE = {
     if (v.denyEnabled) rows.push(["DenyOutsideOffice", "Deny", v.denyAction, v.denyResource, v.conditionKey !== "none" && v.conditionTarget === "deny" ? (v.conditionKey === "aws:SourceIp" ? `NotIpAddress aws:SourceIp ${v.conditionValue}` : `Bool aws:SecureTransport != ${v.conditionValue}`) : "-"]);
     const ev = result.basis?.length ? { decision: result.decision, basis: result.basis } : evaluate(v);
     return [
-      { tab: "設定", title: "アイデンティティベースポリシー(AnalystRole)", rows },
-      { tab: "設定", title: "その他のポリシー", rows: [["S3 バケットポリシー", { none: "なし", allow: "Allow", deny: "Deny" }[v.bucketPolicy]], ["SCP", v.scpAllows ? "s3:* を許可" : "許可なし"], ["権限境界", v.boundaryAllows ? "s3:Get*, s3:List* を許可" : "許可なし"]] },
+      { tab: "設定: アイデンティティベースポリシー", title: "アイデンティティベースポリシー(AnalystRole)", rows },
+      { tab: "設定: その他のポリシー", title: "その他のポリシー", rows: [["S3 バケットポリシー", { none: "なし", allow: "Allow", deny: "Deny" }[v.bucketPolicy]], ["SCP", v.scpAllows ? "s3:* を許可" : "許可なし"], ["権限境界", v.boundaryAllows ? "s3:Get*, s3:List* を許可" : "許可なし"]] },
       { tab: "ログ", title: "CloudTrail イベント(教育用の簡略形式)", rows: [["eventName", "sourceIPAddress", "resources", "errorCode", "errorMessage"],
         [v.action.split(":")[1], v.requestValue || "-", v.resource, result.ok ? "-" : "AccessDenied", result.ok ? "-" : result.decision === "ExplicitDeny" ? "... with an explicit deny in an identity-based policy" : "... because no identity-based policy allows the action"]], note: "errorMessage で明示的な拒否か、許可がないこと(暗黙の拒否)かを区別できる" },
       { tab: "経路", title: "IAM Policy Simulator 風の評価結果", rows: [["評価段階", "ポリシー", "文", "該当", "説明"], ...ev.basis.map((b) => [String(b.step), b.policy, b.statement, b.matched ? "はい" : "いいえ", b.note])], note: `最終結果: ${ev.decision}` },

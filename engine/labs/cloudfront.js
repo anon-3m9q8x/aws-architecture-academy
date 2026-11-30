@@ -180,6 +180,19 @@ export const LAB = {
       config: { originAllows, denyReason },
     };
   },
+  // コスト概算(P4-08)。リクエスト数とオリジンへの転送(1 ファイル 0.5 MB と仮定)。単価は仮の値
+  cost(values, result, prices = {}) {
+    const m = result?.metrics || {};
+    const r = (x, d = 1e8) => Math.round(x * d) / d;
+    const reqPrice = prices.request ?? 0.0000012;
+    const originPrice = prices.originGb ?? 0.02;
+    const gb = r((m.originBodies || 0) * 0.5 / 1024, 1e6);
+    const items = [
+      { key: "request", label: "CloudFront HTTPS リクエスト", qty: m.requests || 0, unit: "リクエスト", unitPrice: reqPrice, subtotal: r((m.requests || 0) * reqPrice) },
+      { key: "originGb", label: "オリジンからの取得(MISS 時の転送、1 ファイル 0.5 MB と仮定)", qty: gb, unit: "GB", unitPrice: originPrice, subtotal: r(gb * originPrice) },
+    ];
+    return { region: "ap-northeast-1", currency: "USD", items, total: r(items.reduce((a, i) => a + i.subtotal, 0)), note: "利用者へのデータ転送・無効化パス・S3 リクエスト料金は含めない。単価は仮の値です。" };
+  },
   diagram: {
     canvas: { width: 900, height: 420 },
     zones: [

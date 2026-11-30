@@ -194,6 +194,15 @@ export const LAB = {
   ],
   validate,
   run,
+  // コスト概算(P4-08)。単価は仮の値(最新の AWS 料金ではない)。prices で上書きできる
+  cost(values, result, prices = {}) {
+    const pts = (result?.series || []).filter((s) => s.key === "inService");
+    const avg = pts.length ? pts.reduce((a, s) => a + s.value, 0) / pts.length : Number(values.startCount) || 0;
+    const hours = Math.round(avg * (Number(values.durationMin) / 60) * 100) / 100;
+    const unitPrice = prices.instanceHour ?? 0.05;
+    const subtotal = Math.round(hours * unitPrice * 10000) / 10000;
+    return { region: "ap-northeast-1", currency: "USD", items: [{ key: "instanceHour", label: "EC2 インスタンス時間(平均稼働台数 × シミュレーション時間)", qty: hours, unit: "インスタンス時間", unitPrice, subtotal }], total: subtotal, note: "ELB・データ転送・EBS は含めない。単価は仮の値です。" };
+  },
   diagram: {
     canvas: { width: 900, height: 420 },
     zones: [

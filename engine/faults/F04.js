@@ -4,6 +4,8 @@ const WORKLOAD = ["messages", "sendIntervalSec", "procSec", "failRate", "duratio
 const MAX_AGE_SEC = 180;
 const num = (x) => Number(x);
 
+const J = (o) => JSON.stringify(o, null, 2);
+
 export const CASE = {
   id: "F04",
   title: "注文処理が遅れ、DLQ にメッセージが溜まる",
@@ -21,6 +23,18 @@ export const CASE = {
     "キューのメトリクスで、見えているメッセージと処理中(不可視)のメッセージの数を比べてみましょう",
     "コンシューマーログに「処理中のコンシューマーがいます」「受信ハンドルが古い」というログはありませんか? 処理時間と可視性タイムアウトを比べましょう",
     "可視性タイムアウトを処理時間より長くし、処理能力(コンシューマー数 ÷ 処理時間)を送信レート(1 件/秒)より大きくします",
+  ],
+  cli: [
+    { cmd: "aws sqs get-queue-attributes --queue-url .../orders --attribute-names All", output(values, result) {
+      const m = result?.metrics || {};
+      return J({ Attributes: { VisibilityTimeout: String(values.visibilitySec), RedrivePolicy: JSON.stringify({ deadLetterTargetArn: "arn:aws:sqs:ap-northeast-1:111122223333:orders-dlq", maxReceiveCount: values.maxReceiveCount }), ApproximateNumberOfMessages: String(m.remaining ?? 0), MessageRetentionPeriod: "345600" } });
+    } },
+    { cmd: "aws sqs get-queue-attributes --queue-url .../orders-dlq --attribute-names ApproximateNumberOfMessages", output(values, result) {
+      return J({ Attributes: { ApproximateNumberOfMessages: String(result?.metrics?.dlq ?? 0) } });
+    } },
+    { cmd: "aws cloudwatch get-metric-statistics --namespace AWS/SQS --metric-name NumberOfMessagesReceived ...", output(values, result) {
+      return J({ Label: "NumberOfMessagesReceived", Datapoints: [{ Sum: result?.metrics?.receives ?? 0, Unit: "Count" }], Note: `送信 ${result?.metrics?.sent ?? 0} 件に対する受信回数(処理時間 ${values.procSec} 秒)` });
+    } },
   ],
   investigate(values, result) {
     const s = result?.series || [];

@@ -6,6 +6,8 @@ const BASE = Object.fromEntries(LAB.params.map((p) => [p.key, p.default]));
 const BROKEN = { ...BASE, peerReturnTarget: "none" };
 const RT_KEYS = [1, 2, 3, 4].flatMap((n) => [`rt${n}Dest`, `rt${n}Target`]);
 
+const J = (o) => JSON.stringify(o, null, 2);
+
 export const CASE = {
   id: "F10",
   title: "Transit Gateway 経由で別 VPC と通信できない",
@@ -23,6 +25,22 @@ export const CASE = {
     "行きの経路だけでなく、応答が戻る経路も必要です。",
     "VPC B 側のルートテーブルに、VPC A(10.0.0.0/16)へのルートはありますか?",
   ],
+  cli: [
+    { cmd: "aws ec2 describe-route-tables --filters Name=vpc-id,Values=vpc-0a", output(values) {
+      const v = { ...BASE, ...values };
+      return J({ RouteTables: [{ RouteTableId: "rtb-0vpca", VpcId: "vpc-0a", Routes: routes(v).map((x) => ({ DestinationCidrBlock: x.dest, Target: x.target })) }, { RouteTableId: "rtb-0vpcb", VpcId: "vpc-0b", Routes: [{ DestinationCidrBlock: v.peerVpcCidr, GatewayId: "local" }, ...(v.peerReturnTarget !== "none" ? [{ DestinationCidrBlock: v.peerReturnDest, Target: v.peerReturnTarget }] : [])] }] });
+    } },
+    { cmd: "aws ec2 search-transit-gateway-routes --transit-gateway-route-table-id tgw-rtb-01 --filters Name=state,Values=active", output(values) {
+      const v = { ...BASE, ...values };
+      const r = [];
+      if (v.tgwRouteToSrc) r.push({ DestinationCidrBlock: v.vpcCidr, Type: "propagated", State: "active", TransitGatewayAttachments: [{ ResourceId: "vpc-0a" }] });
+      if (v.tgwRouteToPeer) r.push({ DestinationCidrBlock: v.peerVpcCidr, Type: "propagated", State: "active", TransitGatewayAttachments: [{ ResourceId: "vpc-0b" }] });
+      return J({ Routes: r });
+    } },
+    { cmd: "aws ec2 describe-transit-gateway-route-tables", output() {
+      return J({ TransitGatewayRouteTables: [{ TransitGatewayRouteTableId: "tgw-rtb-01", TransitGatewayId: "tgw-01", DefaultAssociationRouteTable: true, DefaultPropagationRouteTable: true, State: "available" }] });
+    } },
+  ],
   investigate(values) {
     const v = { ...BASE, ...values };
     const r = LAB.run(v);
@@ -32,9 +50,9 @@ export const CASE = {
     if (v.peerReturnTarget !== "none") rtB.push([v.peerReturnDest, v.peerReturnTarget]);
     const hop = r.trace.filter((t) => t.from !== t.to).map((t, i) => [String(i + 1), `${t.from} → ${t.to}`, t.ok ? "到達" : "到達不可"]);
     return [
-      { tab: "設定", title: "VPC A ルートテーブル(送信元サブネット)", rows: [["宛先", "ターゲット", ""], ...rtA] },
-      { tab: "設定", title: "Transit Gateway ルートテーブル", rows: [["宛先", "アタッチメント", "種類"], ...(v.tgwRouteToSrc ? [[v.vpcCidr, "VPC A", "伝播"]] : []), ...(v.tgwRouteToPeer ? [[v.peerVpcCidr, "VPC B", "伝播"]] : [])] },
-      { tab: "設定", title: "VPC B ルートテーブル", rows: [["宛先", "ターゲット"], ...rtB] },
+      { tab: "設定: VPC A", title: "VPC A ルートテーブル(送信元サブネット)", rows: [["宛先", "ターゲット", ""], ...rtA] },
+      { tab: "設定: TGW", title: "Transit Gateway ルートテーブル", rows: [["宛先", "アタッチメント", "種類"], ...(v.tgwRouteToSrc ? [[v.vpcCidr, "VPC A", "伝播"]] : []), ...(v.tgwRouteToPeer ? [[v.peerVpcCidr, "VPC B", "伝播"]] : [])] },
+      { tab: "設定: VPC B", title: "VPC B ルートテーブル", rows: [["宛先", "ターゲット"], ...rtB] },
       { tab: "経路", title: "Reachability Analyzer 型の分析結果(往復)", rows: [["区間", "経路", "結果"], ...hop, ["判定", `${v.srcIp} ⇄ ${v.dstIp}`, r.ok ? "Reachable" : "Not reachable"]], note: "これはルートテーブルなどネットワーク構成の分析であり、アプリの稼働(プロセスの待受や応答)は保証しません。" },
       { tab: "ログ", title: "簡略ログ", rows: [["時刻", "発生元", "内容"], ...r.logs.map((l) => [`t+${l.t}`, l.source, l.msg])] },
     ];

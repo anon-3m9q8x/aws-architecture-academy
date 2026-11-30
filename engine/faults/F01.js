@@ -14,6 +14,8 @@ function worldSgRules(v) {
   return rules.filter((r) => isWorld(r.cidr));
 }
 
+const J = (o) => JSON.stringify(o, null, 2);
+
 export const CASE = {
   id: "F01",
   title: "EC2 に HTTPS で接続できない",
@@ -31,6 +33,23 @@ export const CASE = {
     "行きの通信(クライアント → EC2)の判定を、NACL インバウンド → SG インバウンドの順に確認しましょう。",
     "SG はステートフルですが、NACL はステートレスです。応答(戻り)の通信も確認しましょう。",
     "原因は 1 つとは限りません。1 か所直しても再テストして確認しましょう。",
+  ],
+  cli: [
+    { cmd: "aws ec2 describe-security-groups --group-ids sg-0web0001", output(values) {
+      const v = { ...BASE, ...values };
+      const pr = (s) => { const r = parsePorts(s); return r ? { FromPort: r.from, ToPort: r.to } : { FromPort: s, ToPort: s }; };
+      const perms = [{ IpProtocol: "tcp", ...pr(v.sg1Ports), IpRanges: [{ CidrIp: v.sg1Cidr }] }];
+      if (v.sg2Enabled) perms.push({ IpProtocol: "tcp", ...pr(v.sg2Ports), IpRanges: [{ CidrIp: v.sg2Cidr }] });
+      return J({ SecurityGroups: [{ GroupId: "sg-0web0001", GroupName: "web-sg", IpPermissions: perms, IpPermissionsEgress: [{ IpProtocol: "-1", IpRanges: [{ CidrIp: "0.0.0.0/0" }] }] }] });
+    } },
+    { cmd: "aws ec2 describe-network-acls --filters Name=association.subnet-id,Values=subnet-0pub0001", output(values) {
+      const v = { ...BASE, ...values };
+      const pr = (s) => { const r = parsePorts(s); return r ? { From: r.from, To: r.to } : { From: s, To: s }; };
+      const ent = [1, 2, 3].filter((n) => n !== 3 || v.naclIn3Enabled).map((n) => ({ RuleNumber: Number(v[`naclIn${n}Num`]), Egress: false, Protocol: "6", PortRange: pr(v[`naclIn${n}Ports`]), CidrBlock: v[`naclIn${n}Cidr`], RuleAction: v[`naclIn${n}Action`] }));
+      if (v.naclOutEphemeral) ent.push({ RuleNumber: 100, Egress: true, Protocol: "6", PortRange: { From: 1024, To: 65535 }, CidrBlock: "0.0.0.0/0", RuleAction: "allow" });
+      ent.push({ RuleNumber: 32767, Egress: false, Protocol: "-1", CidrBlock: "0.0.0.0/0", RuleAction: "deny" }, { RuleNumber: 32767, Egress: true, Protocol: "-1", CidrBlock: "0.0.0.0/0", RuleAction: "deny" });
+      return J({ NetworkAcls: [{ NetworkAclId: "acl-0pub0001", Entries: ent.sort((a, b) => a.Egress - b.Egress || a.RuleNumber - b.RuleNumber) }] });
+    } },
   ],
   investigate(values) {
     const v = { ...BASE, ...values };
@@ -50,9 +69,9 @@ export const CASE = {
       flow.push(["t+0", "10.0.1.25", v.srcIp, `${port} → ${cp}`, v.naclOutEphemeral ? "ACCEPT" : "REJECT"]);
     }
     return [
-      { tab: "設定", title: "ネットワーク ACL インバウンドルール(番号順)", rows: [["ルール #", "送信元", "ポート", "動作"], ...naclRows, ["*", "0.0.0.0/0", "すべて", "deny"]], note: "番号の小さい順に評価し、最初に一致したルールで決まります。" },
-      { tab: "設定", title: "ネットワーク ACL アウトバウンドルール", rows: [["ルール #", "宛先", "ポート", "動作"], ...(v.naclOutEphemeral ? [["100", "0.0.0.0/0", "TCP 1024-65535", "allow"]] : []), ["*", "0.0.0.0/0", "すべて", "deny"]], note: "NACL はステートレスです。" },
-      { tab: "設定", title: "セキュリティグループ インバウンドルール", rows: [["#", "ポート", "送信元"], ...sgRows], note: "SG は許可ルールだけを書きます。アウトバウンドはすべて許可(既定)。" },
+      { tab: "設定: NACL インバウンド", title: "ネットワーク ACL インバウンドルール(番号順)", rows: [["ルール #", "送信元", "ポート", "動作"], ...naclRows, ["*", "0.0.0.0/0", "すべて", "deny"]], note: "番号の小さい順に評価し、最初に一致したルールで決まります。" },
+      { tab: "設定: NACL アウトバウンド", title: "ネットワーク ACL アウトバウンドルール", rows: [["ルール #", "宛先", "ポート", "動作"], ...(v.naclOutEphemeral ? [["100", "0.0.0.0/0", "TCP 1024-65535", "allow"]] : []), ["*", "0.0.0.0/0", "すべて", "deny"]], note: "NACL はステートレスです。" },
+      { tab: "設定: SG", title: "セキュリティグループ インバウンドルール", rows: [["#", "ポート", "送信元"], ...sgRows], note: "SG は許可ルールだけを書きます。アウトバウンドはすべて許可(既定)。" },
       { tab: "リソース", title: "EC2", rows: [["項目", "値"], ["状態", "running"], ["プライベート IP", "10.0.1.25"], ["アプリ", v.appRunning ? `起動中(:${v.appPort})` : "停止"]] },
       { tab: "ログ", title: "VPC Flow Logs(教育用の簡略表示)", rows: flow, note: "Flow Logs の REJECT は「SG または NACL で拒否された」ことを示すだけで、Flow Logs だけでは SG と NACL のどちらが拒否したか断定できません。ルール表と突き合わせて判断します。" },
       { tab: "経路", title: "通信経路", rows: [["順番", "区間"], ["1", "クライアント → NACL インバウンド"], ["2", "SG インバウンド"], ["3", "EC2(アプリ)"], ["4", "SG(ステートフルで応答を自動許可)"], ["5", "NACL アウトバウンド → クライアント"]] },

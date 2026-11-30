@@ -116,6 +116,187 @@ export function runLab(lab, values, seed = 1) {
   return { result: lab.run(values, { seed }) };
 }
 
+/** 難易度ごとのヒント規則(純関数)。initial: 最初から表示する数、max: 押して見られる上限、penalty: 1 個あたりの減点 */
+export function hintPolicy(level) {
+  switch (level) {
+    case "Beginner": return { level, enabled: true, initial: 1, max: Infinity, penalty: 0, hidePath: false, desc: "Beginner: 最初からヒント 1 を表示。ヒントは何度でも見られます(減点なし)。" };
+    case "Professional": return { level, enabled: true, initial: 0, max: 2, penalty: 5, hidePath: false, desc: "Professional: ヒントは 2 個まで。使うと 1 個につき 5 点減点します。" };
+    case "Expert": return { level, enabled: false, initial: 0, max: 0, penalty: 0, hidePath: true, desc: "Expert: ヒントなし。調査ツールの「経路」も使えません。ログと設定から原因を特定してください。" };
+    default: return { level: "Associate", enabled: true, initial: 0, max: Infinity, penalty: 0, hidePath: false, desc: "Associate: ヒントは押すたびに 1 つずつ表示されます(減点なし)。" };
+  }
+}
+
+/** 調査パネルのタブ名: 重複するときは title を併記して区別する */
+export function tabLabels(panels) {
+  const count = new Map();
+  panels.forEach((p) => count.set(p.tab, (count.get(p.tab) || 0) + 1));
+  const used = new Map();
+  return panels.map((p) => {
+    let l = count.get(p.tab) > 1 && p.title ? `${p.tab}: ${p.title}` : p.tab;
+    const n = (used.get(l) || 0) + 1;
+    used.set(l, n);
+    if (n > 1) l = `${l} (${n})`;
+    return l;
+  });
+}
+
+const fmtNum = (v) => (typeof v === "number" ? (Math.abs(v) >= 1 || v === 0 ? String(Math.round(v * 100) / 100) : String(Number(v.toPrecision(4)))) : String(v));
+const fmtUsd = (v) => `$${Number(v).toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
+
+/** コスト概算(P4-08): lab.cost があれば単価を編集できる表を出す */
+function costView(lab, values, result) {
+  if (typeof lab.cost !== "function") return null;
+  let c;
+  try { c = lab.cost(values, result); } catch { return null; }
+  if (!c || !(c.items || []).length) return null;
+  const prices = {};
+  const box = h("div", "lab-cost");
+  box.append(h("b", null, "コスト概算(入力した単価による参考値。最新の AWS 料金ではありません)"));
+  const regL = h("label", "lab-cost-reg", "リージョン ");
+  const reg = h("input");
+  reg.type = "text";
+  reg.value = c.region || "ap-northeast-1";
+  reg.setAttribute("aria-label", "リージョン");
+  regL.append(reg);
+  box.append(regL);
+  const wrap = h("div", "lab-cost-wrap");
+  const tb = h("table");
+  const tr0 = h("tr");
+  ["項目", "数量", `単価 (${c.currency || "USD"})`, "小計"].forEach((x) => tr0.append(h("th", null, x)));
+  tb.append(tr0);
+  const cells = [];
+  c.items.forEach((it, i) => {
+    const tr = h("tr");
+    const inp = h("input");
+    inp.type = "number";
+    inp.step = "any";
+    inp.min = "0";
+    inp.value = String(it.unitPrice);
+    inp.setAttribute("aria-label", `${it.label} の単価`);
+    const k = it.key || String(i);
+    inp.addEventListener("input", () => { if (inp.value !== "" && Number(inp.value) >= 0) { prices[k] = Number(inp.value); repaint(); } });
+    const tdU = h("td");
+    tdU.append(inp, h("small", null, ` / ${it.unit}`));
+    const qty = h("td", null, `${fmtNum(it.qty)} ${it.unit}`);
+    const sub = h("td", "num", fmtUsd(it.subtotal));
+    tr.append(h("td", null, it.label), qty, tdU, sub);
+    cells.push({ qty, sub });
+    tb.append(tr);
+  });
+  const trT = h("tr", "lab-cost-total");
+  const tot = h("td", "num", fmtUsd(c.total));
+  const tdL = h("td", null, "合計");
+  tdL.colSpan = 3;
+  trT.append(tdL, tot);
+  tb.append(trT);
+  wrap.append(tb);
+  box.append(wrap);
+  if (c.note) box.append(h("p", "muted", c.note));
+  const repaint = () => {
+    const r = lab.cost(values, result, prices);
+    r.items.forEach((it, i) => { if (cells[i]) cells[i].sub.textContent = fmtUsd(it.subtotal); });
+    tot.textContent = fmtUsd(r.total);
+  };
+  return box;
+}
+
+function errorBox(errors, title = "設定を確認してください") {
+  const e = h("div", "lab-errors");
+  e.append(h("b", null, title));
+  const ul = h("ul");
+  errors.forEach((x) => ul.append(h("li", null, x)));
+  e.append(ul);
+  return e;
+}
+
+/** 比較再生: A・B の結果と、2 つのアニメーションを論理ステップ番号で同期して再生する */
+function compareView(lab, rA, rB, valsA, valsB, opts) {
+  const box = h("div", "lab-cmp");
+  const outs = h("div", "lab-cmp-outs");
+  [["A", rA], ["B", rB]].forEach(([k, r]) => {
+    const c = h("div", "lab-outcome " + (r.ok ? "ok" : "ng"));
+    c.append(h("b", null, `設定 ${k}: ${r.ok ? "✓ 成功" : "✕ 失敗"}`), h("span", null, r.summary || ""));
+    if (!r.ok && r.reason) c.append(h("p", "lab-reason", `理由: ${r.reason}`));
+    outs.append(c);
+  });
+  box.append(outs);
+  // メトリクス差分表
+  const keys = [...new Set([...Object.keys(rA.metrics || {}), ...Object.keys(rB.metrics || {})])];
+  const costTotal = (vals, r) => { try { return typeof lab.cost === "function" ? lab.cost(vals, r).total : undefined; } catch { return undefined; } };
+  const rows = keys.map((k) => [k, rA.metrics?.[k], rB.metrics?.[k]]);
+  const cA = costTotal(valsA, rA), cB = costTotal(valsB, rB);
+  if (cA != null && cB != null) rows.push(["コスト概算 (USD・仮単価)", cA, cB]);
+  if (rows.length) {
+    const wrap = h("div", "lab-cmp-diff");
+    const tb = h("table");
+    const tr0 = h("tr");
+    ["メトリクス", "A", "B", "差 (B − A)"].forEach((x) => tr0.append(h("th", null, x)));
+    tb.append(tr0);
+    for (const [k, a, b] of rows) {
+      const tr = h("tr");
+      const d = typeof a === "number" && typeof b === "number" ? b - a : null;
+      const dc = h("td", "num" + (d ? (d > 0 ? " up" : " down") : ""), d == null ? (String(a) === String(b) ? "同じ" : "異なる") : d === 0 ? "0" : (d > 0 ? "+" : "") + fmtNum(d));
+      tr.append(h("td", null, k), h("td", "num", a == null ? "-" : fmtNum(a)), h("td", "num", b == null ? "-" : fmtNum(b)), dc);
+      tb.append(tr);
+    }
+    wrap.append(tb);
+    box.append(wrap);
+  }
+  // 2 つのアニメーション
+  const ctrl = h("div", "lab-cmp-ctrl");
+  const playB = h("button", "ap-btn ap-btn-primary", "▶ 両方を再生");
+  const resetB = h("button", "ap-btn", "⟲ 最初から");
+  playB.type = resetB.type = "button";
+  const stepL = h("span", "muted");
+  ctrl.append(playB, resetB, stepL);
+  box.append(ctrl);
+  const grid = h("div", "lab-cmp-players");
+  const players = [];
+  [["A", rA], ["B", rB]].forEach(([k, r]) => {
+    const col = h("div", "lab-cmp-col");
+    col.append(h("b", "lab-cmp-h", `設定 ${k}`));
+    const stage = h("div", "ex-player lab-player");
+    col.append(stage);
+    const sc = traceToScene(lab, r);
+    if (sc.steps.length) {
+      const p = new ArchPlayer(stage, { kinds: EDGE_KIND, meta: opts.meta, onNode: opts.onNode });
+      p.load(sceneToPlayer(sc, opts.desc || (() => "")), { autoplay: false });
+      players.push({ p, n: sc.steps.length });
+    } else stage.append(h("p", "muted", "表示できる通信の記録がありません。"));
+    grid.append(col);
+  });
+  box.append(grid);
+  const total = Math.max(0, ...players.map((x) => x.n));
+  const STEP_MS = 2300;
+  let i = 0, timer = 0, playing = false;
+  const label = () => { stepL.textContent = `ステップ ${Math.min(i, total)} / ${total}(A ${players[0]?.n ?? 0} ・ B ${players[1]?.n ?? 0} ステップ)`; };
+  const tick = () => {
+    if (i >= total) { stop(); i = total; label(); return; }
+    for (const { p, n } of players) {
+      p.pause();
+      if (i < n) { p.go(i); p.play(); } else p.go(n);
+    }
+    i++;
+    label();
+    timer = setTimeout(tick, STEP_MS);
+  };
+  const stop = () => { clearTimeout(timer); timer = 0; playing = false; playB.textContent = "▶ 両方を再生"; };
+  playB.addEventListener("click", () => {
+    if (!players.length) return;
+    if (playing) { stop(); players.forEach(({ p }) => p.pause()); return; }
+    if (i >= total) { i = 0; players.forEach(({ p }) => p.reset()); }
+    else if (i > 0) i--; // 一時停止したステップから再開
+    playing = true;
+    playB.textContent = "⏸ 一時停止";
+    tick();
+  });
+  resetB.addEventListener("click", () => { stop(); i = 0; players.forEach(({ p }) => p.reset()); label(); });
+  label();
+  if (players.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) { playing = true; playB.textContent = "⏸ 一時停止"; tick(); }
+  box._destroy = () => { stop(); players.forEach(({ p }) => p.destroy()); };
+  return box;
+}
+
 function resultView(lab, result, opts) {
   const box = h("div", "lab-result");
   const head = h("div", "lab-outcome " + (result.ok ? "ok" : "ng"));
@@ -184,6 +365,32 @@ export function mountLab(host, lab, opts = {}) {
   top.append(h("span", "lab-tag", "操作型ラボ・教育用の模擬モデル"), h("h3", null, lab.title), h("p", null, lab.summary || ""));
   const presets = h("div", "lab-presets");
   const form = paramForm(lab, values, { onChange: () => store.set(`aaa.lab.${lab.id}`, values) });
+  // 比較モード: 設定 B(A のコピーから開始)
+  const valuesB = { ...values };
+  const formB = paramForm(lab, valuesB);
+  const forms = h("div", "lab-forms");
+  const colA = h("div", "lab-form-col");
+  const colB = h("div", "lab-form-col");
+  const hA = h("b", "lab-cmp-h", "設定 A");
+  const hB = h("div", "lab-cmp-hb");
+  const copyB = h("button", "ap-btn", "A をコピー");
+  copyB.type = "button";
+  copyB.addEventListener("click", () => { Object.assign(valuesB, values); formB._fill(valuesB); });
+  hB.append(h("b", "lab-cmp-h", "設定 B"), copyB);
+  colA.append(hA, form);
+  colB.append(hB, formB);
+  forms.append(colA, colB);
+  const cmpL = h("label", "lab-cmp-toggle");
+  const cmp = h("input");
+  cmp.type = "checkbox";
+  cmpL.append(cmp, " 比較モード(設定 A / B を同じ seed で実行して並べて再生)");
+  const setCmp = () => {
+    forms.classList.toggle("on", cmp.checked);
+    hA.hidden = colB.hidden = !cmp.checked;
+    if (cmp.checked) { Object.assign(valuesB, values); formB._fill(valuesB); }
+  };
+  cmp.addEventListener("change", setCmp);
+  setCmp();
   const resetBtn = h("button", "ap-btn", "初期値に戻す");
   resetBtn.type = "button";
   resetBtn.addEventListener("click", () => { Object.assign(values, defaults(lab)); form._fill(values); store.set(`aaa.lab.${lab.id}`, values); });
@@ -203,26 +410,32 @@ export function mountLab(host, lab, opts = {}) {
   seedL.append(seed);
   const go = h("button", "ap-btn ap-btn-primary", "▶ 実行");
   go.type = "button";
-  run.append(go, seedL);
+  run.append(go, seedL, cmpL);
   const out = h("div", "lab-out");
   let view = null;
   go.addEventListener("click", () => {
     view?._destroy?.();
     out.replaceChildren();
-    const r = runLab(lab, values, Number(seed.value) || 1);
-    if (r.errors) {
-      const e = h("div", "lab-errors");
-      e.append(h("b", null, "設定を確認してください"));
-      const ul = h("ul");
-      r.errors.forEach((x) => ul.append(h("li", null, x)));
-      e.append(ul);
-      out.append(e);
+    const sd = Number(seed.value) || 1;
+    const r = runLab(lab, values, sd);
+    if (cmp.checked) {
+      const rB = runLab(lab, valuesB, sd);
+      if (r.errors || rB.errors) {
+        if (r.errors) out.append(errorBox(r.errors, "設定 A を確認してください"));
+        if (rB.errors) out.append(errorBox(rB.errors, "設定 B を確認してください"));
+        return;
+      }
+      view = compareView(lab, r.result, rB.result, values, valuesB, opts);
+      out.append(view);
       return;
     }
+    if (r.errors) { out.append(errorBox(r.errors)); return; }
     view = resultView(lab, r.result, opts);
     out.append(view);
+    const cv = costView(lab, values, r.result);
+    if (cv) out.append(cv);
   });
-  host.append(top, presets, form, run, out, footer(lab));
+  host.append(top, presets, forms, run, out, footer(lab));
   return { destroy() { view?._destroy?.(); host.replaceChildren(); } };
 }
 
@@ -247,10 +460,14 @@ export function mountFault(host, cs, lab, opts = {}) {
 
   // 調査パネル(現在の設定と、その設定での実行結果から作る。答えは直接は出さない)
   const inv = h("div", "fault-inv");
+  const policy = hintPolicy(cs.level);
   const paintInv = () => {
     inv.replaceChildren(h("b", null, "調査ツール(模擬)"));
     let panels = [];
     try { panels = cs.investigate(values, lastResult) || []; } catch (e) { panels = []; }
+    if (policy.hidePath) panels = panels.filter((p) => !String(p.tab).startsWith("経路"));
+    if (Array.isArray(cs.cli) && cs.cli.length) panels.push({ tab: "CLI", title: "AWS CLI(模擬)", cli: cs.cli });
+    const labels = tabLabels(panels);
     const tabs = h("div", "fault-tabs");
     const body = h("div", "fault-tabbody");
     const show = (i) => {
@@ -259,28 +476,57 @@ export function mountFault(host, cs, lab, opts = {}) {
       body.replaceChildren();
       if (!p) return;
       body.append(h("div", "fault-panel-t", p.title || p.tab));
+      if (p.cli) {
+        body.append(h("p", "fault-cli-note", "実際の AWS には接続しない模擬出力です(現在の設定を反映)。"));
+        const cmds = h("div", "fault-cli-cmds");
+        const pre = h("pre", "fault-cli-out");
+        const runCmd = (c, b) => {
+          [...cmds.children].forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          let o;
+          try { o = c.output(values, lastResult); } catch (e) { o = `(出力を作れませんでした: ${e.message})`; }
+          pre.textContent = `$ ${c.cmd}\n${o}`;
+        };
+        p.cli.forEach((c, k) => { const b = h("button", "fault-cli-cmd", c.cmd); b.type = "button"; b.addEventListener("click", () => runCmd(c, b)); cmds.append(b); if (k === 0) queueMicrotask(() => runCmd(c, b)); });
+        body.append(cmds, pre);
+        return;
+      }
       const tb = h("table");
       (p.rows || []).forEach((r, k) => { const tr = h("tr"); r.forEach((c) => tr.append(h(k === 0 ? "th" : "td", null, String(c)))); tb.append(tr); });
       body.append(tb);
       if (p.note) body.append(h("p", "muted", p.note));
     };
-    panels.forEach((p, i) => { const b = h("button", "fault-tab", p.tab); b.type = "button"; b.addEventListener("click", () => show(i)); tabs.append(b); });
+    panels.forEach((p, i) => { const b = h("button", "fault-tab", labels[i]); b.type = "button"; b.addEventListener("click", () => show(i)); tabs.append(b); });
     inv.append(tabs, body);
     show(0);
   };
   paintInv();
 
-  // ヒント(弱い順に 1 つずつ)
+  // ヒント(弱い順に 1 つずつ。難易度で出し方が変わる)
   const hints = h("div", "fault-hints");
+  const allHints = cs.hints || [];
   let shown = 0;
   const hintBtn = h("button", "ap-btn", "ヒントを見る");
   hintBtn.type = "button";
+  const hintInfo = h("span", "muted fault-hint-info");
   const hintList = h("ol");
-  hintBtn.addEventListener("click", () => {
-    if (shown < (cs.hints || []).length) hintList.append(h("li", null, cs.hints[shown++]));
-    if (shown >= (cs.hints || []).length) hintBtn.disabled = true;
-  });
-  hints.append(hintBtn, hintList);
+  const limit = Math.min(allHints.length, policy.initial + policy.max);
+  const used = () => Math.max(0, shown - policy.initial);
+  const hintPenalty = () => used() * policy.penalty;
+  const paintHintInfo = () => {
+    hintBtn.disabled = shown >= limit;
+    const rest = Number.isFinite(policy.max) ? `残り ${Math.max(0, limit - shown)} 個` : "";
+    hintInfo.textContent = [rest, policy.penalty ? `減点 ${hintPenalty()} 点` : ""].filter(Boolean).join(" · ");
+  };
+  const showHint = () => { if (shown < limit) hintList.append(h("li", null, allHints[shown++])); paintHintInfo(); };
+  hintBtn.addEventListener("click", showHint);
+  hints.append(h("p", "fault-level", policy.desc));
+  if (policy.enabled && allHints.length) {
+    const row = h("div", "fault-hint-row");
+    row.append(hintBtn, hintInfo);
+    hints.append(row, hintList);
+    for (let k = 0; k < policy.initial; k++) showHint();
+    paintHintInfo();
+  }
 
   const formT = h("b", "fault-sec", "設定を修復する");
   const form = paramForm(lab, values);
@@ -317,22 +563,17 @@ export function mountFault(host, cs, lab, opts = {}) {
     view?._destroy?.();
     out.replaceChildren();
     const r = runLab(lab, values);
-    if (r.errors) {
-      const e = h("div", "lab-errors");
-      e.append(h("b", null, "設定を確認してください"));
-      const ul2 = h("ul");
-      r.errors.forEach((x) => ul2.append(h("li", null, x)));
-      e.append(ul2);
-      out.append(e);
-      return;
-    }
+    if (r.errors) { out.append(errorBox(r.errors)); return; }
     lastResult = r.result;
     paintInv();
-    const sc = cs.score(values, r.result, cs.broken);
+    const sc0 = cs.score(values, r.result, cs.broken);
+    const pen = hintPenalty();
+    const adj = Math.max(0, sc0.total - pen);
+    const sc = pen ? { ...sc0, total: adj, pass: sc0.pass && adj >= 70, items: [...(sc0.items || []), { label: "ヒント減点", max: 0, got: -pen, note: `ヒント ${used()} 個 × ${policy.penalty} 点(${policy.level})` }] } : sc0;
     const card = h("div", "fault-score " + (sc.pass ? "ok" : "ng"));
     card.append(h("b", null, `${sc.total} 点 — ${sc.pass ? "合格" : "不合格"}`));
     const tb = h("table");
-    (sc.items || []).forEach((it) => { const tr = h("tr"); tr.append(h("td", null, it.label), h("td", null, `${it.got} / ${it.max}`), h("td", null, it.note || "")); tb.append(tr); });
+    (sc.items || []).forEach((it) => { const tr = h("tr"); tr.append(h("td", null, it.label), h("td", null, it.max ? `${it.got} / ${it.max}` : String(it.got)), h("td", null, it.note || "")); tb.append(tr); });
     card.append(tb);
     if (sc.feedback) card.append(h("p", null, sc.feedback));
     view = resultView(lab, r.result, opts);

@@ -3,6 +3,8 @@ const BROKEN = { min: 2, max: 5, desired: 4, startCount: 4, startLoad: 30, peakL
 const WORKLOAD = ["startCount", "startLoad", "peakLoad", "rampMin", "durationMin"];
 const num = (x) => Number(x);
 
+const J = (o) => JSON.stringify(o, null, 2);
+
 export const CASE = {
   id: "F03",
   title: "アクセス増加時に Web アプリが重くなる",
@@ -20,6 +22,18 @@ export const CASE = {
     "CloudWatch メトリクスで、CPU が上がり始めてから台数が増えるまでの時間を見てみましょう",
     "アクティビティ履歴に「上限」のログがありませんか? 台数が止まった値は ASG 設定のどれと同じですか",
     "評価期間 15 分は負荷の増え方(20 分でピーク)に対して長すぎます。Max はピーク時の必要台数(需要 ÷ 目標)以上が必要です",
+  ],
+  cli: [
+    { cmd: "aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names web-asg", output(values, result) {
+      return J({ AutoScalingGroups: [{ AutoScalingGroupName: "web-asg", MinSize: num(values.min), MaxSize: num(values.max), DesiredCapacity: result?.metrics?.desired ?? num(values.desired), HealthCheckGracePeriod: num(values.graceSec), Instances: `(${result?.metrics?.healthy ?? "?"} 台 InService)` }] });
+    } },
+    { cmd: "aws autoscaling describe-policies --auto-scaling-group-name web-asg", output(values) {
+      return J({ ScalingPolicies: [{ PolicyName: "cpu-target", PolicyType: "TargetTrackingScaling", TargetTrackingConfiguration: { PredefinedMetricSpecification: { PredefinedMetricType: "ASGAverageCPUUtilization" }, TargetValue: num(values.targetCpu) }, Alarms: [{ AlarmName: "TargetTracking-web-asg-AlarmHigh", EvaluationPeriods: num(values.evalMin) }] }] });
+    } },
+    { cmd: "aws autoscaling describe-scaling-activities --auto-scaling-group-name web-asg --max-items 5", output(values, result) {
+      const logs = (result?.logs || []).filter((l) => /起動|上限|最大|失敗|launch|max/i.test(l.msg)).slice(-5);
+      return J({ Activities: logs.map((l) => ({ StartTime: `T+${Math.round(l.t / 60000)}min`, StatusCode: l.level === "error" ? "Failed" : "Successful", Description: l.msg })) });
+    } },
   ],
   investigate(values, result) {
     const logs = (result?.logs || []).filter((l) => l.source === "asg-activity" || l.source === "asg");

@@ -14,7 +14,7 @@ let conf = (() => {
   try { v = store.get(KEY, null); } catch { v = null; }
   const mode = MODES.includes(v?.mode) ? v.mode : "up";
   const minutes = Number.isFinite(v?.minutes) && v.minutes >= 1 && v.minutes <= 600 ? Math.round(v.minutes) : 20;
-  return { mode, minutes };
+  return { mode, minutes, multiAdjust: v?.multiAdjust === true };
 })();
 const saveConf = () => { try { store.set(KEY, conf); } catch { /* 保存できなくても動作は続ける */ } };
 
@@ -48,8 +48,21 @@ export function bindSetup(modeSel, minInput, minWrap, hint) {
   sync();
 }
 
+/** 複数選択の目標時間を 1.25 倍にするか(試験的・既定オフ。タイマー設定と同じ保存先) */
+export const multiAdjust = () => conf.multiAdjust === true;
+export function bindMulti(box) {
+  if (!box) return;
+  box.checked = multiAdjust();
+  box.addEventListener("change", () => {
+    conf.multiAdjust = box.checked;
+    saveConf();
+  });
+}
+
 /* ---------- 演習中のタイマー ---------- */
-const st = { total: 0, per: [], limit: 0, running: false, last: 0, pos: 0, warned: false, over: false, active: false, frozen: false };
+// 1 問ごとの回答時間: 表示中だけ累積し(スキップ・前後移動しても保持し、再表示で再開)、回答確定した問題は fix() で固定する(解説を読む時間は足さない)。
+// 目標時間(setTarget)を超えると表示の色を変える(止めない)。
+const st = { total: 0, per: [], limit: 0, running: false, last: 0, pos: 0, warned: false, over: false, active: false, frozen: false, fixed: new Set(), target: 0, auto: false };
 let iv = 0;
 // 残りわずかとみなす時間: 制限時間の 10%(30 秒〜5 分)
 const lowAt = () => Math.min(5 * 60000, Math.max(30000, st.limit * 0.1));
@@ -96,7 +109,7 @@ export function mount(box, workspace) {
   reset.addEventListener("click", (e) => {
     e.stopPropagation();
     st.total = 0;
-    st.per = st.per.map(() => 0);
+    st.per = st.per.map((v, i) => (st.fixed.has(i) ? v : 0));
     st.warned = st.over = false;
     st.last = performance.now();
     paint();
@@ -111,7 +124,7 @@ function tick() {
   const d = now - st.last;
   st.last = now;
   st.total += d;
-  st.per[st.pos] = (st.per[st.pos] || 0) + d;
+  if (!st.fixed.has(st.pos)) st.per[st.pos] = (st.per[st.pos] || 0) + d;
   paint();
 }
 
@@ -122,7 +135,10 @@ function paint() {
   ui.box.hidden = !st.active;
   ui.label.textContent = limited ? (left >= 0 ? "残り" : "超過") : "経過";
   ui.main.textContent = limited ? (left >= 0 ? fmt(left + 999) : "+" + fmt(-left)) : fmt(st.total);
-  ui.q.textContent = `この問題 ${fmt(st.per[st.pos] || 0)}`;
+  const qms = st.per[st.pos] || 0, fixed = st.fixed.has(st.pos);
+  ui.q.textContent = `この問題 ${fmt(qms)}${st.target > 0 ? ` / 目標 ${mmssOf(st.target)}` : ""}${fixed ? "(確定)" : ""}`;
+  ui.q.classList.toggle("q-over", st.target > 0 && qms > st.target);
+  ui.q.title = st.target > 0 ? "目標時間を超えても回答は続けられます(独自の学習基準)" : "";
   const low = limited && left >= 0 && left <= lowAt();
   ui.box.classList.toggle("low", low);
   ui.box.classList.toggle("over", limited && left < 0);
@@ -146,6 +162,18 @@ function paint() {
   }
 }
 
+const mmssOf = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+
+/** 表示中の問題の目標時間(ms)。null / 0 で表示しない */
+export function setTarget(ms) { st.target = ms > 0 ? ms : 0; paint(); }
+/** 回答確定: その問題の回答時間を固定して返す(ms) */
+export function fix(i) {
+  tick();
+  st.fixed.add(i);
+  return Math.round(st.per[i] || 0);
+}
+export const perOf = (i) => Math.round(st.per[i] || 0);
+
 /** 制限時間(ms)。exam モードは実試験の [問題数, 分] から 1 問あたりの時間 × 出題数 */
 function limitFor(n, real) {
   if (conf.mode === "custom") return conf.minutes * 60000;
@@ -168,6 +196,9 @@ export function start(n, real, snap) {
   st.warned = st.limit > 0 && st.limit - st.total <= lowAt();
   st.over = st.limit > 0 && st.total > st.limit;
   st.pos = 0;
+  st.fixed = new Set();
+  st.target = 0;
+  st.auto = false;
   st.running = true;
   st.last = performance.now();
   iv = setInterval(tick, 250);
@@ -213,3 +244,14 @@ export function snapshot() {
   tick();
   return { total: Math.round(st.total), per: st.per.map(Math.round), limit: st.limit, off: !st.active };
 }
+
+// 別タブ・最小化の間は一時停止し、戻ったら再開する(自分で止めていた場合は再開しない)
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (st.running && !st.frozen) { pause(); st.auto = true; }
+    } else if (st.auto) {
+      st.auto = false;
+      resume();
+    }
+  });
