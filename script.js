@@ -4,7 +4,7 @@ import { SERVICES, byId, relsOf, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
 import "./practice.js?v=20261128a";
 import "./home.js?v=20261117b";
-import "./explorer.js?v=20261130f";
+import "./explorer.js?v=20261130g";
 import "./command-lab.js?v=20261125a";
 import { buildStats, refreshRec } from "./build.js?v=20261119a";
 import "./academy.js?v=20261118l";

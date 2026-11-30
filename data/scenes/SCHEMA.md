@@ -84,13 +84,16 @@ zones に `kind` を付ける: `cloud | account | region | az | vpc | subnet | o
 ## 4. 内部ビュー(P3-01〜04)
 図の下に、サービス内部の論理モデルを状態スナップショットから描く。ステップの `internal` 操作を 0〜現在ステップまで順に適用して求める(独自タイマーで架空の状態を作らない)。
 ```js
-internalView: { kind: "queue", title: "キューの中身(論理モデル)" },   // kind: queue | cache | capacity | replication
+internalView: { kind: "queue", title: "キューの中身(論理モデル)" },   // kind: queue | cache | capacity | replication | iam | route | workflow
 steps: [{ ..., internal: [{ op: "send", id: "msg-1" }] }],
 ```
 - queue: `send {id}` / `receive {id}`(受信回数+1・不可視・受信ハンドル発行) / `delete {id}` / `timeout {id}`(再可視化) / `toDlq {id}` / `duplicate {id}`(標準キューの重複配信)
 - cache: `miss {key}` / `store {key, ttl}` / `hit {key}` / `expire {key}` / `revalidate {key}`(条件付きリクエスト・304) / `invalidateStart {key}` / `invalidateDone {key}`
 - capacity: `set {min, max, desired}` / `launch {id}` / `inService {id}` / `terminate {id}` / `remove {id}`
 - replication: `write {target}` / `copy {from, to, sync: true|false}` / `role {node, role}` / `fail {node}` / `recover {node}` / `dns {name, to}`
+- iam(ポリシー評価): `request {principal, action, resource}` / `check {policy, type: identity|resource|scp|boundary|session|trust, effect: allow|deny|none, reason}` / `decide {result: allow|implicitDeny|explicitDeny}` / `assume {role, expires}`(STS の一時認証情報)
+- route(経路選択): `table {id, routes: [{ dest: CIDR, target }]}` / `lookup {table, dest: IP}`(最長一致で選ばれたルートを計算して強調) / `nat {from, to}`(送信元アドレス・ポート変換) / `forward {target}` / `drop {reason}`
+- workflow(Step Functions): `start {execution}` / `enter {state, type}` / `succeed {state}` / `fail {state, error}` / `retry {state, attempt}` / `catch {state, next}` / `branch {state, choice}` / `parallel {state, branches: [..]}` / `end {status}`
 
 ## 5. 期待結果(assertions)
 異常状態を最後まで残すかどうかは教材の意図で決める。最終状態を宣言し、検証器が照合する。

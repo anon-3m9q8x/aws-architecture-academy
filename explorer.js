@@ -3,9 +3,11 @@ import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261130f";
-import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130f";
-import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261130f";
+import { ArchPlayer } from "./arch-player.js?v=20261130g";
+import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130g";
+import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261130g";
+import { labsFor, labById } from "./engine/index.js?v=20261130g";
+import { mountLab, mountFault } from "./components/lab-panel.js?v=20261130g";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
@@ -464,7 +466,9 @@ function openDetail(s) {
   const groups = groupsOf(s.id);
   const comps = compsOf(s.id);
   const exts = extOf(s.id);
-  const secs = [["anim", "アニメーション"], ["about", "解説"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
+  const labSet = labsFor(s.id);
+  const hasLab = labSet.labs.length + labSet.faults.length > 0;
+  const secs = [["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ["about", "解説"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -770,6 +774,39 @@ function openDetail(s) {
   }
   secD.append(dz);
 
+  // 操作型ラボ(設定を変えて結果を確かめる)と障害対応(調査 → 修復 → 再テスト → 採点)
+  let secL = null;
+  if (hasLab) {
+    secL = section("lab", "操作ラボ・障害対応", "HANDS-ON LAB");
+    const wrap = el("div", "ex-labs");
+    wrap.append(el("p", "muted", "設定を変えて実行すると、仮想時刻のシミュレーションで経路・状態・数値・ログが変わります。障害対応では、調査して設定を直し、再テストで採点します。いずれも実際の AWS には接続しない教育用の模擬モデルです。"));
+    const list = el("div", "ex-lab-list");
+    const panel = el("div", "ex-lab-panel");
+    let cur = null;
+    const open = (btn, fn) => {
+      cur?.destroy();
+      list.querySelectorAll(".ex-lab-btn").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+      cur = fn();
+    };
+    const opts = { meta: apMeta, desc: svcDesc, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) };
+    labSet.labs.forEach((lab) => {
+      const b = el("button", "ex-lab-btn");
+      b.type = "button";
+      b.append(`▶ ${lab.title}`, el("small", "", lab.summary || ""));
+      b.addEventListener("click", () => open(b, () => mountLab(panel, lab, opts)));
+      list.append(b);
+    });
+    labSet.faults.forEach((cs) => {
+      const b = el("button", "ex-lab-btn fault");
+      b.type = "button";
+      b.append(`🛠 ${cs.id} ${cs.title}`, el("small", "", `障害対応 · ${cs.level || ""}`));
+      b.addEventListener("click", () => open(b, () => mountFault(panel, cs, labById.get(cs.lab), opts)));
+      list.append(b);
+    });
+    wrap.append(list, panel);
+    secL.append(wrap);
+  }
+
   // 6. メモ(旧・学習ノート)
   const secM = section("memo", "自分のメモ", "MY NOTES");
   {
@@ -795,7 +832,7 @@ function openDetail(s) {
     a.append(el("small", "", t === "←" ? "前のサービス" : "次のサービス"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...[back, hero, tabs, secA, secB, secK, secS, secC, secD, secM, pn].filter(Boolean));
+  detail.replaceChildren(...[back, hero, tabs, secA, secL, secB, secK, secS, secC, secD, secM, pn].filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -805,7 +842,7 @@ function openDetail(s) {
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = [secA, secB, secK, secS, secC, secD, secM].filter(Boolean);
+  const secEls = [secA, secL, secB, secK, secS, secC, secD, secM].filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;

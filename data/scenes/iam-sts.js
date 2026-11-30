@@ -1,0 +1,63 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "iam-sts-assume-role",
+  services: ["iam", "sts"],
+  title: "IAM ポリシー評価と STS の AssumeRole",
+  objective: "リクエストの認証と認可を通信と分けて捉え、明示的な Deny が最優先・どこにも Allow が無ければ暗黙の拒否、AssumeRole では信頼ポリシーを評価して一時認証情報を得る流れを理解する。",
+  assumptions: [
+    "同一アカウント内の評価を想定し、SCP・アクセス許可の境界・セッションポリシーは使っていない",
+    "バケット reports のバケットポリシーに「aws:PrincipalArn がロール ReportReader 以外なら s3:GetObject を Deny」という文がある(例)",
+    "IAM はポリシーを保管する管理サービスとして描き、認可の判定はリクエストを受けたサービス(S3・STS)のノード内の処理として描く",
+    "一時認証情報の有効期間は AssumeRole の既定値 1 時間とする",
+  ],
+  reviewed: "2026-11-30",
+  sources: [
+    { title: "IAM ユーザーガイド: ポリシーの評価論理", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" },
+    { title: "IAM ユーザーガイド: 明示的な拒否と暗黙的な拒否", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_AccessPolicyLanguage_Interplay.html" },
+    { title: "IAM ユーザーガイド: IAM ロールを引き受けるメソッド", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_manage-assume.html" },
+    { title: "AWS STS API リファレンス: AssumeRole", url: "https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "account", x: 220, y: 30, width: 660, height: 430, label: "AWS アカウント" },
+  ],
+  internalView: { kind: "iam", title: "ポリシー評価(論理モデル)" },
+  nodes: [
+    { id: "dev", name: "開発者(IAM ユーザー)", svc: "user", x: 100, y: 240, description: "長期のアクセスキーで署名したリクエストを送る IAM ユーザー" },
+    { id: "iam", name: "IAM(ポリシーの保管)", svc: "iam", x: 360, y: 100, description: "ユーザー・ロールとアイデンティティベースのポリシー、ロールの信頼ポリシーを管理する", states: { status: "available" } },
+    { id: "sts", name: "AWS STS", svc: "sts", x: 360, y: 380, description: "ロールを引き受ける要求を評価し、一時的な認証情報を発行する", states: { status: "available" } },
+    { id: "s3", name: "S3 バケット reports", svc: "s3", x: 700, y: 240, description: "リクエストを認証し、アイデンティティベースとリソースベースのポリシーで認可する", states: { status: "available" } },
+  ],
+  edges: [
+    { id: "dev-s3", from: "dev", to: "s3", kind: "request", protocol: "HTTPS (SigV4)", why: "S3 の API を署名付きリクエストで呼び出す", requirements: "署名が有効で、ポリシー評価の結果が Allow であること" },
+    { id: "s3-dev", from: "s3", to: "dev", kind: "response", protocol: "HTTPS", why: "認可の結果に応じてデータまたは 403 AccessDenied を返す" },
+    { id: "dev-sts", from: "dev", to: "sts", kind: "request", protocol: "AssumeRole", why: "ロール ReportReader の一時認証情報を要求する", requirements: "呼び出し元に sts:AssumeRole の許可があり、ロールの信頼ポリシーが呼び出し元を信頼していること" },
+    { id: "sts-dev", from: "sts", to: "dev", kind: "response", protocol: "Credentials", why: "一時的なアクセスキー・シークレット・セッショントークンを返す" },
+    { id: "iam-s3", from: "iam", to: "s3", kind: "association", why: "S3 は IAM で管理されたアイデンティティベースのポリシーも使って認可する" },
+    { id: "iam-sts", from: "iam", to: "sts", kind: "association", why: "STS はロールの信頼ポリシーと呼び出し元のポリシーを使って評価する" },
+  ],
+  metrics: [
+    { key: "denied", label: "拒否されたリクエスト", initial: 0, unit: "件", min: 0 },
+    { key: "allowed", label: "許可されたリクエスト", initial: 0, unit: "件", min: 0 },
+  ],
+  steps: [
+    { edge: "dev-s3", title: "GetObject を送信", operation: "GetObject", description: "開発者が IAM ユーザーの長期アクセスキーで署名し、reports バケットのオブジェクトを GetObject で要求します。リクエストにはプリンシパル・アクション・リソースの情報が含まれます。", internal: [{ op: "request", principal: "user/dev", action: "s3:GetObject", resource: "arn:aws:s3:::reports/2026.csv" }] },
+    { node: "s3", process: "authenticate", title: "署名を検証(認証)", operation: "SigV4 検証", badge: "ok", description: "S3 はまず署名を検証して、誰からのリクエストかを確かめます。これが認証です。認証に成功しても、まだ操作が許されたわけではなく、次にポリシーで認可を評価します。" },
+    { node: "s3", process: "authorize", title: "明示的な Deny が優先", operation: "ポリシー評価", badge: "deny", metrics: [{ key: "denied", op: "add", value: 1 }], description: "ユーザーのポリシーは s3:GetObject を許可していますが、バケットポリシーの Deny 文にも一致しました。明示的な Deny はどの Allow よりも優先されるため、結果は拒否です。", internal: [{ op: "check", policy: "dev-s3-read", type: "identity", effect: "allow", reason: "s3:GetObject を許可" }, { op: "check", policy: "reports バケットポリシー", type: "resource", effect: "deny", reason: "ReportReader 以外は Deny" }, { op: "decide", result: "explicitDeny" }] },
+    { edge: "s3-dev", title: "403 AccessDenied", operation: "403", badge: "deny", description: "S3 は 403 AccessDenied を返します。ユーザー側のポリシーにいくら Allow を追加しても、この明示的な Deny が残る限り結果は変わりません。拒否を外すにはその Deny 文を見直します。" },
+    { edge: "dev-s3", title: "別バケットを一覧", operation: "ListBucket", description: "続けて開発者は別のバケット logs を ListBucket で一覧しようとします。こちらはユーザーのポリシーにもバケットポリシーにも、この操作に一致する文が一つもありません。", internal: [{ op: "request", principal: "user/dev", action: "s3:ListBucket", resource: "arn:aws:s3:::logs" }] },
+    { node: "s3", process: "authorize", title: "Allow が無く暗黙の拒否", operation: "ポリシー評価", badge: "deny", metrics: [{ key: "denied", op: "add", value: 1 }], description: "どのポリシーにも一致する Allow が無いため、暗黙の拒否になります。IAM の既定はすべて拒否で、明示的な Allow があって初めて許可されます。Deny 文が無くても拒否される点が重要です。", internal: [{ op: "check", policy: "dev-s3-read", type: "identity", effect: "none", reason: "logs への許可なし" }, { op: "decide", result: "implicitDeny" }] },
+    { edge: "dev-sts", title: "AssumeRole を要求", operation: "AssumeRole", description: "開発者はロール ReportReader を引き受けるため、STS に AssumeRole を呼び出します。この呼び出し自体も署名で認証され、呼び出し元とロールの両方の側でポリシーが評価されます。", internal: [{ op: "request", principal: "user/dev", action: "sts:AssumeRole", resource: "arn:aws:iam::111122223333:role/ReportReader" }] },
+    { node: "sts", process: "authorize", title: "信頼ポリシーを評価", operation: "信頼ポリシー", badge: "allow", description: "STS は、ユーザーのポリシーが sts:AssumeRole を許可していることと、ロールの信頼ポリシーが呼び出し元を Principal として信頼していることを確かめます。両方がそろったので許可します。", internal: [{ op: "check", policy: "dev-assume", type: "identity", effect: "allow", reason: "sts:AssumeRole を許可" }, { op: "check", policy: "ReportReader 信頼ポリシー", type: "trust", effect: "allow", reason: "user/dev を信頼" }, { op: "decide", result: "allow" }] },
+    { edge: "sts-dev", title: "一時認証情報を発行", operation: "一時認証情報", badge: "ok", description: "STS はアクセスキー ID・シークレットアクセスキー・セッショントークンの一時認証情報を返します。期限は既定で 1 時間で、期限が過ぎると使えなくなるため長期キーより漏えい時の影響が小さくなります。", internal: [{ op: "assume", role: "ReportReader", expires: "1h" }] },
+    { edge: "dev-s3", title: "ロールで再度 GetObject", operation: "GetObject", description: "開発者は一時認証情報で署名し直し、同じオブジェクトを要求します。今度のプリンシパルはロール ReportReader のセッションで、ロールに付けたアクセス許可ポリシーで評価されます。", internal: [{ op: "request", principal: "assumed-role/ReportReader/dev", action: "s3:GetObject", resource: "arn:aws:s3:::reports/2026.csv" }] },
+    { node: "s3", process: "authorize", title: "Deny 非該当で Allow", operation: "ポリシー評価", badge: "allow", metrics: [{ key: "allowed", op: "add", value: 1 }], description: "署名とセッショントークンの検証に続いて認可を評価します。バケットポリシーの Deny 文は条件に一致せず、ロールのポリシーが s3:GetObject を許可しているので、結果は Allow になります。", internal: [{ op: "check", policy: "reports バケットポリシー", type: "resource", effect: "none", reason: "Deny 条件に一致しない" }, { op: "check", policy: "ReportReader 権限", type: "identity", effect: "allow", reason: "s3:GetObject を許可" }, { op: "decide", result: "allow" }] },
+    { edge: "s3-dev", title: "オブジェクトを返す", operation: "200 OK", badge: "ok", description: "S3 はオブジェクトを返します。評価の順序は「明示的な Deny があれば拒否 → Allow があれば許可 → どちらも無ければ暗黙の拒否」で、認証と認可は別の段階だと押さえておきます。" },
+  ],
+  assertions: {
+    final: {
+      states: [{ node: "s3", axis: "status", state: "available" }, { node: "sts", axis: "status", state: "available" }],
+      metrics: { denied: 2, allowed: 1 },
+    },
+  },
+};

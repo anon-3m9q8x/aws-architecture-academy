@@ -1,6 +1,6 @@
 // 内部ビュー: サービス内部の論理モデルを internal 操作列から決定的に計算して描画する。
 // 仕様: data/scenes/SCHEMA.md「4. 内部ビュー」。タイマー・乱数・副作用なし(computeInternal)。
-export const INTERNAL_KINDS = ["queue", "cache", "capacity", "replication"];
+export const INTERNAL_KINDS = ["queue", "cache", "capacity", "replication", "iam", "route", "workflow"];
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -157,7 +157,172 @@ function computeReplication(ops) {
   return s;
 }
 
-const COMPUTERS = { queue: computeQueue, cache: computeCache, capacity: computeCapacity, replication: computeReplication };
+// ---- iam: ポリシー評価 ----
+// 評価順: 明示的 Deny → SCP・権限境界・セッションポリシー(Allow が必要) → アイデンティティ / リソースの Allow → 暗黙の拒否
+const IAM_GUARDS = ["scp", "boundary", "session"];
+export function evaluateIam(checks) {
+  const list = Array.isArray(checks) ? checks : [];
+  if (list.some((c) => c.effect === "deny")) return "explicitDeny";
+  for (const t of IAM_GUARDS) {
+    const g = list.filter((c) => c.type === t);
+    if (g.length && !g.some((c) => c.effect === "allow")) return "implicitDeny";
+  }
+  if (list.some((c) => (c.type === "identity" || c.type === "resource") && c.effect === "allow")) return "allow";
+  return "implicitDeny";
+}
+
+function computeIam(ops) {
+  const s = { request: null, checks: [], decision: null, computed: "implicitDeny", credentials: [], log: [] };
+  for (const op of ops) {
+    switch (op.op) {
+      case "request":
+        s.request = { principal: op.principal ?? "", action: op.action ?? "", resource: op.resource ?? "" };
+        s.checks = []; s.decision = null;
+        s.log.push(`request ${op.principal} → ${op.action} on ${op.resource}`);
+        break;
+      case "check": {
+        const effect = ["allow", "deny"].includes(op.effect) ? op.effect : "none";
+        const c = { policy: op.policy ?? "", type: op.type || "identity", effect, reason: op.reason || "" };
+        const i = s.checks.findIndex((x) => x.policy === c.policy);
+        if (i >= 0) s.checks[i] = c; else s.checks.push(c);
+        s.log.push(`check ${c.policy} (${c.type}): ${effect}`);
+        break;
+      }
+      case "decide":
+        s.decision = ["allow", "implicitDeny", "explicitDeny"].includes(op.result) ? op.result : evaluateIam(s.checks);
+        s.log.push(`decide: ${s.decision}`);
+        break;
+      case "assume":
+        s.credentials.push({ role: op.role ?? "", expires: op.expires ?? "" });
+        s.log.push(`assume ${op.role}: 一時認証情報を発行`);
+        break;
+      default:
+        s.log.push(`未知の操作 ${op.op}`);
+    }
+  }
+  s.computed = evaluateIam(s.checks);
+  return s;
+}
+
+// ---- route: 経路選択(最長一致) ----
+export function parseIPv4(ip) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip ?? "").trim());
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some((n) => n > 255)) return null;
+  return (((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3]) >>> 0;
+}
+export function parseCidr(cidr) {
+  const [ip, len = "32"] = String(cidr ?? "").trim().split("/");
+  const base = parseIPv4(ip);
+  const prefix = Number(len);
+  if (base == null || !/^\d{1,2}$/.test(len) || prefix > 32) return null;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return { base: (base & mask) >>> 0, prefix, mask };
+}
+export function cidrContains(cidr, ip) {
+  const c = typeof cidr === "string" ? parseCidr(cidr) : cidr;
+  const a = parseIPv4(ip);
+  if (!c || a == null) return false;
+  return ((a & c.mask) >>> 0) === c.base;
+}
+
+function computeRoute(ops) {
+  const s = { tables: {}, lookup: null, nat: [], packet: { state: "idle", target: null, reason: "" }, log: [] };
+  for (const op of ops) {
+    switch (op.op) {
+      case "table":
+        s.tables[op.id] = (Array.isArray(op.routes) ? op.routes : []).map((r) => ({ dest: r.dest, target: r.target }));
+        s.log.push(`table ${op.id}: ルート ${s.tables[op.id].length} 件`);
+        break;
+      case "lookup": {
+        const routes = s.tables[op.table] || [];
+        const rows = routes.map((r) => {
+          const c = parseCidr(r.dest);
+          return { dest: r.dest, target: r.target, prefix: c ? c.prefix : -1, match: !!c && cidrContains(c, op.dest), valid: !!c };
+        });
+        let best = -1;
+        rows.forEach((r, i) => { if (r.match && (best < 0 || r.prefix > rows[best].prefix)) best = i; });
+        rows.forEach((r, i) => { r.result = i === best ? "best" : r.match ? "shorter" : "nomatch"; });
+        s.lookup = { table: op.table, dest: op.dest, rows, best: best >= 0 ? { ...rows[best] } : null };
+        s.packet = { state: best >= 0 ? "routed" : "noroute", target: best >= 0 ? rows[best].target : null, reason: best >= 0 ? "" : "一致するルートなし" };
+        s.log.push(best >= 0 ? `lookup ${op.dest}: ${rows[best].dest} (/${rows[best].prefix}) → ${rows[best].target}` : `lookup ${op.dest}: 一致なし`);
+        break;
+      }
+      case "nat":
+        s.nat.push({ from: op.from ?? "", to: op.to ?? "" });
+        s.log.push(`nat ${op.from} → ${op.to}: 送信元を変換`);
+        break;
+      case "forward":
+        s.packet = { state: "forwarded", target: op.target ?? s.packet.target, reason: "" };
+        s.log.push(`forward → ${s.packet.target}`);
+        break;
+      case "drop":
+        s.packet = { state: "dropped", target: s.packet.target, reason: op.reason || "" };
+        s.log.push(`drop: ${op.reason || "理由不明"}`);
+        break;
+      default:
+        s.log.push(`未知の操作 ${op.op}`);
+    }
+  }
+  return s;
+}
+
+// ---- workflow: Step Functions ----
+const normStatus = (v) => { const t = String(v || "").toLowerCase(); return t === "failed" ? "Failed" : t === "succeeded" || t === "success" ? "Succeeded" : t === "aborted" ? "Aborted" : t === "timedout" || t === "timed_out" ? "TimedOut" : "Succeeded"; };
+
+function computeWorkflow(ops) {
+  const s = { execution: null, status: "NotStarted", states: [], current: null, log: [] };
+  const get = (name, type) => {
+    let st = s.states.find((x) => x.name === name);
+    if (!st) { st = { name, type: type || "Task", status: "pending", retries: 0, error: "", next: null, choice: null, branches: [] }; s.states.push(st); }
+    if (type) st.type = type;
+    return st;
+  };
+  for (const op of ops) {
+    switch (op.op) {
+      case "start":
+        s.execution = op.execution ?? ""; s.status = "Running";
+        s.log.push(`start ${op.execution}: 実行開始`);
+        break;
+      case "enter": {
+        const st = get(op.state, op.type); st.status = "running"; s.current = st.name;
+        if (s.status === "NotStarted") s.status = "Running";
+        s.log.push(`enter ${op.state} (${st.type})`);
+        break;
+      }
+      case "succeed": { const st = get(op.state); st.status = "succeeded"; s.log.push(`succeed ${op.state}`); break; }
+      case "fail": { const st = get(op.state); st.status = "failed"; st.error = op.error || ""; s.log.push(`fail ${op.state}: ${op.error || "エラー"}`); break; }
+      case "retry": {
+        const st = get(op.state);
+        st.retries = op.attempt != null ? Number(op.attempt) : st.retries + 1;
+        st.status = "retrying"; s.current = st.name;
+        s.log.push(`retry ${op.state}: 再試行 ${st.retries} 回目`);
+        break;
+      }
+      case "catch": {
+        const st = get(op.state); st.status = "caught"; st.next = op.next ?? null;
+        s.log.push(`catch ${op.state} → ${op.next}`);
+        break;
+      }
+      case "branch": { const st = get(op.state, "Choice"); st.choice = op.choice ?? null; s.log.push(`branch ${op.state} → ${op.choice}`); break; }
+      case "parallel": {
+        const st = get(op.state, "Parallel"); st.branches = (Array.isArray(op.branches) ? op.branches : []).map(String);
+        s.log.push(`parallel ${op.state}: ブランチ ${st.branches.length} 本を同時実行`);
+        break;
+      }
+      case "end":
+        s.status = normStatus(op.status); s.current = null;
+        s.log.push(`end: ${s.status}`);
+        break;
+      default:
+        s.log.push(`未知の操作 ${op.op}`);
+    }
+  }
+  return s;
+}
+
+const COMPUTERS = { queue: computeQueue, cache: computeCache, capacity: computeCapacity, replication: computeReplication, iam: computeIam, route: computeRoute, workflow: computeWorkflow };
 
 export function computeInternal(kind, ops) {
   const fn = COMPUTERS[kind];
@@ -188,6 +353,21 @@ export function diffInternal(kind, prev, next) {
     const a = Object.fromEntries(p.copies.map((c) => [`${c.from}>${c.to}`, c]));
     for (const c of next.copies) cmp(`${c.from}>${c.to}`, a[`${c.from}>${c.to}`], c);
     for (const n of Object.keys(next.dns)) cmp(`dns:${n}`, p.dns[n], next.dns[n]);
+  } else if (kind === "iam") {
+    cmp("request", p.request, next.request);
+    const a = Object.fromEntries(p.checks.map((c) => [c.policy, c]));
+    for (const c of next.checks) cmp(`check:${c.policy}`, a[c.policy], c);
+    cmp("decision", p.decision, next.decision);
+    next.credentials.forEach((c, i) => cmp(`cred:${i}`, p.credentials[i], c));
+  } else if (kind === "route") {
+    for (const id of Object.keys(next.tables)) cmp(`table:${id}`, p.tables[id], next.tables[id]);
+    cmp("lookup", p.lookup, next.lookup);
+    next.nat.forEach((n, i) => cmp(`nat:${i}`, p.nat[i], n));
+    cmp("packet", p.packet, next.packet);
+  } else if (kind === "workflow") {
+    const a = Object.fromEntries(p.states.map((x) => [x.name, x]));
+    for (const x of next.states) cmp(x.name, a[x.name], x);
+    if (p.status !== next.status) out.add("status");
   }
   return out;
 }
@@ -262,8 +442,82 @@ function renderReplication(s, ch) {
     <p class="iv-stat">書き込み合計 <strong>${s.writes}</strong> 回</p></div>`;
 }
 
-const RENDERERS = { queue: renderQueue, cache: renderCache, capacity: renderCapacity, replication: renderReplication };
-const DEFAULT_TITLE = { queue: "キューの中身", cache: "キャッシュの中身", capacity: "Auto Scaling の容量", replication: "DB の複製と役割" };
+const IAM_TYPE = { identity: ["👤", "アイデンティティ"], resource: ["📦", "リソース"], scp: ["🏢", "SCP"], boundary: ["🧱", "権限境界"], session: ["⏱", "セッション"], trust: ["🤝", "信頼ポリシー"] };
+const IAM_EFFECT = { allow: "Allow", deny: "Deny", none: "該当なし" };
+const IAM_RESULT = { allow: ["許可", "Allow"], implicitDeny: ["暗黙の拒否", "Implicit Deny"], explicitDeny: ["明示的な拒否", "Explicit Deny"] };
+
+function renderIam(s, ch) {
+  const r = s.request;
+  const req = r ? `<dl class="iv-req${hl(ch, "request")}">
+      <div><dt>誰が</dt><dd class="iv-mono">${esc(r.principal)}</dd></div>
+      <div><dt>何を</dt><dd class="iv-mono">${esc(r.action)}</dd></div>
+      <div><dt>どこに</dt><dd class="iv-mono">${esc(r.resource)}</dd></div></dl>` : `<p class="iv-empty">リクエストなし</p>`;
+  const checks = s.checks.map((c) => {
+    const [icon, tname] = IAM_TYPE[c.type] || ["📄", c.type];
+    return `<li class="iv-pol iv-eff-${c.effect}${hl(ch, `check:${c.policy}`)}">
+      <span class="iv-pol-icon" aria-hidden="true">${icon}</span>
+      <span class="iv-pol-body"><span class="iv-mono iv-pol-name">${esc(c.policy)}</span> <span class="iv-chip-meta">${esc(tname)}</span>
+      ${c.reason ? `<span class="iv-note iv-block">${esc(c.reason)}</span>` : ""}</span>
+      <span class="iv-badge">${esc(IAM_EFFECT[c.effect])}</span></li>`;
+  }).join("");
+  const d = s.decision;
+  const verdict = d ? `<div class="iv-verdict iv-v-${d}${hl(ch, "decision")}" role="status"><span class="iv-verdict-label">${esc(IAM_RESULT[d][0])}</span><span class="iv-mono">${esc(IAM_RESULT[d][1])}</span></div>`
+    : `<div class="iv-verdict iv-v-pending">評価中…</div>`;
+  const creds = s.credentials.map((c, i) => `<li class="iv-cred${hl(ch, `cred:${i}`)}"><span class="iv-chip-meta">STS 一時認証情報</span>
+      <span class="iv-mono iv-chip-id">${esc(c.role)}</span><span class="iv-chip-meta">有効期限 ${esc(c.expires || "-")}</span></li>`).join("");
+  return `<div class="iv-iam">
+    ${req}
+    <h4>評価したポリシー <small>${s.checks.length} 件</small></h4>
+    ${checks ? `<ul class="iv-pols">${checks}</ul>` : `<p class="iv-empty">まだ評価していない</p>`}
+    ${verdict}
+    ${creds ? `<h4>一時認証情報</h4><ul class="iv-creds">${creds}</ul>` : ""}
+    <ol class="iv-legend iv-order"><li>明示的な Deny があれば拒否(最優先)</li><li>SCP・権限境界・セッションポリシーが Allow しなければ拒否</li><li>アイデンティティ / リソースポリシーの Allow で許可</li><li>どれも無ければ暗黙の拒否</li></ol>
+  </div>`;
+}
+
+const PACKET = { idle: "未処理", routed: "経路決定", noroute: "経路なし", forwarded: "転送", dropped: "破棄" };
+function renderRoute(s, ch) {
+  const L = s.lookup;
+  const tables = Object.entries(s.tables).map(([id, routes]) => {
+    const isL = L && L.table === id;
+    const rows = routes.map((r, i) => {
+      const res = isL ? L.rows[i].result : "";
+      const lab = res === "best" ? "最長一致" : res === "shorter" ? "一致したが短い" : isL ? "不一致" : "";
+      return `<tr class="${res ? `iv-r-${res}` : ""}"><td class="iv-mono iv-nowrap">${esc(r.dest)}</td><td class="iv-mono">${esc(r.target)}</td>${isL ? `<td>${lab ? `<span class="iv-badge">${lab}</span>` : ""}</td>` : ""}</tr>`;
+    }).join("");
+    return `<section class="iv-rt${hl(ch, `table:${id}`)}${isL ? hl(ch, "lookup") : ""}"><h4>ルートテーブル <span class="iv-mono">${esc(id)}</span>${isL ? ` <small>宛先 <strong class="iv-mono">${esc(L.dest)}</strong></small>` : ""}</h4>
+      <div class="iv-table-wrap"><table class="iv-table"><thead><tr><th>宛先 CIDR</th><th>ターゲット</th>${isL ? "<th>判定</th>" : ""}</tr></thead>
+      <tbody>${rows || `<tr><td colspan="3" class="iv-empty">ルートなし</td></tr>`}</tbody></table></div></section>`;
+  }).join("");
+  const nat = s.nat.map((n, i) => `<li class="iv-copy iv-sync${hl(ch, `nat:${i}`)}"><span class="iv-badge">NAT</span><span class="iv-mono">${esc(n.from)}</span><span class="iv-arrow" aria-hidden="true"></span><span class="iv-mono">${esc(n.to)}</span></li>`).join("");
+  const pk = s.packet;
+  return `<div class="iv-route">
+    ${tables || `<p class="iv-empty">ルートテーブルなし</p>`}
+    ${L && L.best ? `<p class="iv-stat">選ばれたルート <strong class="iv-mono">${esc(L.best.dest)}</strong>(/${L.best.prefix}) → <strong class="iv-mono">${esc(L.best.target)}</strong></p>` : ""}
+    ${nat ? `<h4>送信元アドレス変換</h4><ul class="iv-copies">${nat}</ul>` : ""}
+    <p class="iv-packet iv-p-${pk.state}${hl(ch, "packet")}"><span class="iv-badge">${esc(PACKET[pk.state])}</span>
+      ${pk.target && pk.state !== "dropped" ? ` <span class="iv-mono">→ ${esc(pk.target)}</span>` : ""}${pk.reason ? ` <span class="iv-note">理由: ${esc(pk.reason)}</span>` : ""}</p>
+    <p class="iv-legend">宛先に一致するルートのうちプレフィックス長が最大(最も具体的)なものが選ばれる</p>
+  </div>`;
+}
+
+const WF_STATE = { pending: "未実行", running: "実行中", succeeded: "成功", failed: "失敗", retrying: "再試行中", caught: "Catch" };
+const WF_EXEC = { NotStarted: "未開始", Running: "実行中", Succeeded: "成功", Failed: "失敗", Aborted: "中止", TimedOut: "タイムアウト" };
+function renderWorkflow(s, ch) {
+  const items = s.states.map((x) => `<li class="iv-st iv-st-${x.status}${s.current === x.name ? " iv-current" : ""}${hl(ch, x.name)}">
+    <span class="iv-st-head"><span class="iv-mono iv-chip-id">${esc(x.name)}</span><span class="iv-chip-meta">${esc(x.type)}</span><span class="iv-badge">${esc(WF_STATE[x.status] || x.status)}</span></span>
+    ${x.retries ? `<span class="iv-chip-meta">再試行 ${x.retries} 回</span>` : ""}
+    ${x.error ? `<span class="iv-note">エラー: <span class="iv-mono">${esc(x.error)}</span></span>` : ""}
+    ${x.next ? `<span class="iv-note">Catch → <strong class="iv-mono">${esc(x.next)}</strong></span>` : ""}
+    ${x.choice ? `<span class="iv-note">選ばれた分岐 → <strong class="iv-mono">${esc(x.choice)}</strong></span>` : ""}
+    ${x.branches.length ? `<span class="iv-branches">${x.branches.map((b) => `<span class="iv-branch iv-mono">${esc(b)}</span>`).join("")}</span>` : ""}</li>`).join("");
+  return `<div class="iv-wf">
+    <p class="iv-exec iv-x-${s.status}${hl(ch, "status")}">実行 <span class="iv-mono">${esc(s.execution || "-")}</span> <span class="iv-badge">${esc(s.status)}</span> <span class="iv-chip-meta">${esc(WF_EXEC[s.status] || "")}</span></p>
+    ${items ? `<ol class="iv-states">${items}</ol>` : `<p class="iv-empty">ステートなし</p>`}</div>`;
+}
+
+const RENDERERS = { queue: renderQueue, cache: renderCache, capacity: renderCapacity, replication: renderReplication, iam: renderIam, route: renderRoute, workflow: renderWorkflow };
+const DEFAULT_TITLE = { queue: "キューの中身", cache: "キャッシュの中身", capacity: "Auto Scaling の容量", replication: "DB の複製と役割", iam: "IAM ポリシー評価", route: "経路選択(ルートテーブル)", workflow: "Step Functions の実行" };
 
 export function renderInternal(host, kind, snap, { title, changed } = {}) {
   if (!host) return;

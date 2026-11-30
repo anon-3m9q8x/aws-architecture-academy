@@ -2,8 +2,8 @@
 // data/aws-animation/*.json 形式(拡張あり)を SVG で再生する。依存なしの ES モジュール。
 import { SVC_ICONS } from './data/service-icons.js?v=20261130a';
 import { MOTION } from './data/service-motion.js?v=20261130a';
-import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261130f';
-import { computeInternal, renderInternal } from './components/internal-viewer.js?v=20261130f';
+import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261130g';
+import { computeInternal, renderInternal } from './components/internal-viewer.js?v=20261130g';
 const NS = 'http://www.w3.org/2000/svg';
 const SPEEDS = [0.5, 1, 1.5, 2];
 const MOTIONS = new Set(['spin', 'store', 'query', 'route', 'queue', 'fanout', 'guard', 'watch', 'think']);
@@ -103,7 +103,20 @@ export class ArchPlayer {
     this.titleEl = h('div', 'ap-title');
     ht.append(h('div', 'ap-eyebrow', 'AWS ARCHITECTURE LAB'), this.titleEl);
     this.statusEl = h('span', 'ap-status', 'PAUSED');
-    head.append(ht, this.statusEl);
+    // 表示モード(P3-07)・ズーム・全画面
+    const tools = h('div', 'ap-tools');
+    const mk = (txt, title, cls = '') => { const b = h('button', 'ap-tool ' + cls, txt); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); tools.append(b); return b; };
+    this.btnZoomIn = mk('＋', '拡大');
+    this.btnZoomOut = mk('－', '縮小');
+    this.btnFit = mk('⤢', '全体を表示');
+    this.btnFull = mk('⛶', '全画面表示');
+    this.modeBtns = [['metrics', '数値'], ['internal', '内部'], ['caption', '説明']].map(([k, t]) => {
+      const b = mk(t, `${t}の表示を切り替え`, 'ap-mode');
+      b.dataset.mode = k;
+      b.setAttribute('aria-pressed', 'true');
+      return b;
+    });
+    head.append(ht, tools, this.statusEl);
     this.headEl = head;
     this.notesEl = h('div', 'ap-notes');
     this.legendEl = h('div', 'ap-legend');
@@ -164,6 +177,30 @@ export class ArchPlayer {
     this._on = [];
     const on = (t, ev, fn) => { t.addEventListener(ev, fn); this._on.push([t, ev, fn]); };
     on(this.btnPlay, 'click', () => this.toggle());
+    on(this.btnZoomIn, 'click', () => this._zoom(1 / 1.25));
+    on(this.btnZoomOut, 'click', () => this._zoom(1.25));
+    on(this.btnFit, 'click', () => this._zoomReset());
+    on(this.btnFull, 'click', () => {
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else (host.requestFullscreen?.() || Promise.resolve()).catch?.(() => host.classList.toggle('ap-fullfake'));
+      if (!host.requestFullscreen) host.classList.toggle('ap-fullfake');
+    });
+    for (const b of this.modeBtns) on(b, 'click', () => {
+      const off = b.getAttribute('aria-pressed') === 'true';
+      b.setAttribute('aria-pressed', String(!off));
+      host.classList.toggle('ap-hide-' + b.dataset.mode, off);
+    });
+    // ズーム: Ctrl / ⌘ + ホイール、ドラッグで移動(拡大中のみ)
+    on(this.stage, 'wheel', (e) => { if (!(e.ctrlKey || e.metaKey) || !this._vb0) return; e.preventDefault(); this._zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12); });
+    let drag = null;
+    on(this.stage, 'pointerdown', (e) => { if (!this._vb || !this._zoomed || e.target.closest('.ap-node')) return; drag = { x: e.clientX, y: e.clientY, vb: { ...this._vb } }; this.stage.setPointerCapture?.(e.pointerId); });
+    on(this.stage, 'pointermove', (e) => {
+      if (!drag || !this.svg) return;
+      const r = this.svg.getBoundingClientRect();
+      const k = Math.max(drag.vb.w / r.width, drag.vb.h / r.height);
+      this._setVb({ ...drag.vb, x: drag.vb.x - (e.clientX - drag.x) * k, y: drag.vb.y - (e.clientY - drag.y) * k });
+    });
+    on(this.stage, 'pointerup', () => { drag = null; });
     on(this.btnStep, 'click', () => this.step());
     on(this.btnReset, 'click', () => this.reset());
     on(this.chkHold, 'change', () => { try { localStorage.setItem('aaa.ap.hold', this.chkHold.checked ? '1' : '0'); } catch (e) { /* noop */ } });
@@ -224,6 +261,19 @@ export class ArchPlayer {
     }
     this._syncSpeed();
   }
+
+  /* ---------- zoom ---------- */
+  _setVb(v) { this._vb = v; this.svg?.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`); }
+  _zoom(k) {
+    if (!this._vb0) return;
+    const v = this._vb, cx = v.x + v.w / 2, cy = v.y + v.h / 2;
+    const w = Math.max(this._vb0.w / 5, Math.min(this._vb0.w * 1.5, v.w * k));
+    const hh = w * (this._vb0.h / this._vb0.w);
+    this._setVb({ x: cx - w / 2, y: cy - hh / 2, w, h: hh });
+    this._zoomed = Math.abs(w - this._vb0.w) > 1;
+    this.root.classList.toggle('ap-zoomed', this._zoomed);
+  }
+  _zoomReset() { if (this._vb0) { this._setVb({ ...this._vb0 }); this._zoomed = false; this.root.classList.remove('ap-zoomed'); } }
 
   /* ---------- public API ---------- */
   load(arch, { autoplay = false, start = 0 } = {}) {
@@ -490,6 +540,10 @@ export class ArchPlayer {
         if (x1 - x0 > 80 && y1 - y0 > 60) svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
       }
     }
+    const vb = svg.viewBox.baseVal;
+    this._vb0 = { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
+    this._vb = { ...this._vb0 };
+    this._zoomed = false;
   }
 
   _renderNotes() {
