@@ -120,7 +120,9 @@ export class ArchPlayer {
     this.speedSel = seg;
     this.speedBtns = [];
     this.progress = h('span', 'ap-progress', '0 / 0');
-    bar.append(this.btnPlay, this.btnStep, this.btnReset, seg, this.progress);
+    this.btnList = h('button', 'ap-btn ap-btn-list', '☰ ステップの説明');
+    this.btnList.type = 'button';
+    bar.append(this.btnPlay, this.btnStep, this.btnReset, seg, this.btnList, this.progress);
 
     // 各ステップで止めるか(説明をじっくり読むため)
     const hold = h('label', 'ap-hold');
@@ -134,7 +136,19 @@ export class ArchPlayer {
     // 図は横幅いっぱいに使う(ステップの説明は図の下の字幕に表示)。
     // ステップは区切りのある進行バーで表し、区切りを押すとそのステップへ移動できる
     const main = h('div', 'ap-main');
-    main.append(this.stage);
+    // ステップの説明一覧(開閉できる。閉じると図が横幅いっぱいになる)
+    this.listBox = h('div', 'ap-logbox');
+    const lh = h('div', 'ap-logbox-head');
+    lh.append(h('div', 'ap-sub', 'ステップの説明(押すとそのステップへ)'));
+    this.btnListClose = h('button', 'ap-list-close', '✕');
+    this.btnListClose.type = 'button';
+    this.btnListClose.title = 'ステップの説明を閉じる';
+    this.btnListClose.setAttribute('aria-label', 'ステップの説明を閉じる');
+    lh.append(this.btnListClose);
+    this.listEl = h('ol', 'ap-log');
+    this.listBox.append(lh, this.listEl);
+    main.append(this.stage, this.listBox);
+    this.mainEl = main;
     this.logEl = h('ol', 'ap-segs');
     this.logEl.setAttribute('aria-label', 'ステップ(押すとそのステップへ)');
     const below = h('div', 'ap-below');
@@ -149,6 +163,28 @@ export class ArchPlayer {
     on(this.btnStep, 'click', () => this.step());
     on(this.btnReset, 'click', () => this.reset());
     on(this.chkHold, 'change', () => { try { localStorage.setItem('aaa.ap.hold', this.chkHold.checked ? '1' : '0'); } catch (e) { /* noop */ } });
+    const setList = (open) => {
+      this.listOpen = open;
+      this.listBox.hidden = !open;
+      this.mainEl.classList.toggle('ap-list-open', open);
+      this.btnList.setAttribute('aria-pressed', String(open));
+      this.btnList.textContent = open ? '☰ ステップの説明を閉じる' : '☰ ステップの説明';
+      try { localStorage.setItem('aaa.ap.list', open ? '1' : '0'); } catch (e) { /* noop */ }
+      if (open) this._markSteps();
+    };
+    let open0 = false;
+    try { open0 = localStorage.getItem('aaa.ap.list') === '1'; } catch (e) { /* noop */ }
+    setList(open0);
+    on(this.btnList, 'click', () => setList(!this.listOpen));
+    on(this.btnListClose, 'click', () => setList(false));
+    on(this.listEl, 'click', (e) => {
+      const li = e.target.closest && e.target.closest('[data-k]');
+      if (!li) return;
+      const wasPlaying = this.playing;
+      this.pause();
+      this.go(+li.dataset.k);
+      if (wasPlaying) this.play();
+    });
     on(this.logEl, 'click', (e) => {
       const li = e.target.closest && e.target.closest('[data-k]');
       if (!li) return;
@@ -161,6 +197,8 @@ export class ArchPlayer {
     on(host, 'keydown', (e) => {
       if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
       if (e.target.closest && e.target.closest('.ap-node') && e.key === 'Enter') return;
+      const item = e.target.closest && e.target.closest('.ap-log-item');
+      if (item && e.key === 'Enter') { e.preventDefault(); item.click(); return; }
       const seg = e.target.closest && e.target.closest('.ap-seg');
       if (seg && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); seg.click(); return; }
       if (e.key === ' ') { e.preventDefault(); this.toggle(); }
@@ -791,6 +829,16 @@ export class ArchPlayer {
       li.setAttribute('aria-label', li.title);
       li.append(h('i'));
       this.logEl.appendChild(li);
+      const it = h('li', 'ap-log-item');
+      it.dataset.k = k;
+      it.tabIndex = 0;
+      it.style.setProperty('--ap-c', st.edge_color || DEF_EDGE);
+      const head = h('div', 'ap-st-head');
+      head.append(h('span', 'ap-st-no', String(k + 1)), h('b', 'ap-st-title', st.title || ''));
+      if (st.operation) head.append(h('span', 'ap-st-op', st.operation));
+      it.append(head, h('div', 'ap-st-route', route));
+      if (st.description) it.append(h('div', 'ap-st-desc', st.description));
+      this.listEl.appendChild(it);
     });
     this._markSteps();
   }
@@ -802,6 +850,17 @@ export class ArchPlayer {
       li.classList.toggle('ap-done', k < this.idx);
       li.classList.toggle('ap-cur', k === this.idx);
       if (k !== this.idx) li.style.removeProperty('--ap-p');
+    }
+    const its = this.listEl ? this.listEl.children : [];
+    for (let k = 0; k < its.length; k++) {
+      its[k].classList.toggle('ap-done', k < this.idx);
+      its[k].classList.toggle('ap-cur', k === this.idx);
+    }
+    const cur = its[this.idx];
+    if (cur && this.listOpen) {
+      const box = this.listEl;
+      const top = cur.offsetTop - box.offsetTop;
+      if (top < box.scrollTop || top + cur.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, top - 8), behavior: this.reduce ? 'auto' : 'smooth' });
     }
   }
 
