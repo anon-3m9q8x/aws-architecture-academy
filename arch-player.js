@@ -131,20 +131,14 @@ export class ArchPlayer {
     bar.insertBefore(hold, this.progress);
 
     this.info = h('div', 'ap-info');
-    // ステップの説明一覧(全ステップを常に表示し、再生中のステップを強調)
-    const listBox = h('div', 'ap-logbox');
-    listBox.append(h('div', 'ap-sub', 'ステップの説明(押すとそのステップへ)'));
-    this.logEl = h('ol', 'ap-log ap-steps');
-    listBox.append(this.logEl);
-    // 図の上の STEP 表示は使わない(説明は右のステップ一覧に集約)。図と一覧は同じ高さにそろえる
-    this.logEl.setAttribute('aria-live', 'polite');
+    // 図は横幅いっぱいに使う(ステップの説明は図の下の字幕に表示)。
+    // ステップは区切りのある進行バーで表し、区切りを押すとそのステップへ移動できる
     const main = h('div', 'ap-main');
-    main.append(this.stage, listBox);
-    this.progBar = h('div', 'ap-progbar');
-    this.progFill = h('i');
-    this.progBar.append(this.progFill);
+    main.append(this.stage);
+    this.logEl = h('ol', 'ap-segs');
+    this.logEl.setAttribute('aria-label', 'ステップ(押すとそのステップへ)');
     const below = h('div', 'ap-below');
-    below.append(bar, this.progBar, this.legendEl, this.notesEl, this.info);
+    below.append(this.logEl, bar, this.legendEl, this.notesEl, this.info);
 
     host.append(head, main, below);
 
@@ -167,6 +161,8 @@ export class ArchPlayer {
     on(host, 'keydown', (e) => {
       if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
       if (e.target.closest && e.target.closest('.ap-node') && e.key === 'Enter') return;
+      const seg = e.target.closest && e.target.closest('.ap-seg');
+      if (seg && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); seg.click(); return; }
       if (e.key === ' ') { e.preventDefault(); this.toggle(); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); this.step(); }
       else if (e.key === 'Home') { e.preventDefault(); this.reset(); }
@@ -193,7 +189,8 @@ export class ArchPlayer {
     this.playing = false;
     this.stepOnce = false;
     this.selected = null;
-    this.arch = ArchPlayer.vertical(arch || { nodes: [], steps: [] });
+    // 横幅が十分あるときは流れを横向き(左 → 右)に、狭い画面では縦向き(上 → 下)に並べる
+    this.arch = ArchPlayer.vertical(arch || { nodes: [], steps: [] }, this.host.clientWidth < 640);
     this._spread();
     const nodes = this.arch.nodes || [];
     this.nodeMap = new Map(nodes.map((n) => [n.id, n]));
@@ -209,8 +206,8 @@ export class ArchPlayer {
     if (autoplay) this.play();
   }
 
-  /** 流れが横向きの図は x と y を入れ替えて縦向き(上 → 下)にする */
-  static vertical(a) {
+  /** 流れの向きをそろえる: down = true なら縦向き(上 → 下)、false なら横向き(左 → 右)。必要なら x と y を入れ替える */
+  static vertical(a, down = true) {
     const nodes = a.nodes || [];
     const pos = new Map(nodes.map((n) => [n.id, n]));
     let dx = 0, dy = 0;
@@ -218,7 +215,7 @@ export class ArchPlayer {
       const path = [st.source, ...(st.via || []), st.target].map((id) => pos.get(id)).filter(Boolean);
       for (let i = 1; i < path.length; i++) { dx += Math.abs(path[i].x - path[i - 1].x); dy += Math.abs(path[i].y - path[i - 1].y); }
     }
-    if (!(dx > dy * 1.1)) return { ...a, nodes: nodes.map((n) => ({ ...n })) };
+    if (down ? !(dx > dy * 1.1) : !(dy > dx * 1.1)) return { ...a, nodes: nodes.map((n) => ({ ...n })) };
     const W = a.canvas?.width || 660, H = a.canvas?.height || 450;
     return {
       ...a,
@@ -784,18 +781,15 @@ export class ArchPlayer {
   _renderSteps() {
     this.logEl.textContent = '';
     this.steps.forEach((st, k) => {
-      const path = st.source === st.target
-        ? `${this._name(st.source)} 内で処理`
-        : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
-      const li = h('li', 'ap-log-item');
+      const li = h('li', 'ap-seg');
       li.dataset.k = k;
       li.tabIndex = 0;
+      li.setAttribute('role', 'button');
       li.style.setProperty('--ap-c', st.edge_color || DEF_EDGE);
-      const head = h('div', 'ap-st-head');
-      head.append(h('span', 'ap-st-no', String(k + 1)), h('b', 'ap-st-title', st.title || ''));
-      if (st.operation) head.append(h('span', 'ap-st-op', st.operation));
-      li.append(head, h('div', 'ap-st-route', path));
-      if (st.description) li.append(h('div', 'ap-st-desc', st.description));
+      const route = st.source === st.target ? `${this._name(st.source)} 内で処理` : [st.source, ...(st.via || []), st.target].map((id) => this._name(id)).join(' → ');
+      li.title = `${k + 1}. ${st.title || ''}(${route})`;
+      li.setAttribute('aria-label', li.title);
+      li.append(h('i'));
       this.logEl.appendChild(li);
     });
     this._markSteps();
@@ -808,12 +802,6 @@ export class ArchPlayer {
       li.classList.toggle('ap-done', k < this.idx);
       li.classList.toggle('ap-cur', k === this.idx);
       if (k !== this.idx) li.style.removeProperty('--ap-p');
-    }
-    const cur = items[this.idx];
-    if (cur) {
-      const box = this.logEl;
-      const top = cur.offsetTop - box.offsetTop;
-      if (top < box.scrollTop || top + cur.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, top - 8), behavior: this.reduce ? 'auto' : 'smooth' });
     }
   }
 
@@ -856,7 +844,6 @@ export class ArchPlayer {
     this.btnPlay.textContent = this.playing ? '⏸ 一時停止' : (this.idx > 0 && this.idx < n ? '▶ 再開' : '▶ 通信開始');
     this.statusEl.textContent = this.playing ? 'PLAYING' : this.idx >= n && n ? 'COMPLETE' : 'PAUSED';
     this.statusEl.dataset.s = this.statusEl.textContent.toLowerCase();
-    this.progFill.style.width = n ? `${(Math.min(this.idx, n) / n) * 100}%` : '0%';
     this.btnPlay.setAttribute('aria-pressed', this.playing);
     this.btnStep.disabled = this.idx >= n;
     this.progress.textContent = `${Math.min(this.idx, n)} / ${n}`;
