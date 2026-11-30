@@ -813,6 +813,7 @@ export class ArchPlayer {
     this.cap.classList.toggle('ap-cap-idle', !n || (this.idx === 0 && this.t === 0 && !this.playing));
     this.cap.classList.toggle('ap-cap-done', n > 0 && this.idx >= n);
     this.cap.style.removeProperty('--ac');
+    this.cap.removeAttribute('title');
     if (!n) { this.capHead.textContent = this.arch?.title || ''; this.capDesc.textContent = 'ステップがありません。'; return; }
     if (this.idx >= n) {
       this.capHead.textContent = `✓ 完了 · 全${n}ステップ`;
@@ -835,6 +836,7 @@ export class ArchPlayer {
     this.capDesc.append(h('span', 'ap-cap-route', route));
     const desc = st.description || (tgt?.description ? `${tgt.name}：${tgt.description}` : '');
     if (desc) this.capDesc.append(h('span', 'ap-cap-text', desc));
+    this.cap.title = desc ? `${route} — ${desc}` : route;
   }
 
   _syncSpeed() { if (this.speedSel) this.speedSel.value = String(this.speed); }
