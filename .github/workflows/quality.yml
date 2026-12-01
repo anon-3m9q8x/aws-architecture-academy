@@ -1,0 +1,28 @@
+name: quality
+on:
+  push:
+  pull_request:
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # 教材の重大エラー(ID重複・正解範囲外など)でジョブを失敗させる
+      - run: node tools/validate-content.mjs --json content-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: content-report
+          path: content-report.json
+      # ブラウザ(playwright)を使うテストは除外する
+      - name: tests (no browser)
+        run: |
+          files=$(grep -L "playwright" tests/*.test.cjs)
+          echo "$files"
+          node --test $files

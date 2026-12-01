@@ -115,3 +115,21 @@ export const patternsOf = (id) => PATTERNS.filter((p) => p.n.some(([svc]) => svc
 // 類似サービスの比較グループ(このサービスを含むもの)
 export const groupsOf = (id) => COMPARE.filter((g) => g.pts[id]);
 export { COMPARE };
+
+// 教材の信頼性情報(IMP-02/03/12/15)。データに無い項目は「未検証」「要確認」として明示する。
+export const REPO_URL = "https://github.com/anon-3m9q8x/aws-architecture-academy";
+export function reportUrl(id) {
+  const base = `${REPO_URL}/issues/new?template=content-error.yml`;
+  return id ? `${base}&title=${encodeURIComponent("[誤情報] " + id)}&content_id=${encodeURIComponent(id)}` : base;
+}
+export function trustOf(s) {
+  return {
+    id: s.id,
+    status: s.verified || "未検証：AI作成・公式ドキュメントとの個別照合前",
+    scope: s.scope ? `範囲: ${s.scope}` : "範囲: 要確認",
+    docUrl: /^https:\/\/docs\.aws\.amazon\.com\//.test(s.doc || "") ? s.doc : null,
+    searchUrl: `https://docs.aws.amazon.com/search/doc-search.html?searchQuery=${encodeURIComponent(s.name)}`,
+    pricingUrl: "https://aws.amazon.com/pricing/",
+    reportUrl: reportUrl(s.id),
+  };
+}

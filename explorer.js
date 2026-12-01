@@ -1,6 +1,6 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261128a";
-import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE } from "./services.js";
+import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
 import { ArchPlayer } from "./arch-player.js?v=20261130l";
@@ -416,6 +416,33 @@ function animsFor(s) {
   BUILD.filter((pb) => Object.keys(pb.layout).includes(s.id)).forEach((pb) => list.push({ key: pb.id, label: `構築: ${pb.title}`, scene: () => problemScene(pb, metaOf), pb }));
   return list;
 }
+function trustPanel(s) {
+  const t = trustOf(s);
+  const box = el("aside", "trust-panel");
+  box.setAttribute("aria-label", "教材情報");
+  box.append(el("h2", "trust-h", "教材情報"));
+  const dl = el("dl", "trust-dl");
+  const row = (k, v) => { const dd = el("dd"); dd.append(v); dl.append(el("dt", "", k), dd); };
+  row("教材ID", el("code", "", t.id));
+  row("検証ステータス", el("span", s.verified ? "trust-ok" : "trust-warn", t.status));
+  row("提供範囲", t.scope);
+  const link = (href, text, cls = "") => {
+    const a = el("a", cls, text);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  };
+  const src = el("span", "trust-links");
+  if (t.docUrl) src.append(link(t.docUrl, "公式ドキュメント"), " ");
+  src.append(link(t.searchUrl, "公式ドキュメントで確認"), " ", link(t.pricingUrl, "料金ページ"));
+  row("公式出典", src);
+  box.append(dl);
+  const foot = el("div", "trust-foot");
+  foot.append(el("p", "trust-note", "本サイトの説明は学習用の要約です。最新仕様は公式ドキュメントを優先してください。"), link(t.reportUrl, "誤りを報告", "trust-report"));
+  box.append(foot);
+  return box;
+}
 function openDetail(s) {
   const seen = store.get("aaa.ex.viewed", []);
   if (Array.isArray(seen) && !seen.includes(s.id)) {
@@ -823,6 +850,9 @@ function openDetail(s) {
     secM.append(ta, st);
   }
 
+  // 教材情報(信頼性パネル): 教材ID・検証ステータス・提供範囲・公式出典・誤りの報告
+  const trust = trustPanel(s);
+
   // 前後のサービス
   const pn = el("nav", "ex-pn");
   for (const [o, t] of [[SERVICES[idx - 1], "←"], [SERVICES[idx + 1], "→"]]) {
@@ -832,7 +862,7 @@ function openDetail(s) {
     a.append(el("small", "", t === "←" ? "前のサービス" : "次のサービス"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...[back, hero, tabs, secA, secL, secB, secK, secS, secC, secD, secM, pn].filter(Boolean));
+  detail.replaceChildren(...[back, hero, tabs, secA, secL, secB, secK, secS, secC, secD, secM, trust, pn].filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
