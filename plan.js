@@ -1,13 +1,13 @@
 // 学習計画（#plan）: 取得目標の資格と受験予定日から「最短で合格する」ための日別の学習計画を作り、
 // 毎日の記録を残す。記録は 2 種類:
 //   自動 … 資格問題演習の回答履歴（aaa.practice.attempts.v1）から、日ごとの回答数・正答率・計画の達成度を集計
-//   手動 … 学習時間・調子・振り返りメモ（この画面で入力）
+//   手動 … 学習時間・調子（この画面で入力）
 // 保存キー aaa.plan.v1 は学習データとしてアカウントに同期される（account.js の KEYS）。
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js";
 import { EXAMS, examByCode } from "./data/exams.js";
 import { reviewCard, recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261119a";
-import { studyMinutes, dailyReport } from "./report.js?v=20261130m";
+import { studyMinutes } from "./report.js?v=20261130m";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const KEY = "aaa.plan.v1";
@@ -712,7 +712,7 @@ function dayPanel(st) {
   // 記録
   if (!future) {
     const rec = el("div", "plan-record");
-    // 学習時間・振り返りは回答履歴から自動で作る(調子だけは手で選べる)
+    // 学習時間は回答履歴から自動で作る(調子だけは手で選べる)。日ごとの振り返りの表示は廃止
     const mins = studyMinutes(selected);
     const form = el("div", "plan-rec-grid");
     form.innerHTML = `<div class="plan-min-auto"><span>学習時間（自動）</span><strong>${mins ? `約 ${mins} 分` : "—"}</strong><small>回答した時刻の間隔から推定</small></div>
@@ -728,10 +728,7 @@ function dayPanel(st) {
       status.textContent = "保存しました";
       refreshCalendar(st);
     });
-    const idx = plan.days.findIndex((x) => x.d === selected);
-    const tmr = plan.days[idx + 1];
-    const tomorrow = tmr && tmr.ph >= 1 && tmr.ph <= 4 ? tmr.tasks.map((k) => taskLabel(k, ex) + (k.n && k.k !== "final" ? ` ${k.n} 問` : "")) : [];
-    rec.append(form, status, dailyReport(selected, { today: isToday, rate: dayRate(day, st), tomorrow }));
+    rec.append(form, status);
     if (log.note) rec.append(el("p", "plan-old-note", `以前のメモ：${log.note}`));
     wrap.append(rec);
   }
@@ -832,7 +829,7 @@ function render() {
   const valid = plan.exam && examByCode.has(plan.exam) && plan.days.length;
   if (!valid) {
     const intro = el("section", "plan-intro panel");
-    intro.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", "学習計画"), el("p", "", "資格と学習時間を選ぶと、①配点の高い分野から全問を 1 周 → ②間違えた問題の解き直し → ③模試で仕上げ、の順に最短の日程を組みます。毎日の回答は自動で記録され、学習時間・調子・振り返りもここに残せます。"));
+    intro.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", "学習計画"), el("p", "", "資格と学習時間を選ぶと、①配点の高い分野から全問を 1 周 → ②間違えた問題の解き直し → ③模試で仕上げ、の順に最短の日程を組みます。毎日の回答は自動で記録され、学習時間と調子もここに残せます。"));
     if (!goalCodes().length) {
       const g = el("button", "goal-btn", "🎯 取得目標の資格を設定する");
       g.type = "button";

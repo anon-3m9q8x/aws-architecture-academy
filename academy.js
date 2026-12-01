@@ -83,19 +83,15 @@ const topbar = document.querySelector(".topbar");
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
 }
-const toggle = el("button", "side-toggle", "☰");
-toggle.type = "button";
-toggle.id = "side-toggle";
-toggle.title = "メニューの開閉";
-// ☰ はワークスペース(サイドバー)の左上に置く。閉じたときもサイドバーは細い帯として残り、☰ から開ける
+// ワークスペース(サイドバー)は常に開いた状態で表示する(開閉のハンバーガーメニューは廃止)
 const shell = document.querySelector(".shell");
 const sidebar = shell.querySelector(".sidebar");
-// ☰ の右にサイトのロゴ、その下に「WORKSPACE」の見出しを置く(スマホでは上部バーのロゴを使う)
+// サイドバーの上にサイトのロゴ、その下に「WORKSPACE」の見出しを置く(スマホでは上部バーのロゴを使う)
 const sideHead = el("div", "side-head");
 const sideLabel = sidebar.querySelector(":scope > .eyebrow");
 const sideBrand = topbar.querySelector(".brand").cloneNode(true);
 sideBrand.classList.add("side-brand");
-sideHead.append(toggle, sideBrand);
+sideHead.append(sideBrand);
 sidebar.prepend(sideHead);
 if (sideLabel) sideHead.after(sideLabel);
 // ロゴと検索欄を、ページ本文の左端にそろえる(サイドバーの幅・開閉に合わせて追従)
@@ -112,18 +108,10 @@ if (sideLabel) sideHead.after(sideLabel);
   new ResizeObserver(align).observe(sidebar);
   window.addEventListener("resize", align);
 }
-function setCollapsed(c, silent) {
-  shell.classList.toggle("side-collapsed", c);
-  document.body.classList.toggle("side-collapsed", c);
-  toggle.setAttribute("aria-expanded", String(!c));
-  toggle.setAttribute("aria-label", c ? "メニューを開く" : "メニューを閉じる");
-  if (!silent) store.set("aaa.ui.sidebar", c ? "closed" : "open");
-  setTimeout(() => movePill(true), 300);
-}
-setCollapsed(store.get("aaa.ui.sidebar", "open") === "closed", true);
-toggle.addEventListener("click", () => setCollapsed(!shell.classList.contains("side-collapsed")));
-// 以前はサービス図鑑の解説ページでワークスペースを自動で閉じていたが、利用者の要望で廃止した。
-// 開閉は利用者が「≡」で切り替えたときだけ変わる(explorer.js が送る sidebar-auto は無視する)。
+// 以前は「☰」でサイドバーを閉じられたが廃止した。閉じた状態が保存されていても常に開いて表示する
+shell.classList.remove("side-collapsed");
+document.body.classList.remove("side-collapsed");
+store.set("aaa.ui.sidebar", "open");
 
 /* ---------- ホーム: 前回の続きから ---------- */
 function resume() {

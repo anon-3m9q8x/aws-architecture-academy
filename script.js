@@ -7,9 +7,9 @@ import "./home.js?v=20261201k";
 import "./explorer.js?v=20261201k";
 import "./command-lab.js?v=20261201k";
 import { buildStats, refreshRec } from "./build.js?v=20261201k";
-import "./academy.js?v=20261118l";
+import "./academy.js?v=20261201p";
 import "./memopad.js?v=20261201k";
-import "./plan.js?v=20261201k";
+import "./plan.js?v=20261201p";
 import { store } from "./storage.js";
 const $ = (id) => document.getElementById(id);
 // タブが裏に回っている間は CSS アニメーションを止める(style.css の html.is-hidden)
