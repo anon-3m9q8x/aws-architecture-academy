@@ -5,7 +5,71 @@ import { expertQuestions } from "./data/expert-questions.js?v=20261118p";
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
 import { findTerms, termButton, termify } from "./glossary.js?v=20261128a";
-import { EXAMS, LEVELS, examByCode, probability, probBand, BAND_LABEL, primaryExam, TIER } from "./data/exams.js";
+import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
+/* 学習重要度 S/A/B/C: 公式試験ガイドの分野配点と論点の頻出度から出す内部スコア(probability)を段階に変換する。
+   数値(%)は出題予測として表示しない。フィルタ値 high/mid/low は保存データ互換のため維持(high=S・A, mid=B, low=C)。 */
+const IMPORTANCE_NOTE = "学習重要度はサイト独自の目安で、AWS公式の出題確率ではありません。重要度が低い論点も出題され得ます。";
+function importanceOf(q, code) {
+  const p = probability(q, code);
+  if (p === null || p === undefined) return null;
+  return p >= 95 ? "S" : p >= 85 ? "A" : p >= 60 ? "B" : "C";
+}
+function importanceReason(q, code) {
+  const ex = examByCode.get(code);
+  const [d, tier] = q.exams?.[code] || [];
+  const w = ex?.domains[d - 1]?.[1];
+  return `公式試験ガイドの分野配点 ${w ?? "?"}% と論点の頻出度(${TIER[tier]?.[0] || "標準の論点"})からサイト独自に推定。${IMPORTANCE_NOTE}`;
+}
+/* index.html 側の旧文言(フィルタ見出し・注意書き)を実行時に学習重要度の表現へ置き換える */
+function relabelImportanceUi() {
+  const sel = document.getElementById("quiz-prob");
+  const label = sel?.closest("label");
+  if (label) {
+    const t = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (t) t.textContent = "学習重要度";
+    label.title = IMPORTANCE_NOTE;
+    const txt = { all: "すべて", high: "S・A · 最優先〜優先", mid: "B · 標準", low: "C · 余力があれば" };
+    [...sel.options].forEach((o) => txt[o.value] && (o.textContent = txt[o.value]));
+  }
+  document.querySelectorAll(".study-notice b").forEach((b) => {
+    if (!b.textContent.includes("出題確率")) return;
+    let n = b.nextSibling;
+    if (n && n.nodeType === 3) n.textContent = " 公式試験ガイドの分野配点と、その論点が分野内で占める頻出度から S/A/B/C の段階で示しています。";
+    b.textContent = IMPORTANCE_NOTE;
+  });
+  document.querySelectorAll("small").forEach((sm) => {
+    if (sm.textContent.includes("出題確率")) sm.textContent = sm.textContent.replace("出題確率つき", "学習重要度つき");
+  });
+}
+relabelImportanceUi();
+const REPORT_BASE = "https://github.com/anon-3m9q8x/aws-architecture-academy/issues/new";
+/* 解答後に表示する教材情報(ID・検証ステータス・試験コード・誤り報告) */
+function contentMeta(q) {
+  const box = el("div", "content-meta");
+  const id = String(q.id ?? "");
+  box.append(el("span", "content-meta-h", "教材情報"), el("span", "", `ID ${id}`));
+  const v = q.verification;
+  const vText = v ? (typeof v === "string" ? v : [v.status, v.note || v.date].filter(Boolean).join(" · ")) : "未検証（AI作成・公式仕様との個別照合前）";
+  box.append(el("span", `content-meta-status${v ? "" : " unverified"}`, `検証: ${vText}`));
+  const codes = Object.keys(q.exams || {});
+  box.append(el("span", "", codes.length ? `試験 ${codes.join(" / ")}` : isSvc(q) ? "サービス知識(試験外)" : "試験 —"));
+  const srcs = Array.isArray(q.sources) ? q.sources : q.sources ? [q.sources] : [];
+  srcs.slice(0, 3).forEach((src, i) => {
+    const url = typeof src === "string" ? src : src?.url;
+    if (!url || !/^https?:\/\//.test(url)) return;
+    const a = el("a", "", typeof src === "object" && src.title ? `${src.title} ↗` : `出典${srcs.length > 1 ? i + 1 : ""} ↗`);
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    box.append(a);
+  });
+  const rep = el("a", "content-report", "誤りを報告 ↗");
+  rep.href = `${REPORT_BASE}?template=content-error.yml&title=${encodeURIComponent("[誤情報] " + id)}&content_id=${encodeURIComponent(id)}`;
+  rep.target = "_blank";
+  rep.rel = "noopener";
+  box.append(rep);
+  return box;
+}
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261118e";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import * as timer from "./timer.js?v=20261130j";
@@ -173,6 +237,15 @@ function stats() {
     else examAnswered++;
   }
   const correct = correctTotal;
+  // 初見正答率: 各問題の最初の回答だけで集計(復習で上がった正答率と区別する)
+  const firstSeen = new Map();
+  for (const a of attempts) {
+    const f = firstSeen.get(a.id);
+    if (!f || (a.at ?? 0) < (f.at ?? 0)) firstSeen.set(a.id, a);
+  }
+  let firstOk = 0;
+  for (const a of firstSeen.values()) if (a.correct) firstOk++;
+  const firstRate = firstSeen.size ? Math.round((firstOk / firstSeen.size) * 100) + "%" : "未回答";
   // 資格の選択肢に、各資格で今までに解いた問題数を表示する
   $("quiz-cert").querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base} · ${progressText(o.value)}`));
   if (typeof renderOverview === "function" && $("exam-overview") && !$("practice-setup").hidden) renderOverview();
@@ -183,8 +256,9 @@ function stats() {
     el(
       "p",
       "muted",
-      `資格試験 ${examAnswered} / ${questions.length} 問・サービス知識 ${svcAnswered} / ${serviceQuestions.length} 問に回答 · 回答 ${attempts.length} 回 · 正答率 ${attempts.length ? Math.round((correct / attempts.length) * 100) + "%" : "未回答"} · 復習対象 ${wrong} 問`,
+      `資格試験 ${examAnswered} / ${questions.length} 問・サービス知識 ${svcAnswered} / ${serviceQuestions.length} 問に回答 · 回答 ${attempts.length} 回 · 正答率 ${attempts.length ? Math.round((correct / attempts.length) * 100) + "%" : "未回答"}(初見正答率 ${firstRate})· 復習対象 ${wrong} 問`,
     ),
+    el("p", "score-note", "サイト内の正答率は公式スコアではありません。初見正答率は各問題の最初の回答だけで集計しています。"),
   );
   // 資格ごとの実施状況(1 問でも解いた資格のみ)
   const examRows = el("div", "domain-results exam-progress");
@@ -669,7 +743,7 @@ function fillDomains() {
     });
   }
 }
-/* 選択中の試験の概要: 分野ごとの配点と問題数、出題確率の内訳 */
+/* 選択中の試験の概要: 分野ごとの配点と問題数、学習重要度の内訳 */
 function renderOverview() {
   const box = $("exam-overview");
   if (!box) return;
@@ -749,22 +823,23 @@ function renderOverview() {
   const table = el("div", "exam-ov-rows");
   ex.domains.forEach(([name, w], i) => {
     const sub = qs.filter((q) => q.exams[code][0] === i + 1);
-    const bands = { high: 0, mid: 0, low: 0 };
-    sub.forEach((q) => bands[probBand(probability(q, code))]++);
+    const imp = { S: 0, A: 0, B: 0, C: 0 };
+    sub.forEach((q) => imp[importanceOf(q, code) || "C"]++);
     const row = el("button", "exam-ov-row");
     row.type = "button";
     const bar = el("span", "exam-ov-bar");
     const fill = el("i");
     fill.style.width = w * 2.5 + "%";
     bar.append(fill);
-    row.append(el("span", "exam-ov-name", `分野${i + 1} ${name}`), bar, el("span", "exam-ov-w", `${w}%`), el("span", "exam-ov-n", `${sub.length}問 · 高${bands.high} 中${bands.mid} 低${bands.low}`));
+    row.append(el("span", "exam-ov-name", `分野${i + 1} ${name}`), bar, el("span", "exam-ov-w", `${w}%`), el("span", "exam-ov-n", `${sub.length}問 · 重要度 S${imp.S} A${imp.A} B${imp.B} C${imp.C}`));
+    row.title = `分野配点 ${w}% · 学習重要度はサイト独自の目安です`;
     row.addEventListener("click", () => {
       $("quiz-domain").value = "d:" + (i + 1);
       updatePool();
     });
     table.append(row);
   });
-  box.append(head, table);
+  box.append(head, table, el("p", "importance-note", `${IMPORTANCE_NOTE} サイト内の正答率は公式スコアではありません。`));
 }
 $("quiz-cert").addEventListener("change", () => {
   fillDomains();
@@ -1062,7 +1137,7 @@ function feedback(q) {
     source.rel = "noopener noreferrer";
     foot.append(source);
   }
-  box.append(foot);
+  box.append(foot, contentMeta(q));
 }
 function syncButtons() {
   const q = session[position],
@@ -1111,8 +1186,9 @@ function render() {
     $("quiz-type").after(meta);
   }
   const band = probBand(p);
-  const pr = el("span", `pill prob-pill band-${band}`, `出題確率 ${BAND_LABEL[band]} · 約${p}%(推定)`);
-  pr.title = `${TIER[tier]?.[0] || ""} · 分野の配点 ${ex?.domains[d - 1]?.[1]}% × 採点 ${ex?.scored} 問から推定。AWS は問題ごとの出題率を公開していません。`;
+  const imp = importanceOf(q, code);
+  const pr = el("span", `pill prob-pill importance-pill band-${band} imp-${imp}`, `学習重要度 ${imp || "—"}`);
+  pr.title = importanceReason(q, code);
   const lv = el("span", `pill diff-pill lv${q.difficulty}`, `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)} ${DIFFICULTY[q.difficulty]}`);
   lv.title = DIFFICULTY[q.difficulty];
   const tp = el("span", "pill topic-pill", q.topic || "");
@@ -1547,7 +1623,7 @@ function showResult() {
       el("span", "q", `${String(i + 1).padStart(2, "0")}. ${q.prompt}`),
       isSvc(q)
         ? el("span", "sum-tag", `サービス知識 · ${q.domain} · ${DIFFICULTY[q.difficulty]}`)
-        : el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${DIFFICULTY[q.difficulty]} · 約${probability(q, examFor(q))}%`),
+        : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
       el("span", "go", "見直す →"),
     );
     if (tm.per[i] >= 1000) btn.querySelector(".sum-tag")?.append(` · ⏱ ${timer.fmt(s.ms ?? tm.per[i])}`);
@@ -1612,6 +1688,8 @@ function speedReport(tm, box) {
   const tiles = el("div", "speed-tiles");
   const tile = (k, v, cls) => { const t = el("div", `speed-tile ${cls || ""}`); t.append(el("small", "", k), el("b", "", v)); tiles.append(t); };
   tile("正答率", pct(ag.accuracy));
+  const firstItems = items.filter((x) => x.first);
+  if (firstItems.length && firstItems.length < items.length) tile("初見正答率", pct(aggregate(firstItems).accuracy));
   tile("平均回答時間", mmss(ag.avgMs));
   tile("目標時間達成率", ag.rated ? `${pct(ag.achievement)}(${ag.withinTarget}/${ag.rated})` : "—");
   tile("総合速度評価", ag.grade ? `${ag.grade}(平均 ${Math.round(ag.avgRatio)}%)` : "対象外", ag.grade ? `g-${ag.grade}` : "");
