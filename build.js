@@ -42,11 +42,20 @@ function renderList() {
   player = null;
   const wrap = el("div", "bd-list-view");
   const head = el("div", "page-heading ws-head");
-  const t = el("div");
-  t.append(el("h1", "sr-only", "サービス構築問題"));
+  const t = el("div", "bd-title-note");
+  t.append(el("h1", "sr-only", "構築問題"));
   const solved = BUILD.filter((pb) => rec[pb.id]?.ok).length;
   const prog = el("div", "bd-prog");
-  prog.append(el("b", "", `${solved} / ${BUILD.length}`), el("small", "", "問 正解"));
+  const pn = el("b");
+  pn.append(el("span", "bd-prog-n", String(solved)), ` / ${BUILD.length}`);
+  prog.append(pn, el("small", "", "問 正解"));
+  // 進み具合を 1 問 1 マスで示す(正解・挑戦中・未挑戦)
+  const tried = BUILD.filter((pb) => rec[pb.id] && !rec[pb.id].ok).length;
+  const ticks = el("div", "bd-ticks");
+  ticks.setAttribute("role", "img");
+  ticks.setAttribute("aria-label", `${BUILD.length} 問のうち 正解 ${solved} 問、挑戦中 ${tried} 問`);
+  BUILD.forEach((pb) => ticks.append(el("i", rec[pb.id]?.ok ? "ok" : rec[pb.id] ? "tried" : "")));
+  prog.append(ticks);
   head.append(t, prog);
   const seg = el("div", "seg bd-levels");
   [["all", "すべて"], ["SAA", "SAA 設計"], ["SAP", "SAP 応用"], ["fix", "障害対応"]].forEach(([v, tx]) => {

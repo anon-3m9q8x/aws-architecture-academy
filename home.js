@@ -199,7 +199,7 @@ function updateDashboard() {
         (bar.style.height = `${(Number(bar.dataset.value) / max) * 110}px`),
     );
   $("weekly-summary").textContent =
-    `直近7日間に ${total} 回答${total ? "。少しずつ、着実に。" : "。最初の一問からはじめましょう。"}`;
+    `直近7日間に ${total} 回答`;
 }
 ["cloudfront", "sqs", "rdsproxy"].forEach((id) => {
   const s = svcById.get(id);

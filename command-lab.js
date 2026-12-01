@@ -96,14 +96,21 @@ function renderList() {
   const wrap = el("div", "cl-list");
   const head = el("div", "page-heading ws-head");
   const t = el("div");
-  t.append(el("h1", "sr-only", "コマンド・ポリシー演習"));
+  t.className = "cl-headline";
+  const h1 = el("h1", "cl-h1");
+  h1.append("コマンド・", el("span", "", "ポリシー"), "演習");
+  t.append(h1);
   const s = labStats();
+  const pencil = el("span", "cl-pencil");
+  pencil.setAttribute("aria-hidden", "true");
+  pencil.innerHTML = '<svg viewBox="0 0 300 60"><rect x="6" y="18" width="34" height="24" rx="6" fill="#f7cfc9" stroke="#26302c" stroke-width="2"/><rect x="40" y="18" width="20" height="24" fill="#b9bdb9" stroke="#26302c" stroke-width="2"/><path d="M46 18 V42 M53 18 V42" stroke="#26302c" stroke-width="1.5"/><rect x="60" y="18" width="180" height="24" fill="#ffe14d" stroke="#26302c" stroke-width="2"/><path d="M60 26 H240 M60 34 H240" stroke="#c9a400" stroke-width="1.5"/><path d="M240 18 L290 30 L240 42 Z" fill="#ecd9b0" stroke="#26302c" stroke-width="2" stroke-linejoin="round"/><path d="M274 26 L290 30 L274 34 Z" fill="#26302c"/></svg>';
   const prog = el("div", "bd-prog");
-  prog.append(el("b", "", `${s.cleared} / ${s.total}`), el("small", "", "問 クリア"));
-  head.append(t, prog);
+  prog.append(el("b", "", String(s.cleared)), el("span", "cl-prog-total", ` / ${s.total}`), el("small", "", "問 クリア"));
+  head.append(t, pencil, prog);
   const how = el("ol", "bd-how cl-how");
   [["読む", "シナリオ・初期環境・達成条件を確認"], ["書く", "CLI / JSON / API リクエストを入力"], ["確かめる", "模擬実行で、許可・拒否・状態の変化を確認"], ["直す", "不正解の理由と解説を読み、再挑戦"]].forEach(([a, b], i) => {
     const li = el("li");
+    li.className = `cl-how-${i + 1}`;
     li.append(el("i", "", String(i + 1)), el("b", "", a), el("span", "", b));
     how.append(li);
   });
@@ -140,7 +147,10 @@ function renderList() {
     sel("資格", "tag", [["all", "すべて"], ...EXAM_TAGS.map((t2) => [t2, t2])]),
     sel("状況", "status", [["all", "すべて"], ["new", "未挑戦"], ["wrong", "誤答あり"], ["clear", "クリア"], ["review", "復習フラグ"]]),
   );
-  bar.append(seg, search, sels);
+  const searchLabel = el("label", "cl-sel cl-search");
+  searchLabel.append(el("span", "", "問題を検索"), search);
+  sels.prepend(searchLabel);
+  bar.append(seg, sels);
   requestAnimationFrame(() => slider(seg, ".seg-btn", (b) => b.dataset.v === filters.cat)(true));
   const grid = el("div", "bd-grid cl-grid-list");
   const count = el("p", "muted cl-count");
@@ -152,7 +162,7 @@ function renderList() {
       (filters.level === "all" || String(x.level) === filters.level) && (filters.tag === "all" || x.examTags.includes(filters.tag)) &&
       (filters.status === "all" || (filters.status === "review" ? progress.items[x.id]?.review : STATE(x.id) === filters.status)) &&
       (!q || searchText(x).includes(q)));
-    count.textContent = `${items.length} 問`;
+    count.replaceChildren(el("b", "", String(items.length)), " 問");
     grid.replaceChildren(...items.map((x, i) => card(x, i)));
     if (!items.length) grid.append(el("p", "muted", "条件に合う問題がありません。フィルターを変えてください。"));
   };
@@ -190,29 +200,61 @@ function roadmapPanel() {
   const head = el("div", "cl-rm-head");
   const nx = nextOnRoadmap(null);
   head.append(el("h2", "", "学習ロードマップ"), el("p", "muted", "基礎(読む)→ 単一サービス → 複数の条件 → IaC・複数アカウントの順に進みます。順番どおりでなくても解けます。"));
-  if (nx) head.append(link(`▶ 次の問題: ${nx.title}`, `#command-lab/${nx.id}`, "primary cl-rm-next"));
+  if (nx) head.append(link(`次の問題: ${nx.title}`, `#command-lab/${nx.id}`, "primary cl-rm-next"));
   else head.append(el("p", "cl-rm-done", "すべてのステップをクリアしました 🎉"));
   const ol = el("ol", "cl-rm-steps");
-  let currentMarked = false;
+  const detail = el("div", "cl-rm-detail");
+  detail.id = "cl-rm-detail";
+  const curIdx = ROADMAP.findIndex((st) => !st.ids.every(cleared));
+  let openIdx = curIdx;
+  const btns = [];
+  const drawDetail = () => {
+    btns.forEach((b, i) => b.setAttribute("aria-expanded", String(i === openIdx)));
+    detail.hidden = openIdx < 0;
+    if (openIdx < 0) { detail.replaceChildren(); return; }
+    const st = ROADMAP[openIdx];
+    const open = el("div", `cl-rm-open k${openIdx % 4}${openIdx === curIdx ? " current" : ""}`);
+    const h3 = el("h3");
+    h3.append(el("span", "cl-rm-num", `${openIdx + 1} `), st.title);
+    const ul = el("ul", "cl-rm-qs");
+    st.ids.forEach((id) => {
+      const q = labById.get(id);
+      if (!q) return;
+      const it = el("li", `st-${STATE(id)}`);
+      const a = link("", `#command-lab/${id}`);
+      const mark = el("span", "cl-mark", cleared(id) ? "✓" : "");
+      mark.setAttribute("aria-hidden", "true");
+      a.append(mark, el("span", "cl-rm-cat", CATEGORY[q.category].short), el("span", "", q.title));
+      if (cleared(id)) a.append(el("span", "sr-only", "(クリア済み)"));
+      it.append(a);
+      ul.append(it);
+    });
+    open.append(h3, el("p", "cl-rm-goal", st.goal), ul);
+    const slip = el("div", "cl-rm-slip");
+    slip.setAttribute("aria-hidden", "true");
+    slip.innerHTML = '<i class="cl-rm-tape"></i><div>{</div><div class="in"><span class="y">"Effect"</span>: "Allow",</div><div class="in"><span class="p">"Action"</span>: "s3:GetObject",</div><div class="in"><span class="m">"Resource"</span>: "arn:aws:s3:::my-bucket/*"</div><div>}</div><div class="cmd">$ aws sts get-caller-identity</div>';
+    detail.replaceChildren(open, slip);
+  };
   ROADMAP.forEach((st, i) => {
     const n = st.ids.filter(cleared).length;
     const done = n === st.ids.length;
-    const isCur = !done && !currentMarked;
-    if (isCur) currentMarked = true;
-    const li = el("li", `cl-rm-step${done ? " done" : ""}${isCur ? " current" : ""}`);
-    const d = el("details");
-    if (isCur) d.open = true;
-    const sm = el("summary");
+    const li = el("li", `cl-rm-step${done ? " done" : ""}${i === curIdx ? " current" : ""}`);
+    const b = button("", "cl-rm-btn", () => { openIdx = openIdx === i ? -1 : i; drawDetail(); });
+    b.setAttribute("aria-controls", "cl-rm-detail");
     const bar = el("span", "cl-rm-bar");
+    bar.setAttribute("aria-hidden", "true");
     bar.style.setProperty("--p", `${Math.round((n / st.ids.length) * 100)}%`);
-    sm.append(el("i", "", done ? "✓" : String(i + 1)), el("b", "", st.title), el("span", "cl-rm-n", `${n} / ${st.ids.length}`), bar);
-    const ul = el("ul", "cl-rm-qs");
-    st.ids.forEach((id) => { const q = labById.get(id); if (!q) return; const it = el("li", `st-${STATE(id)}`); it.append(el("span", "cl-mark", cleared(id) ? "✓" : "○"), link(`${CATEGORY[q.category].short} · ${q.title}`, `#command-lab/${id}`)); ul.append(it); });
-    d.append(sm, el("p", "cl-rm-goal", st.goal), ul);
-    li.append(d);
+    bar.style.setProperty("--n", String(st.ids.length));
+    const top = el("span", "cl-rm-top");
+    top.append(el("i", "", done ? "✓" : String(i + 1)), el("span", "cl-rm-n", `${n} / ${st.ids.length}`));
+    b.append(top, el("b", "", st.title), bar);
+    if (done) b.append(el("span", "sr-only", "(クリア済み)"));
+    btns.push(b);
+    li.append(b);
     ol.append(li);
   });
-  box.append(head, ol);
+  drawDetail();
+  box.append(head, ol, detail);
   return box;
 }
 function statsPanel() {

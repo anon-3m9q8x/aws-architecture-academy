@@ -6,6 +6,8 @@ import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
 import { findTerms, termButton, termify } from "./glossary.js?v=20261128a";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
+// 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
+const retired = (e) => { if (!e?.retire) return false; const d = new Date(); return e.retire < `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /* 学習重要度 S/A/B/C: 公式試験ガイドの分野配点と論点の頻出度から出す内部スコア(probability)を段階に変換する。
    数値(%)は出題予測として表示しない。フィルタ値 high/mid/low は保存データ互換のため維持(high=S・A, mid=B, low=C)。 */
 const IMPORTANCE_NOTE = "学習重要度はサイト独自の目安で、AWS公式の出題確率ではありません。重要度が低い論点も出題され得ます。";
@@ -72,8 +74,6 @@ function contentMeta(q) {
 }
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261118e";
 import { shuffledOrder, labelsFor } from "./ui.js";
-import * as timer from "./timer.js?v=20261130j";
-import { targetMs, tierOf, evaluate, aggregate, familyOf, TIER_LABEL, GRADES, SPEED_TIERS, SPEED_VERSION, MULTI_FACTOR, mmss } from "./speed.js?v=20261130h";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
@@ -506,8 +506,7 @@ let prevResults = new Map();
 function updatePool() {
   const count = pool().length;
   const real = $("quiz-limit").value === "real" && count ? ` → 実試験と同じ ${Math.min(count, realCount())} 問をランダムに出題` : "";
-  $("pool-count").textContent =
-    `${count} 問が対象${count ? "" : " — 条件を変更してください"}${real}`;
+  $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : " — 条件を変更してください"}${real}`);
   $("quiz-start").disabled = !count;
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
@@ -561,7 +560,7 @@ function buildCert() {
         if (!n) return; // 問題のない試験(旧版)は出さない
         const o = el("option", "", "");
         o.value = e.code;
-        o.dataset.base = `${goals.includes(e.code) ? "🎯 " : haveCodes().includes(e.code) ? "✅ " : ""}${e.code} ${e.name}${e.retire ? `(${e.retire.slice(5).replace("-", "/")} まで)` : ""}`;
+        o.dataset.base = `${goals.includes(e.code) ? "🎯 " : haveCodes().includes(e.code) ? "✅ " : ""}${e.code} ${e.name}${e.retire ? (retired(e) ? "(受験終了)" : `(${e.retire.slice(5).replace("-", "/")} まで)`) : ""}`;
         g.append(o);
       });
       if (g.children.length) sel.append(g);
@@ -675,46 +674,6 @@ function examFor(q) {
   if (code === "goal") return goalsWithQs().find((c) => q.exams[c]) || primaryExam(q);
   return code !== "all" && q.exams[code] ? code : primaryExam(q);
 }
-/** 回答速度の基準: 資格(examFor)× 難易度(上級チャレンジは expert)。サービス知識は基準なし(target null) */
-function speedOf(q) {
-  const exam = examFor(q);
-  const tier = tierOf(q.difficulty, isExpert(q));
-  const multi = q.selectCount > 1;
-  const adj = timer.multiAdjust();
-  const target = exam ? targetMs(exam, tier, { multi, multiAdjust: adj }) : null;
-  return { exam, tier, target, factor: target && multi && adj ? MULTI_FACTOR : 1 };
-}
-/** 1 問の速度評価の表示(回答確定後のフィードバック) */
-function speedCard(q, s) {
-  const card = el("section", "speed-card");
-  const ms = Number.isFinite(s.ms) ? s.ms : timer.perOf(states.indexOf(s));
-  const sp = speedOf(q);
-  const ev = evaluate(ms, sp.target, s.correct);
-  const rows = el("dl", "speed-rows");
-  const add = (k, v, cls) => { const d = el("div", cls || ""); d.append(el("dt", "", k), el("dd", "", v)); rows.append(d); };
-  add(s.correct ? "正解" : "不正解", sp.exam ? `${familyOf(sp.exam)} ${TIER_LABEL[sp.tier]}` : `サービス知識 · ${TIER_LABEL[sp.tier]}`, s.correct ? "ok" : "ng");
-  add("回答時間", mmss(ms));
-  if (!ev) {
-    add("速度評価", "速度評価の対象外");
-    card.append(rows, el("p", "muted speed-note", "サービス知識問題は目標時間の基準を設定していません。"));
-    return card;
-  }
-  add("目標時間", mmss(ev.target) + (sp.factor !== 1 ? `(複数選択 ×${sp.factor})` : ""));
-  add("速度評価", `${ev.grade} · ${ev.label}`, `grade g-${ev.grade}`);
-  card.append(rows);
-  const diff = Math.round(Math.abs(ev.diffMs) / 1000);
-  card.append(el("p", "speed-ratio", `目標時間比 ${ev.ratioText} | ${ev.diffMs >= 0 ? `目標より ${diff} 秒速く回答` : `目標より ${diff} 秒超過`}`));
-  const bar = el("div", "speed-bar");
-  bar.setAttribute("role", "img");
-  bar.setAttribute("aria-label", `目標時間比 ${ev.ratioText}(100% が目標時間)`);
-  const fill = el("span", `speed-fill g-${ev.grade}`);
-  fill.style.width = `${Math.min(100, (ev.ratio / 200) * 100)}%`;
-  bar.append(fill, el("i", "speed-mark"));
-  card.append(bar, el("div", "speed-scale"));
-  card.lastChild.append(el("span", "", "0%"), el("span", "", "100%(目標)"), el("span", "", "200%"));
-  card.append(el("p", `speed-advice g-${ev.grade}`, `復習指針：${ev.advice}`));
-  return card;
-}
 /* 分野の選択肢: 資格を選ぶと試験ガイドの分野、すべてのときは問題の領域 */
 function fillDomains() {
   const code = $("quiz-cert").value;
@@ -798,6 +757,7 @@ function renderOverview() {
     EXAMS.forEach((e) => {
       const n = examQs.get(e.code)?.length || 0;
       if (!n || (only && !only.includes(e.code))) return;
+      if (!only && retired(e)) return; // 受験が終了した旧版はチップに出さない(資格の選択欄からは選べる)
       const b = el("button", "exam-chip");
       b.type = "button";
       b.append(el("b", "", e.code), el("span", "", `${n}問`), el("span", "exam-chip-done", progressText(e.code).replace(/\/\d+問/, "問")));
@@ -937,15 +897,6 @@ $("preset-clear")?.addEventListener("click", () => {
   updatePool();
 });
 
-/* ---------- タイマー ---------- */
-// 本番ペース用に、選んだ資格の実試験 [問題数, 試験時間(分)] を渡す(資格を選んでいないときは 2 分/問)
-function timerReal() {
-  const code = $("quiz-cert").value;
-  return examByCode.get(code === "goal" ? goalsWithQs()[0] : code)?.real || null;
-}
-timer.bindSetup($("quiz-timer-mode"), $("quiz-timer-min"), $("quiz-timer-min-wrap"), $("quiz-timer-hint"));
-timer.mount($("quiz-timer"), $("quiz-workspace"));
-timer.bindMulti($("quiz-multi-adjust"));
 /* ---------- セッション ---------- */
 let session = [], // 問題
   states = [], // { sel:Set, submitted, correct, visited, order } sel は元の選択肢番号。order は表示順(表示位置 → 元の番号)
@@ -1062,7 +1013,7 @@ function feedback(q) {
   );
   // 選んだ不正解の選択肢が「危険」「不適切」だったとき
   if (!s.correct) head.append(chosenAlert(q, s.sel, L));
-  box.append(head, speedCard(q, s));
+  box.append(head);
   // 論点・トピック
   if (q.concept) {
     const c = el("p", "fb-concept");
@@ -1165,10 +1116,6 @@ function render() {
   if (position > maxVisited) maxVisited = position;
   selections = new Set(s.sel);
   submitted = s.submitted;
-  if (!finished) {
-    timer.setTarget(speedOf(q).target);
-    timer.at(position);
-  }
   $("quiz-position").textContent = `QUESTION ${String(position + 1).padStart(2, "0")} / ${session.length}`;
   $("quiz-progress").max = session.length;
   $("quiz-progress").value = states.filter((x) => x.submitted).length;
@@ -1290,7 +1237,6 @@ $("quiz-start").addEventListener("click", () => {
   $("quiz-result").hidden = true;
   $("quiz-workspace").hidden = false;
   document.body.classList.add("in-quiz");
-  timer.start(session.length, timerReal());
   render();
   $("quiz-prompt").setAttribute("tabindex", "-1");
   $("quiz-prompt").focus();
@@ -1307,12 +1253,7 @@ $("answer-form").addEventListener("submit", (event) => {
   s.sel = new Set(selections);
   const correct = q.choices.every((c, i) => c.correct === selections.has(i));
   s.correct = correct;
-  // 回答時間はここで固定する(この後の解説の閲覧時間は含めない)
-  const ms = timer.fix(position);
-  s.ms = ms;
-  const sp = speedOf(q);
-  const ev = evaluate(ms, sp.target);
-  const attempt = { id: q.id, correct, chosen: [...selections], at: new Date().toISOString(), ms, target: sp.target, factor: sp.factor, grade: ev?.grade || null, exam: sp.exam, tier: sp.tier, mode: sessionMode, firstTime: s.first !== false, sv: SPEED_VERSION, ...(sessionPlanDay ? { planDay: sessionPlanDay } : {}) };
+  const attempt = { id: q.id, correct, chosen: [...selections], at: new Date().toISOString(), exam: examFor(q), mode: sessionMode, firstTime: s.first !== false, ...(sessionPlanDay ? { planDay: sessionPlanDay } : {}) };
   attempts.push(attempt);
   indexAttempt(attempt);
   setupDirty = true;
@@ -1335,7 +1276,6 @@ function settings() {
   $("quiz-result").hidden = true;
   $("practice-setup").hidden = false;
   document.body.classList.remove("in-quiz");
-  timer.stop();
   session = [];
   states = [];
   results = [];
@@ -1368,7 +1308,6 @@ function savePaused() {
     mode: sessionMode,
     planDay: sessionPlanDay,
     states: states.map((s) => ({ sel: [...s.sel], submitted: s.submitted, correct: s.correct, visited: s.visited, order: s.submitted ? s.order || null : null, ms: s.ms ?? null, first: s.first !== false })),
-    timer: timer.snapshot(),
   });
   return true;
 }
@@ -1401,8 +1340,6 @@ function resumePaused() {
     const next = states.findIndex((s) => !s.submitted);
     if (next >= 0) position = next;
   }
-  timer.start(session.length, null, p.timer && typeof p.timer === "object" ? p.timer : { total: 0, per: [], limit: 0, off: false });
-  states.forEach((s, i) => s.submitted && timer.fix(i)); // 回答済みの問題の時間は固定のまま
   render();
   $("quiz-prompt").setAttribute("tabindex", "-1");
   $("quiz-prompt").focus({ preventScroll: true });
@@ -1579,7 +1516,6 @@ $("quiz-next").addEventListener("click", () => {
 });
 function showResult() {
   finished = true;
-  const tm = timer.finish();
   if (store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   saveLast();
   lastIdx = 0;
@@ -1605,13 +1541,6 @@ function showResult() {
       `回答 ${done.length}問 · 未回答 ${session.length - done.length}問 — このセッションの正答率です。AWS 公式試験のスコアではありません。`,
     ),
   );
-  if (tm.total >= 1000) {
-    const avg = done.length ? tm.total / done.length : 0;
-    const tp = el("p", `result-time${tm.limit && tm.total > tm.limit ? " over" : ""}`, `⏱ 所要時間 ${timer.fmt(tm.total)}${done.length ? ` · 1問あたり平均 ${timer.fmt(avg)}` : ""}`);
-    if (tm.limit) tp.append(el("span", "", tm.total <= tm.limit ? ` · 制限時間 ${timer.fmt(tm.limit)} 以内（残り ${timer.fmt(tm.limit - tm.total)}）` : ` · 制限時間 ${timer.fmt(tm.limit)} を ${timer.fmt(tm.total - tm.limit)} 超過`));
-    box.append(tp);
-  }
-  box.append(speedReport(tm, box));
   const list = el("ul", "session-summary");
   session.forEach((q, i) => {
     const s = states[i];
@@ -1626,9 +1555,6 @@ function showResult() {
         : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
       el("span", "go", "見直す →"),
     );
-    if (tm.per[i] >= 1000) btn.querySelector(".sum-tag")?.append(` · ⏱ ${timer.fmt(s.ms ?? tm.per[i])}`);
-    const g = s.submitted && evaluate(s.ms ?? tm.per[i], speedOf(q).target)?.grade;
-    if (g) btn.querySelector(".sum-tag")?.append(` · 速度 ${g}`);
     btn.addEventListener("click", () => {
       box.hidden = true;
       $("quiz-workspace").hidden = false;
@@ -1665,95 +1591,6 @@ function showResult() {
   box.setAttribute("tabindex", "-1");
   box.focus();
   window.dispatchEvent(new CustomEvent("toast", { detail: `結果：${correct} / ${session.length}（正答率 ${rate}%）` }));
-}
-
-/* ---------- 演習後の速度分析 ---------- */
-// 回答確定した問題のみ(未回答・スキップは除外)。通常問題 / 上級チャレンジ / サービス知識、初見 / 復習 を分けて示す。
-function speedReport(tm, box) {
-  const sec = el("section", "speed-report");
-  sec.append(el("p", "eyebrow", "SPEED · 回答速度の分析"));
-  const items = [];
-  session.forEach((q, i) => {
-    const s = states[i];
-    if (!s.submitted) return;
-    const sp = speedOf(q);
-    items.push({ i, q, ms: s.ms ?? tm.per[i] ?? 0, target: sp.target, correct: s.correct, tier: sp.tier, group: isSvc(q) ? "svc" : isExpert(q) ? "expert" : "exam", first: s.first !== false });
-  });
-  if (!items.length) {
-    sec.append(el("p", "muted", "回答した問題がないため、速度の分析はありません。"));
-    return sec;
-  }
-  const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
-  const ag = aggregate(items);
-  const tiles = el("div", "speed-tiles");
-  const tile = (k, v, cls) => { const t = el("div", `speed-tile ${cls || ""}`); t.append(el("small", "", k), el("b", "", v)); tiles.append(t); };
-  tile("正答率", pct(ag.accuracy));
-  const firstItems = items.filter((x) => x.first);
-  if (firstItems.length && firstItems.length < items.length) tile("初見正答率", pct(aggregate(firstItems).accuracy));
-  tile("平均回答時間", mmss(ag.avgMs));
-  tile("目標時間達成率", ag.rated ? `${pct(ag.achievement)}(${ag.withinTarget}/${ag.rated})` : "—");
-  tile("総合速度評価", ag.grade ? `${ag.grade}(平均 ${Math.round(ag.avgRatio)}%)` : "対象外", ag.grade ? `g-${ag.grade}` : "");
-  sec.append(tiles);
-  if (ag.rated) {
-    const dist = el("div", "speed-dist");
-    dist.append(el("h3", "", "速度評価の分布"));
-    GRADES.forEach((g) => {
-      const n = ag.dist[g.grade];
-      const row = el("div", "dist-row");
-      const bar = el("span", "dist-bar");
-      const f = el("i", `g-${g.grade}`);
-      f.style.width = `${(n / ag.rated) * 100}%`;
-      bar.append(f);
-      row.append(el("b", `g-${g.grade}`, g.grade), el("span", "dist-label", g.label), bar, el("span", "dist-n", `${n}件 · ${Math.round((n / ag.rated) * 100)}%`));
-      dist.append(row);
-    });
-    sec.append(dist);
-  }
-  // 難易度別・区分別の表
-  const table = el("table", "speed-table");
-  const thead = el("thead");
-  const hr = el("tr");
-  ["区分", "回答", "正答率", "平均時間", "平均時間比"].forEach((h) => hr.append(el("th", "", h)));
-  thead.append(hr);
-  const tbody = el("tbody");
-  const line = (label, list) => {
-    if (!list.length) return;
-    const a = aggregate(list);
-    const tr = el("tr");
-    [label, `${a.answered}問`, pct(a.accuracy), mmss(a.avgMs), a.avgRatio == null ? "対象外" : `${Math.round(a.avgRatio)}%(${a.grade})`].forEach((v, k) => tr.append(el(k ? "td" : "th", "", v)));
-    tbody.append(tr);
-  };
-  const normal = items.filter((x) => x.group !== "svc");
-  SPEED_TIERS.forEach((t) => line(TIER_LABEL[t], normal.filter((x) => x.tier === t)));
-  line("通常問題", items.filter((x) => x.group === "exam"));
-  line("上級チャレンジ", items.filter((x) => x.group === "expert"));
-  line("初見", normal.filter((x) => x.first));
-  line("復習", normal.filter((x) => !x.first));
-  line("サービス知識(速度評価なし)", items.filter((x) => x.group === "svc"));
-  table.append(thead, tbody);
-  const wrap = el("div", "speed-table-wrap");
-  wrap.append(el("h3", "", "難易度別・区分別"), table);
-  sec.append(wrap);
-  // 復習候補: 不正解 または 目標超過
-  const cand = items.filter((x) => !x.correct || (x.target && x.ms > x.target));
-  if (cand.length) {
-    const rv = el("div", "speed-review");
-    rv.append(el("h3", "", `復習候補 ${cand.length}問(不正解・目標超過)`));
-    cand.forEach((x) => {
-      const b = el("button", "speed-review-btn", `問${x.i + 1} · ${x.correct ? "目標超過" : "不正解"}${x.target ? ` · ${mmss(x.ms)} / ${mmss(x.target)}` : ""}`);
-      b.type = "button";
-      b.addEventListener("click", () => {
-        box.hidden = true;
-        $("quiz-workspace").hidden = false;
-        document.body.classList.add("in-quiz");
-        goTo(x.i);
-      });
-      rv.append(b);
-    });
-    sec.append(rv);
-  }
-  sec.append(el("p", "muted speed-note", "目標時間はこのサイト独自の学習基準で、AWS 公式の合格基準ではありません。解説を読む時間は回答時間に含めません。"));
-  return sec;
 }
 
 /* ---------- 確認ダイアログ ---------- */

@@ -47,7 +47,10 @@ ht.append(el("h1", "sr-only", "サービス図鑑"));
 const modeSeg = el("div", "seg ex-mode");
 modeSeg.setAttribute("role", "tablist");
 for (const [v, t] of [["list", "サービス一覧"], ["compare", `類似サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `用語集 ${TERMS.length}`]]) {
-  const b = el("button", "seg-btn", t);
+  // 末尾の件数は <small> に分けて、数字だけ大きく見せられるようにする
+  const [, lab, num] = t.match(/^(.*?)(?: (\d+))?$/);
+  const b = el("button", "seg-btn", lab);
+  if (num) b.append(" ", el("small", "", num));
   b.type = "button";
   b.dataset.v = v;
   b.setAttribute("role", "tab");
@@ -111,7 +114,10 @@ const backup = el("details", "panel memo-backup");
   row.append(exp, lab, st);
   backup.append(row, el("p", "muted", "メモはこのブラウザにだけ保存されます。旧・学習ノートのメモもそのまま引き継いでいます。"));
 }
-view.append(head, tools, countLine, grid, cmpGrid, patGrid, sceneGrid, glossGrid, backup);
+// 見出し・切替・検索・件数は1枚のノート紙(ex-top)にまとめ、カードはその下の机に並べる
+const topSheet = el("section", "ex-top");
+topSheet.append(head, tools, countLine);
+view.append(topSheet, grid, cmpGrid, patGrid, sceneGrid, glossGrid, backup);
 const detail = el("div", "ex-detail");
 host.replaceChildren(view, detail);
 
@@ -128,7 +134,11 @@ function card(s) {
   a.append(top, el("h3", "", s.name), el("p", "", s.purpose || s.summary));
   const n = relsOf(s.id).length;
   const np = patternsOf(s.id).length;
-  a.append(el("span", "ex-card-foot", `連携 ${n} 件${np ? `  ·  設計パターン ${np}` : ""}  ·  ▶ アニメーション`));
+  const foot = el("span", "ex-card-foot");
+  foot.append("連携 ", el("b", "", String(n)), " 件");
+  if (np) foot.append("  ·  設計パターン ", el("b", "", String(np)));
+  foot.append("  ·  ▶ アニメーション");
+  a.append(foot);
   return a;
 }
 function renderList() {
@@ -166,6 +176,8 @@ function renderList() {
   countLine.textContent = list.length
     ? (nSvc ? `${nSvc} サービス` : "") + (nGen ? `${nSvc ? " + " : ""}一般概念 ${nGen} 件` : "")
     : "0 件 — キーワードやカテゴリを変えてみてください。";
+  // 件数の数字だけ <b> で囲む(文言は数字と固定文のみ)
+  countLine.innerHTML = countLine.textContent.replace(/\d+/g, "<b>$&</b>");
   grid.replaceChildren(...list.map(card));
 }
 modeSeg.addEventListener("click", (e) => {

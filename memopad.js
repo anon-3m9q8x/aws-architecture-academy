@@ -169,7 +169,7 @@ if (page) {
     const list = $("mp-list");
     const q = query.trim().toLowerCase();
     const notes = sorted().filter((n) => !q || (n.title + "\n" + n.body).toLowerCase().includes(q));
-    $("mp-count").textContent = q ? `${notes.length} 件ヒット（全 ${state.notes.length} 件）` : `${state.notes.length} 件のメモ`;
+    $("mp-count").replaceChildren(el("b", "mp-count-n", String(q ? notes.length : state.notes.length)), q ? ` 件ヒット（全 ${state.notes.length} 件）` : " 件のメモ");
     list.replaceChildren(
       ...notes.map((n) => {
         const li = el("li");

@@ -832,14 +832,26 @@ function render() {
   const valid = plan.exam && examByCode.has(plan.exam) && plan.days.length;
   if (!valid) {
     const intro = el("section", "plan-intro panel");
-    intro.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", "合格までの道のりを、日ごとの課題に。"), el("p", "", "資格と学習時間を選ぶだけで、①配点の高い分野から全問を 1 周 → ②間違えた問題の解き直し → ③模試で仕上げ、の順に最短の日程を組みます。毎日の回答は自動で記録され、学習時間・調子・振り返りもここに残せます。"));
+    intro.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", "学習計画"), el("p", "", "資格と学習時間を選ぶと、①配点の高い分野から全問を 1 周 → ②間違えた問題の解き直し → ③模試で仕上げ、の順に最短の日程を組みます。毎日の回答は自動で記録され、学習時間・調子・振り返りもここに残せます。"));
     if (!goalCodes().length) {
       const g = el("button", "goal-btn", "🎯 取得目標の資格を設定する");
       g.type = "button";
       g.addEventListener("click", openGoalDialog);
       intro.append(g);
     }
-    page.append(intro, settingsForm(), recordList(today()));
+    // 計画の3段階(単語カード・付箋・答案用紙)
+    const steps = el("ol", "plan-steps");
+    steps.setAttribute("aria-label", "計画の3段階");
+    [["1", "全問を1周", "配点の高い分野から"], ["2", "解き直し", "間違えた問題を"], ["3", "模試で仕上げ", "本番と同じ形式で"]].forEach(([n, t, s]) => {
+      const li = el("li", "plan-step");
+      const tx = el("span", "plan-step-t");
+      tx.append(el("b", "", t), el("small", "", s));
+      li.append(el("span", "plan-step-n", n), tx);
+      steps.append(li);
+    });
+    const start = el("div", "plan-start");
+    start.append(settingsForm(), recordList(today()));
+    page.append(intro, steps, start);
     return;
   }
   const st = analyze(plan.exam);
