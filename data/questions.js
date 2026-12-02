@@ -1,4 +1,4 @@
-// 資格問題演習の問題: AWS 全資格 オリジナル問題集 v2(13 資格・3250 問)。
+// 資格問題演習の問題: AWS 全資格 オリジナル問題集 v2(13 資格・3320 問。うち「3 つ選択」70 問は bank の verified に照合した公式 URL を持つ)。
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { BANK } from "./bank/index.js";
 import WHY from "./why/index.js";
@@ -47,7 +47,7 @@ const ALSO = { "DVA-C03": ["DVA-C02"] };
 const REVIEW = "AWS 全資格 オリジナル問題集 v2(公式試験ガイドの分野・比重に準拠 / 実際の試験問題ではありません)";
 export const DIFFICULTY = ["", "基礎", "標準", "応用"];
 
-export const questions = BANK.flatMap(({ code, topics, q }) =>
+export const questions = BANK.flatMap(({ code, topics, q, sources, verified, partial }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
     // 論点の重み(出題確率の推定に使う): 基礎・標準は中心の論点、応用は標準の論点
@@ -64,6 +64,8 @@ export const questions = BANK.flatMap(({ code, topics, q }) =>
       selectCount: answer.length,
       choices: options.map((text, i) => ({ text, correct: answer.includes(i), explanation: WHY[id]?.[i]?.[0] || "", marks: WHY[id]?.[i]?.[1] || [] })),
       reviewStatus: REVIEW,
+      // 公式ドキュメントと照合済みの問題だけ、出典と検証ステータスを持つ(bank の sources / verified)
+      ...(verified?.[id] ? { source: sources?.[id] || verified[id][0], sources: verified[id], verification: { status: partial?.[id] ? "AWS 公式ドキュメントと照合(一部の記述は未確認)" : "AWS 公式ドキュメントと照合済み", date: "2026-12-02" } } : {}),
     };
   }),
 );
