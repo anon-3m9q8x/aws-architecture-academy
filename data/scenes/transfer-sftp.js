@@ -1,0 +1,67 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "transfer-sftp",
+  services: ["transfer", "s3", "efs"],
+  title: "Transfer Family：SFTP 認証から S3 書き込みまでと権限拒否",
+  objective: "Transfer Family の SFTP サーバーがユーザーを認証し、ユーザーに割り当てた IAM ロールとセッションポリシーの範囲で S3(または EFS)へ読み書きすること、範囲外の操作は拒否されること、PGP 復号は別に設定する機能であることを理解する。",
+  assumptions: [
+    "SFTP 対応サーバー・パブリックエンドポイント・サービスマネージドユーザー(SSH 公開鍵認証)・保存先は S3 の構成。EFS も保存先に選べるが図では省略",
+    "ユーザー partner-a のホームディレクトリは /example-bucket/partner-a。セッションポリシーでホームディレクトリ配下に制限している",
+    "ユーザー名・バケット名・ファイル名は説明用の架空値。時間は教育用の縮尺",
+    "カスタム ID プロバイダー、VPC エンドポイント型、FTPS / FTP / AS2 は扱わない",
+    "PGP 復号を行うマネージドワークフローは設定していない前提で、その場合にどう保存されるかだけを示す",
+  ],
+  reviewed: "2026-12-02",
+  sources: [
+    { title: "AWS Transfer Family ユーザーガイド: AWS Transfer Family とは", url: "https://docs.aws.amazon.com/transfer/latest/userguide/what-is-aws-transfer-family.html" },
+    { title: "AWS Transfer Family ユーザーガイド: サービスマネージドユーザーの使用", url: "https://docs.aws.amazon.com/transfer/latest/userguide/service-managed-users.html" },
+    { title: "AWS Transfer Family ユーザーガイド: IAM ロールとポリシーの作成", url: "https://docs.aws.amazon.com/transfer/latest/userguide/requirements-roles.html" },
+    { title: "AWS Transfer Family ユーザーガイド: 定義済みステップの使用(ファイルの復号)", url: "https://docs.aws.amazon.com/transfer/latest/userguide/nominal-steps-workflow.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "region", x: 300, y: 20, width: 580, height: 440, label: "AWS Region" },
+    { kind: "group", x: 330, y: 140, width: 240, height: 200, label: "Transfer Family(マネージド)" },
+  ],
+  nodes: [
+    { id: "client", name: "取引先 SFTP クライアント", svc: "user", x: 120, y: 240, description: "既存の SFTP クライアントをそのまま使い、SSH 鍵で接続する", states: { status: "available" } },
+    { id: "server", name: "SFTP サーバー", svc: "transfer", x: 450, y: 240, description: "ユーザーを認証し、ユーザーの IAM ロールでストレージへ読み書きするマネージドなエンドポイント", states: { status: "available" } },
+    { id: "s3", name: "S3 バケット", svc: "s3", x: 760, y: 240, description: "ファイルの保存先。ホームディレクトリはバケット内のプレフィックスに対応する", states: { status: "available" } },
+  ],
+  edges: [
+    { id: "client-server", from: "client", to: "server", kind: "request", mode: "sync", plane: "data", protocol: "SFTP (SSH)", why: "取引先が既存の SFTP の手順のまま AWS のストレージへファイルを送る", requirements: "サーバーにユーザーが登録され、対応する SSH 公開鍵が設定されていること" },
+    { id: "server-client", from: "server", to: "client", kind: "response", mode: "sync", plane: "data", protocol: "SFTP (SSH)", why: "認証結果やファイル操作の結果を返す" },
+    { id: "server-s3", from: "server", to: "s3", kind: "request", mode: "sync", plane: "data", protocol: "S3 API", why: "SFTP の操作を、ユーザーの IAM ロールを使った S3 への操作に変換する", requirements: "ロールが Transfer Family を信頼し、ロールのポリシーとセッションポリシーの両方で対象の操作が許可されていること" },
+    { id: "s3-server", from: "s3", to: "server", kind: "response", mode: "sync", plane: "data", protocol: "S3 API", why: "保存の結果を返す" },
+  ],
+  metrics: [
+    { key: "stored", label: "S3 に保存", initial: 0, unit: "件", min: 0 },
+    { key: "denied", label: "拒否された操作", initial: 0, unit: "件", min: 0 },
+    { key: "pgpDecrypted", label: "自動で PGP 復号されたファイル", initial: 0, unit: "件", min: 0, max: 0 },
+  ],
+  steps: [
+    { edge: "client-server", title: "SFTP で接続", operation: "SSH 接続 partner-a", description: "取引先のクライアントがサーバーのエンドポイントへ SFTP で接続し、ユーザー名 partner-a と SSH 鍵を提示します。クライアント側は従来の SFTP サーバー向けの設定を大きく変えずに済みます。" },
+    { node: "server", process: "authenticate", title: "SSH 公開鍵で認証", operation: "公開鍵を照合", badge: "allow", description: "サービスマネージドユーザーでは、ユーザーに登録された SSH 公開鍵と照合して認証します。ここで確かめるのは「誰か」だけで、どのファイルに触れてよいかは次の段階で決まります。" },
+    { node: "server", process: "authorize", title: "ロールとホームを適用", operation: "IAM ロール + セッションポリシー", description: "サーバーはユーザーに割り当てた IAM ロールを使ってストレージにアクセスします。ロールは Transfer Family との信頼関係が必要です。セッションポリシーでホームディレクトリ配下に絞り込みます。" },
+    { edge: "server-client", title: "ログイン成功", operation: "ホーム: /partner-a", badge: "ok", description: "認証に成功し、クライアントはホームディレクトリに入ります。ホームディレクトリは S3 バケット内のパスに対応しており、利用者にはファイルサーバーのディレクトリのように見えます。" },
+    { edge: "client-server", title: "ファイルをアップロード", operation: "put invoice.csv", description: "クライアントが自分のホームディレクトリへ invoice.csv を put します。通信は SSH で暗号化されています。サーバーはこの操作を、保存先ストレージへの書き込みに置き換えます。" },
+    { edge: "server-s3", title: "ロールで S3 に書く", operation: "PutObject partner-a/invoice.csv", description: "サーバーはユーザーの IAM ロールで S3 に書き込みます。対象はホームディレクトリ配下なので、ロールのポリシーとセッションポリシーの両方で許可されます。両方の許可が成立条件です。" },
+    { edge: "s3-server", title: "保存完了", operation: "200 OK", badge: "ok", metrics: [{ key: "stored", op: "add", value: 1 }], description: "S3 がオブジェクトを保存し、成功を返します。保存後は通常の S3 オブジェクトなので、ライフサイクルやイベント通知など S3 の機能で後続処理につなげられます。" },
+    { edge: "server-client", title: "アップロード成功", operation: "OK", badge: "ok", description: "サーバーがクライアントへ成功を返します。取引先から見ると SFTP サーバーへ置いただけですが、実体は S3 に保存されており、サーバー自体はファイルを保管していません。" },
+    { edge: "client-server", title: "他社のフォルダへ書く", operation: "put /partner-b/x.csv", description: "同じユーザーが、別の取引先のディレクトリ /partner-b へファイルを置こうとします。認証は済んでいますが、この場所はホームディレクトリの外で、セッションポリシーの許可範囲に含まれません。" },
+    { edge: "server-s3", expect: "fail", title: "S3 への書き込みが拒否", operation: "PutObject partner-b/x.csv", badge: "deny", metrics: [{ key: "denied", op: "add", value: 1 }], description: "ロール自体はバケット全体に書けても、セッションポリシーが partner-a 配下に限定しているため、この書き込みは許可されず拒否されます。有効な権限は両者の重なる範囲だけです。" },
+    { edge: "server-client", title: "拒否をクライアントへ", operation: "Permission denied", badge: "deny", description: "クライアントには権限エラーが返ります。診断では認証(鍵)ではなく認可を疑い、ユーザーのロール、セッションポリシー、ホームディレクトリの設定を確認します。これは期待どおりの拒否です。" },
+    { edge: "client-server", title: "PGP 暗号化ファイルを送る", operation: "put data.csv.pgp", description: "取引先が PGP で暗号化したファイルをホームディレクトリへ put します。SFTP が守るのは通信経路で、PGP はファイルそのものの暗号化です。両者は別の層の仕組みです。" },
+    { edge: "server-s3", title: "暗号化されたまま保存", operation: "PutObject partner-a/data.csv.pgp", metrics: [{ key: "stored", op: "add", value: 1 }], description: "復号の設定をしていないので、ファイルは PGP で暗号化されたまま S3 に保存されます。Transfer Family はアップロードされたファイルを何もしなくても復号するわけではありません。" },
+    { node: "server", process: "process", title: "PGP と試験論点の整理", operation: "まとめ", description: "PGP 復号はマネージドワークフローの復号ステップとして別に設定し、鍵は Secrets Manager に保管します。論点は、認証と認可の分離、ユーザーごとのロールとホーム、保存先は S3 か EFS である点です。" },
+  ],
+  assertions: {
+    final: {
+      states: [
+        { node: "server", axis: "status", state: "available" },
+        { node: "s3", axis: "status", state: "available" },
+      ],
+      metrics: { stored: 2, denied: 1, pgpDecrypted: 0 },
+    },
+  },
+};

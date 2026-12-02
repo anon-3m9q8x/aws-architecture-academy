@@ -1,0 +1,68 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "ecr-push-pull",
+  services: ["ecr", "codebuild", "ecs", "iam"],
+  title: "ECR：認証・push・pull とタグ / digest",
+  objective: "ECR のプライベートリポジトリでは、認証トークンを取得してからイメージを push / pull すること、トークンがあっても IAM の許可が無ければ拒否されること、タグは付け替えられる名前で digest は内容そのものを指すという違いを理解する。",
+  assumptions: [
+    "同じアカウント・同じリージョンのプライベートリポジトリ app を使う例。リポジトリは作成済みで、最初はタグが可変(mutable)の設定",
+    "push する側は CI(CodeBuild)、pull する側は ECS のタスクを例にする。pull 側の認証の取得は push 側と同じ考え方なので図では省略",
+    "イメージスキャン、ライフサイクルポリシー、レプリケーション、クロスアカウントのリポジトリポリシー、VPC エンドポイントは扱わない",
+    "時間は教育用の縮尺。レイヤーごとのアップロードやマニフェストの細かい API 呼び出しは 1 本の通信にまとめている",
+    "digest(sha256:aaaa… / sha256:bbbb…)やタグ名は説明用の架空値",
+  ],
+  reviewed: "2026-12-02",
+  sources: [
+    { title: "Amazon ECR ユーザーガイド: プライベートレジストリの認証", url: "https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html" },
+    { title: "Amazon ECR ユーザーガイド: Docker イメージをプッシュする", url: "https://docs.aws.amazon.com/AmazonECR/latest/userguide/docker-push-ecr-image.html" },
+    { title: "Amazon ECR ユーザーガイド: イメージをプルする", url: "https://docs.aws.amazon.com/AmazonECR/latest/userguide/docker-pull-ecr-image.html" },
+    { title: "Amazon ECR ユーザーガイド: イメージタグの上書きを防ぐ", url: "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "region", x: 20, y: 20, width: 860, height: 440, label: "AWS Region" },
+    { kind: "group", x: 350, y: 140, width: 200, height: 200, label: "Amazon ECR(マネージド)" },
+  ],
+  nodes: [
+    { id: "ci", name: "CI(ビルド)", svc: "codebuild", x: 130, y: 240, description: "イメージをビルドし、タグを付けてリポジトリへ push する", states: { status: "available" } },
+    { id: "ecr", name: "リポジトリ app", svc: "ecr", x: 450, y: 240, description: "イメージを digest で識別して保存する。タグは digest を指す名前", states: { status: "available" } },
+    { id: "run", name: "ECS タスク", svc: "ecs", x: 770, y: 240, description: "リポジトリからイメージを pull してコンテナを起動する実行側", states: { status: "available" } },
+  ],
+  edges: [
+    { id: "ci-ecr", from: "ci", to: "ecr", kind: "request", mode: "sync", plane: "data", protocol: "HTTPS", why: "認証トークンの取得と、イメージ(レイヤーとマニフェスト)の push を行う", requirements: "IAM で ecr:GetAuthorizationToken と、対象リポジトリへの push に必要なアクションを許可" },
+    { id: "ecr-ci", from: "ecr", to: "ci", kind: "response", mode: "sync", plane: "data", protocol: "HTTPS", why: "認証トークンや push の結果を返す" },
+    { id: "run-ecr", from: "run", to: "ecr", kind: "request", mode: "sync", plane: "data", protocol: "HTTPS", why: "タグまたは digest を指定してイメージを pull する", requirements: "pull する側のロールに、対象リポジトリからの取得に必要な ECR のアクションを許可" },
+    { id: "ecr-run", from: "ecr", to: "run", kind: "response", mode: "sync", plane: "data", protocol: "HTTPS", why: "マニフェストとレイヤーを返す" },
+  ],
+  metrics: [
+    { key: "images", label: "リポジトリ内のイメージ", initial: 0, unit: "個", min: 0 },
+    { key: "pulls", label: "pull 成功", initial: 0, unit: "回", min: 0 },
+    { key: "errors", label: "拒否・エラー", initial: 0, unit: "件", min: 0 },
+  ],
+  steps: [
+    { edge: "ci-ecr", title: "認証トークンを要求", operation: "get-login-password", description: "CI は push の前に、ECR へ認証トークンを要求します。Docker クライアントは IAM の署名をそのまま扱えないため、IAM の認証情報をレジストリ用のトークンに換える手順が必要です。" },
+    { edge: "ecr-ci", title: "トークンを受け取る", operation: "トークン(12 時間有効)", badge: "ok", description: "ECR は 12 時間有効な認証トークンを返し、CI はそれで docker login します。トークンは権限を増やすものではなく、できる操作は元の IAM の許可の範囲に限られます。" },
+    { edge: "ci-ecr", title: "イメージを push", operation: "docker push app:1.0", metrics: [{ key: "images", op: "add", value: 1 }], description: "CI はイメージに「レジストリ / リポジトリ:タグ」の形式で名前を付けて push します。リポジトリが先に存在し、ロールに push の許可があることが成立条件です。" },
+    { node: "ecr", process: "process", title: "digest とタグを記録", operation: "1.0 → sha256:aaaa…", badge: "ok", description: "ECR はイメージを内容から決まる digest で識別して保存し、タグ 1.0 がその digest を指すように記録します。タグは人が読むための名前、digest は内容を特定する識別子です。" },
+    { edge: "run-ecr", title: "タグを指定して pull", operation: "docker pull app:1.0", description: "実行側の ECS タスクが、タグ 1.0 を指定して pull を要求します。pull する側も認証を済ませ、対象リポジトリから取得する IAM の許可を持っている必要があります。" },
+    { edge: "ecr-run", title: "イメージを返す", operation: "sha256:aaaa…", badge: "ok", metrics: [{ key: "pulls", op: "add", value: 1 }], description: "ECR はタグ 1.0 が今指している digest のイメージを返し、タスクはコンテナを起動できます。タグ指定の pull は「その時点でタグが指す内容」を取得する操作です。" },
+    { edge: "run-ecr", title: "無いタグを指定", operation: "docker pull app:2.0", description: "デプロイ設定の誤りで、まだ push されていないタグ 2.0 を指定して pull を要求しました。認証と権限は正しく、リポジトリ自体も存在している状況です。" },
+    { node: "ecr", process: "evaluate", title: "タグが見つからない", operation: "app:2.0 なし", badge: "miss", metrics: [{ key: "errors", op: "add", value: 1 }], description: "リポジトリにタグ 2.0 は無いため pull は失敗し、コンテナは起動しません。describe-images でリポジトリ内のタグと digest を確認し、指定を正しいタグに直して対処します。" },
+    { node: "ecr", process: "authorize", title: "権限の無いロールを拒否", operation: "pull の許可なし", badge: "deny", metrics: [{ key: "errors", op: "add", value: 1 }], description: "別のロールが、ECR の取得の許可を持たずに pull を試みると拒否されます。認証トークンを取得できても、操作ごとの IAM の許可は別に必要です。ロールに許可を足して対処します。" },
+    { edge: "ci-ecr", title: "同じタグで再 push", operation: "docker push app:1.0", metrics: [{ key: "images", op: "add", value: 1 }], description: "CI が修正版のイメージを、同じタグ 1.0 で push しました。リポジトリのタグは可変の設定なので、この push は受け付けられます。中身は前回とは別のイメージです。" },
+    { node: "ecr", process: "process", title: "タグが別の内容を指す", operation: "1.0 → sha256:bbbb…", badge: "ok", description: "タグ 1.0 は新しい digest を指すように付け替えられました。同じ app:1.0 を pull しても、前回とは違う内容が返ります。タグだけでは内容が同一だと保証できません。" },
+    { edge: "run-ecr", title: "digest を指定して pull", operation: "pull app@sha256:aaaa…", description: "実行側が「リポジトリ@digest」の形式で、検証済みだった元のイメージを指定して pull します。digest は内容を直接指すので、タグの付け替えの影響を受けません。" },
+    { edge: "ecr-run", title: "同じ内容が返る", operation: "sha256:aaaa…", badge: "ok", metrics: [{ key: "pulls", op: "add", value: 1 }], description: "ECR は指定された digest のイメージを返します。本番で動かす内容を固定したいときは digest で指定すると、タグの付け替えによる意図しない差し替えを避けられます。" },
+    { node: "ecr", process: "block", title: "不変タグで上書き拒否", operation: "ImageTagAlreadyExists", badge: "deny", metrics: [{ key: "errors", op: "add", value: 1 }], description: "タグの不変性を有効にすると、既存のタグへの push は ImageTagAlreadyExistsException で拒否されます。論点は、タグは名前で digest は内容、上書き防止と運用の手軽さのトレードオフです。" },
+  ],
+  assertions: {
+    final: {
+      states: [
+        { node: "ecr", axis: "status", state: "available" },
+        { node: "run", axis: "status", state: "available" },
+        { node: "ci", axis: "status", state: "available" },
+      ],
+      metrics: { images: 2, pulls: 2, errors: 3 },
+    },
+  },
+};

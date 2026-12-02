@@ -1,0 +1,68 @@
+export const SCENE = {
+  schemaVersion: 2,
+  id: "storagegw-file",
+  services: ["storagegw", "s3", "cloudwatch"],
+  title: "Storage Gateway：S3 File Gateway のキャッシュと非同期アップロード",
+  objective: "S3 File Gateway は NFS/SMB の書き込みをローカルキャッシュで受け、S3 へは非同期にアップロードするため、WAN が切れると「キャッシュにはあるが S3 には未反映」の状態が生じること、その同期状態を確認する方法を理解する。",
+  assumptions: [
+    "オンプレミスの VM として S3 File Gateway を配置し、NFS ファイル共有を 1 つの S3 バケットに対応付けている",
+    "ファイル名・件数は説明用の架空値。時間は教育用の縮尺で、実際のアップロード所要時間や再試行間隔ではない",
+    "WAN 切断は「クライアントへの応答が済んだ後、アップロード前」に起きる場面だけを描く。切断中の新規書き込みやキャッシュ容量の枯渇は扱わない",
+    "ゲートウェイのアクティベーションやファイル共有の作成などの管理操作、SMB の認証は省略",
+    "メトリクスの送信も AWS への接続が必要なため、CloudWatch での確認は WAN 復旧後として描く",
+  ],
+  reviewed: "2026-12-02",
+  sources: [
+    { title: "Amazon S3 File Gateway ユーザーガイド: Amazon S3 File Gateway とは", url: "https://docs.aws.amazon.com/filegateway/latest/files3/what-is-file-s3.html" },
+    { title: "Amazon S3 File Gateway ユーザーガイド: S3 File Gateway の仕組み", url: "https://docs.aws.amazon.com/filegateway/latest/files3/file-gateway-concepts.html" },
+    { title: "Amazon S3 File Gateway ユーザーガイド: S3 File Gateway のモニタリング", url: "https://docs.aws.amazon.com/filegateway/latest/files3/monitoring-file-gateway.html" },
+    { title: "Amazon S3 File Gateway ユーザーガイド: S3 バケットオブジェクトキャッシュの更新", url: "https://docs.aws.amazon.com/filegateway/latest/files3/refresh-cache.html" },
+  ],
+  canvas: { width: 900, height: 480 },
+  zones: [
+    { kind: "onprem", x: 20, y: 60, width: 440, height: 360, label: "オンプレミス" },
+    { kind: "region", x: 560, y: 20, width: 320, height: 440, label: "AWS Region" },
+  ],
+  nodes: [
+    { id: "client", name: "業務サーバー", svc: "onprem", x: 110, y: 240, description: "NFS でファイル共有をマウントし、通常のファイル操作で読み書きする", states: { status: "available" } },
+    { id: "gw", name: "S3 File Gateway", svc: "storagegw", x: 350, y: 240, description: "ファイル共有を提供し、ローカルキャッシュで受けたファイルを S3 オブジェクトとして非同期にアップロードする", states: { status: "available" } },
+    { id: "s3", name: "S3 バケット", svc: "s3", x: 720, y: 150, description: "ファイル 1 つがオブジェクト 1 つに対応し、パスがキーになる", states: { status: "available" } },
+    { id: "cw", name: "CloudWatch", svc: "cloudwatch", x: 720, y: 360, description: "CachePercentDirty などゲートウェイのメトリクスを記録する。データの経路ではない", states: { status: "available" } },
+  ],
+  edges: [
+    { id: "client-gw", from: "client", to: "gw", kind: "request", mode: "sync", plane: "data", protocol: "NFS", why: "アプリを変えずに、ファイル共有として S3 を使う", requirements: "クライアントからゲートウェイへ NFS(または SMB)で到達でき、ファイル共有のアクセス設定で許可されていること" },
+    { id: "gw-client", from: "gw", to: "client", kind: "response", mode: "sync", plane: "data", protocol: "NFS", why: "ローカルキャッシュでの読み書き結果を低遅延で返す" },
+    { id: "gw-s3", from: "gw", to: "s3", kind: "request", mode: "async", plane: "data", protocol: "HTTPS", why: "キャッシュに書かれたファイルを、クライアントの操作とは非同期に S3 オブジェクトとしてアップロードする", requirements: "WAN 経由で S3 に到達でき、ファイル共有の IAM ロールがバケットへの書き込みを許可していること" },
+    { id: "gw-cw", from: "gw", to: "cw", kind: "metric", mode: "async", plane: "control", protocol: "メトリクス", why: "キャッシュの未アップロード割合などを監視できるようにする", requirements: "ゲートウェイから AWS へ接続できること" },
+  ],
+  metrics: [
+    { key: "dirty", label: "キャッシュ内の未アップロード", initial: 0, unit: "件", min: 0 },
+    { key: "s3obj", label: "S3 に反映済み", initial: 0, unit: "件", min: 0 },
+    { key: "wan", label: "WAN 接続(1=正常 / 0=切断)", initial: 1, unit: "", min: 0, max: 1 },
+  ],
+  steps: [
+    { edge: "client-gw", title: "NFS でファイルを書く", operation: "write report-1", description: "業務サーバーが NFS でマウントした共有へ report-1 を書き込みます。アプリから見ると普通のファイルサーバーで、S3 の API を呼ぶ必要はありません。成立条件はゲートウェイへ NFS で届くことです。" },
+    { node: "gw", process: "cache", title: "ローカルキャッシュへ保存", operation: "cache write", metrics: [{ key: "dirty", op: "add", value: 1 }], description: "ゲートウェイは受け取ったデータをまずローカルのキャッシュディスクに書き込みます。この時点で report-1 はオンプレミスにだけあり、S3 にはまだ存在しない「未アップロード」の状態です。" },
+    { edge: "gw-client", title: "書き込み完了を応答", operation: "OK", badge: "ok", description: "ゲートウェイはキャッシュへの書き込みが済むとクライアントへ完了を返します。この応答は S3 への保存完了を意味しません。S3 への反映は非同期で、応答より後になります。" },
+    { edge: "gw-s3", title: "S3 へ非同期アップロード", operation: "report-1", badge: "ok", metrics: [{ key: "dirty", op: "add", value: -1 }, { key: "s3obj", op: "add", value: 1 }], description: "ゲートウェイが HTTPS で report-1 を S3 へアップロードします。ファイルは 1 対 1 でオブジェクトになり、パスがキーになります。これで AWS 側のサービスからも直接このデータを使えます。" },
+    { edge: "client-gw", title: "同じファイルを読む", operation: "read report-1", description: "業務サーバーが report-1 を読み返します。最近アクセスしたデータはゲートウェイのローカルキャッシュに残っているため、毎回 S3 から取り寄せる必要はありません。" },
+    { edge: "gw-client", title: "キャッシュから応答", operation: "report-1", badge: "hit", description: "ゲートウェイはキャッシュにあるデータをそのまま返します。S3 からのダウンロードが発生しないので低遅延で、データ転送料金も抑えられます。キャッシュに無い場合は S3 から取得します。" },
+    { edge: "client-gw", title: "2 つ目のファイルを書く", operation: "write report-2", metrics: [{ key: "dirty", op: "add", value: 1 }], description: "続けて report-2 を書き込みます。先ほどと同じく、データはまずゲートウェイのローカルキャッシュに入り、S3 へのアップロードを待つ未アップロードのデータが 1 件増えます。" },
+    { edge: "gw-client", title: "書き込み完了を応答", operation: "OK", badge: "ok", description: "ゲートウェイはクライアントへ完了を返します。業務サーバーは「保存できた」と認識しますが、report-2 があるのはまだオンプレミスのキャッシュだけで、S3 には届いていません。" },
+    { node: "gw", process: "process", title: "WAN 回線が切断", operation: "WAN down", badge: "fail", metrics: [{ key: "wan", op: "set", value: 0 }], description: "アップロードの前に、オンプレミスと AWS を結ぶ WAN 回線が切れました。ゲートウェイ自体は動いていますが、S3 へ到達できません。キャッシュには未アップロードの report-2 が残っています。" },
+    { edge: "gw-s3", expect: "fail", title: "アップロードが届かない", operation: "report-2", badge: "fail", description: "ゲートウェイは report-2 を送ろうとしますが、WAN が切れているため S3 に届きません。クライアントには既に完了を返しているので、この失敗は業務サーバー側のエラーとしては現れません。" },
+    { node: "gw", process: "evaluate", title: "同期状態を確認", operation: "未反映 1 件", badge: "miss", description: "いまの状態は「キャッシュにあり、S3 に未反映」です。S3 を直接読む分析基盤やバックアップからは report-2 が見えません。未反映分は S3 の耐久性やバージョニングの保護をまだ受けていません。" },
+    { node: "gw", process: "process", title: "WAN 回線が復旧", operation: "WAN up", badge: "ok", metrics: [{ key: "wan", op: "set", value: 1 }], description: "回線が復旧し、ゲートウェイは再び S3 へ到達できるようになりました。未アップロードのデータはキャッシュに保持されているため、クライアントが書き直す必要はありません。" },
+    { edge: "gw-s3", title: "未反映分をアップロード", operation: "report-2", badge: "ok", metrics: [{ key: "dirty", op: "add", value: -1 }, { key: "s3obj", op: "add", value: 1 }], description: "ゲートウェイがキャッシュに残っていた report-2 を S3 へアップロードし、未アップロードは 0 件に戻りました。アップロード時は MD5 チェックサムで破損を検出し、不一致なら再送します。" },
+    { edge: "gw-cw", title: "監視と試験論点の整理", operation: "CachePercentDirty", description: "CachePercentDirty(AWS に未保存のキャッシュ割合)を監視し、低く保ちます。論点は、低遅延なローカルアクセスと引き換えに S3 反映が非同期で遅れること、S3 へ直接書いた変更はキャッシュ更新が要ることです。" },
+  ],
+  assertions: {
+    final: {
+      states: [
+        { node: "gw", axis: "status", state: "available" },
+        { node: "s3", axis: "status", state: "available" },
+      ],
+      metrics: { dirty: 0, s3obj: 2, wan: 1 },
+    },
+  },
+};
