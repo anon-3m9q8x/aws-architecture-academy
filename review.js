@@ -2,8 +2,12 @@
 // 記録 … 資格問題演習・サービス知識問題の回答履歴（aaa.practice.attempts.v1）を日付ごとにまとめる（端末の現地時間）。
 // 復習で間違えた問題 … 前日の復習を解き終えたあと、今日の復習で間違えた問題（最後の回答が不正解のもの）を、正解するまで解き直せる。
 // 前日の復習 … 毎日、直近の学習日（今日より前で回答がある最後の日）に解いた問題から復習セットを作る。
-//   ①その日に間違えた問題（すべて）②その類題（同じ試験・同じ論点の未回答の問題。無ければ同じサービスが登場する問題）
-//   ③その日に正解した問題の一部（定着の確認）。セットはその日のうちは変わらないよう aaa.review.v1 に保存し、アカウントに同期する。
+//   その日、各問題を最初に解いた回答（＝その日の 1 回目）を問題ごとに記録し、1 回目に不正解だった問題を中心に出題する。
+//   ①1 回目に不正解だった問題（すべて。その日のうちに解き直して正解していても含める）②1 回目は正解したが、その日の解き直しで間違えた問題
+//   ③類題（同じ試験・同じ論点の未回答の問題。無ければ同じサービスが登場する問題）④1 回目で正解した問題の一部（定着の確認）
+//   セットはその日のうちは変わらないよう aaa.review.v1 に保存し、アカウントに同期する。
+//   「その日の 1 回目」は、同じ日・同じ問題の回答のうち at が最も早いもの。新しい回答には dayFirst（true / false）も保存しているが、
+//   過去の履歴や端末間の同期でも結果が変わらないよう、集計は常に at から導出する（at が同時刻のときだけ dayFirst: true を優先）。
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js";
 import { serviceQuestions } from "./data/service-questions.js";
@@ -22,8 +26,61 @@ const el = (tag, cls, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
+/* pure:start — ここから pure:end までは DOM・保存領域に依存しない（tests/review-first.test.cjs で検証） */
 const pad = (n) => String(n).padStart(2, "0");
 export const ymd = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+/** 時刻順（at が同じなら、その日の 1 回目として保存された回答を先に） */
+const byTime = (a, b) => Date.parse(a.at) - Date.parse(b.at) || Number(b.dayFirst === true) - Number(a.dayFirst === true);
+/** この回答が「その日（端末の現地日付）にその問題を最初に解いた回答」か。prev = これまでの回答履歴 */
+export function isDayFirst(prev, id, at = new Date()) {
+  const d = ymd(new Date(at));
+  return !prev.some((a) => a && a.id === id && ymd(new Date(a.at)) === d);
+}
+/** 日付 → その日に解いた問題（最初に解いた順）
+ *  [{ id, n（回答回数）, ok（正解数）, last（最後の結果）, wrong（その日に 1 回でも間違えたか）, firstOk（その日の 1 回目が正解か）, firstAt（1 回目の時刻） }] */
+export function dayRecords(atts = readAttempts()) {
+  const days = new Map();
+  [...atts].sort(byTime).forEach((a) => {
+    const d = ymd(new Date(a.at));
+    const m = days.get(d) || days.set(d, new Map()).get(d);
+    const r = m.get(a.id) || m.set(a.id, { id: a.id, n: 0, ok: 0, last: false, wrong: false, firstOk: a.correct, firstAt: a.at }).get(a.id);
+    r.n++;
+    if (a.correct) r.ok++;
+    else r.wrong = true;
+    r.last = a.correct;
+  });
+  const out = new Map();
+  [...days.keys()].sort().reverse().forEach((d) => out.set(d, [...days.get(d).values()]));
+  return out;
+}
+/** その日の 1 回目の正答数 */
+export const firstOkCount = (recs) => recs.filter((r) => r.firstOk).length;
+/** 復習セットの並び: 1 回目に不正解（全件・先頭）→ 解き直しで不正解 → 類題 → 1 回目で正解した問題の一部。
+ *  similarFor(id) は類題の id（無ければ null）。shuffle(配列) は並べ替えた配列を返す。max は全体の上限 */
+export function pickReview(recs, similarFor, shuffle, max) {
+  const wrong = recs.filter((x) => !x.firstOk).map((x) => x.id);
+  const later = recs.filter((x) => x.firstOk && x.wrong).map((x) => x.id);
+  const right = shuffle(recs.filter((x) => x.firstOk && !x.wrong).map((x) => x.id));
+  const similar = [];
+  for (const id of [...wrong, ...later]) {
+    if (similar.length >= 10) break;
+    const s = similarFor(id);
+    if (s && !similar.includes(s)) similar.push(s);
+  }
+  // 1 回目で正解した問題は 3 分の 1（最低 3 問・最大 8 問）を確認用に入れる
+  const keep = right.slice(0, Math.min(8, Math.max(Math.min(3, right.length), Math.ceil(right.length / 3))));
+  const w = shuffle(wrong.slice(0, max));
+  const l = later.slice(0, Math.max(0, max - w.length));
+  const s = similar.slice(0, Math.max(0, max - w.length - l.length));
+  const k = keep.slice(0, Math.max(0, max - w.length - l.length - s.length));
+  const kinds = {};
+  w.forEach((id) => (kinds[id] = "wrong"));
+  l.forEach((id) => (kinds[id] = "later"));
+  s.forEach((id) => (kinds[id] = "similar"));
+  k.forEach((id) => (kinds[id] = "right"));
+  return { ids: [...w, ...l, ...s, ...k], kinds };
+}
+/* pure:end */
 const today = () => ymd(new Date());
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 export const mdw = (s) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}(${WD[new Date(s + "T00:00:00").getDay()]})`;
@@ -35,23 +92,6 @@ export function readAttempts() {
   } catch {
     return [];
   }
-}
-
-/** 日付 → その日に解いた問題 [{ id, n（回答回数）, ok（正解数）, last（最後の結果）, firstWrong（その日に1回でも間違えたか） }]（最初に解いた順） */
-export function dayRecords(atts = readAttempts()) {
-  const days = new Map();
-  [...atts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).forEach((a) => {
-    const d = ymd(new Date(a.at));
-    const m = days.get(d) || days.set(d, new Map()).get(d);
-    const r = m.get(a.id) || m.set(a.id, { id: a.id, n: 0, ok: 0, last: false, wrong: false }).get(a.id);
-    r.n++;
-    if (a.correct) r.ok++;
-    else r.wrong = true;
-    r.last = a.correct;
-  });
-  const out = new Map();
-  [...days.keys()].sort().reverse().forEach((d) => out.set(d, [...days.get(d).values()]));
-  return out;
 }
 
 /* ---------- 前日の復習セット ---------- */
@@ -89,28 +129,15 @@ function similarOf(q, answered, taken, r) {
 function build(from, recs, atts) {
   const r = rng(today() + from);
   const answered = new Set(atts.map((a) => a.id));
-  const wrong = recs.filter((x) => x.wrong).map((x) => x.id);
-  const right = shuffle(recs.filter((x) => !x.wrong).map((x) => x.id), r);
-  const taken = new Set([...wrong, ...right]);
-  const similar = [];
-  for (const id of wrong) {
-    if (similar.length >= 10) break;
-    const s = similarOf(qById.get(id), answered, taken, r);
-    if (s) {
-      similar.push(s.id);
-      taken.add(s.id);
-    }
-  }
-  // 正解した問題は半分（最低 3 問）を確認用に入れる
-  const keepRight = right.slice(0, Math.max(Math.min(3, right.length), Math.ceil(right.length / 2)));
-  let w = wrong.slice(0, MAX), s = similar, k = keepRight;
-  s = s.slice(0, Math.max(0, MAX - w.length));
-  k = k.slice(0, Math.max(0, MAX - w.length - s.length));
-  const kinds = {};
-  w.forEach((id) => (kinds[id] = "wrong"));
-  s.forEach((id) => (kinds[id] = "similar"));
-  k.forEach((id) => (kinds[id] = "right"));
-  return { date: today(), from, ids: shuffle([...w, ...s, ...k], r), kinds, size: recs.length };
+  const taken = new Set(recs.map((x) => x.id));
+  const similarFor = (id) => {
+    const q = similarOf(qById.get(id), answered, taken, r);
+    if (q) taken.add(q.id);
+    return q ? q.id : null;
+  };
+  const { ids, kinds } = pickReview(recs, similarFor, (a) => shuffle(a, r), MAX);
+  // v: 2 = 1 回目に不正解だった問題を中心にしたセット（それより前に保存されたセットは v が無い）
+  return { v: 2, date: today(), from, ids, kinds, size: recs.length, firstOk: firstOkCount(recs) };
 }
 /** 今日の復習セット（前の学習日が無ければ null） */
 export function reviewSet() {
@@ -184,11 +211,14 @@ function pickSelect(set, left) {
   });
   return sel;
 }
-const KIND_LABEL = { wrong: "間違えた問題", similar: "類題", right: "正解の確認" };
+const KIND_LABEL = { wrong: "1回目に不正解", later: "解き直しで不正解", similar: "類題", right: "1回目で正解した問題の確認" };
+const KIND_LABEL_V1 = { wrong: "間違えた問題", similar: "類題", right: "正解の確認" }; // 改修前に保存された今日のセット用
 export function reviewSummary(set) {
-  const c = { wrong: 0, similar: 0, right: 0 };
-  set.ids.forEach((id) => c[set.kinds[id]]++);
-  return Object.entries(c).filter(([, n]) => n).map(([k, n]) => `${KIND_LABEL[k]} ${n}`).join("・");
+  const label = set.v === 2 ? KIND_LABEL : KIND_LABEL_V1;
+  const c = {};
+  Object.keys(label).forEach((k) => (c[k] = 0));
+  set.ids.forEach((id) => set.kinds?.[id] in c && c[set.kinds[id]]++);
+  return Object.entries(c).filter(([, n]) => n).map(([k, n]) => `${label[k]} ${n}`).join("・");
 }
 
 /** 前日の復習のカード（資格問題演習の設定画面・学習計画で使う） */
@@ -197,7 +227,7 @@ export function reviewCard(cls = "") {
   const box = el("div", `review-card ${cls}`);
   if (!set) {
     box.classList.add("empty");
-    box.append(el("span", "review-ic", "🔁"), el("p", "review-txt", "前日の復習：問題を解いた翌日から、その日に解いた問題をもとに復習問題（間違えた問題・類題・正解の確認）を毎日作ります。"));
+    box.append(el("span", "review-ic", "🔁"), el("p", "review-txt", "前日の復習：問題を解いた翌日から、前の学習日に解いた問題をもとに復習問題を毎日作ります。その日の 1 回目に不正解だった問題を中心に出題し、類題と 1 回目で正解した問題の確認を加えます。"));
     return box;
   }
   const p = reviewProgress(set);
@@ -208,7 +238,8 @@ export function reviewCard(cls = "") {
   const fill = el("i");
   fill.style.width = Math.round((p.done / p.total) * 100) + "%";
   bar.append(fill);
-  txt.append(head, el("small", "", reviewSummary(set)), bar, el("small", "", `今日 ${p.done} / ${p.total} 問を実施${p.done ? `（正解 ${p.correct}）` : ""}${p.done >= p.total ? " ✓ 完了" : ""}`));
+  const lead = set.v === 2 ? `1回目に不正解だった問題を中心に出題${Number.isInteger(set.firstOk) ? `（${mdw(set.from)} の 1回目の正答 ${set.firstOk} / ${set.size} 問）` : ""}` : "";
+  txt.append(head, ...(lead ? [el("small", "", lead)] : []), el("small", "", reviewSummary(set)), bar, el("small", "", `今日 ${p.done} / ${p.total} 問を実施${p.done ? `（正解 ${p.correct}）` : ""}${p.done >= p.total ? " ✓ 完了" : ""}`));
   const fin = p.done >= p.total;
   const b = el("button", fin ? "goal-btn" : "button primary", fin ? "もう一度解く" : p.done ? "続きから" : "復習を始める");
   b.type = "button";
@@ -257,8 +288,9 @@ export function recordList(open, limit = 21) {
     det.dataset.date = d;
     if (d === open) det.open = true;
     const ok = recs.filter((r) => r.last).length;
+    const first = firstOkCount(recs);
     const sum = el("summary");
-    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", ok / recs.length >= 0.8 ? "rec-good" : ok / recs.length < 0.6 ? "rec-bad" : "", `正解 ${ok} / ${recs.length}（${Math.round((ok / recs.length) * 100)}%）`));
+    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", ok / recs.length >= 0.8 ? "rec-good" : ok / recs.length < 0.6 ? "rec-bad" : "", `最後の回答で正解 ${ok} / ${recs.length}`));
     det.append(sum);
     det.addEventListener(
       "toggle",
@@ -270,9 +302,16 @@ export function recordList(open, limit = 21) {
         again.type = "button";
         again.addEventListener("click", () => startIds(recs.map((r) => r.id), `${mdw(d)} に解いた問題`));
         acts.append(again);
+        const firstNg = recs.filter((r) => !r.firstOk).map((r) => r.id);
+        if (firstNg.length) {
+          const f = el("button", "goal-btn", `1回目に不正解だった ${firstNg.length} 問だけ`);
+          f.type = "button";
+          f.addEventListener("click", () => startIds(firstNg, `${mdw(d)} の 1回目に不正解だった問題`));
+          acts.append(f);
+        }
         const wrongIds = recs.filter((r) => !r.last).map((r) => r.id);
         if (wrongIds.length) {
-          const w = el("button", "goal-btn", `不正解だった ${wrongIds.length} 問だけ`);
+          const w = el("button", "goal-btn", `最後の回答が不正解の ${wrongIds.length} 問だけ`);
           w.type = "button";
           w.addEventListener("click", () => startIds(wrongIds, `${mdw(d)} に不正解だった問題`));
           acts.append(w);
@@ -286,7 +325,7 @@ export function recordList(open, limit = 21) {
           btn.type = "button";
           btn.title = "この問題を解き直す\n" + q.prompt.slice(0, 120);
           btn.addEventListener("click", () => startIds([r.id], `${mdw(d)} の問題`));
-          li.append(btn, el("small", "", r.n > 1 ? `${r.n} 回（正解 ${r.ok}）` : ""));
+          li.append(btn, el("small", "", `1回目 ${r.firstOk ? "○" : "✕"}${r.n > 1 ? ` · ${r.n} 回（正解 ${r.ok}）` : ""}`));
           ul.append(li);
         });
         det.append(acts, ul);

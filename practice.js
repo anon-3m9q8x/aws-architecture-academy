@@ -1,7 +1,7 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
 import { serviceQuestions } from "./data/service-questions.js";
-import { expertQuestions } from "./data/expert-questions.js?v=20261118p";
+import { expertQuestions } from "./data/expert-questions.js?v=20261202a";
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
 import { findTerms, termButton, termify } from "./glossary.js?v=20261128a";
@@ -483,8 +483,10 @@ function pool() {
         ? qsOf(code)
         : bankQ();
   const diff = $("quiz-difficulty").value, mode = $("quiz-mode").value;
+  const fmt = presetIds ? "all" : $("quiz-format")?.value || "all"; // 出題形式: all / 1（単一選択）/ 2（2つ選択）/ 3（3つ選択）
   return base.filter(
     (q) =>
+      (fmt === "all" || q.selectCount === Number(fmt)) &&
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
       (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
       (presetIds || svc || kind === "expert" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
@@ -850,8 +852,13 @@ function syncKind() {
   const code = $("quiz-cert").value;
   $("practice-exam-pill").textContent = svc ? "サービス知識(試験外)" : code === "all" ? "全資格対応" : code === "goal" ? "目標の資格" : code;
   const list = bankQ();
-  const single = list.filter((q) => q.selectCount === 1).length;
-  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : `単一${single}問 / 複数${list.length - single}問`;
+  // 出題形式(選ぶ数)ごとの問題数。該当 0 問の形式は表示しない
+  const byCount = new Map();
+  list.forEach((q) => byCount.set(q.selectCount, (byCount.get(q.selectCount) || 0) + 1));
+  const fmtName = (n) => (n === 1 ? "単一" : `${n}つ選択`);
+  const types = [...byCount.keys()].sort((a, b) => a - b).map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
+  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : types;
+  $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(Number(o.value)) || 0}問）`));
   syncReal();
 }
 document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
@@ -875,8 +882,8 @@ document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
 fillDomains();
 renderOverview();
 syncKind();
-["quiz-cert", "quiz-domain", "quiz-prob", "quiz-difficulty", "quiz-mode", "quiz-limit"].forEach((id) =>
-  $(id).addEventListener("change", updatePool),
+["quiz-cert", "quiz-domain", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode", "quiz-limit"].forEach((id) =>
+  $(id)?.addEventListener("change", updatePool),
 );
 // ノートなどから「このサービスの問題」を出題する
 window.addEventListener("practice-preset", (e) => {
@@ -884,7 +891,7 @@ window.addEventListener("practice-preset", (e) => {
   presetIds = ids.length ? new Set(ids) : null;
   presetPlanDay = presetIds && /^\d{4}-\d{2}-\d{2}$/.test(e.detail?.planDay || "") ? e.detail.planDay : null;
   $("preset-label").textContent = e.detail?.label || "";
-  ["quiz-cert", "quiz-prob", "quiz-difficulty", "quiz-mode"].forEach((id) => ($(id).value = "all"));
+  ["quiz-cert", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].forEach((id) => $(id) && ($(id).value = "all"));
   if (!$("quiz-cert").value) $("quiz-cert").value = defaultCert(); // 目標に集中しているときは「すべて」が無い
   fillDomains();
   renderOverview();
@@ -1253,7 +1260,11 @@ $("answer-form").addEventListener("submit", (event) => {
   s.sel = new Set(selections);
   const correct = q.choices.every((c, i) => c.correct === selections.has(i));
   s.correct = correct;
-  const attempt = { id: q.id, correct, chosen: [...selections], at: new Date().toISOString(), exam: examFor(q), mode: sessionMode, firstTime: s.first !== false, ...(sessionPlanDay ? { planDay: sessionPlanDay } : {}) };
+  // dayFirst: その日(端末の現地日付)にこの問題を最初に解いた回答か。翌日の復習は、その日の 1 回目に不正解だった問題を中心に作る(review.js)
+  const now = new Date();
+  const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayFirst = !attempts.some((a) => a && a.id === q.id && Date.parse(a.at) >= day0);
+  const attempt = { id: q.id, correct, chosen: [...selections], at: now.toISOString(), exam: examFor(q), mode: sessionMode, firstTime: s.first !== false, dayFirst, ...(sessionPlanDay ? { planDay: sessionPlanDay } : {}) };
   attempts.push(attempt);
   indexAttempt(attempt);
   setupDirty = true;

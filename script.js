@@ -2,14 +2,14 @@
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
 import { SERVICES, byId, relsOf, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
-import "./practice.js?v=20261201k";
+import "./practice.js?v=20261202a";
 import "./home.js?v=20261201k";
 import "./explorer.js?v=20261202b";
 import "./command-lab.js?v=20261201k";
 import { buildStats, refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261201p";
 import "./memopad.js?v=20261201k";
-import "./plan.js?v=20261201p";
+import "./plan.js?v=20261202a";
 import { store } from "./storage.js";
 const $ = (id) => document.getElementById(id);
 // タブが裏に回っている間は CSS アニメーションを止める(style.css の html.is-hidden)
