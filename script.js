@@ -10,7 +10,7 @@ import { buildStats, refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261201p";
 import "./memopad.js?v=20261201k";
 import "./plan.js?v=20261202a";
-import "./exam-info.js?v=20261203a";
+import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
 const $ = (id) => document.getElementById(id);
 // タブが裏に回っている間は CSS アニメーションを止める(style.css の html.is-hidden)
