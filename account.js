@@ -64,6 +64,32 @@
     const n = data?.records?.['aaa.profile.v1']?.name;
     return typeof n === 'string' ? n.trim().slice(0, NAME_MAX) : '';
   }
+  // アカウント名の重複確認。ログイン中は名前を自分のものとして登録し、ゲストは登録済みの名前と重ならないかだけ確認する。
+  // 戻り値: 'ok' | 'taken' | 'error'。サーバー側の関数が未導入のとき・ゲストが通信できないときは確認を省いて 'ok'。
+  const nameFnMissing = (e) => e?.code === 'PGRST202' || e?.code === '42883' || /could not find the function/i.test(e?.message || '');
+  const nameTaken = (e) => e?.code === '23505' || /NAME_TAKEN/.test(e?.message || '');
+  async function reserveName(value) {
+    if (!client) return 'ok';
+    try {
+      if (user) {
+        const r = await client.rpc('claim_academy_name', {p_name: value});
+        if (!r.error || nameFnMissing(r.error)) return 'ok';
+        return nameTaken(r.error) ? 'taken' : 'error';
+      }
+      if (!value) return 'ok';
+      const r = await client.rpc('academy_name_available', {p_name: value});
+      return r.error ? 'ok' : r.data === false ? 'taken' : 'ok';
+    } catch { return user ? 'error' : 'ok'; }
+  }
+  // ログイン直後: 端末やクラウドに残っている名前を登録する。ほかの人が先に使っていた場合は名前を外して知らせる。
+  async function claimExistingName() {
+    const value = accountName();
+    if (!user || !client || !value) return;
+    if ((await reserveName(value)) !== 'taken') return;
+    try { window.AcademyAccount.set('aaa.profile.v1', {}); } catch {}
+    draw();
+    openDialog(`<h2 id="accountTitle">アカウント名を変更してください</h2><p>「${esc(value)}」はほかの人がすでに使っているため、設定を外しました。メニューの「アカウント名を設定」から別の名前を付けてください。</p><div class="account-actions"><button class="btn btn-primary" data-account="name">名前を設定する</button><button class="btn" data-account="close">閉じる</button></div>`);
+  }
   function nameDialog() {
     openDialog(`<h2 id="accountTitle">アカウント名</h2><p>ワークスペース下部のアカウント表示に使う名前です（${NAME_MAX} 文字まで）。${user ? 'ログイン中は別の端末にも同期されます。' : 'ログインすると別の端末にも同期できます。'}空欄にすると${user ? 'メールアドレス' : '「ゲスト」'}を表示します。</p><form id="accountForm" data-mode="name"><label>名前<input name="name" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" value="${esc(accountName())}" placeholder="例：たろう"></label><button class="btn btn-primary" type="submit">保存</button><p id="accountMessage" class="account-message" role="status" aria-live="polite"></p></form><div class="account-actions"><button class="btn" data-account="close">閉じる</button></div>`);
     overlay.querySelector('input[name="name"]')?.select();
@@ -258,6 +284,19 @@
     const button = form.querySelector('button'), message = document.getElementById('accountMessage');
     if (mode === 'name') {
       const value = String(fields.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+      // 同じ名前をほかの人が使っていたら保存しない(判定はサーバー側。表記ゆれも同じ名前として扱う)
+      if (value !== accountName() || user) {
+        button.disabled = true; message.classList.remove('error'); message.textContent = '名前を確認中…';
+        const check = await reserveName(value);
+        button.disabled = false;
+        if (check !== 'ok') {
+          message.classList.add('error');
+          message.textContent = check === 'taken' ? 'この名前はすでに使われています。別の名前を入力してください。' : '名前を確認できませんでした。通信状況を確認して、もう一度お試しください。';
+          form.querySelector('input[name="name"]')?.select();
+          return;
+        }
+        message.textContent = '';
+      }
       try {
         window.AcademyAccount.set('aaa.profile.v1', value ? {name: value} : {});
         draw(); closeDialog();
@@ -334,6 +373,7 @@
       }
       initialised = true; draw(); resolveReady(copy(data));
       if (dirty && !conflict) await flush();
+      if (user && !conflict && !recovery) claimExistingName();
       setInterval(() => {
         if (canAutoRefresh()) refresh();
       }, 15000);

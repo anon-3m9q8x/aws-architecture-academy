@@ -57,3 +57,75 @@ $$;
 
 revoke all on function public.save_academy_state(jsonb, bigint, uuid) from public, anon;
 grant execute on function public.save_academy_state(jsonb, bigint, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- アカウント名の重複防止: 1 つの名前は 1 人だけが使える。
+-- 名前は大文字小文字・全角半角・空白の違いを無視して比べる(「Taro」と「ｔａｒｏ」は同じ名前)。
+-- 表は関数からだけ読み書きする(他人の名前の一覧は取得できない)。再実行しても安全。
+create table if not exists public.academy_names (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 30),
+  name_key text not null unique,
+  updated_at timestamptz not null default now()
+);
+alter table public.academy_names enable row level security;
+revoke all on public.academy_names from public, anon, authenticated;
+
+create or replace function public.academy_name_key(p_name text) returns text
+language sql immutable set search_path = '' as $$
+  select lower(normalize(regexp_replace(coalesce(p_name, ''), '\s+', '', 'g'), NFKC))
+$$;
+
+-- 名前が空いているか(自分が使っている名前は「空いている」と答える)。未ログインでも確認できる。
+create or replace function public.academy_name_available(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (
+    select 1 from public.academy_names n
+    where n.name_key = public.academy_name_key(p_name)
+      and n.user_id is distinct from auth.uid()
+  )
+$$;
+
+-- 名前を自分のものとして登録する。空文字なら登録を解除する。ほかの人が使っていれば NAME_TAKEN で失敗する。
+create or replace function public.claim_academy_name(p_name text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  v text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+begin
+  if uid is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if v = '' then
+    delete from public.academy_names where user_id = uid;
+    return '';
+  end if;
+  if char_length(v) > 30 or public.academy_name_key(v) = '' then
+    raise exception 'NAME_INVALID' using errcode = '22023';
+  end if;
+  begin
+    insert into public.academy_names (user_id, name, name_key)
+      values (uid, v, public.academy_name_key(v))
+      on conflict (user_id) do update
+        set name = excluded.name, name_key = excluded.name_key, updated_at = now();
+  exception when unique_violation then
+    raise exception 'NAME_TAKEN' using errcode = '23505';
+  end;
+  return v;
+end;
+$$;
+
+revoke all on function public.academy_name_key(text) from public, anon, authenticated;
+revoke all on function public.academy_name_available(text) from public;
+revoke all on function public.claim_academy_name(text) from public, anon;
+grant execute on function public.academy_name_available(text) to anon, authenticated;
+grant execute on function public.claim_academy_name(text) to authenticated;
+
+-- すでに設定済みの名前を登録する(同じ名前が複数あるときは、先に更新した人のものにする)。
+insert into public.academy_names (user_id, name, name_key)
+select a.user_id, left(btrim(a.data -> 'records' -> 'aaa.profile.v1' ->> 'name'), 30),
+       public.academy_name_key(left(btrim(a.data -> 'records' -> 'aaa.profile.v1' ->> 'name'), 30))
+from public.academy_accounts a
+where public.academy_name_key(a.data -> 'records' -> 'aaa.profile.v1' ->> 'name') <> ''
+order by a.updated_at
+on conflict do nothing;
