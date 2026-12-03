@@ -507,14 +507,14 @@ function openDetail(s) {
   const exts = extOf(s.id);
   const labSet = labsFor(s.id);
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
-  const secs = [["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ["about", "解説"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
+  const secs = [["about", "解説"], ["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
     a.dataset.k = k;
     tabs.append(a);
   });
-  let cur = "anim";
+  let cur = "about";
   const tabSlide = slider(tabs, ".ex-tab", (a) => a.dataset.k === cur);
   // タブのクリック: 選択を即座に確定し、スクロールが終わるまでスクロール連動を止める(途中のセクションで選択が揺れない)
   let lock = null; // { k, until }
@@ -874,7 +874,7 @@ function openDetail(s) {
     a.append(el("small", "", t === "←" ? "前のサービス" : "次のサービス"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...[back, hero, tabs, secA, secL, secB, secK, secS, secC, secD, secM, trust, pn].filter(Boolean));
+  detail.replaceChildren(...[back, hero, tabs, secB, secA, secL, secK, secS, secC, secD, secM, trust, pn].filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -884,7 +884,7 @@ function openDetail(s) {
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = [secA, secL, secB, secK, secS, secC, secD, secM].filter(Boolean);
+  const secEls = [secB, secA, secL, secK, secS, secC, secD, secM].filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
