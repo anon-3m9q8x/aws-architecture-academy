@@ -10,6 +10,7 @@ import { buildStats, refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261201p";
 import "./memopad.js?v=20261201k";
 import "./plan.js?v=20261202a";
+import "./exam-info.js?v=20261203a";
 import { store } from "./storage.js";
 const $ = (id) => document.getElementById(id);
 // タブが裏に回っている間は CSS アニメーションを止める(style.css の html.is-hidden)
@@ -25,6 +26,7 @@ const labels = {
   "command-lab": "コマンド・ポリシー演習",
   connections: "連携を調べる",
   memo: "メモ",
+  exam: "試験の予約・受験料",
 };
 // 旧ページの URL は統合先へ転送
 // 学習ノートは図鑑に統合: #notebook/<id> は #services/<id> へ
