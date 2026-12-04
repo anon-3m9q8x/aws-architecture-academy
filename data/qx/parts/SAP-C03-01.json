@@ -1,0 +1,6975 @@
+{
+ "SAP-C03-001": {
+  "axis": "数百万件を段階別再試行と失敗率停止つきで回せるか",
+  "reqs": [
+   "処理の規模",
+   "段階別再試行",
+   "2% で停止",
+   "進捗の確認"
+  ],
+  "choices": [
+   {
+    "label": "Step Functions 分散マップ",
+    "cells": [
+     "最大 1 万並列",
+     "タスクごとに Retry",
+     "しきい値で失敗",
+     "コンソールで確認"
+    ],
+    "ok": [
+     true,
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "画像バケット"
+     },
+     {
+      "id": "sfn",
+      "svc": "stepfn",
+      "label": "分散マップ"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "3 つの関数"
+     },
+     {
+      "id": "ddb",
+      "svc": "dynamodb",
+      "label": "メタデータ"
+     },
+     {
+      "id": "out",
+      "svc": "s3",
+      "label": "結果の出力"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s3",
+      "to": "sfn",
+      "label": "一覧を入力",
+      "style": "solid"
+     },
+     {
+      "from": "sfn",
+      "to": "fn",
+      "label": "順に呼出",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "ddb",
+      "label": "登録",
+      "style": "solid"
+     },
+     {
+      "from": "sfn",
+      "to": "out",
+      "label": "失敗一覧",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "sfn",
+      "tone": "ok",
+      "text": "失敗率で全体を停止"
+     },
+     {
+      "at": "fn",
+      "tone": "ok",
+      "text": "段階ごとに再試行"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "S3 イベントと非同期連鎖",
+    "cells": [
+     "全件の再コピー",
+     "関数ごとの設定",
+     "手作業で無効化",
+     "一元把握できない"
+    ],
+    "ok": [
+     true,
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "画像バケット"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "3 つの関数"
+     },
+     {
+      "id": "ddb",
+      "svc": "dynamodb",
+      "label": "メタデータ"
+     },
+     {
+      "id": "dlq",
+      "svc": "sqs",
+      "label": "失敗キュー"
+     },
+     {
+      "id": "ops",
+      "svc": "user",
+      "label": "運用担当"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s3",
+      "to": "fn",
+      "label": "コピーで通知",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "ddb",
+      "label": "登録",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "dlq",
+      "label": "失敗",
+      "style": "solid"
+     },
+     {
+      "from": "ops",
+      "to": "s3",
+      "label": "手動で無効化",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "s3",
+      "tone": "ng",
+      "text": "800 万個を再コピー"
+     },
+     {
+      "at": "ops",
+      "tone": "ng",
+      "text": "2% 停止が手作業"
+     }
+    ],
+    "cross": [
+     "ops>s3"
+    ]
+   },
+   {
+    "label": "インラインマップ",
+    "cells": [
+     "上限で処理不可",
+     "タスクごとに設定",
+     "件数を記録",
+     "実行は 1 つ"
+    ],
+    "ok": [
+     false,
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "画像バケット"
+     },
+     {
+      "id": "sfn",
+      "svc": "stepfn",
+      "label": "インラインマップ"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "3 つの関数"
+     },
+     {
+      "id": "ddb",
+      "svc": "dynamodb",
+      "label": "失敗キー記録"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s3",
+      "to": "sfn",
+      "label": "キーの配列",
+      "style": "dashed"
+     },
+     {
+      "from": "sfn",
+      "to": "fn",
+      "label": "40 並列",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "ddb",
+      "label": "失敗を記録",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "sfn",
+      "tone": "ng",
+      "text": "規模の上限で処理不可"
+     }
+    ],
+    "cross": [
+     "s3>sfn"
+    ]
+   },
+   {
+    "label": "S3 バッチオペレーション",
+    "cells": [
+     "大量処理は可能",
+     "構成できない",
+     "構成できない",
+     "完了レポート"
+    ],
+    "ok": [
+     true,
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "画像バケット"
+     },
+     {
+      "id": "bo",
+      "svc": "s3",
+      "label": "バッチジョブ"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "ラッパー関数"
+     },
+     {
+      "id": "ddb",
+      "svc": "dynamodb",
+      "label": "メタデータ"
+     },
+     {
+      "id": "out",
+      "svc": "s3",
+      "label": "完了レポート"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s3",
+      "to": "bo",
+      "label": "マニフェスト",
+      "style": "solid"
+     },
+     {
+      "from": "bo",
+      "to": "fn",
+      "label": "1 回呼出",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "ddb",
+      "label": "登録",
+      "style": "solid"
+     },
+     {
+      "from": "bo",
+      "to": "out",
+      "label": "失敗一覧",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "段階別再試行が不可"
+     },
+     {
+      "at": "bo",
+      "tone": "ng",
+      "text": "2% 停止を構成不可"
+     }
+    ],
+    "cross": [
+     "fn"
+    ]
+   }
+  ],
+  "review": [
+   "800 万個のキーを配列で渡す方式は上限に収まるでしょうか？",
+   "3 つの関数を分けたまま別々の再試行を設定できますか？",
+   "失敗率のしきい値で全体を止める設定はどこにありますか？"
+  ]
+ },
+ "SAP-C03-002": {
+  "axis": "JWT 認証のまま最も安く低遅延な API 種別を選べるか",
+  "reqs": [
+   "JWT 認証",
+   "料金",
+   "通信方式"
+  ],
+  "choices": [
+   {
+    "label": "REST API",
+    "cells": [
+     "トークンを検証",
+     "単価が高い",
+     "要求と応答"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "app",
+      "svc": "user",
+      "label": "モバイルアプリ"
+     },
+     {
+      "id": "cog",
+      "svc": "cognito",
+      "label": "ユーザープール"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "REST API"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "バックエンド"
+     }
+    ],
+    "edges": [
+     {
+      "from": "cog",
+      "to": "app",
+      "label": "JWT 発行",
+      "style": "solid"
+     },
+     {
+      "from": "app",
+      "to": "api",
+      "label": "JWT 付き",
+      "style": "solid"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "プロキシ統合",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "api",
+      "tone": "ng",
+      "text": "不要な機能の分だけ高い"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "WebSocket API",
+    "cells": [
+     "接続時に検証",
+     "接続時間も課金",
+     "常時接続向け"
+    ],
+    "ok": [
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "app",
+      "svc": "user",
+      "label": "モバイルアプリ"
+     },
+     {
+      "id": "cog",
+      "svc": "cognito",
+      "label": "ユーザープール"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "WebSocket"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "バックエンド"
+     }
+    ],
+    "edges": [
+     {
+      "from": "cog",
+      "to": "app",
+      "label": "JWT 発行",
+      "style": "solid"
+     },
+     {
+      "from": "app",
+      "to": "api",
+      "label": "常時接続",
+      "style": "dashed"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "ルート",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "api",
+      "tone": "ng",
+      "text": "双方向通信向けで不向き"
+     }
+    ],
+    "cross": [
+     "app>api"
+    ]
+   },
+   {
+    "label": "HTTP API",
+    "cells": [
+     "JWT をそのまま検証",
+     "単価が安い",
+     "要求と応答"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "app",
+      "svc": "user",
+      "label": "モバイルアプリ"
+     },
+     {
+      "id": "cog",
+      "svc": "cognito",
+      "label": "ユーザープール"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "HTTP API"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "バックエンド"
+     }
+    ],
+    "edges": [
+     {
+      "from": "cog",
+      "to": "app",
+      "label": "JWT 発行",
+      "style": "solid"
+     },
+     {
+      "from": "app",
+      "to": "api",
+      "label": "JWT 付き",
+      "style": "solid"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "プロキシ統合",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "api",
+      "tone": "ok",
+      "text": "JWT 検証つきで安価"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "Lambda 関数 URL",
+    "cells": [
+     "JWT を検証不可",
+     "関数を直接呼出",
+     "要求と応答"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "app",
+      "svc": "user",
+      "label": "モバイルアプリ"
+     },
+     {
+      "id": "cog",
+      "svc": "cognito",
+      "label": "ID プール"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "関数 URL"
+     }
+    ],
+    "edges": [
+     {
+      "from": "cog",
+      "to": "app",
+      "label": "一時認証情報",
+      "style": "solid"
+     },
+     {
+      "from": "app",
+      "to": "fn",
+      "label": "SigV4 署名",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "JWT を検証できない"
+     }
+    ],
+    "cross": [
+     "app>fn"
+    ]
+   }
+  ],
+  "review": [
+   "変更できない認証方式を、そのまま検証できる入口はどれでしょうか？",
+   "不要と明記された機能を持つ種類は料金にどう響きますか？"
+  ]
+ },
+ "SAP-C03-003": {
+  "axis": "待機費用なしで Java の初期化遅延を解消できるか",
+  "reqs": [
+   "初期化の短縮",
+   "待機費用",
+   "変更の小ささ"
+  ],
+  "choices": [
+   {
+    "label": "VPC の外で実行",
+    "cells": [
+     "短縮されない",
+     "常時費用なし",
+     "接続先を変更"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "svc": "user",
+      "label": "利用者"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "API Gateway"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "Java 関数"
+     },
+     {
+      "id": "db",
+      "svc": null,
+      "label": "データベース"
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "api",
+      "label": "検索",
+      "style": "solid"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "呼出",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "db",
+      "label": "パブリック経由",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "Spring 初期化は同じ"
+     },
+     {
+      "at": "db",
+      "tone": "ng",
+      "text": "DB をパブリック経由に"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "プロビジョニング済み同時実行",
+    "cells": [
+     "初期化済みで待機",
+     "利用なしでも課金",
+     "統合先の変更"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "svc": "user",
+      "label": "利用者"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "API Gateway"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "待機 200 環境"
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "api",
+      "label": "検索",
+      "style": "solid"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "エイリアス",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "利用なしでも常時課金"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "メモリ 128 MB と延長",
+    "cells": [
+     "さらに遅くなる",
+     "常時費用なし",
+     "設定の変更のみ"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "svc": "user",
+      "label": "利用者"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "API Gateway"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "128 MB 関数"
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "api",
+      "label": "検索",
+      "style": "solid"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "応答が遅い",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "CPU が減り初期化遅延"
+     }
+    ],
+    "cross": [
+     "api>fn"
+    ]
+   },
+   {
+    "label": "Lambda SnapStart",
+    "cells": [
+     "スナップから再開",
+     "追加料金なし",
+     "フック程度"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "u",
+      "svc": "user",
+      "label": "利用者"
+     },
+     {
+      "id": "api",
+      "svc": "apigw",
+      "label": "API Gateway"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "Java 関数"
+     },
+     {
+      "id": "snap",
+      "svc": null,
+      "label": "スナップショット"
+     }
+    ],
+    "edges": [
+     {
+      "from": "u",
+      "to": "api",
+      "label": "検索",
+      "style": "solid"
+     },
+     {
+      "from": "api",
+      "to": "fn",
+      "label": "エイリアス",
+      "style": "solid"
+     },
+     {
+      "from": "snap",
+      "to": "fn",
+      "label": "復元",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ok",
+      "text": "初期化を繰り返さない"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "遅さの主因は 6 秒の初期化ですが、それ自体を省ける方法はどれですか？",
+   "深夜にリクエストがなくても費用が発生し続ける方法はどれでしょうか？"
+  ]
+ },
+ "SAP-C03-004": {
+  "axis": "20〜90 分・16 GB の処理を管理なしで自動起動できるか",
+  "reqs": [
+   "長時間の実行",
+   "サーバー管理",
+   "自動で開始"
+  ],
+  "choices": [
+   {
+    "label": "常時稼働の EC2 と cron",
+    "cells": [
+     "実行できる",
+     "パッチ適用が残る",
+     "cron で確認"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "動画素材"
+     },
+     {
+      "id": "run",
+      "svc": "ec2",
+      "label": "常時稼働 EC2"
+     },
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "イメージ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "run",
+      "to": "s3",
+      "label": "5 分ごと確認",
+      "style": "dashed"
+     },
+     {
+      "from": "ecr",
+      "to": "run",
+      "label": "取得",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "run",
+      "tone": "ng",
+      "text": "パッチと常時課金が残る"
+     }
+    ],
+    "cross": [
+     "run"
+    ]
+   },
+   {
+    "label": "Lambda コンテナ関数",
+    "cells": [
+     "15 分で打ち切り",
+     "管理不要",
+     "S3 通知で起動"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "動画素材"
+     },
+     {
+      "id": "run",
+      "svc": "lambda",
+      "label": "コンテナ関数"
+     },
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "イメージ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s3",
+      "to": "run",
+      "label": "イベント通知",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "run",
+      "label": "取得",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "run",
+      "tone": "ng",
+      "text": "15 分で打ち切り"
+     }
+    ],
+    "cross": [
+     "run"
+    ]
+   },
+   {
+    "label": "ECS Fargate タスク起動",
+    "cells": [
+     "上限なし",
+     "管理不要",
+     "ルールで起動"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "s3",
+      "svc": "s3",
+      "label": "動画素材"
+     },
+     {
+      "id": "trg",
+      "svc": "eventbridge",
+      "label": "ルール"
+     },
+     {
+      "id": "run",
+      "svc": "fargate",
+      "label": "Fargate タスク"
+     },
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "イメージ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "s3",
+      "to": "trg",
+      "label": "作成イベント",
+      "style": "solid"
+     },
+     {
+      "from": "trg",
+      "to": "run",
+      "label": "タスク起動",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "run",
+      "label": "取得",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "run",
+      "tone": "ok",
+      "text": "実行時間の上限なし"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "API Gateway で同期処理",
+    "cells": [
+     "同期では待てない",
+     "サーバー管理が必要",
+     "ツールから呼出"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "usr",
+      "svc": "user",
+      "label": "制作会社ツール"
+     },
+     {
+      "id": "trg",
+      "svc": "apigw",
+      "label": "REST API"
+     },
+     {
+      "id": "alb",
+      "svc": "alb",
+      "label": "ALB"
+     },
+     {
+      "id": "run",
+      "svc": "ecs",
+      "label": "コンテナ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "usr",
+      "to": "trg",
+      "label": "API 呼出",
+      "style": "solid"
+     },
+     {
+      "from": "trg",
+      "to": "alb",
+      "label": "同期で待つ",
+      "style": "dashed"
+     },
+     {
+      "from": "alb",
+      "to": "run",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "trg",
+      "tone": "ng",
+      "text": "数十分は待てない"
+     }
+    ],
+    "cross": [
+     "trg>alb"
+    ]
+   }
+  ],
+  "review": [
+   "1 本あたり最大 90 分と 16 GB を受け止められる実行環境はどれですか？",
+   "アップロードがない日にも動き続けるものは残っていませんか？"
+  ]
+ },
+ "SAP-C03-005": {
+  "axis": "下流障害を切り離し発行側を変えずに処理を足せるか",
+  "reqs": [
+   "障害の分離",
+   "処理の追加"
+  ],
+  "choices": [
+   {
+    "label": "Express の並列状態",
+    "cells": [
+     "最も遅い処理を待つ",
+     "分岐を追加"
+    ],
+    "ok": [
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "ord",
+      "svc": null,
+      "label": "注文システム"
+     },
+     {
+      "id": "bus",
+      "svc": "stepfn",
+      "label": "並列状態"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "4 つの処理"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ord",
+      "to": "bus",
+      "label": "同期呼出",
+      "style": "solid"
+     },
+     {
+      "from": "bus",
+      "to": "svc",
+      "label": "同時に呼出",
+      "style": "solid"
+     },
+     {
+      "from": "svc",
+      "to": "ord",
+      "label": "全完了を待つ",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "bus",
+      "tone": "ng",
+      "text": "最も遅い処理を待つ"
+     }
+    ],
+    "cross": [
+     "svc>ord"
+    ]
+   },
+   {
+    "label": "1 つの Lambda に集約",
+    "cells": [
+     "不具合が他に波及",
+     "関数のコード変更"
+    ],
+    "ok": [
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "ord",
+      "svc": null,
+      "label": "注文システム"
+     },
+     {
+      "id": "svc",
+      "svc": "lambda",
+      "label": "4 処理を集約"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "失敗の退避"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ord",
+      "to": "svc",
+      "label": "非同期呼出",
+      "style": "solid"
+     },
+     {
+      "from": "svc",
+      "to": "q",
+      "label": "失敗時",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "svc",
+      "tone": "ng",
+      "text": "追加ごとにコード変更"
+     }
+    ],
+    "cross": [
+     "svc"
+    ]
+   },
+   {
+    "label": "EventBridge と SQS",
+    "cells": [
+     "キューが吸収",
+     "ルールの追加のみ"
+    ],
+    "ok": [
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "ord",
+      "svc": null,
+      "label": "注文システム"
+     },
+     {
+      "id": "bus",
+      "svc": "eventbridge",
+      "label": "カスタムバス"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "処理ごとのキュー"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "4 つの処理"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ord",
+      "to": "bus",
+      "label": "イベント発行",
+      "style": "solid"
+     },
+     {
+      "from": "bus",
+      "to": "q",
+      "label": "ルール",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "svc",
+      "label": "非同期",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "bus",
+      "tone": "ok",
+      "text": "発行側は購読者を知らない"
+     },
+     {
+      "at": "q",
+      "tone": "ok",
+      "text": "遅延をキューが吸収"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "SQS へ直接送信",
+    "cells": [
+     "キューが吸収",
+     "発行側の設定変更"
+    ],
+    "ok": [
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "ord",
+      "svc": null,
+      "label": "注文システム"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "処理ごとのキュー"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "4 つの処理"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ord",
+      "to": "q",
+      "label": "直接送信",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "svc",
+      "label": "ポーリング",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "ord",
+      "tone": "ng",
+      "text": "追加ごとに設定変更"
+     }
+    ],
+    "cross": [
+     "ord>q"
+    ]
+   }
+  ],
+  "review": [
+   "メール送信が止まっても、注文確定の応答は返せる構成でしょうか？",
+   "新しい処理を足すとき、注文システム側に手を入れる必要はありますか？"
+  ]
+ },
+ "SAP-C03-006": {
+  "axis": "既存の Kubernetes 資産を保ちノード管理を任せ分離できるか",
+  "reqs": [
+   "既存ツール",
+   "管理負荷",
+   "チーム分離"
+  ],
+  "choices": [
+   {
+    "label": "EC2 上に kubeadm",
+    "cells": [
+     "そのまま使える",
+     "自社で担い続ける",
+     "名前空間と RBAC"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "git",
+      "svc": null,
+      "label": "Argo CD"
+     },
+     {
+      "id": "cp",
+      "svc": "ec2",
+      "label": "自前の制御プレーン"
+     },
+     {
+      "id": "node",
+      "svc": "asg",
+      "label": "ワーカーノード"
+     },
+     {
+      "id": "ns",
+      "svc": null,
+      "label": "チームの名前空間"
+     }
+    ],
+    "edges": [
+     {
+      "from": "git",
+      "to": "cp",
+      "label": "デプロイ",
+      "style": "solid"
+     },
+     {
+      "from": "cp",
+      "to": "node",
+      "label": "配置",
+      "style": "solid"
+     },
+     {
+      "from": "node",
+      "to": "ns",
+      "label": "分離",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "cp",
+      "tone": "ng",
+      "text": "更新とパッチを自社で"
+     }
+    ],
+    "cross": [
+     "cp"
+    ]
+   },
+   {
+    "label": "ECS on Fargate へ移行",
+    "cells": [
+     "作り直しになる",
+     "Fargate で実行",
+     "タスクロール"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "git",
+      "svc": "codepipeline",
+      "label": "CodePipeline"
+     },
+     {
+      "id": "cp",
+      "svc": "ecs",
+      "label": "ECS クラスター"
+     },
+     {
+      "id": "node",
+      "svc": "fargate",
+      "label": "Fargate"
+     },
+     {
+      "id": "ns",
+      "svc": "iam",
+      "label": "タスクロール"
+     }
+    ],
+    "edges": [
+     {
+      "from": "git",
+      "to": "cp",
+      "label": "置き換え",
+      "style": "dashed"
+     },
+     {
+      "from": "cp",
+      "to": "node",
+      "label": "タスク実行",
+      "style": "solid"
+     },
+     {
+      "from": "node",
+      "to": "ns",
+      "label": "権限分離",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "cp",
+      "tone": "ng",
+      "text": "Helm と Argo CD 不可"
+     }
+    ],
+    "cross": [
+     "git>cp"
+    ]
+   },
+   {
+    "label": "EKS Auto Mode",
+    "cells": [
+     "そのまま使える",
+     "AWS に任せる",
+     "名前空間と RBAC"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "git",
+      "svc": null,
+      "label": "Argo CD"
+     },
+     {
+      "id": "cp",
+      "svc": "eks",
+      "label": "EKS"
+     },
+     {
+      "id": "node",
+      "svc": null,
+      "label": "Auto Mode"
+     },
+     {
+      "id": "ns",
+      "svc": null,
+      "label": "チームの名前空間"
+     }
+    ],
+    "edges": [
+     {
+      "from": "git",
+      "to": "cp",
+      "label": "デプロイ",
+      "style": "solid"
+     },
+     {
+      "from": "cp",
+      "to": "node",
+      "label": "自動で用意",
+      "style": "solid"
+     },
+     {
+      "from": "node",
+      "to": "ns",
+      "label": "分離",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "node",
+      "tone": "ok",
+      "text": "ノード管理を AWS に"
+     },
+     {
+      "at": "ns",
+      "tone": "ok",
+      "text": "RBAC と通信制御で分離"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "EKS セルフマネージドノード",
+    "cells": [
+     "そのまま使える",
+     "AMI 更新が手動",
+     "ラベルでは不可"
+    ],
+    "ok": [
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "git",
+      "svc": null,
+      "label": "Argo CD"
+     },
+     {
+      "id": "cp",
+      "svc": "eks",
+      "label": "EKS"
+     },
+     {
+      "id": "node",
+      "svc": "ec2",
+      "label": "セルフマネージド"
+     },
+     {
+      "id": "ns",
+      "svc": null,
+      "label": "共通の名前空間"
+     }
+    ],
+    "edges": [
+     {
+      "from": "git",
+      "to": "cp",
+      "label": "デプロイ",
+      "style": "solid"
+     },
+     {
+      "from": "cp",
+      "to": "node",
+      "label": "配置",
+      "style": "solid"
+     },
+     {
+      "from": "node",
+      "to": "ns",
+      "label": "ラベルで区別",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "node",
+      "tone": "ng",
+      "text": "AMI 更新が手作業"
+     },
+     {
+      "at": "ns",
+      "tone": "ng",
+      "text": "ラベルでは権限分離不可"
+     }
+    ],
+    "cross": [
+     "ns"
+    ]
+   }
+  ],
+  "review": [
+   "マニフェストと Helm、Argo CD をそのまま使える基盤はどれですか？",
+   "ノードの OS 更新を誰が行うことになる構成でしょうか？",
+   "チーム名のラベルだけで権限を分けられるでしょうか？"
+  ]
+ },
+ "SAP-C03-007": {
+  "axis": "顧客単位の順序・並列処理・重複排除を両立できるか",
+  "reqs": [
+   "顧客内の順序",
+   "重複排除",
+   "処理性能"
+  ],
+  "choices": [
+   {
+    "label": "SNS 標準トピック",
+    "cells": [
+     "順序を保証しない",
+     "重複配信あり",
+     "範囲で振り分け"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": null,
+      "label": "注文イベント"
+     },
+     {
+      "id": "q",
+      "svc": "sns",
+      "label": "標準トピック"
+     },
+     {
+      "id": "con",
+      "svc": null,
+      "label": "コンシューマー"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "q",
+      "label": "発行",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "con",
+      "label": "順不同で配信",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "順序も重複も保証なし"
+     }
+    ],
+    "cross": [
+     "q>con"
+    ]
+   },
+   {
+    "label": "標準キューと単一処理",
+    "cells": [
+     "順序を保証しない",
+     "別 ID で除外不可",
+     "並列性を失う"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": null,
+      "label": "注文イベント"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "標準キュー"
+     },
+     {
+      "id": "con",
+      "svc": null,
+      "label": "コンシューマー 1 つ"
+     },
+     {
+      "id": "cache",
+      "svc": "elasticache",
+      "label": "受信 ID 記録"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "q",
+      "label": "送信",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "con",
+      "label": "順不同",
+      "style": "dashed"
+     },
+     {
+      "from": "con",
+      "to": "cache",
+      "label": "ID 照合",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "1 つでも順序保証なし"
+     },
+     {
+      "at": "cache",
+      "tone": "ng",
+      "text": "再送は別 ID になる"
+     }
+    ],
+    "cross": [
+     "q>con"
+    ]
+   },
+   {
+    "label": "標準キューの配信遅延",
+    "cells": [
+     "保証機能なし",
+     "排除機能なし",
+     "15 分遅れる"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": null,
+      "label": "注文イベント"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "遅延 15 分"
+     },
+     {
+      "id": "con",
+      "svc": null,
+      "label": "並べ替え処理"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "q",
+      "label": "送信",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "con",
+      "label": "15 分後",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "遅延に順序保証はない"
+     }
+    ],
+    "cross": [
+     "q>con"
+    ]
+   },
+   {
+    "label": "FIFO キュー 高スループット",
+    "cells": [
+     "グループ内は送信順",
+     "同じ ID は配信せず",
+     "顧客間は並列"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": null,
+      "label": "注文イベント"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "FIFO キュー"
+     },
+     {
+      "id": "con",
+      "svc": null,
+      "label": "複数コンシューマー"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "q",
+      "label": "顧客 ID で分類",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "con",
+      "label": "グループ順",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ok",
+      "text": "グループ内は送信順"
+     },
+     {
+      "at": "con",
+      "tone": "ok",
+      "text": "顧客間は並列処理"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "同じ顧客のイベントだけを順番どおりに届ける単位は何でしょうか？",
+   "再送されたイベントを同じものと見分ける手がかりは何ですか？",
+   "順序を守るために並列処理を捨てていませんか？"
+  ]
+ },
+ "SAP-C03-008": {
+  "axis": "コード変更なしで名前解決・通信制御・メトリクスを得るか",
+  "reqs": [
+   "名前解決",
+   "通信制御",
+   "メトリクス"
+  ],
+  "choices": [
+   {
+    "label": "内部 ALB を 1 つに集約",
+    "cells": [
+     "得られない",
+     "得られない",
+     "組み合わせ別は不可"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "svc": "ecs",
+      "label": "呼び出し元"
+     },
+     {
+      "id": "mid",
+      "svc": "alb",
+      "label": "内部 ALB 1 つ"
+     },
+     {
+      "id": "b",
+      "svc": "ecs",
+      "label": "呼び出し先"
+     },
+     {
+      "id": "mon",
+      "svc": "athena",
+      "label": "ログ分析"
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "mid",
+      "label": "パスで振分",
+      "style": "solid"
+     },
+     {
+      "from": "mid",
+      "to": "b",
+      "label": "転送",
+      "style": "solid"
+     },
+     {
+      "from": "mid",
+      "to": "mon",
+      "label": "アクセスログ",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mid",
+      "tone": "ng",
+      "text": "名前解決も再試行もなし"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "ECS Service Connect",
+    "cells": [
+     "短い名前で呼出",
+     "プロキシが処理",
+     "CloudWatch へ送信"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "svc": "ecs",
+      "label": "呼び出し元"
+     },
+     {
+      "id": "mid",
+      "svc": "cloudmap",
+      "label": "Cloud Map"
+     },
+     {
+      "id": "b",
+      "svc": "ecs",
+      "label": "呼び出し先"
+     },
+     {
+      "id": "mon",
+      "svc": "cloudwatch",
+      "label": "CloudWatch"
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "mid",
+      "label": "名前を解決",
+      "style": "solid"
+     },
+     {
+      "from": "a",
+      "to": "b",
+      "label": "プロキシ経由",
+      "style": "solid"
+     },
+     {
+      "from": "a",
+      "to": "mon",
+      "label": "メトリクス",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "a",
+      "tone": "ok",
+      "text": "プロキシが再試行を処理"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "タスク IP を保存",
+    "cells": [
+     "IP 変動で破綻",
+     "得られない",
+     "得られない"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "svc": "ecs",
+      "label": "呼び出し元"
+     },
+     {
+      "id": "mid",
+      "svc": "ssm",
+      "label": "パラメータストア"
+     },
+     {
+      "id": "b",
+      "svc": "ecs",
+      "label": "呼び出し先"
+     }
+    ],
+    "edges": [
+     {
+      "from": "mid",
+      "to": "a",
+      "label": "IP を読込",
+      "style": "solid"
+     },
+     {
+      "from": "a",
+      "to": "b",
+      "label": "直接通信",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "b",
+      "tone": "ng",
+      "text": "IP が変わり追随不可"
+     }
+    ],
+    "cross": [
+     "a>b"
+    ]
+   },
+   {
+    "label": "パブリックホストゾーン",
+    "cells": [
+     "外部に公開される",
+     "提供されない",
+     "提供されない"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "a",
+      "svc": "ecs",
+      "label": "呼び出し元"
+     },
+     {
+      "id": "mid",
+      "svc": "route53",
+      "label": "パブリックゾーン"
+     },
+     {
+      "id": "b",
+      "svc": "ecs",
+      "label": "呼び出し先"
+     },
+     {
+      "id": "ops",
+      "svc": "user",
+      "label": "運用担当者"
+     }
+    ],
+    "edges": [
+     {
+      "from": "a",
+      "to": "mid",
+      "label": "名前解決",
+      "style": "solid"
+     },
+     {
+      "from": "ops",
+      "to": "mid",
+      "label": "手動で更新",
+      "style": "dashed"
+     },
+     {
+      "from": "a",
+      "to": "b",
+      "label": "通信",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mid",
+      "tone": "ng",
+      "text": "内部名を外部に公開"
+     }
+    ],
+    "cross": [
+     "ops>mid"
+    ]
+   }
+  ],
+  "review": [
+   "タイムアウトや再試行を、アプリの外で肩代わりする仕組みはありますか？",
+   "入れ替わるタスクの宛先に、自動で追随できる方法でしょうか？"
+  ]
+ },
+ "SAP-C03-009": {
+  "axis": "両リージョン書き込みと強整合を管理不要の SQL で実現できるか",
+  "reqs": [
+   "両側書き込み",
+   "強整合性",
+   "SQL と管理"
+  ],
+  "choices": [
+   {
+    "label": "Aurora DSQL ピアクラスター",
+    "cells": [
+     "どちらでも読み書き",
+     "同期的に確定",
+     "互換でサーバーレス"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "app1",
+      "svc": null,
+      "label": "バージニアのアプリ"
+     },
+     {
+      "id": "db1",
+      "svc": "auroradsql",
+      "label": "DSQL バージニア"
+     },
+     {
+      "id": "db2",
+      "svc": "auroradsql",
+      "label": "DSQL オハイオ"
+     },
+     {
+      "id": "app2",
+      "svc": null,
+      "label": "オハイオのアプリ"
+     },
+     {
+      "id": "wit",
+      "svc": null,
+      "label": "監視リージョン"
+     }
+    ],
+    "edges": [
+     {
+      "from": "app1",
+      "to": "db1",
+      "label": "読み書き",
+      "style": "solid"
+     },
+     {
+      "from": "app2",
+      "to": "db2",
+      "label": "読み書き",
+      "style": "solid"
+     },
+     {
+      "from": "db1",
+      "to": "db2",
+      "label": "同期で確定",
+      "style": "solid"
+     },
+     {
+      "from": "db1",
+      "to": "wit",
+      "label": "クォーラム",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "db2",
+      "tone": "ok",
+      "text": "切替操作なしで継続"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "RDS と夜間 DMS 同期",
+    "cells": [
+     "両側で受け付け",
+     "日中に食い違う",
+     "管理作業が残る"
+    ],
+    "ok": [
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "app1",
+      "svc": null,
+      "label": "バージニアのアプリ"
+     },
+     {
+      "id": "db1",
+      "svc": "rds",
+      "label": "RDS バージニア"
+     },
+     {
+      "id": "db2",
+      "svc": "rds",
+      "label": "RDS オハイオ"
+     },
+     {
+      "id": "app2",
+      "svc": null,
+      "label": "オハイオのアプリ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "app1",
+      "to": "db1",
+      "label": "書込み",
+      "style": "solid"
+     },
+     {
+      "from": "app2",
+      "to": "db2",
+      "label": "書込み",
+      "style": "solid"
+     },
+     {
+      "from": "db1",
+      "to": "db2",
+      "label": "夜間に同期",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "db2",
+      "tone": "ng",
+      "text": "日中に残高が食い違う"
+     }
+    ],
+    "cross": [
+     "db1>db2"
+    ]
+   },
+   {
+    "label": "Global DB 書込み転送",
+    "cells": [
+     "プライマリのみ",
+     "書込みは 1 か所",
+     "PostgreSQL 互換"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "app1",
+      "svc": null,
+      "label": "バージニアのアプリ"
+     },
+     {
+      "id": "db1",
+      "svc": "aurora",
+      "label": "プライマリ"
+     },
+     {
+      "id": "db2",
+      "svc": "aurora",
+      "label": "セカンダリ"
+     },
+     {
+      "id": "app2",
+      "svc": null,
+      "label": "オハイオのアプリ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "app1",
+      "to": "db1",
+      "label": "書込み",
+      "style": "solid"
+     },
+     {
+      "from": "app2",
+      "to": "db2",
+      "label": "書込み",
+      "style": "solid"
+     },
+     {
+      "from": "db2",
+      "to": "db1",
+      "label": "書込み転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "db1",
+      "tone": "ng",
+      "text": "障害時は昇格が必要"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "ElastiCache と S3",
+    "cells": [
+     "プライマリのみ",
+     "複製が非同期",
+     "SQL を提供しない"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "app1",
+      "svc": null,
+      "label": "バージニアのアプリ"
+     },
+     {
+      "id": "db1",
+      "svc": "elasticache",
+      "label": "Valkey プライマリ"
+     },
+     {
+      "id": "db2",
+      "svc": "elasticache",
+      "label": "Valkey 複製"
+     },
+     {
+      "id": "app2",
+      "svc": null,
+      "label": "オハイオのアプリ"
+     }
+    ],
+    "edges": [
+     {
+      "from": "app1",
+      "to": "db1",
+      "label": "書込み",
+      "style": "solid"
+     },
+     {
+      "from": "db1",
+      "to": "db2",
+      "label": "複製",
+      "style": "solid"
+     },
+     {
+      "from": "app2",
+      "to": "db2",
+      "label": "書込み不可",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "db1",
+      "tone": "ng",
+      "text": "SQL を提供しない"
+     }
+    ],
+    "cross": [
+     "app2>db2"
+    ]
+   }
+  ],
+  "review": [
+   "実際の書き込みが片方のリージョンだけで行われる構成はどれですか？",
+   "片方が停止したとき、昇格の操作を待たずに書き込めますか？",
+   "リージョン間の反映は同期でしょうか、非同期でしょうか？"
+  ]
+ },
+ "SAP-C03-010": {
+  "axis": "標準キューのまま重複配信でも請求を 1 回にできるか",
+  "reqs": [
+   "重複の防止",
+   "スループット",
+   "要求の保全"
+  ],
+  "choices": [
+   {
+    "label": "保持 60 秒と最大受信 1",
+    "cells": [
+     "防げない",
+     "並列のまま",
+     "失敗で失われる"
+    ],
+    "ok": [
+     false,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "標準キュー"
+     },
+     {
+      "id": "dlq",
+      "svc": "sqs",
+      "label": "デッドレター"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "課金関数"
+     },
+     {
+      "id": "pay",
+      "svc": null,
+      "label": "決済 API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "fn",
+      "label": "受信",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "dlq",
+      "label": "1 回で移動",
+      "style": "dashed"
+     },
+     {
+      "from": "fn",
+      "to": "pay",
+      "label": "請求",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "重複配信は防げない"
+     },
+     {
+      "at": "dlq",
+      "tone": "ng",
+      "text": "一時失敗で要求を失う"
+     }
+    ],
+    "cross": [
+     "q>dlq"
+    ]
+   },
+   {
+    "label": "可視性タイムアウト 0 秒",
+    "cells": [
+     "むしろ増える",
+     "並列のまま",
+     "成功後に削除"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "可視性 0 秒"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "課金関数"
+     },
+     {
+      "id": "pay",
+      "svc": null,
+      "label": "決済 API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "fn",
+      "label": "すぐ再受信",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "pay",
+      "label": "二重に請求",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "処理中に再び受信可能"
+     }
+    ],
+    "cross": [
+     "fn>pay"
+    ]
+   },
+   {
+    "label": "予約済み同時実行 1",
+    "cells": [
+     "再配信は防げない",
+     "大きく落ちる",
+     "順番に処理"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "標準キュー"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "同時実行 1"
+     },
+     {
+      "id": "pay",
+      "svc": null,
+      "label": "決済 API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "fn",
+      "label": "1 件ずつ",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "pay",
+      "label": "請求",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "再配信は防げず低速"
+     }
+    ],
+    "cross": [
+     "fn"
+    ]
+   },
+   {
+    "label": "冪等キーと条件付き書込み",
+    "cells": [
+     "2 回目は書込み失敗",
+     "並列を維持",
+     "キューは変更なし"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "標準キュー"
+     },
+     {
+      "id": "fn",
+      "svc": "lambda",
+      "label": "課金関数"
+     },
+     {
+      "id": "ddb",
+      "svc": "dynamodb",
+      "label": "冪等キー記録"
+     },
+     {
+      "id": "pay",
+      "svc": null,
+      "label": "決済 API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "fn",
+      "label": "受信",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "ddb",
+      "label": "条件付き書込",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "pay",
+      "label": "初回のみ",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "ddb",
+      "tone": "ok",
+      "text": "2 回目は書込み失敗"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "標準キューで同じメッセージが複数回届くこと自体は防げるでしょうか？",
+   "2 回目の処理だと気づける手がかりを、どこに記録しますか？",
+   "月初の数百万件を並列のまま処理し続けられますか？"
+  ]
+ },
+ "SAP-C03-011": {
+  "axis": "x86 と arm64 を混在させ段階的に切り替えられるか",
+  "reqs": [
+   "混在運用",
+   "段階移行",
+   "運用の維持"
+  ],
+  "choices": [
+   {
+    "label": "クラスターを作り直す",
+    "cells": [
+     "ノードとは無関係",
+     "ブルー/グリーン",
+     "手間とリスク増"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "old",
+      "svc": "eks",
+      "label": "既存クラスター"
+     },
+     {
+      "id": "new",
+      "svc": "eks",
+      "label": "新クラスター"
+     },
+     {
+      "id": "arm",
+      "svc": "ec2",
+      "label": "arm64 ノード"
+     }
+    ],
+    "edges": [
+     {
+      "from": "old",
+      "to": "new",
+      "label": "作り直し",
+      "style": "dashed"
+     },
+     {
+      "from": "new",
+      "to": "arm",
+      "label": "ノード",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "new",
+      "tone": "ng",
+      "text": "制御面は無関係で不要"
+     }
+    ],
+    "cross": [
+     "old>new"
+    ]
+   },
+   {
+    "label": "arm64 専用リポジトリ",
+    "cells": [
+     "x86 で起動不能",
+     "arm64 用を用意",
+     "タグ規則が変わる"
+    ],
+    "ok": [
+     false,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "ci",
+      "svc": null,
+      "label": "CI/CD"
+     },
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "arm64 リポジトリ"
+     },
+     {
+      "id": "x86",
+      "svc": "ec2",
+      "label": "x86 ノード"
+     },
+     {
+      "id": "arm",
+      "svc": "ec2",
+      "label": "arm64 ノード"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ci",
+      "to": "ecr",
+      "label": "-arm64 タグ",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "arm",
+      "label": "取得",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "x86",
+      "label": "x86 用なし",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "x86",
+      "tone": "ng",
+      "text": "ポッドが起動不能"
+     }
+    ],
+    "cross": [
+     "ecr>x86"
+    ]
+   },
+   {
+    "label": "インタープリター言語に書き直し",
+    "cells": [
+     "同じイメージで動作",
+     "ノードを意識せず",
+     "工数が膨大"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "ci",
+      "svc": null,
+      "label": "全面書き直し"
+     },
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "ECR"
+     },
+     {
+      "id": "x86",
+      "svc": "ec2",
+      "label": "x86 ノード"
+     },
+     {
+      "id": "arm",
+      "svc": "ec2",
+      "label": "arm64 ノード"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ci",
+      "to": "ecr",
+      "label": "同一イメージ",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "x86",
+      "label": "取得",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "arm",
+      "label": "取得",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "ci",
+      "tone": "ng",
+      "text": "50 サービス書き直し"
+     }
+    ],
+    "cross": [
+     "ci"
+    ]
+   },
+   {
+    "label": "arm64 ノードグループ追加",
+    "cells": [
+     "同じクラスターに追加",
+     "検証済みから配置",
+     "イメージは別対応"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "ECR"
+     },
+     {
+      "id": "x86",
+      "svc": "ec2",
+      "label": "x86 ノード"
+     },
+     {
+      "id": "arm",
+      "svc": "ec2",
+      "label": "Graviton ノード"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ecr",
+      "to": "x86",
+      "label": "既存サービス",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "arm",
+      "label": "検証済みから",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "arm",
+      "tone": "ok",
+      "text": "サービス単位で切替"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "マルチアーキテクチャイメージ",
+    "cells": [
+     "合うものを自動選択",
+     "配置は別対応",
+     "タグを変えない"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "ci",
+      "svc": null,
+      "label": "Buildx"
+     },
+     {
+      "id": "ecr",
+      "svc": "ecr",
+      "label": "マニフェストリスト"
+     },
+     {
+      "id": "x86",
+      "svc": "ec2",
+      "label": "x86 ノード"
+     },
+     {
+      "id": "arm",
+      "svc": "ec2",
+      "label": "arm64 ノード"
+     }
+    ],
+    "edges": [
+     {
+      "from": "ci",
+      "to": "ecr",
+      "label": "両アーキ",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "x86",
+      "label": "amd64",
+      "style": "solid"
+     },
+     {
+      "from": "ecr",
+      "to": "arm",
+      "label": "arm64",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "ecr",
+      "tone": "ok",
+      "text": "同じタグで自動選択"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "1 つのイメージタグで両方のノードに対応する方法はありますか？",
+   "検証の済んだサービスだけを arm64 に載せる手段は何でしょうか？",
+   "移行期間中、x86 のノードはどのイメージを取得しますか？"
+  ]
+ },
+ "SAP-C03-012": {
+  "axis": "分散トランザクションなしで失敗時に予約を取り消せるか",
+  "reqs": [
+   "全体の整合性",
+   "データ境界",
+   "運用負荷"
+  ],
+  "choices": [
+   {
+    "label": "直接呼び出しの連鎖",
+    "cells": [
+     "取り消し漏れ",
+     "保たれる",
+     "手作業で取り消し"
+    ],
+    "ok": [
+     false,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "fl",
+      "svc": null,
+      "label": "航空券"
+     },
+     {
+      "id": "ht",
+      "svc": null,
+      "label": "ホテル"
+     },
+     {
+      "id": "car",
+      "svc": null,
+      "label": "レンタカー"
+     },
+     {
+      "id": "ops",
+      "svc": "user",
+      "label": "運用担当者"
+     }
+    ],
+    "edges": [
+     {
+      "from": "fl",
+      "to": "ht",
+      "label": "直接呼出",
+      "style": "solid"
+     },
+     {
+      "from": "ht",
+      "to": "car",
+      "label": "直接呼出",
+      "style": "solid"
+     },
+     {
+      "from": "ops",
+      "to": "fl",
+      "label": "手作業で取消",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "ops",
+      "tone": "ng",
+      "text": "取り消し漏れで不整合"
+     }
+    ],
+    "cross": [
+     "ops>fl"
+    ]
+   },
+   {
+    "label": "Step Functions Saga",
+    "cells": [
+     "補償処理で保つ",
+     "保たれる",
+     "宣言的に定義"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "orc",
+      "svc": "stepfn",
+      "label": "Standard"
+     },
+     {
+      "id": "fl",
+      "svc": null,
+      "label": "航空券"
+     },
+     {
+      "id": "ht",
+      "svc": null,
+      "label": "ホテル"
+     },
+     {
+      "id": "car",
+      "svc": null,
+      "label": "レンタカー"
+     }
+    ],
+    "edges": [
+     {
+      "from": "orc",
+      "to": "fl",
+      "label": "Retry",
+      "style": "solid"
+     },
+     {
+      "from": "orc",
+      "to": "ht",
+      "label": "Retry",
+      "style": "solid"
+     },
+     {
+      "from": "orc",
+      "to": "car",
+      "label": "Retry",
+      "style": "solid"
+     },
+     {
+      "from": "car",
+      "to": "orc",
+      "label": "失敗を捕捉",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "orc",
+      "tone": "ok",
+      "text": "補償処理を逆順に実行"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "テーブル統合と一括書込み",
+    "cells": [
+     "外部 API を含めず",
+     "境界が崩れる",
+     "自動ロールバック"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "app",
+      "svc": null,
+      "label": "3 つのサービス"
+     },
+     {
+      "id": "tbl",
+      "svc": "dynamodb",
+      "label": "統合テーブル"
+     },
+     {
+      "id": "ext",
+      "svc": null,
+      "label": "航空会社 API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "app",
+      "to": "tbl",
+      "label": "一括書込み",
+      "style": "solid"
+     },
+     {
+      "from": "tbl",
+      "to": "ext",
+      "label": "含められない",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tbl",
+      "tone": "ng",
+      "text": "データ所有の境界が崩壊"
+     },
+     {
+      "at": "ext",
+      "tone": "ng",
+      "text": "トランザクション外"
+     }
+    ],
+    "cross": [
+     "tbl>ext"
+    ]
+   },
+   {
+    "label": "SQS で独立に処理",
+    "cells": [
+     "取り消す仕組みなし",
+     "保たれる",
+     "DLQ で再処理"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "3 つのキュー"
+     },
+     {
+      "id": "fl",
+      "svc": null,
+      "label": "航空券"
+     },
+     {
+      "id": "ht",
+      "svc": null,
+      "label": "ホテル"
+     },
+     {
+      "id": "car",
+      "svc": null,
+      "label": "レンタカー"
+     },
+     {
+      "id": "dlq",
+      "svc": "sqs",
+      "label": "デッドレター"
+     }
+    ],
+    "edges": [
+     {
+      "from": "q",
+      "to": "fl",
+      "label": "要求",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "ht",
+      "label": "要求",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "car",
+      "label": "要求",
+      "style": "solid"
+     },
+     {
+      "from": "car",
+      "to": "dlq",
+      "label": "失敗",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "成功分を取り消せない"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "途中で失敗したとき、成功済みの予約は誰がどう取り消しますか？",
+   "外部の航空会社 API の呼び出しを 1 つのトランザクションに含められますか？",
+   "どの段階で止まったかを、後から確認できるでしょうか？"
+  ]
+ },
+ "SAP-C03-013": {
+  "axis": "障害とリリースの影響を一部の加盟店に閉じ込められるか",
+  "reqs": [
+   "影響の限定",
+   "段階リリース",
+   "水平拡張"
+  ],
+  "choices": [
+   {
+    "label": "別リージョンに待機環境",
+    "cells": [
+     "切替先でも全体に",
+     "全加盟店に波及",
+     "複製で冗長化"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "m",
+      "svc": "user",
+      "label": "加盟店"
+     },
+     {
+      "id": "rt",
+      "svc": "route53",
+      "label": "フェイルオーバー"
+     },
+     {
+      "id": "env",
+      "svc": "ecs",
+      "label": "共有環境 主"
+     },
+     {
+      "id": "sb",
+      "svc": "ecs",
+      "label": "共有環境 待機"
+     }
+    ],
+    "edges": [
+     {
+      "from": "m",
+      "to": "rt",
+      "label": "決済",
+      "style": "solid"
+     },
+     {
+      "from": "rt",
+      "to": "env",
+      "label": "平常時",
+      "style": "solid"
+     },
+     {
+      "from": "rt",
+      "to": "sb",
+      "label": "障害時",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "sb",
+      "tone": "ng",
+      "text": "切替先でも全店に波及"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "セルベース構成",
+    "cells": [
+     "セル内に限定",
+     "セル単位で展開",
+     "セルを追加"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "m",
+      "svc": "user",
+      "label": "加盟店"
+     },
+     {
+      "id": "rt",
+      "svc": null,
+      "label": "薄いルーティング層"
+     },
+     {
+      "id": "c1",
+      "svc": "ecs",
+      "label": "セル 1"
+     },
+     {
+      "id": "c2",
+      "svc": "ecs",
+      "label": "セル 2"
+     },
+     {
+      "id": "c3",
+      "svc": "ecs",
+      "label": "追加セル"
+     }
+    ],
+    "edges": [
+     {
+      "from": "m",
+      "to": "rt",
+      "label": "加盟店 ID",
+      "style": "solid"
+     },
+     {
+      "from": "rt",
+      "to": "c1",
+      "label": "割当",
+      "style": "solid"
+     },
+     {
+      "from": "rt",
+      "to": "c2",
+      "label": "割当",
+      "style": "solid"
+     },
+     {
+      "from": "rt",
+      "to": "c3",
+      "label": "割当",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "c1",
+      "tone": "ok",
+      "text": "影響はセル内に限定"
+     },
+     {
+      "at": "rt",
+      "tone": "ok",
+      "text": "セル単位で段階展開"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "共有環境をスケールアップ",
+    "cells": [
+     "全加盟店に及ぶ",
+     "一斉に適用",
+     "能力を上げるだけ"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "m",
+      "svc": "user",
+      "label": "加盟店"
+     },
+     {
+      "id": "env",
+      "svc": "ecs",
+      "label": "最大サイズの共有環境"
+     },
+     {
+      "id": "db",
+      "svc": "aurora",
+      "label": "最大クラス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "m",
+      "to": "env",
+      "label": "決済",
+      "style": "solid"
+     },
+     {
+      "from": "env",
+      "to": "db",
+      "label": "読み書き",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "env",
+      "tone": "ng",
+      "text": "共有のまま全店に波及"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "1 つの SQS で受け付け",
+    "cells": [
+     "全体の処理が遅延",
+     "実現できない",
+     "単一の共有環境"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "m",
+      "svc": "user",
+      "label": "加盟店"
+     },
+     {
+      "id": "q",
+      "svc": "sqs",
+      "label": "1 つのキュー"
+     },
+     {
+      "id": "env",
+      "svc": "ecs",
+      "label": "共有環境"
+     }
+    ],
+    "edges": [
+     {
+      "from": "m",
+      "to": "q",
+      "label": "全リクエスト",
+      "style": "solid"
+     },
+     {
+      "from": "q",
+      "to": "env",
+      "label": "遅れて処理",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "q",
+      "tone": "ng",
+      "text": "1 店の大量要求で全体遅延"
+     }
+    ],
+    "cross": [
+     "q>env"
+    ]
+   }
+  ],
+  "review": [
+   "特定の加盟店の異常なリクエストは、どこまで広がる構成でしょうか？",
+   "不具合を含むリリースを、一部だけに先に当てられますか？",
+   "1 単位あたりの性能の上限は、あらかじめ分かりますか？"
+  ]
+ },
+ "SAP-C03-014": {
+  "axis": "CIDR 重複でも IAM でサービス単位に認可できるか",
+  "reqs": [
+   "CIDR 重複",
+   "IAM 認可",
+   "規模と運用"
+  ],
+  "choices": [
+   {
+    "label": "Transit Gateway と SG",
+    "cells": [
+     "経路を作れない",
+     "IP とポートのみ",
+     "経路を伝播"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "con",
+      "svc": "vpc",
+      "label": "利用側 VPC"
+     },
+     {
+      "id": "net",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "con",
+      "to": "net",
+      "label": "CIDR 重複",
+      "style": "dashed"
+     },
+     {
+      "from": "net",
+      "to": "svc",
+      "label": "CIDR で許可",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "net",
+      "tone": "ng",
+      "text": "重複で経路を作れない"
+     },
+     {
+      "at": "svc",
+      "tone": "ng",
+      "text": "SG は IP 制御のみ"
+     }
+    ],
+    "cross": [
+     "con>net"
+    ]
+   },
+   {
+    "label": "VPC ピアリングと NACL",
+    "cells": [
+     "作成できない",
+     "認可できない",
+     "組み合わせが膨大"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "con",
+      "svc": "vpc",
+      "label": "利用側 VPC"
+     },
+     {
+      "id": "net",
+      "svc": "vpcpeer",
+      "label": "VPC ピアリング"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "con",
+      "to": "net",
+      "label": "CIDR 重複",
+      "style": "dashed"
+     },
+     {
+      "from": "net",
+      "to": "svc",
+      "label": "CIDR で限定",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "net",
+      "tone": "ng",
+      "text": "重複 CIDR では作成不可"
+     }
+    ],
+    "cross": [
+     "net"
+    ]
+   },
+   {
+    "label": "NLB と DX ゲートウェイ",
+    "cells": [
+     "公開に使えない",
+     "認可できない",
+     "専用線向け"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "con",
+      "svc": "vpc",
+      "label": "利用側 VPC"
+     },
+     {
+      "id": "net",
+      "svc": "dx",
+      "label": "DX ゲートウェイ"
+     },
+     {
+      "id": "nlb",
+      "svc": "nlb",
+      "label": "NLB"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "con",
+      "to": "net",
+      "label": "トランジット VIF",
+      "style": "dashed"
+     },
+     {
+      "from": "net",
+      "to": "nlb",
+      "label": "公開",
+      "style": "solid"
+     },
+     {
+      "from": "nlb",
+      "to": "svc",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "net",
+      "tone": "ng",
+      "text": "オンプレ接続用の仕組み"
+     }
+    ],
+    "cross": [
+     "net"
+    ]
+   },
+   {
+    "label": "VPC Lattice",
+    "cells": [
+     "重複でも呼び出せる",
+     "プリンシパルで認可",
+     "登録と関連付け"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "con",
+      "svc": "vpc",
+      "label": "利用側 VPC"
+     },
+     {
+      "id": "net",
+      "svc": "vpclattice",
+      "label": "サービスネットワーク"
+     },
+     {
+      "id": "svc",
+      "svc": null,
+      "label": "サービス"
+     },
+     {
+      "id": "ram",
+      "svc": "ram",
+      "label": "RAM 共有"
+     }
+    ],
+    "edges": [
+     {
+      "from": "con",
+      "to": "net",
+      "label": "関連付け",
+      "style": "solid"
+     },
+     {
+      "from": "net",
+      "to": "svc",
+      "label": "認証ポリシー",
+      "style": "solid"
+     },
+     {
+      "from": "ram",
+      "to": "net",
+      "label": "組織に共有",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "net",
+      "tone": "ok",
+      "text": "IAM と組織 ID で認可"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "CIDR が重複する VPC どうしで、経路を作る方式は成り立ちますか？",
+   "呼び出し元を IP アドレスではなくプリンシパルで判定できますか？"
+  ]
+ },
+ "SAP-C03-015": {
+  "axis": "単純な書き換えとヘッダー付与を最安・最速で行えるか",
+  "reqs": [
+   "URL 書き換え",
+   "ヘッダー付与",
+   "速度と費用"
+  ],
+  "choices": [
+   {
+    "label": "オリジンリクエストポリシー",
+    "cells": [
+     "機能がない",
+     "オリジンで付与",
+     "設定のみ"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "v",
+      "svc": "user",
+      "label": "閲覧者"
+     },
+     {
+      "id": "cf",
+      "svc": "cloudfront",
+      "label": "CloudFront"
+     },
+     {
+      "id": "fn",
+      "svc": null,
+      "label": "オリジン要求ポリシー"
+     },
+     {
+      "id": "org",
+      "svc": null,
+      "label": "オリジン"
+     }
+    ],
+    "edges": [
+     {
+      "from": "v",
+      "to": "cf",
+      "label": "リクエスト",
+      "style": "solid"
+     },
+     {
+      "from": "cf",
+      "to": "fn",
+      "label": "パス置換",
+      "style": "dashed"
+     },
+     {
+      "from": "fn",
+      "to": "org",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "パスは書き換えられない"
+     }
+    ],
+    "cross": [
+     "cf>fn"
+    ]
+   },
+   {
+    "label": "API Gateway REST API",
+    "cells": [
+     "テンプレートで変換",
+     "統合レスポンス",
+     "リージョン往復で遅い"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "v",
+      "svc": "user",
+      "label": "閲覧者"
+     },
+     {
+      "id": "cf",
+      "svc": "cloudfront",
+      "label": "CloudFront"
+     },
+     {
+      "id": "fn",
+      "svc": "apigw",
+      "label": "REST API"
+     },
+     {
+      "id": "org",
+      "svc": null,
+      "label": "オリジン"
+     }
+    ],
+    "edges": [
+     {
+      "from": "v",
+      "to": "cf",
+      "label": "リクエスト",
+      "style": "solid"
+     },
+     {
+      "from": "cf",
+      "to": "fn",
+      "label": "リージョンへ",
+      "style": "solid"
+     },
+     {
+      "from": "fn",
+      "to": "org",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "全要求がリージョン往復"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "CloudFront Functions",
+    "cells": [
+     "ビューワー要求で",
+     "ビューワー応答で",
+     "高速で安価"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "v",
+      "svc": "user",
+      "label": "閲覧者"
+     },
+     {
+      "id": "cf",
+      "svc": "cloudfront",
+      "label": "CloudFront"
+     },
+     {
+      "id": "fn",
+      "svc": null,
+      "label": "CF Functions"
+     },
+     {
+      "id": "org",
+      "svc": null,
+      "label": "オリジン"
+     }
+    ],
+    "edges": [
+     {
+      "from": "v",
+      "to": "cf",
+      "label": "リクエスト",
+      "style": "solid"
+     },
+     {
+      "from": "cf",
+      "to": "fn",
+      "label": "エッジで実行",
+      "style": "solid"
+     },
+     {
+      "from": "cf",
+      "to": "org",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ok",
+      "text": "全エッジで高速・安価"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "Lambda@Edge",
+    "cells": [
+     "実装できる",
+     "実装できる",
+     "起動が遅く高い"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "v",
+      "svc": "user",
+      "label": "閲覧者"
+     },
+     {
+      "id": "cf",
+      "svc": "cloudfront",
+      "label": "CloudFront"
+     },
+     {
+      "id": "fn",
+      "svc": "lambdaedge",
+      "label": "Lambda@Edge"
+     },
+     {
+      "id": "org",
+      "svc": null,
+      "label": "オリジン"
+     }
+    ],
+    "edges": [
+     {
+      "from": "v",
+      "to": "cf",
+      "label": "リクエスト",
+      "style": "solid"
+     },
+     {
+      "from": "cf",
+      "to": "fn",
+      "label": "エッジで実行",
+      "style": "solid"
+     },
+     {
+      "from": "cf",
+      "to": "org",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "fn",
+      "tone": "ng",
+      "text": "起動が遅く料金も高い"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "外部への通信もボディの参照も要らない処理に、見合う実行環境はどれですか？",
+   "転送する項目を選ぶ設定で、URL のパスまで変えられるでしょうか？"
+  ]
+ },
+ "SAP-C03-016": {
+  "axis": "重複のない CIDR を自動で払い出し利用状況も把握できるか",
+  "reqs": [
+   "自動払い出し",
+   "プール管理",
+   "利用状況把握"
+  ],
+  "choices": [
+   {
+    "label": "AWS Config ルール",
+    "cells": [
+     "できない",
+     "できない",
+     "違反を検出"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "各 VPC"
+     },
+     {
+      "id": "mgr",
+      "svc": "config",
+      "label": "Config ルール"
+     },
+     {
+      "id": "adm",
+      "svc": "user",
+      "label": "担当チーム"
+     },
+     {
+      "id": "sheet",
+      "svc": null,
+      "label": "管理台帳"
+     }
+    ],
+    "edges": [
+     {
+      "from": "vpc",
+      "to": "mgr",
+      "label": "評価",
+      "style": "solid"
+     },
+     {
+      "from": "mgr",
+      "to": "adm",
+      "label": "違反を通知",
+      "style": "solid"
+     },
+     {
+      "from": "adm",
+      "to": "sheet",
+      "label": "手作業で照合",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mgr",
+      "tone": "ng",
+      "text": "検出のみで払い出せない"
+     }
+    ],
+    "cross": [
+     "adm>sheet"
+    ]
+   },
+   {
+    "label": "Resolver ルールと申請制",
+    "cells": [
+     "申請で手作業",
+     "関係がない",
+     "関係がない"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "mgr",
+      "svc": "r53resolver",
+      "label": "転送ルール"
+     },
+     {
+      "id": "adm",
+      "svc": "user",
+      "label": "ネットワークチーム"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "新しい VPC"
+     }
+    ],
+    "edges": [
+     {
+      "from": "mgr",
+      "to": "vpc",
+      "label": "DNS 転送",
+      "style": "solid"
+     },
+     {
+      "from": "adm",
+      "to": "vpc",
+      "label": "申請で払出",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mgr",
+      "tone": "ng",
+      "text": "DNS 設定で IP と無関係"
+     }
+    ],
+    "cross": [
+     "adm>vpc"
+    ]
+   },
+   {
+    "label": "共有 VPC のサブネット共有",
+    "cells": [
+     "手作業で割当",
+     "機能がない",
+     "機能がない"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "mgr",
+      "svc": "vpc",
+      "label": "共有 VPC"
+     },
+     {
+      "id": "ram",
+      "svc": "ram",
+      "label": "RAM"
+     },
+     {
+      "id": "acct",
+      "svc": null,
+      "label": "各アカウント"
+     },
+     {
+      "id": "adm",
+      "svc": "user",
+      "label": "ネットワークチーム"
+     }
+    ],
+    "edges": [
+     {
+      "from": "mgr",
+      "to": "ram",
+      "label": "サブネット",
+      "style": "solid"
+     },
+     {
+      "from": "ram",
+      "to": "acct",
+      "label": "共有",
+      "style": "solid"
+     },
+     {
+      "from": "adm",
+      "to": "acct",
+      "label": "手作業で割当",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mgr",
+      "tone": "ng",
+      "text": "プールと監視の機能なし"
+     }
+    ],
+    "cross": [
+     "adm>acct"
+    ]
+   },
+   {
+    "label": "VPC IPAM",
+    "cells": [
+     "重複なしで割当",
+     "階層的なプール",
+     "組織全体を監視"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "mgr",
+      "svc": "ipam",
+      "label": "IPAM プール"
+     },
+     {
+      "id": "ram",
+      "svc": "ram",
+      "label": "RAM"
+     },
+     {
+      "id": "acct",
+      "svc": null,
+      "label": "各アカウント"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "新しい VPC"
+     }
+    ],
+    "edges": [
+     {
+      "from": "mgr",
+      "to": "ram",
+      "label": "プール",
+      "style": "solid"
+     },
+     {
+      "from": "ram",
+      "to": "acct",
+      "label": "共有",
+      "style": "solid"
+     },
+     {
+      "from": "acct",
+      "to": "vpc",
+      "label": "CIDR 割当",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mgr",
+      "tone": "ok",
+      "text": "重複なしで自動割当"
+     },
+     {
+      "at": "vpc",
+      "tone": "ok",
+      "text": "プール外も検出"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "違反を見つけることと、CIDR を払い出すことは同じ機能でしょうか？",
+   "数百のアカウントで、人が空き CIDR を選ぶ運用は続けられますか？"
+  ]
+ },
+ "SAP-C03-017": {
+  "axis": "IP を書き換えず全通信をアプライアンスで検査できるか",
+  "reqs": [
+   "透過的な検査",
+   "台数と故障対応"
+  ],
+  "choices": [
+   {
+    "label": "CloudFront と AWS WAF",
+    "cells": [
+     "通せない",
+     "オリジン側に配置"
+    ],
+    "ok": [
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     },
+     {
+      "id": "lb",
+      "svc": "cloudfront",
+      "label": "CloudFront"
+     },
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "fw",
+      "svc": "ec2",
+      "label": "アプライアンス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "net",
+      "to": "lb",
+      "label": "HTTP(S)",
+      "style": "solid"
+     },
+     {
+      "from": "lb",
+      "to": "wl",
+      "label": "配信",
+      "style": "solid"
+     },
+     {
+      "from": "wl",
+      "to": "fw",
+      "label": "挿入できず",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "lb",
+      "tone": "ng",
+      "text": "エッジの HTTP 検査のみ"
+     }
+    ],
+    "cross": [
+     "wl>fw"
+    ]
+   },
+   {
+    "label": "Global Accelerator",
+    "cells": [
+     "機能がない",
+     "ヘルスチェック"
+    ],
+    "ok": [
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     },
+     {
+      "id": "lb",
+      "svc": "globalacc",
+      "label": "アクセラレーター"
+     },
+     {
+      "id": "fw",
+      "svc": "ec2",
+      "label": "アプライアンス"
+     },
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     }
+    ],
+    "edges": [
+     {
+      "from": "net",
+      "to": "lb",
+      "label": "エニーキャスト",
+      "style": "solid"
+     },
+     {
+      "from": "lb",
+      "to": "fw",
+      "label": "振り分け",
+      "style": "solid"
+     },
+     {
+      "from": "wl",
+      "to": "fw",
+      "label": "挿入できず",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "lb",
+      "tone": "ng",
+      "text": "透過的に通す機能なし"
+     }
+    ],
+    "cross": [
+     "wl>fw"
+    ]
+   },
+   {
+    "label": "ALB をルートに挿入",
+    "cells": [
+     "L7 で終端",
+     "ASG とチェック"
+    ],
+    "ok": [
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "lb",
+      "svc": "alb",
+      "label": "ALB"
+     },
+     {
+      "id": "fw",
+      "svc": "ec2",
+      "label": "アプライアンス"
+     },
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     }
+    ],
+    "edges": [
+     {
+      "from": "wl",
+      "to": "lb",
+      "label": "ルート",
+      "style": "solid"
+     },
+     {
+      "from": "lb",
+      "to": "fw",
+      "label": "L7 で終端",
+      "style": "dashed"
+     },
+     {
+      "from": "fw",
+      "to": "net",
+      "label": "送信",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "lb",
+      "tone": "ng",
+      "text": "送信元と宛先を保てない"
+     }
+    ],
+    "cross": [
+     "lb>fw"
+    ]
+   },
+   {
+    "label": "Gateway LB",
+    "cells": [
+     "GENEVE で保持",
+     "ASG とチェック"
+    ],
+    "ok": [
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "ep",
+      "svc": "vpce",
+      "label": "GWLB エンドポイント"
+     },
+     {
+      "id": "lb",
+      "svc": "gwlb",
+      "label": "Gateway LB"
+     },
+     {
+      "id": "fw",
+      "svc": "ec2",
+      "label": "アプライアンス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "wl",
+      "to": "ep",
+      "label": "ルート",
+      "style": "solid"
+     },
+     {
+      "from": "ep",
+      "to": "lb",
+      "label": "転送",
+      "style": "solid"
+     },
+     {
+      "from": "lb",
+      "to": "fw",
+      "label": "GENEVE",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "lb",
+      "tone": "ok",
+      "text": "IP を書き換えず挿入"
+     },
+     {
+      "at": "fw",
+      "tone": "ok",
+      "text": "故障台を自動で除外"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "通信をいったん終端する方式で、送信元と宛先を保てるでしょうか？",
+   "VPC から出ていく通信も、同じ経路で検査を通りますか？"
+  ]
+ },
+ "SAP-C03-018": {
+  "axis": "UDP・固定 IP・DNS に頼らない切替を満たせるか",
+  "reqs": [
+   "UDP の経路",
+   "固定 IP",
+   "数十秒で切替"
+  ],
+  "choices": [
+   {
+    "label": "Site-to-Site VPN",
+    "cells": [
+     "用途が異なる",
+     "提供できない",
+     "自動切替なし"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "p",
+      "svc": "user",
+      "label": "プレイヤー"
+     },
+     {
+      "id": "edge",
+      "svc": "vpn",
+      "label": "高速化 VPN"
+     },
+     {
+      "id": "nlb",
+      "svc": "nlb",
+      "label": "3 リージョンの NLB"
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "edge",
+      "label": "VPN 接続",
+      "style": "dashed"
+     },
+     {
+      "from": "edge",
+      "to": "nlb",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "edge",
+      "tone": "ng",
+      "text": "企業拠点向けの接続"
+     }
+    ],
+    "cross": [
+     "p>edge"
+    ]
+   },
+   {
+    "label": "CloudFront",
+    "cells": [
+     "UDP を中継不可",
+     "提供しない",
+     "オリジン切替"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "p",
+      "svc": "user",
+      "label": "プレイヤー"
+     },
+     {
+      "id": "edge",
+      "svc": "cloudfront",
+      "label": "CloudFront"
+     },
+     {
+      "id": "nlb",
+      "svc": "nlb",
+      "label": "3 リージョンの NLB"
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "edge",
+      "label": "UDP",
+      "style": "dashed"
+     },
+     {
+      "from": "edge",
+      "to": "nlb",
+      "label": "オリジン",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "edge",
+      "tone": "ng",
+      "text": "UDP を中継できない"
+     }
+    ],
+    "cross": [
+     "p>edge"
+    ]
+   },
+   {
+    "label": "Route 53 レイテンシー",
+    "cells": [
+     "最寄りへ誘導",
+     "提供しない",
+     "キャッシュに左右"
+    ],
+    "ok": [
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "p",
+      "svc": "user",
+      "label": "プレイヤー"
+     },
+     {
+      "id": "edge",
+      "svc": "route53",
+      "label": "レイテンシー"
+     },
+     {
+      "id": "nlb",
+      "svc": "nlb",
+      "label": "3 リージョンの NLB"
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "edge",
+      "label": "名前解決",
+      "style": "solid"
+     },
+     {
+      "from": "p",
+      "to": "nlb",
+      "label": "直接接続",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "edge",
+      "tone": "ng",
+      "text": "固定 IP を提供しない"
+     },
+     {
+      "at": "p",
+      "tone": "ng",
+      "text": "キャッシュで切替遅延"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "Global Accelerator",
+    "cells": [
+     "AWS 網に取り込む",
+     "静的 IP 2 つ",
+     "IP を変えず振替"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "p",
+      "svc": "user",
+      "label": "プレイヤー"
+     },
+     {
+      "id": "edge",
+      "svc": "globalacc",
+      "label": "アクセラレーター"
+     },
+     {
+      "id": "nlb",
+      "svc": "nlb",
+      "label": "3 リージョンの NLB"
+     }
+    ],
+    "edges": [
+     {
+      "from": "p",
+      "to": "edge",
+      "label": "固定 IP 2 つ",
+      "style": "solid"
+     },
+     {
+      "from": "edge",
+      "to": "nlb",
+      "label": "AWS 網",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "edge",
+      "tone": "ok",
+      "text": "IP を変えず振り替え"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "UDP のゲーム通信を中継できるサービスはどれでしょうか？",
+   "障害時の切り替えが、DNS のキャッシュに左右されない方法はどれですか？"
+  ]
+ },
+ "SAP-C03-019": {
+  "axis": "本番と開発を遮断しつつ共有サービスへ通せるか",
+  "reqs": [
+   "本番/開発の遮断",
+   "共有への接続",
+   "追加時の作業"
+  ],
+  "choices": [
+   {
+    "label": "デフォルトルート表と NACL",
+    "cells": [
+     "NACL で拒否",
+     "全経路を伝播",
+     "全 VPC で更新"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "prod",
+      "svc": "vpc",
+      "label": "本番 VPC"
+     },
+     {
+      "id": "dev",
+      "svc": "vpc",
+      "label": "開発 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "デフォルト RT"
+     },
+     {
+      "id": "shared",
+      "svc": "vpc",
+      "label": "共有サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "prod",
+      "to": "tgw",
+      "label": "伝播",
+      "style": "solid"
+     },
+     {
+      "from": "dev",
+      "to": "tgw",
+      "label": "伝播",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "shared",
+      "label": "経路",
+      "style": "solid"
+     },
+     {
+      "from": "prod",
+      "to": "dev",
+      "label": "NACL で拒否",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ng",
+      "text": "全 VPC 間に経路"
+     },
+     {
+      "at": "prod",
+      "tone": "ng",
+      "text": "追加ごとに NACL 更新"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "TGW を 2 つに分割",
+    "cells": [
+     "別の TGW で分離",
+     "両方にアタッチ",
+     "CIDR ごとに追加"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "prod",
+      "svc": "vpc",
+      "label": "本番 VPC"
+     },
+     {
+      "id": "dev",
+      "svc": "vpc",
+      "label": "開発 VPC"
+     },
+     {
+      "id": "t1",
+      "svc": "tgw",
+      "label": "本番用 TGW"
+     },
+     {
+      "id": "t2",
+      "svc": "tgw",
+      "label": "開発用 TGW"
+     },
+     {
+      "id": "shared",
+      "svc": "vpc",
+      "label": "共有サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "prod",
+      "to": "t1",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "dev",
+      "to": "t2",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "t1",
+      "to": "shared",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "t2",
+      "to": "shared",
+      "label": "接続",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "shared",
+      "tone": "ng",
+      "text": "CIDR ごとにルート追加"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "VPC ピアリング",
+    "cells": [
+     "作成しない",
+     "個別に接続",
+     "作業が膨大"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "prod",
+      "svc": "vpc",
+      "label": "本番 VPC"
+     },
+     {
+      "id": "dev",
+      "svc": "vpc",
+      "label": "開発 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "vpcpeer",
+      "label": "VPC ピアリング"
+     },
+     {
+      "id": "shared",
+      "svc": "vpc",
+      "label": "共有サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "prod",
+      "to": "tgw",
+      "label": "個別接続",
+      "style": "solid"
+     },
+     {
+      "from": "dev",
+      "to": "tgw",
+      "label": "個別接続",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "shared",
+      "label": "承諾とルート",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ng",
+      "text": "VPC ごとに個別作業"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "環境別ルートテーブル",
+    "cells": [
+     "経路が存在しない",
+     "相互に伝播",
+     "関連付けと伝播のみ"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "prod",
+      "svc": "vpc",
+      "label": "本番 VPC"
+     },
+     {
+      "id": "dev",
+      "svc": "vpc",
+      "label": "開発 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "環境別ルート表"
+     },
+     {
+      "id": "shared",
+      "svc": "vpc",
+      "label": "共有サービス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "prod",
+      "to": "tgw",
+      "label": "関連付け",
+      "style": "solid"
+     },
+     {
+      "from": "dev",
+      "to": "tgw",
+      "label": "関連付け",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "shared",
+      "label": "相互に伝播",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ok",
+      "text": "本番と開発に経路なし"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "本番と開発の間に、そもそも経路を作らない方法はありますか？",
+   "VPC を 1 つ足すとき、既存の VPC 側に変更は必要でしょうか？"
+  ]
+ },
+ "SAP-C03-020": {
+  "axis": "全リージョンのセグメント分離を 1 つのポリシーで管理できるか",
+  "reqs": [
+   "セグメント分離",
+   "一元管理",
+   "実現性"
+  ],
+  "choices": [
+   {
+    "label": "手作業の管理と Config",
+    "cells": [
+     "一貫性を保てない",
+     "手作業のまま",
+     "現行のまま"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "150 の VPC"
+     },
+     {
+      "id": "core",
+      "svc": "tgw",
+      "label": "各リージョン TGW"
+     },
+     {
+      "id": "ops",
+      "svc": "user",
+      "label": "ネットワークチーム"
+     },
+     {
+      "id": "cfg",
+      "svc": "config",
+      "label": "Config ルール"
+     }
+    ],
+    "edges": [
+     {
+      "from": "vpc",
+      "to": "core",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "ops",
+      "to": "core",
+      "label": "手作業で変更",
+      "style": "dashed"
+     },
+     {
+      "from": "core",
+      "to": "cfg",
+      "label": "検出",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "ops",
+      "tone": "ng",
+      "text": "誤りが検出まで残る"
+     }
+    ],
+    "cross": [
+     "ops>core"
+    ]
+   },
+   {
+    "label": "1 つのリージョンに集約",
+    "cells": [
+     "ルート表で分離",
+     "1 リージョンで管理",
+     "移行量が膨大"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "fac",
+      "svc": "onprem",
+      "label": "各国の工場"
+     },
+     {
+      "id": "dx",
+      "svc": "dx",
+      "label": "DX"
+     },
+     {
+      "id": "core",
+      "svc": "tgw",
+      "label": "1 リージョン TGW"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "集約した VPC"
+     }
+    ],
+    "edges": [
+     {
+      "from": "fac",
+      "to": "dx",
+      "label": "専用線",
+      "style": "solid"
+     },
+     {
+      "from": "dx",
+      "to": "core",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "core",
+      "to": "vpc",
+      "label": "セグメント別",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "core",
+      "tone": "ng",
+      "text": "遅延増と単一依存"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "VPC ピアリングのフルメッシュ",
+    "cells": [
+     "SG と NACL 頼み",
+     "一元管理できない",
+     "上限を超える"
+    ],
+    "ok": [
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "150 の VPC"
+     },
+     {
+      "id": "core",
+      "svc": "vpcpeer",
+      "label": "フルメッシュ"
+     },
+     {
+      "id": "cfn",
+      "svc": "cfn",
+      "label": "StackSets"
+     }
+    ],
+    "edges": [
+     {
+      "from": "cfn",
+      "to": "core",
+      "label": "自動作成",
+      "style": "solid"
+     },
+     {
+      "from": "vpc",
+      "to": "core",
+      "label": "接続数が膨大",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "core",
+      "tone": "ng",
+      "text": "推移不可で上限も超過"
+     }
+    ],
+    "cross": [
+     "core"
+    ]
+   },
+   {
+    "label": "AWS Cloud WAN",
+    "cells": [
+     "全リージョンで一貫",
+     "1 つのポリシー",
+     "段階的に移行"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "タグ付き VPC"
+     },
+     {
+      "id": "core",
+      "svc": "cloudwan",
+      "label": "コアネットワーク"
+     },
+     {
+      "id": "pol",
+      "svc": null,
+      "label": "ネットワークポリシー"
+     }
+    ],
+    "edges": [
+     {
+      "from": "vpc",
+      "to": "core",
+      "label": "タグで関連付け",
+      "style": "solid"
+     },
+     {
+      "from": "pol",
+      "to": "core",
+      "label": "セグメント定義",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "core",
+      "tone": "ok",
+      "text": "全リージョンで分離"
+     },
+     {
+      "at": "vpc",
+      "tone": "ok",
+      "text": "タグだけで参加"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "ルートを人が個別に設定する限り、同じ誤りは防げるでしょうか？",
+   "セグメントの定義とルールを 1 か所に書ける仕組みはどれですか？"
+  ]
+ },
+ "SAP-C03-021": {
+  "axis": "送信を集約しつつ VPC 間遮断と AZ 耐障害を保てるか",
+  "reqs": [
+   "出口の集約",
+   "VPC 間遮断",
+   "AZ 障害耐性"
+  ],
+  "choices": [
+   {
+    "label": "VPC ピアリングで NAT 共有",
+    "cells": [
+     "経由できない",
+     "SG で遮断",
+     "1 VPC に集約"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "vpcpeer",
+      "label": "VPC ピアリング"
+     },
+     {
+      "id": "nat",
+      "svc": "natgw",
+      "label": "集約 NAT"
+     },
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     }
+    ],
+    "edges": [
+     {
+      "from": "wl",
+      "to": "tgw",
+      "label": "デフォルト",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "nat",
+      "label": "推移不可",
+      "style": "dashed"
+     },
+     {
+      "from": "nat",
+      "to": "net",
+      "label": "送信",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ng",
+      "text": "NAT を経由できない"
+     }
+    ],
+    "cross": [
+     "tgw>nat"
+    ]
+   },
+   {
+    "label": "エグレス VPC と各 AZ の NAT",
+    "cells": [
+     "エグレスに集約",
+     "経路を伝播させず",
+     "各 AZ に配置"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "nat",
+      "svc": "natgw",
+      "label": "各 AZ の NAT"
+     },
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     }
+    ],
+    "edges": [
+     {
+      "from": "wl",
+      "to": "tgw",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "nat",
+      "label": "デフォルト",
+      "style": "solid"
+     },
+     {
+      "from": "nat",
+      "to": "net",
+      "label": "送信",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ok",
+      "text": "VPC 間の経路なし"
+     },
+     {
+      "at": "nat",
+      "tone": "ok",
+      "text": "AZ 障害でも継続"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "エグレス VPC と NAT 1 つ",
+    "cells": [
+     "エグレスに集約",
+     "経路を伝播させず",
+     "ゾーン障害で停止"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "nat",
+      "svc": "natgw",
+      "label": "NAT 1 つ"
+     },
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     }
+    ],
+    "edges": [
+     {
+      "from": "wl",
+      "to": "tgw",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "nat",
+      "label": "デフォルト",
+      "style": "solid"
+     },
+     {
+      "from": "nat",
+      "to": "net",
+      "label": "送信",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "nat",
+      "tone": "ng",
+      "text": "AZ 障害で送信が全停止"
+     }
+    ],
+    "cross": [
+     "nat"
+    ]
+   },
+   {
+    "label": "各 VPC に IGW と公開 IP",
+    "cells": [
+     "集約できない",
+     "NACL と SG",
+     "VPC ごとに送信"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "wl",
+      "svc": "vpc",
+      "label": "ワークロード VPC"
+     },
+     {
+      "id": "igw",
+      "svc": "igw",
+      "label": "各 VPC の IGW"
+     },
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     }
+    ],
+    "edges": [
+     {
+      "from": "wl",
+      "to": "igw",
+      "label": "パブリック IP",
+      "style": "solid"
+     },
+     {
+      "from": "igw",
+      "to": "net",
+      "label": "直接送信",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "igw",
+      "tone": "ng",
+      "text": "出口を集約できない"
+     },
+     {
+      "at": "wl",
+      "tone": "ng",
+      "text": "攻撃を受ける範囲が拡大"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "ピアリング先の NAT ゲートウェイを経由して外へ出られるでしょうか？",
+   "NAT ゲートウェイが冗長化される範囲はどこまでですか？",
+   "ワークロード VPC どうしが互いの経路を持たない設定になっていますか？"
+  ]
+ },
+ "SAP-C03-022": {
+  "axis": "アカウントを分けたままネットワークを集中管理できるか",
+  "reqs": [
+   "アカウント分離",
+   "NW 一元管理",
+   "VPC 数と費用"
+  ],
+  "choices": [
+   {
+    "label": "アカウントごとに VPC",
+    "cells": [
+     "分離できる",
+     "配布と SCP",
+     "数と費用が増える"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "nw",
+      "svc": "user",
+      "label": "ネットワークチーム"
+     },
+     {
+      "id": "cfn",
+      "svc": "cfn",
+      "label": "StackSets"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "アカウント別 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     }
+    ],
+    "edges": [
+     {
+      "from": "nw",
+      "to": "cfn",
+      "label": "管理",
+      "style": "solid"
+     },
+     {
+      "from": "cfn",
+      "to": "vpc",
+      "label": "ルート表配布",
+      "style": "solid"
+     },
+     {
+      "from": "vpc",
+      "to": "tgw",
+      "label": "個別アタッチ",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "vpc",
+      "tone": "ng",
+      "text": "VPC と接続費用が増加"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "VPC 共有",
+    "cells": [
+     "請求は参加者側",
+     "所有者が管理",
+     "VPC を集約"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "nw",
+      "svc": "user",
+      "label": "ネットワークチーム"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "共有 VPC"
+     },
+     {
+      "id": "ram",
+      "svc": "ram",
+      "label": "RAM"
+     },
+     {
+      "id": "team",
+      "svc": null,
+      "label": "チームのアカウント"
+     }
+    ],
+    "edges": [
+     {
+      "from": "nw",
+      "to": "vpc",
+      "label": "一元管理",
+      "style": "solid"
+     },
+     {
+      "from": "vpc",
+      "to": "ram",
+      "label": "サブネット",
+      "style": "solid"
+     },
+     {
+      "from": "ram",
+      "to": "team",
+      "label": "共有",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "team",
+      "tone": "ok",
+      "text": "リソースと請求は各自"
+     },
+     {
+      "at": "vpc",
+      "tone": "ok",
+      "text": "ルート表は変更不可"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "1 つのアカウントに集約",
+    "cells": [
+     "境界が弱まる",
+     "1 アカウント内",
+     "1 アカウント内"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "team",
+      "svc": null,
+      "label": "全チーム"
+     },
+     {
+      "id": "acct",
+      "svc": null,
+      "label": "1 つのアカウント"
+     },
+     {
+      "id": "iam",
+      "svc": "iam",
+      "label": "タグと IAM"
+     },
+     {
+      "id": "ce",
+      "svc": "ce",
+      "label": "コスト確認"
+     }
+    ],
+    "edges": [
+     {
+      "from": "team",
+      "to": "acct",
+      "label": "集約",
+      "style": "solid"
+     },
+     {
+      "from": "acct",
+      "to": "iam",
+      "label": "権限分離",
+      "style": "solid"
+     },
+     {
+      "from": "acct",
+      "to": "ce",
+      "label": "タグで確認",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "acct",
+      "tone": "ng",
+      "text": "請求と権限の境界が弱い"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "各アカウントに IAM ユーザー",
+    "cells": [
+     "分離できる",
+     "長期認証情報が増加",
+     "数は減らない"
+    ],
+    "ok": [
+     true,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "nw",
+      "svc": "user",
+      "label": "ネットワークチーム"
+     },
+     {
+      "id": "usr",
+      "svc": "iam",
+      "label": "IAM ユーザー"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "アカウント別 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     }
+    ],
+    "edges": [
+     {
+      "from": "nw",
+      "to": "usr",
+      "label": "利用",
+      "style": "solid"
+     },
+     {
+      "from": "usr",
+      "to": "vpc",
+      "label": "管理",
+      "style": "solid"
+     },
+     {
+      "from": "vpc",
+      "to": "tgw",
+      "label": "アタッチ",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "usr",
+      "tone": "ng",
+      "text": "長期認証情報が多数"
+     },
+     {
+      "at": "vpc",
+      "tone": "ng",
+      "text": "VPC の数は減らない"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "リソースと請求を各アカウントに残したまま、VPC を共用できますか？",
+   "アプリケーションチームがルートテーブルを変更できない構成でしょうか？"
+  ]
+ },
+ "SAP-C03-023": {
+  "axis": "DNS 設定を 1 つにまとめ全 VPC へ漏れなく適用できるか",
+  "reqs": [
+   "一括適用",
+   "DNS 機能",
+   "費用と手間"
+  ],
+  "choices": [
+   {
+    "label": "インバウンドエンドポイント",
+    "cells": [
+     "一括適用できない",
+     "エンドポイント経由",
+     "VPC 数だけ費用増"
+    ],
+    "ok": [
+     false,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "300 の VPC"
+     },
+     {
+      "id": "mid",
+      "svc": "r53resolver",
+      "label": "インバウンド EP"
+     },
+     {
+      "id": "nw",
+      "svc": null,
+      "label": "DNS サーバー"
+     }
+    ],
+    "edges": [
+     {
+      "from": "vpc",
+      "to": "mid",
+      "label": "問い合わせ",
+      "style": "solid"
+     },
+     {
+      "from": "mid",
+      "to": "nw",
+      "label": "集約",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mid",
+      "tone": "ng",
+      "text": "オンプレ受付用の機能"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "hosts ファイルを配布",
+    "cells": [
+     "インスタンスごと",
+     "転送と保護が不可",
+     "設定漏れが増える"
+    ],
+    "ok": [
+     false,
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "nw",
+      "svc": "ssm",
+      "label": "定期配布"
+     },
+     {
+      "id": "mid",
+      "svc": null,
+      "label": "hosts ファイル"
+     },
+     {
+      "id": "vpc",
+      "svc": "ec2",
+      "label": "全インスタンス"
+     }
+    ],
+    "edges": [
+     {
+      "from": "nw",
+      "to": "mid",
+      "label": "定期配布",
+      "style": "solid"
+     },
+     {
+      "from": "mid",
+      "to": "vpc",
+      "label": "書き込み",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "mid",
+      "tone": "ng",
+      "text": "転送と Firewall 不可"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "DHCP と DNS 解決の無効化",
+    "cells": [
+     "サーバーに集約",
+     "名前解決が失敗",
+     "サーバーで管理"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "mid",
+      "svc": null,
+      "label": "DHCP オプション"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "DNS 解決が無効"
+     },
+     {
+      "id": "nw",
+      "svc": null,
+      "label": "DNS サーバー"
+     }
+    ],
+    "edges": [
+     {
+      "from": "mid",
+      "to": "vpc",
+      "label": "サーバー指定",
+      "style": "solid"
+     },
+     {
+      "from": "vpc",
+      "to": "nw",
+      "label": "名前解決",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "vpc",
+      "tone": "ng",
+      "text": "Resolver が使えない"
+     }
+    ],
+    "cross": [
+     "vpc"
+    ]
+   },
+   {
+    "label": "Route 53 Profiles",
+    "cells": [
+     "関連付けで適用",
+     "3 つの設定を集約",
+     "変更が全体に反映"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "nw",
+      "svc": "route53",
+      "label": "プロファイル"
+     },
+     {
+      "id": "mid",
+      "svc": "ram",
+      "label": "RAM"
+     },
+     {
+      "id": "vpc",
+      "svc": "vpc",
+      "label": "300 の VPC"
+     }
+    ],
+    "edges": [
+     {
+      "from": "nw",
+      "to": "mid",
+      "label": "共有",
+      "style": "solid"
+     },
+     {
+      "from": "mid",
+      "to": "vpc",
+      "label": "関連付け",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "nw",
+      "tone": "ok",
+      "text": "3 つの設定を一括適用"
+     },
+     {
+      "at": "vpc",
+      "tone": "ok",
+      "text": "変更は全 VPC に反映"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "3 種類の DNS 設定を 1 つのまとまりとして扱える機能はどれですか？",
+   "VPC の DNS 解決を止めると、何の名前が引けなくなるでしょうか？"
+  ]
+ },
+ "SAP-C03-024": {
+  "axis": "IP を変えず重複 CIDR から社内 API へ届かせられるか",
+  "reqs": [
+   "重複の解消",
+   "IP 変更なし",
+   "非公開"
+  ],
+  "choices": [
+   {
+    "label": "重複 CIDR をそのまま伝播",
+    "cells": [
+     "経路が競合",
+     "変更なし",
+     "TGW 経由"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "sub",
+      "svc": "vpc",
+      "label": "子会社 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "api",
+      "svc": "vpc",
+      "label": "共有サービス API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "sub",
+      "to": "tgw",
+      "label": "重複を伝播",
+      "style": "dashed"
+     },
+     {
+      "from": "tgw",
+      "to": "api",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ng",
+      "text": "経路が競合し転送不定"
+     }
+    ],
+    "cross": [
+     "sub>tgw"
+    ]
+   },
+   {
+    "label": "プライベート NAT ゲートウェイ",
+    "cells": [
+     "送信元を変換",
+     "変更なし",
+     "TGW 経由"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "sub",
+      "svc": "vpc",
+      "label": "子会社 VPC"
+     },
+     {
+      "id": "nat",
+      "svc": "natgw",
+      "label": "プライベート NAT"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "api",
+      "svc": "vpc",
+      "label": "共有サービス API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "sub",
+      "to": "nat",
+      "label": "API 宛て",
+      "style": "solid"
+     },
+     {
+      "from": "nat",
+      "to": "tgw",
+      "label": "送信元変換",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "api",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "nat",
+      "tone": "ok",
+      "text": "重複しない IP に変換"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "VPC ピアリングと /24 ルート",
+    "cells": [
+     "作成できない",
+     "変更なし",
+     "プライベート接続"
+    ],
+    "ok": [
+     false,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "sub",
+      "svc": "vpc",
+      "label": "子会社 VPC"
+     },
+     {
+      "id": "tgw",
+      "svc": "vpcpeer",
+      "label": "VPC ピアリング"
+     },
+     {
+      "id": "api",
+      "svc": "vpc",
+      "label": "共有サービス API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "sub",
+      "to": "tgw",
+      "label": "/24 ルート",
+      "style": "dashed"
+     },
+     {
+      "from": "tgw",
+      "to": "api",
+      "label": "接続不可",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ng",
+      "text": "重複 CIDR で作成不可"
+     }
+    ],
+    "cross": [
+     "tgw"
+    ]
+   },
+   {
+    "label": "パブリック IP で公開 API",
+    "cells": [
+     "インターネット経由",
+     "パブリック IP 付与",
+     "公開が必要"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "sub",
+      "svc": "vpc",
+      "label": "子会社 VPC"
+     },
+     {
+      "id": "net",
+      "svc": "internet",
+      "label": "インターネット"
+     },
+     {
+      "id": "alb",
+      "svc": "alb",
+      "label": "ALB"
+     },
+     {
+      "id": "api",
+      "svc": "vpc",
+      "label": "共有サービス API"
+     }
+    ],
+    "edges": [
+     {
+      "from": "sub",
+      "to": "net",
+      "label": "パブリック IP",
+      "style": "solid"
+     },
+     {
+      "from": "net",
+      "to": "alb",
+      "label": "EIP を許可",
+      "style": "solid"
+     },
+     {
+      "from": "alb",
+      "to": "api",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "alb",
+      "tone": "ng",
+      "text": "社内 API を公開する"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "重複する範囲を経路としてそのまま載せると、何が起きるでしょうか？",
+   "通信が子会社側からだけ始まる点は、どの方法に合いますか？"
+  ]
+ },
+ "SAP-C03-025": {
+  "axis": "TGW 経由の通信に必要な 2 か所の経路を見分けられるか",
+  "reqs": [
+   "TGW の経路",
+   "サブネット経路"
+  ],
+  "choices": [
+   {
+    "label": "IGW が未アタッチ",
+    "cells": [
+     "関係しない",
+     "関係しない"
+    ],
+    "ok": [
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": "ec2",
+      "label": "共有サービス側"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "dst",
+      "svc": "ec2",
+      "label": "新 VPC 側"
+     },
+     {
+      "id": "igw",
+      "svc": "igw",
+      "label": "IGW なし"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "tgw",
+      "label": "IPv4",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "dst",
+      "label": "IPv4",
+      "style": "solid"
+     },
+     {
+      "from": "igw",
+      "to": "dst",
+      "label": "無関係",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "igw",
+      "tone": "ng",
+      "text": "VPC 間通信には無関係"
+     }
+    ],
+    "cross": [
+     "igw"
+    ]
+   },
+   {
+    "label": "IPv6 が未設定",
+    "cells": [
+     "関係しない",
+     "関係しない"
+    ],
+    "ok": [
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": "ec2",
+      "label": "共有サービス側"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "dst",
+      "svc": "ec2",
+      "label": "新 VPC 側"
+     },
+     {
+      "id": "v6",
+      "svc": null,
+      "label": "IPv6 未設定"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "tgw",
+      "label": "IPv4",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "dst",
+      "label": "IPv4",
+      "style": "solid"
+     },
+     {
+      "from": "v6",
+      "to": "tgw",
+      "label": "無関係",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "v6",
+      "tone": "ng",
+      "text": "IPv4 通信には無関係"
+     }
+    ],
+    "cross": [
+     "v6"
+    ]
+   },
+   {
+    "label": "TGW ルート表への伝播漏れ",
+    "cells": [
+     "宛先の経路がない",
+     "対象外"
+    ],
+    "ok": [
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": "ec2",
+      "label": "共有サービス側"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "共有用ルート表"
+     },
+     {
+      "id": "dst",
+      "svc": "ec2",
+      "label": "新 VPC 側"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "tgw",
+      "label": "関連付け済み",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "dst",
+      "label": "伝播なし",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "tgw",
+      "tone": "ok",
+      "text": "伝播か静的ルートが必要"
+     }
+    ],
+    "cross": [
+     "tgw>dst"
+    ]
+   },
+   {
+    "label": "DNS ホスト名が無効",
+    "cells": [
+     "関係しない",
+     "関係しない"
+    ],
+    "ok": [
+     false,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": "ec2",
+      "label": "共有サービス側"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "dst",
+      "svc": "ec2",
+      "label": "新 VPC 側"
+     },
+     {
+      "id": "dns",
+      "svc": null,
+      "label": "DNS ホスト名"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "tgw",
+      "label": "IPv4",
+      "style": "solid"
+     },
+     {
+      "from": "tgw",
+      "to": "dst",
+      "label": "IPv4",
+      "style": "solid"
+     },
+     {
+      "from": "dns",
+      "to": "tgw",
+      "label": "無関係",
+      "style": "dashed"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "dns",
+      "tone": "ng",
+      "text": "IP 転送に影響しない"
+     }
+    ],
+    "cross": [
+     "dns"
+    ]
+   },
+   {
+    "label": "サブネットのルート不足",
+    "cells": [
+     "対象外",
+     "TGW 向けがない"
+    ],
+    "ok": [
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "src",
+      "svc": "ec2",
+      "label": "共有サービス側"
+     },
+     {
+      "id": "rt",
+      "svc": null,
+      "label": "サブネットのルート表"
+     },
+     {
+      "id": "tgw",
+      "svc": "tgw",
+      "label": "Transit GW"
+     },
+     {
+      "id": "dst",
+      "svc": "ec2",
+      "label": "新 VPC 側"
+     }
+    ],
+    "edges": [
+     {
+      "from": "src",
+      "to": "rt",
+      "label": "送信",
+      "style": "solid"
+     },
+     {
+      "from": "rt",
+      "to": "tgw",
+      "label": "ルートなし",
+      "style": "dashed"
+     },
+     {
+      "from": "tgw",
+      "to": "dst",
+      "label": "転送",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "rt",
+      "tone": "ok",
+      "text": "TGW 向けルートが必要"
+     }
+    ],
+    "cross": [
+     "rt>tgw"
+    ]
+   }
+  ],
+  "review": [
+   "自動の伝播を無効にしている場合、宛先の経路は誰が登録しますか？",
+   "VPC のサブネット側には、相手の CIDR へのルートがありますか？",
+   "IP アドレスで行うプライベートな通信に、関係する設定はどれでしょうか？"
+  ]
+ },
+ "SAP-C03-026": {
+  "axis": "ロケーション障害とデバイス障害が重なっても専用線を保てるか",
+  "reqs": [
+   "ロケーション障害",
+   "重なる障害",
+   "専用線のみ"
+  ],
+  "choices": [
+   {
+    "label": "同じロケーションで LAG",
+    "cells": [
+     "全接続が同時に停止",
+     "耐えられない",
+     "専用線"
+    ],
+    "ok": [
+     false,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "dc",
+      "svc": "onprem",
+      "label": "データセンター"
+     },
+     {
+      "id": "l1",
+      "svc": "dx",
+      "label": "ロケーション A 2 本"
+     },
+     {
+      "id": "aws",
+      "svc": "vpc",
+      "label": "基幹システム"
+     }
+    ],
+    "edges": [
+     {
+      "from": "dc",
+      "to": "l1",
+      "label": "LAG",
+      "style": "solid"
+     },
+     {
+      "from": "l1",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "l1",
+      "tone": "ng",
+      "text": "ロケーション停止で全断"
+     }
+    ],
+    "cross": [
+     "l1"
+    ]
+   },
+   {
+    "label": "VPN をバックアップに追加",
+    "cells": [
+     "VPN へ切替",
+     "VPN へ切替",
+     "インターネット経由"
+    ],
+    "ok": [
+     true,
+     true,
+     false
+    ],
+    "nodes": [
+     {
+      "id": "dc",
+      "svc": "onprem",
+      "label": "データセンター"
+     },
+     {
+      "id": "l1",
+      "svc": "dx",
+      "label": "ロケーション A 1 本"
+     },
+     {
+      "id": "vpn",
+      "svc": "vpn",
+      "label": "バックアップ VPN"
+     },
+     {
+      "id": "aws",
+      "svc": "vpc",
+      "label": "基幹システム"
+     }
+    ],
+    "edges": [
+     {
+      "from": "dc",
+      "to": "l1",
+      "label": "優先",
+      "style": "solid"
+     },
+     {
+      "from": "l1",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "dc",
+      "to": "vpn",
+      "label": "障害時",
+      "style": "dashed"
+     },
+     {
+      "from": "vpn",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "vpn",
+      "tone": "ng",
+      "text": "インターネット経由になる"
+     }
+    ],
+    "cross": [
+     "dc>vpn"
+    ]
+   },
+   {
+    "label": "高い回復性モデル",
+    "cells": [
+     "耐える",
+     "残り 1 本で喪失",
+     "専用線"
+    ],
+    "ok": [
+     true,
+     false,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "dc",
+      "svc": "onprem",
+      "label": "データセンター"
+     },
+     {
+      "id": "l1",
+      "svc": "dx",
+      "label": "ロケーション A 1 本"
+     },
+     {
+      "id": "l2",
+      "svc": "dx",
+      "label": "ロケーション B 1 本"
+     },
+     {
+      "id": "aws",
+      "svc": "vpc",
+      "label": "基幹システム"
+     }
+    ],
+    "edges": [
+     {
+      "from": "dc",
+      "to": "l1",
+      "label": "BGP",
+      "style": "solid"
+     },
+     {
+      "from": "dc",
+      "to": "l2",
+      "label": "BGP",
+      "style": "solid"
+     },
+     {
+      "from": "l1",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "l2",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "l2",
+      "tone": "ng",
+      "text": "残り 1 本の故障で断"
+     }
+    ],
+    "cross": []
+   },
+   {
+    "label": "最大の回復性モデル",
+    "cells": [
+     "耐える",
+     "接続を維持",
+     "専用線"
+    ],
+    "ok": [
+     true,
+     true,
+     true
+    ],
+    "nodes": [
+     {
+      "id": "dc",
+      "svc": "onprem",
+      "label": "データセンター"
+     },
+     {
+      "id": "l1",
+      "svc": "dx",
+      "label": "ロケーション A 2 本"
+     },
+     {
+      "id": "l2",
+      "svc": "dx",
+      "label": "ロケーション B 2 本"
+     },
+     {
+      "id": "aws",
+      "svc": "vpc",
+      "label": "基幹システム"
+     }
+    ],
+    "edges": [
+     {
+      "from": "dc",
+      "to": "l1",
+      "label": "BGP",
+      "style": "solid"
+     },
+     {
+      "from": "dc",
+      "to": "l2",
+      "label": "BGP",
+      "style": "solid"
+     },
+     {
+      "from": "l1",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     },
+     {
+      "from": "l2",
+      "to": "aws",
+      "label": "接続",
+      "style": "solid"
+     }
+    ],
+    "callouts": [
+     {
+      "at": "l1",
+      "tone": "ok",
+      "text": "別デバイスで 2 本ずつ"
+     },
+     {
+      "at": "l2",
+      "tone": "ok",
+      "text": "障害が重なっても維持"
+     }
+    ],
+    "cross": []
+   }
+  ],
+  "review": [
+   "ロケーション全体が止まったとき、残る接続は何本でしょうか？",
+   "残った側でさらに 1 台が故障しても、通信は続きますか？",
+   "切り替え先がインターネットを通る構成は許されていますか？"
+  ]
+ }
+}

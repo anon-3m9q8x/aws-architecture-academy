@@ -49,8 +49,10 @@ function table(q, x, order, L, sel) {
     const tr = el("tr", q.choices[i].correct ? "is-correct" : sel.has(i) ? "is-chosen" : "");
     tr.append(rowHead(q, i, c.label, L, sel));
     c.cells.forEach((cell, k) => {
-      const td = el("td", c.ok[k] ? "ok" : "ng");
-      td.append(el("i", "", c.ok[k] ? "○" : "×"), document.createTextNode(" " + cell));
+      // 「指摘なし」= 解説に評価が無い要件、「別の正解で対応」= 複数選択でほかの正解が受け持つ要件 → ○× を付けない
+      const na = /指摘なし|別の正解/.test(cell);
+      const td = el("td", na ? "na" : c.ok[k] ? "ok" : "ng");
+      td.append(el("i", "", na ? "—" : c.ok[k] ? "○" : "×"), document.createTextNode(" " + cell));
       tr.append(td);
     });
     tb.append(tr);
