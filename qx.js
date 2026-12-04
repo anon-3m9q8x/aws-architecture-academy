@@ -50,7 +50,7 @@ function table(q, x, order, L, sel) {
     tr.append(rowHead(q, i, c.label, L, sel));
     c.cells.forEach((cell, k) => {
       // 「指摘なし」= 解説に評価が無い要件、「別の正解で対応」= 複数選択でほかの正解が受け持つ要件 → ○× を付けない
-      const na = /指摘なし|別の正解/.test(cell);
+      const na = /指摘なし|言及なし|別の正解/.test(cell);
       const td = el("td", na ? "na" : c.ok[k] ? "ok" : "ng");
       td.append(el("i", "", na ? "—" : c.ok[k] ? "○" : "×"), document.createTextNode(" " + cell));
       tr.append(td);
