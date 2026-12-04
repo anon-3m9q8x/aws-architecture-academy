@@ -2,9 +2,9 @@
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
 import { SERVICES, byId, relsOf, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
-import "./practice.js?v=20261204t";
+import "./practice.js?v=20261204u";
 import "./home.js?v=20261201k";
-import "./explorer.js?v=20261204t";
+import "./explorer.js?v=20261204u";
 import "./command-lab.js?v=20261201k";
 import { buildStats, refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261201p";

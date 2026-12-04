@@ -1,8 +1,8 @@
-// 用語集: 問題文・選択肢・解説に出てくる専門用語(LLM-as-a-judge、RAG、RPO など)の詳しい解説。
+// 詳細解説(旧称: 用語集): 問題文・選択肢・解説に出てくる専門用語(LLM-as-a-judge、RAG、RPO など)の詳しい解説。
 // データ: data/glossary-data.js = [{ id, term, aliases, cat, short, body, example, exam, parts, services }]
 // ・findTerms(text) で文章中の用語を見つけ、termify() で用語をクリックできるボタンにする(資格問題演習で使用)
 // ・openTerm(id) で解説のダイアログを開く(構成要素の用語・関係するサービスへ移動できる)
-// ・renderGlossary(box) で図鑑の「用語集」タブを描く
+// ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
 import DATA from "./data/glossary-data.js?v=20261204t";
 import MARKS from "./data/glossary-marks.js?v=20261204t";
 import { byId as svcById } from "./services.js";
@@ -47,7 +47,7 @@ export function termButton(id, label) {
   const b = el("button", "term-link", label);
   b.type = "button";
   b.dataset.term = id;
-  b.title = `用語：${termById.get(id)?.short || ""}`;
+  b.title = `詳細解説：${termById.get(id)?.short || ""}`;
   return b;
 }
 /** 文章を、用語をボタンにして parent に追加する。seen に入っている用語は 2 回目以降ボタンにしない */
@@ -89,6 +89,7 @@ export function openTerm(id, push = true) {
   if (!t) return;
   if (!dlg) {
     dlg = el("dialog", "term-dialog");
+    dlg.setAttribute("aria-label", "詳細解説");
     dlg.addEventListener("click", (e) => {
       if (e.target === dlg) dlg.close();
       const b = e.target.closest("[data-term]");
@@ -110,7 +111,7 @@ export function openTerm(id, push = true) {
     back.type = "button";
     head.append(back);
   }
-  head.append(el("span", "term-cat", t.cat || "用語"));
+  head.append(el("span", "term-kind", "詳細解説"), el("span", "term-cat", t.cat || "用語"));
   const x = el("button", "term-x", "×");
   x.type = "button";
   x.setAttribute("aria-label", "閉じる");
@@ -188,7 +189,7 @@ document.addEventListener("click", (e) => {
   openTerm(b.dataset.term);
 }, true);
 
-/* ---------- 図鑑の「用語集」タブ ---------- */
+/* ---------- 図鑑の「詳細解説」タブ ---------- */
 const CAT_ORDER = ["生成AI", "機械学習", "ネットワーク", "セキュリティ", "可用性・信頼性", "データ・分析", "開発・運用", "アーキテクチャ", "ビジネス・ガバナンス"];
 let gq = "", gcat = "all";
 export function renderGlossary(box) {

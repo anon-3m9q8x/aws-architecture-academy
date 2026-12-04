@@ -1,5 +1,5 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
-import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261204t";
+import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261204u";
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
@@ -47,7 +47,7 @@ const ht = el("div");
 ht.append(el("h1", "sr-only", "サービス図鑑"));
 const modeSeg = el("div", "seg ex-mode");
 modeSeg.setAttribute("role", "tablist");
-for (const [v, t] of [["list", "サービス一覧"], ["compare", `類似サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `用語集 ${TERMS.length}`]]) {
+for (const [v, t] of [["list", "サービス一覧"], ["compare", `類似サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `詳細解説 ${TERMS.length}`]]) {
   // 末尾の件数は <small> に分けて、数字だけ大きく見せられるようにする
   const [, lab, num] = t.match(/^(.*?)(?: (\d+))?$/);
   const b = el("button", "seg-btn", lab);
@@ -152,7 +152,7 @@ function renderList() {
   cmpGrid.hidden = mode !== "compare";
   glossGrid.hidden = mode !== "terms";
   if (mode === "terms") {
-    countLine.textContent = `問題文や解説に出てくる専門用語 ${TERMS.length} 語。クリックすると、詳しい解説・構成する用語・関係するサービスを表示します。演習中も、点線の付いた用語をクリックすると同じ解説が開きます。`;
+    countLine.textContent = `詳細解説：問題文や解説に出てくる専門用語 ${TERMS.length} 語。クリックすると、画面の前面に詳しい解説・構成する用語・関係するサービスを表示します。演習中も、点線の付いた用語をクリックすると同じ詳細解説が開きます。`;
     if (!glossGrid.childElementCount) renderGlossary(glossGrid);
     return;
   }
