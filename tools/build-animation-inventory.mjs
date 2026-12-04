@@ -1,4 +1,4 @@
-// サービス図鑑の全項目とレビュー済みシナリオ(data/scenes)を突き合わせ、docs/animation-inventory.csv を作る。
+// サービス図鑑の全項目とレビュー済みシナリオ(data/scenes)を突き合わせ、docs/reports/animation-inventory.csv を作る。
 // 使い方: node tools/build-animation-inventory.mjs   (集計を標準出力に表示)
 // status: complete = そのサービスが主役(services 先頭)の教材がある / partial = 関連サービスとして登場するだけ
 //         reference_only = 専用教材なし(参考図のみ) / exempt = 教材化の対象外(理由を reason に記載)
@@ -35,7 +35,7 @@ const rows = SERVICES.map((s) => {
   return [s.id, s.name, s.cat || "", `#services/${s.id}`, rel.map((x) => x.id).join(" "), pri.map((x) => x.id).join(" "), "", status, reason, "", "",
     pri.flatMap((x) => (x.sources || []).map((y) => y.url)).join(" "), pri.map((x) => x.reviewed).filter(Boolean).sort().pop() || "", sha, pri.length ? (ok ? "pass" : "fail") : ""].map(esc).join(",");
 });
-writeFileSync(join(root, "docs", "animation-inventory.csv"), "﻿" + head.join(",") + "\n" + rows.join("\n") + "\n");
+writeFileSync(join(root, "docs", "reports", "animation-inventory.csv"), "﻿" + head.join(",") + "\n" + rows.join("\n") + "\n");
 const target = SERVICES.length - (count.exempt || 0);
 console.log(`サービス ${SERVICES.length} 件 / 対象 ${target} 件 / シナリオ ${scenes.length} 本`);
 console.log(Object.entries(count).map(([k, v]) => `${k}: ${v}`).join(" / "));

@@ -2,7 +2,7 @@
 
 - 基準コミット: `16c680c`(登録済み 23 本)
 - 追加: 55 本(CloudTrail 4 本、仕様書 6 章の横展開候補 P1 37 本・P2 14 本)。合計 78 本
-- 棚卸し表: `docs/animation-inventory.csv`(`node tools/build-animation-inventory.mjs` で再生成)
+- 棚卸し表: `docs/reports/animation-inventory.csv`(`node tools/build-animation-inventory.mjs` で再生成)
 - 登録: `node tools/register-scenes.mjs <版>`(検査に合格した教材だけを index.js に追加)
 
 ## 集計(図鑑 264 項目、対象外 3 件 = user / internet / onprem)

@@ -2,7 +2,7 @@ import subprocess
 from pathlib import Path
 import json
 from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parents[1]
+root=Path(__file__).resolve().parents[2]
 qs=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {questions} from './data/questions.js';console.log(JSON.stringify(questions))"],cwd=root,text=True))
 assert len(qs)==60 and len({q['id'] for q in qs})==60
 assert sum(q['selectCount']>1 for q in qs)>=8
@@ -55,9 +55,9 @@ with sync_playwright() as p:
    for route in ['home','services','practice','animation','roadmap','progress','notebook','connections','favorites']:
     page.goto('http://127.0.0.1:3300/#'+route)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,theme,route)
-   page.goto('http://127.0.0.1:3300/#home');page.screenshot(path=str(root/f'docs/studyhub-{width}-{theme}.png'),full_page=True)
+   page.goto('http://127.0.0.1:3300/#home');page.screenshot(path=str(root/f'docs/screenshots/studyhub-{width}-{theme}.png'),full_page=True)
  page.locator('[data-page=practice]').click();page.locator('#quiz-start').click()
- page.set_viewport_size({'width':375,'height':812});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.screenshot(path=str(root/'docs/studyhub-practice-mobile.png'),full_page=True)
+ page.set_viewport_size({'width':375,'height':812});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.screenshot(path=str(root/'docs/screenshots/studyhub-practice-mobile.png'),full_page=True)
  page.locator('#theme-system').click();page.emulate_media(color_scheme='dark');page.wait_for_function("document.documentElement.dataset.theme==='dark'");page.emulate_media(color_scheme='light');page.wait_for_function("document.documentElement.dataset.theme==='light'")
  assert not errors,errors
  browser.close()

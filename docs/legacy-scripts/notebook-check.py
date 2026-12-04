@@ -1,7 +1,7 @@
 from pathlib import Path
 import json,subprocess,tempfile
 from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parents[1];data=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {notebook} from './data/notebook.js';console.log(JSON.stringify(notebook))"],cwd=root,text=True));ids={s['id'] for s in data['services']};assert len(ids)==107;assert len(data['edges'])==269;assert len(data['comparisons'])==67
+root=Path(__file__).resolve().parents[2];data=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {notebook} from './data/notebook.js';console.log(JSON.stringify(notebook))"],cwd=root,text=True));ids={s['id'] for s in data['services']};assert len(ids)==107;assert len(data['edges'])==269;assert len(data['comparisons'])==67
 for e in data['edges']:assert e['from'] in ids and e['to'] in ids
 scenes=json.loads((root/'data/scenes.json').read_text())['scenes'];assert len(scenes)==13 and len({s['id'] for s in scenes})==13
 for s in scenes:
@@ -37,7 +37,7 @@ with sync_playwright() as p:
    for route in ['home','notebook/ec2','connections','favorites','practice','animation']:
     page.goto('http://127.0.0.1:3300/#'+route)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,theme,route)
-   page.goto('http://127.0.0.1:3300/#home');page.screenshot(path=str(root/f'docs/studyhub-{width}-{theme}.png'),full_page=True)
+   page.goto('http://127.0.0.1:3300/#home');page.screenshot(path=str(root/f'docs/screenshots/studyhub-{width}-{theme}.png'),full_page=True)
  assert not errors,errors
  b.close()
 print('PASS: 107 unique notes,269 valid relations,67 comparisons,13 scene reference integrity; memo/favorites/completion persistence, export/import merge/error handling, literal HTML safety, global search, relationship search, all13 player controls, responsive themes; no JS errors.')
