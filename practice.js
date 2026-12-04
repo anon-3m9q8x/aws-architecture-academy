@@ -4,7 +4,7 @@ import { serviceQuestions } from "./data/service-questions.js";
 import { expertQuestions } from "./data/expert-questions.js?v=20261202a";
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termify } from "./glossary.js?v=20261128a";
+import { findTerms, termButton, termify } from "./glossary.js?v=20261204t";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
 const retired = (e) => { if (!e?.retire) return false; const d = new Date(); return e.retire < `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
