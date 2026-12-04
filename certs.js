@@ -1,7 +1,7 @@
 // 資格ガイド(#certs): AWS 認定の各資格の方向性(どんな役割に向けた資格か)と意義(取ると何を示せるか)をまとめる。
 // 対象者の経験の目安は各試験ガイドの「対象となる受験者」と照合した(CHECKED の時点)。試験の一覧と分野は data/exams.js。
-import { EXAMS, LEVELS } from "./data/exams.js";
-import { goalCodes, haveCodes } from "./goal.js?v=20261117c";
+import { EXAMS, LEVELS, examByCode } from "./data/exams.js";
+import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const CHECKED = "2026-12-04";
 const $ = (id) => document.getElementById(id);
@@ -129,6 +129,86 @@ function card(e, goals, have) {
   </article>`;
 }
 
+// 上位の試験に合格すると更新される資格(公式「再認定」ページ)。キー = 更新される資格、値 = 更新に使える上位の試験
+const RENEWED_BY = {
+  "CLF-C02": ["SAA-C03", "SOA-C03", "DEA-C01", "DVA-C03", "MLA-C02", "SAP-C03", "DOP-C02", "AIP-C01"],
+  "AIF-C01": ["MLA-C02", "AIP-C01"],
+  "SAA-C03": ["SAP-C03"],
+  "DVA-C03": ["DOP-C02"],
+  "SOA-C03": ["DOP-C02"],
+  "DEA-C01": ["AIP-C01"],
+  "MLA-C02": ["AIP-C01"],
+};
+const LV_RANK = { Foundational: 0, Business: 0, Associate: 1, Professional: 2, Specialty: 2 };
+/** 取得済みの資格(旧版を含む)を、同じ系統の現行の試験コードに置き換える */
+function heldCurrent(have) {
+  const out = new Map(); // 現行コード → 登録した資格コード(旧版ならそのコード)
+  for (const c of have) {
+    const fam = examByCode.get(c)?.family;
+    const cur = EXAMS.find((e) => e.family === fam && !e.retire);
+    if (cur && (!out.has(cur.code) || c === cur.code)) out.set(cur.code, c);
+  }
+  return out;
+}
+/** 取得済みの資格から、次に受けられる資格の候補と理由を作る */
+function options(have) {
+  const held = heldCurrent(have);
+  const map = new Map();
+  const add = (c, kind, text) => {
+    if (held.has(c) || !INFO[c]) return;
+    if (!map.has(c)) map.set(c, { code: c, score: 0, reasons: [], renew: [] });
+    const o = map.get(c);
+    if (kind === "renew") o.renew.push(text);
+    else o.reasons.push(text);
+    o.score += kind === "next" ? 3 : kind === "path" ? 2 : 1;
+  };
+  for (const h of held.keys()) for (const n of INFO[h]?.next || []) add(n, "next", `${held.get(h)} の次の一歩`);
+  for (const [t, cs] of PATHS) {
+    const got = cs.filter((c) => held.has(c)).length;
+    if (!got) continue;
+    const nx = cs.find((c) => !held.has(c));
+    if (nx) add(nx, "path", `「${t}」の道 ${got}/${cs.length}`);
+  }
+  for (const [lower, uppers] of Object.entries(RENEWED_BY)) if (held.has(lower)) for (const u of uppers) if (map.has(u)) add(u, "renew", held.get(lower));
+  const top = Math.max(-1, ...[...held.keys()].map((c) => LV_RANK[examByCode.get(c).level]));
+  const list = [...map.values()].sort((a, b) => b.score - a.score || LV_RANK[examByCode.get(a.code).level] - LV_RANK[examByCode.get(b.code).level]);
+  // まだ手を付けていない分野(同じレベル以上で、候補に出ていないもの)
+  const other = EXAMS.filter((e) => !e.retire && INFO[e.code] && !held.has(e.code) && !map.has(e.code) && LV_RANK[e.level] >= Math.min(top, 1));
+  return { held, list, other, top };
+}
+
+function mine(goals, have) {
+  const { held, list, other, top } = options(have);
+  const full = goals.length >= MAX_GOALS;
+  const goalBtn = (c) => goals.includes(c) ? '<span class="cg-tag goal">🎯 目標に設定済み</span>' : `<button type="button" class="cg-goal" data-goal="${c}" ${full ? `disabled title="目標は ${MAX_GOALS} つまでです"` : ""}>🎯 目標にする</button>`;
+  const row = (o) => {
+    const e = examByCode.get(o.code), i = INFO[o.code];
+    return `<li class="cg-opt lv-${e.level}"><div class="cg-opt-h"><a href="#certs" data-jump="${o.code}" class="cg-opt-code">${o.code}</a><b>${esc(e.name)}</b><small>${LEVEL_INFO[e.level][0]}</small></div>
+      <p class="cg-opt-role">${esc(i.role)} ── ${esc(i.dir)}</p>
+      <p class="cg-opt-why">${o.reasons.map((r) => `<span>${esc(r)}</span>`).join("")}${o.renew.length ? `<span class="renew">合格すると ${o.renew.join("・")} も更新</span>` : ""}</p>
+      <div class="cg-opt-acts">${goalBtn(o.code)}</div></li>`;
+  };
+  const haveChips = have.length ? have.map((c) => `<span class="cg-have-chip" title="${esc(examByCode.get(c)?.name || c)}">✅ ${c}</span>`).join("") : '<span class="cg-none">まだ登録されていません</span>';
+  let body;
+  if (!held.size) {
+    const starts = [["CLF-C02", "クラウドが初めてなら"], ["AIF-C01", "AI・生成 AI から入るなら"], ["SAA-C03", "実務で AWS を触っているなら"], ["AIB-C01", "ビジネス側の立場なら"]];
+    body = `<p class="cg-mine-lead">取得済みの資格を登録すると、そこから進める資格を理由つきで示します。まだない場合は、立場に合わせて次の入口から選べます。</p>
+      <ol class="cg-opts">${starts.map(([c, why]) => row({ code: c, reasons: [why], renew: [] })).join("")}</ol>`;
+  } else {
+    const levelMsg = top >= 2 ? "上級(プロフェッショナル/専門知識)まで取得済みです。別の分野へ広げるか、専門を深める段階です。" : top === 1 ? "アソシエイトを取得済みです。同じ分野の上級に進むか、隣の分野のアソシエイトで幅を広げられます。" : "基礎を取得済みです。実務の役割に合わせてアソシエイトに進むのが次の段階です。";
+    body = `<p class="cg-mine-lead">${levelMsg}</p>
+      <h3>おすすめの次の資格</h3>
+      <ol class="cg-opts">${list.slice(0, 6).map(row).join("")}</ol>
+      ${other.length ? `<details class="cg-other"><summary>そのほかの選択肢(${other.length})</summary><ol class="cg-opts">${other.map((e) => row({ code: e.code, reasons: [LEVEL_INFO[e.level][0] + "・新しい分野"], renew: [] })).join("")}</ol></details>` : ""}`;
+  }
+  return `<section class="cg-mine panel" aria-labelledby="cg-mine-t">
+      <div class="cg-mine-top"><h2 id="cg-mine-t">あなたの次の選択肢</h2><button type="button" class="cg-edit">取得済み・目標を登録/変更</button></div>
+      <p class="cg-have"><b>取得済み</b>${haveChips}</p>
+      ${goals.length ? `<p class="cg-have"><b>目標</b>${goals.map((c) => `<span class="cg-have-chip goal">🎯 ${c}</span>`).join("")}</p>` : ""}
+      ${body}
+    </section>`;
+}
+
 function render() {
   const page = $("certs");
   if (!page) return;
@@ -139,6 +219,7 @@ function render() {
       <h1>資格ガイド</h1>
       <p>AWS 認定 ${list.length} 資格の方向性(どんな役割に向けた資格か)と意義(取ると何を示せるか)をまとめました。経験の目安は各試験ガイドの「対象となる受験者」を元にしています。</p>
     </header>
+    ${mine(goals, have)}
     <section class="cg-paths panel" aria-label="目的別のおすすめの順番">
       <h2>目的別のおすすめの順番</h2>
       <ol>${PATHS.map(([t, cs]) => `<li><b>${t}</b><span>${cs.map((c) => `<a href="#certs" data-jump="${c}">${c}</a>`).join('<i aria-hidden="true">→</i>')}</span></li>`).join("")}</ol>
@@ -151,6 +232,14 @@ function render() {
     }).join("")}
     <section class="cg-common panel"><h2>すべての資格に共通すること</h2><dl>${COMMON.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join("")}</dl></section>
     <p class="cg-src">確認日 ${CHECKED} ・ 出典: ${SOURCES.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(" / ")}。経験の目安は推奨であり受験資格ではありません。受験料と予約は「<a href="#exam">試験の予約・受験料</a>」へ。</p>`;
+  page.querySelector(".cg-edit")?.addEventListener("click", openGoalDialog);
+  page.querySelectorAll("[data-goal]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const cur = goalCodes();
+      if (cur.length >= MAX_GOALS || cur.includes(b.dataset.goal)) return;
+      setGoal({ exams: [...cur, b.dataset.goal], date: goalDate(), have: haveCodes() });
+    }),
+  );
   page.querySelectorAll("[data-jump]").forEach((a) =>
     a.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -165,8 +254,11 @@ function render() {
 }
 
 let dirty = true;
-window.addEventListener("goal-change", () => (dirty = true));
-window.addEventListener("learning-update", () => (dirty = true));
+const onChange = () => {
+  if ($("certs") && !$("certs").hidden) render();
+  else dirty = true;
+};
+window.addEventListener("goal-change", onChange);
 window.addEventListener("route-change", (e) => {
   if (e.detail?.page === "certs" && dirty) {
     dirty = false;

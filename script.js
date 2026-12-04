@@ -10,7 +10,7 @@ import { refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261204a";
 import "./memopad.js?v=20261201k";
 import "./plan.js?v=20261204a";
-import "./certs.js?v=20261204a";
+import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
 const $ = (id) => document.getElementById(id);
