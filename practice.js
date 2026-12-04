@@ -1058,6 +1058,9 @@ function feedback(q) {
   }
   exp.append(el("p", "eyebrow", q.choices.some((c) => c.explanation) ? "ALL CHOICES · 選択肢ごとの理由" : "CHOICES · 選択肢"));
   exp.append(rateSummary(q));
+  // 構成図付きで解くモード: 解説の「選択肢ごとの理由」に、問題文の構成図と選択肢ごとの構成図を出す
+  const fig = scenarioDiagram(q);
+  if (fig) exp.append(fig);
   order.forEach((i) => {
     const choice = q.choices[i];
     const row = el("div", choice.correct ? "explanation is-correct" : s.sel.has(i) ? "explanation is-chosen" : "explanation");
@@ -1070,6 +1073,8 @@ function feedback(q) {
       row.append(why);
     }
     if (!choice.correct) row.append(rateTag(q, i));
+    const cd = choiceDiagram(q, i);
+    if (cd) row.append(cd);
     exp.append(row);
   });
   box.append(exp);
@@ -1173,18 +1178,6 @@ function render() {
   termSeen = new Set();
   if (s.submitted && q.lines?.length) linedText(q.prompt, q.lines, $("quiz-prompt"), false);
   else termify(q.prompt, $("quiz-prompt"), termSeen); // 問題文の専門用語はクリックで解説を開ける
-  // 構成図付きで解くモード: 回答後、問題文の下に構成図を出す
-  let qd = $("quiz-diagram");
-  if (!qd) {
-    qd = el("div", "quiz-diagram");
-    qd.id = "quiz-diagram";
-    $("quiz-prompt").after(qd);
-  }
-  // 構成図は解説のとき(回答後・結果の確認中)だけ表示する
-  const showQd = s.submitted || finished;
-  const fig = showQd ? scenarioDiagram(q) : null;
-  qd.replaceChildren(...(fig ? [fig] : []));
-  qd.hidden = !fig;
   $("quiz-choices").replaceChildren();
   $("quiz-choices").append(el("legend", "", q.selectCount === 1 ? "1つ選んでください" : `${q.selectCount}つ選んでください`));
   orderOf(q, s).forEach((i, pos) => {
@@ -1207,11 +1200,6 @@ function render() {
       if (selections.size === q.selectCount) $("answer-form").requestSubmit();
     });
     label.append(input, el("span", "choice-letter", LETTERS[pos]), el("span", "choice-text", choice.text));
-    const cd = showQd ? choiceDiagram(q, i) : null;
-    if (cd) {
-      label.classList.add("with-diagram");
-      label.append(cd);
-    }
     $("quiz-choices").append(label);
   });
   renderChoiceMarks(q);
