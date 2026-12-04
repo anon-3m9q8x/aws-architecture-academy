@@ -550,25 +550,10 @@ function settingsForm(st) {
   return box;
 }
 
-function summary(st) {
-  const ex = st.ex, t = today();
-  const wrap = el("section", "plan-summary panel");
+/** 受験まで・計画どおりのペース・推定得点率・連続学習 の 4 つの数字 */
+function kpiData(st) {
+  const t = today();
   const left = diffDays(t, plan.end);
-  const head = el("div", "plan-sum-h");
-  const title = el("div");
-  title.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", `${ex.code} ${ex.name}`));
-  const acts = el("div", "plan-sum-acts");
-  const edit = el("button", "goal-btn", "計画を作り直す");
-  edit.type = "button";
-  edit.addEventListener("click", () => {
-    draftOpen = true;
-    render();
-    page.querySelector(".plan-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  acts.append(edit);
-  head.append(title, acts);
-  wrap.append(head);
-  // 期間とフェーズ
   const r = readiness(st);
   const sk = streak(st);
   const study = plan.days.filter((d) => d.ph >= 1 && d.ph <= 4);
@@ -588,7 +573,27 @@ function summary(st) {
   kpi("計画どおりのペース", plannedToDate ? `${Math.round(pace * 100)}%` : "—", `今日までの予定 ${plannedToDate} 問 / 実施 ${actualToDate} 問`, pace >= 1 ? "good" : pace >= 0.7 ? "" : "bad");
   kpi("推定得点率", `${r.pct}%`, `合格目安 ${r.pass}% ・ 解いた問題の正答率 ${st.answeredN ? Math.round((st.correctN / st.answeredN) * 100) : 0}% ・ 実施率 ${r.cover}%`, r.state[0] === "ok" ? "good" : r.state[0] === "low" ? "bad" : "");
   kpi("連続学習", `${sk} 日`, `計画達成 ${doneDays.length} / ${passed.length} 日 ・ 全 ${study.length} 学習日 ${totalQ} 問`);
-  wrap.append(kpis);
+  return { kpis, pace, plannedToDate };
+}
+function summary(st) {
+  const ex = st.ex, t = today();
+  const wrap = el("section", "plan-summary panel");
+  const head = el("div", "plan-sum-h");
+  const title = el("div");
+  title.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", `${ex.code} ${ex.name}`));
+  const acts = el("div", "plan-sum-acts");
+  const edit = el("button", "goal-btn", "計画を作り直す");
+  edit.type = "button";
+  edit.addEventListener("click", () => {
+    draftOpen = true;
+    render();
+    page.querySelector(".plan-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  acts.append(edit);
+  head.append(title, acts);
+  wrap.append(head);
+  // 毎日の記録(カレンダー)。数字のまとめはホームの一番上(renderHome)に出す
+  wrap.append(calendar(st));
   // 計画を満たせなかった日
   const miss = missedDays(st);
   if (miss.length) {
@@ -635,6 +640,7 @@ function summary(st) {
   // 注意
   if (plan.fixed && goalDate() && goalDate() !== plan.end && goalCodes().includes(plan.exam))
     wrap.append(el("p", "plan-warn", `⚠ 取得目標の受験予定日（${mdw(goalDate())}）が計画（${mdw(plan.end)}）と違います。「計画を作り直す」で合わせてください。`));
+  const { pace, plannedToDate } = kpiData(st);
   if (pace < 0.7 && plannedToDate >= 20) wrap.append(el("p", "plan-warn", "⚠ 計画より遅れています。今日の課題を優先するか、「計画を作り直す」で今日からの日程を引き直してください。"));
   return wrap;
 }
@@ -855,12 +861,10 @@ function render() {
   if (selected < plan.days[0].d || selected > plan.end) selected = today();
   page.append(summary(st));
   if (draftOpen) page.append(settingsForm());
-  const grid = el("div", "plan-grid");
-  const main = el("div", "plan-main"), side = el("div", "plan-side");
+  // カレンダーは上のまとめ(summary)に横長で置き、ここは今日のプランから下を 1 列に並べる
+  const main = el("div", "plan-main");
   main.append(dayPanel(st), recordList(selected), domains(st));
-  side.append(calendar(st));
-  grid.append(main, side);
-  page.append(grid);
+  page.append(main);
 }
 
 /* ---------- ホーム最上部: 受験日までの残り日数 ---------- */
@@ -882,6 +886,12 @@ function renderHome() {
     b.type = "button";
     b.addEventListener("click", openGoalDialog);
     box.append(label, b);
+    return;
+  }
+  if (valid) {
+    // 計画があるときは、受験まで・ペース・推定得点率・連続学習の 4 つの数字を出す
+    box.className = "home-countdown home-kpis";
+    box.append(kpiData(analyze(plan.exam)).kpis);
     return;
   }
   const left = diffDays(t, end);

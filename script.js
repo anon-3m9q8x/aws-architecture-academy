@@ -9,7 +9,7 @@ import "./command-lab.js?v=20261201k";
 import { refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261205a";
 import "./memopad.js?v=20261201k";
-import "./plan.js?v=20261204a";
+import "./plan.js?v=20261205a";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
