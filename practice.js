@@ -1146,13 +1146,15 @@ function render() {
   const lv = el("span", `pill diff-pill lv${q.difficulty}`, `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)} ${DIFFICULTY[q.difficulty]}`);
   lv.title = DIFFICULTY[q.difficulty];
   const tp = el("span", "pill topic-pill", q.topic || "");
+  // この問題の正答率: 演習を始めた時点までの全回答(今回の演習中の回答は含めない)から計算する
   const pv = prevResults.get(q.id);
-  let times = 0;
-  if (pv) for (const a of attempts) if (a.id === q.id && a.at <= pv.at) times++;
-  const prev = pv
-    ? el("span", `pill prev-pill ${pv.correct ? "ok" : "ng"}`, `前回 ${pv.correct ? "○ 正解" : "✕ 不正解"} · ${new Date(pv.at).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })} · これまで ${times}回`)
+  let times = 0, hits = 0;
+  if (pv) for (const a of attempts) if (a && a.id === q.id && a.at <= pv.at) { times++; if (a.correct) hits++; }
+  const rate = times ? Math.round((hits / times) * 100) : 0;
+  const prev = pv && times
+    ? el("span", `pill prev-pill ${rate >= 80 ? "ok" : rate < 50 ? "ng" : "mid"}`, `正答率 ${rate}% · ${hits}/${times} 回正解`)
     : el("span", "pill prev-pill new", "初めての問題");
-  if (pv) prev.title = `前回 ${new Date(pv.at).toLocaleString("ja-JP")} に回答。これまでにこの問題を ${times} 回解いています。`;
+  if (pv && times) prev.title = `これまでにこの問題を ${times} 回解き、${hits} 回正解しています(前回は ${new Date(pv.at).toLocaleString("ja-JP")} に${pv.correct ? "正解" : "不正解"})。今回の演習中の回答は、次の演習から反映されます。`;
   tp.hidden = !q.topic;
   if (isSvc(q)) {
     const kp = el("span", "pill svc-pill", "サービス知識 · 試験外");
