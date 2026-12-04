@@ -9,6 +9,7 @@ import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
 import { labsFor, labById } from "./engine/index.js?v=20261130h";
 import { mountLab, mountFault } from "./components/lab-panel.js?v=20261130h";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
+import { PRACTICE } from "./data/practice/index.js?v=20261204a";
 const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
 const toArch = (sc) => sceneToArch(sc, svcDesc);
@@ -601,6 +602,17 @@ function openDetail(s) {
   const def = el("div", "ex-box wide");
   def.append(el("h3", "", "公式ドキュメントでの位置づけ"), el("p", "", s.summary));
   grid2.append(def);
+  // 現場での使われ方: なぜ必要か・実際の運用での使われ方・運用の注意(data/practice)
+  const pr = PRACTICE[s.id];
+  if (pr) {
+    const b = el("div", "ex-box wide ex-practice");
+    b.append(el("h3", "", "なぜ必要か"), el("p", "ex-need", pr.need));
+    b.append(el("h3", "", "現場での使われ方"));
+    const ul = el("ul", "ex-scenes");
+    pr.scenes.forEach((x) => { const li = el("li"); li.append(el("b", "", x.who), el("p", "", x.how)); ul.append(li); });
+    b.append(ul, el("h3", "", "運用で気をつけること"), el("p", "", pr.ops), el("p", "ex-practice-note", "学習用に一般的な利用例をまとめたものです。仕様や料金は公式ドキュメントで確認してください。"));
+    grid2.append(b);
+  }
   if (s.purpose) {
     const b = el("div", "ex-box");
     b.append(el("h3", "", "目的"), el("p", "", s.purpose));
