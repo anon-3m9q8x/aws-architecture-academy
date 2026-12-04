@@ -5,14 +5,16 @@ import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261206a";
 import { diagramOn, scenarioDiagram, choiceDiagram } from "./qdiagram.js?v=20261206b";
 
-const VER = "20261206c";
+const VER = "20261207a";
 const cache = new Map();
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
+const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+// 補強データ(<試験>.json)と、不正解解説の 4 段落型・複数選択の分担(<試験>.exp.json)をまとめて読む
 function loadQx(qid) {
   const code = codeOf(qid);
-  if (!/^[A-Z]{3}-C\d\d$/.test(code)) return Promise.resolve(null);
-  if (!cache.has(code)) cache.set(code, fetch(`data/qx/${code}.json?v=${VER}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
-  return cache.get(code).then((d) => d[qid] || null);
+  if (!/^[A-Z]{3}-C\d\d$/.test(code)) return Promise.resolve([null, null]);
+  if (!cache.has(code)) cache.set(code, Promise.all([getJson(`data/qx/${code}.json?v=${VER}`), getJson(`data/qx/${code}.exp.json?v=${VER}`)]));
+  return cache.get(code).then(([d, e]) => [d[qid] || null, e[qid] || null]);
 }
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -36,11 +38,13 @@ function rowHead(q, i, label, L, sel) {
   if (sel.has(i)) th.append(el("small", "", "あなたの回答"));
   return th;
 }
-function table(q, x, order, L, sel) {
+function table(q, x, order, L, sel, role) {
   const wrap = el("div", "qx-table-wrap");
   const t = el("table", "qx-table");
   const hr = el("tr");
-  hr.append(el("th", "", "選択肢"), ...x.reqs.map((r) => el("th", "", r)));
+  hr.append(el("th", "", "選択肢"));
+  if (role) hr.append(el("th", "qx-role", role.head));
+  hr.append(...x.reqs.map((r) => el("th", "", r)));
   const thead = el("thead");
   thead.append(hr);
   const tb = el("tbody");
@@ -48,6 +52,8 @@ function table(q, x, order, L, sel) {
     const c = x.choices[i];
     const tr = el("tr", q.choices[i].correct ? "is-correct" : sel.has(i) ? "is-chosen" : "");
     tr.append(rowHead(q, i, c.label, L, sel));
+    // 複数選択: 正解どうしが何を分担するかの列(不正解は「該当なし」「不足」)
+    if (role) tr.append(el("td", `qx-role ${q.choices[i].correct ? "ok" : "na"}`, role.cells[i]));
     c.cells.forEach((cell, k) => {
       // 「指摘なし」= 解説に評価が無い要件、「別の正解で対応」= 複数選択でほかの正解が受け持つ要件 → ○× を付けない
       const na = /指摘なし|言及なし|記載なし|対象外|別の正解|もう一方で対応|で補う|扱わない|触れていない/.test(cell);
@@ -172,11 +178,12 @@ export function svgDiagram(c, correct) {
 /* ---------- 解説への組み込み ---------- */
 /** top: 選択肢一覧の上 / slots: [[選択肢番号, 要素]] / end: 一覧の下 */
 export function fillQx(q, { top, slots, end, order, labels, sel }) {
-  Promise.all([loadQx(q.id), rateData(q.id)]).then(([x, rates]) => {
+  Promise.all([loadQx(q.id), rateData(q.id)]).then(([[x, e], rates]) => {
+    if (e) slots.forEach(([i, , why]) => why && fillExp(q, e, i, why));
     if (x && Array.isArray(x.choices) && x.choices.length === q.choices.length) {
       const ax = el("p", "qx-axis");
       ax.append(el("b", "", "判断軸"), document.createTextNode(x.axis));
-      top.append(ax, table(q, x, order, labels, sel));
+      top.append(ax, table(q, x, order, labels, sel, e?.role?.cells?.length === q.choices.length ? e.role : null));
       if (diagramOn()) slots.forEach(([i, slot]) => slot.append(svgDiagram(x.choices[i], q.choices[i].correct)));
       if (x.review?.length) {
         const rv = el("div", "qx-review");
@@ -202,4 +209,25 @@ export function fillQx(q, { top, slots, end, order, labels, sel }) {
       slot.append(cd);
     });
   });
+}
+
+/* ---------- 不正解解説の 4 段落型(何をする → 本来の使いどころ → しかし → それと比べると) ---------- */
+const PARA = ["何をする構成か", "本来の使いどころ", "本問で合わない点", "正解との差"];
+function fillExp(q, e, i, why) {
+  const c = q.choices[i];
+  if (!c.correct && Array.isArray(e.wrong?.[i]) && e.wrong[i].length === 4) {
+    const box = el("div", "qx-exp");
+    e.wrong[i].forEach((t, k) => {
+      const p = el("p", `qx-p p${k}`);
+      p.append(el("span", "qx-p-l", PARA[k]), el("span", "qx-p-t", t));
+      box.append(p);
+    });
+    why.replaceChildren(box);
+    why.className = "why-4";
+    why.hidden = false;
+  } else if (c.correct && typeof e.alone?.[i] === "string") {
+    const p = el("p", "qx-alone");
+    p.append(el("span", "qx-p-l", "単独では"), el("span", "qx-p-t", e.alone[i]));
+    why.after(p);
+  }
 }

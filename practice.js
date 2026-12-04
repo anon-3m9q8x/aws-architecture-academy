@@ -76,7 +76,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261206b";
-import { fillQx } from "./qx.js?v=20261206e";
+import { fillQx } from "./qx.js?v=20261207a";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -126,8 +126,12 @@ const lastMap = new Map(), // 問題 → 直近の回答
   examDone = new Map(), // 資格 → 解いた問題数(重複なし)
   examAnswers = new Map(); // 資格 → 回答回数
 let correctTotal = 0;
+const histMap = new Map(); // 問題 → [回答日時, 正解か] の一覧(定着度の判定に使う)
 function indexAttempt(a) {
   const q = questionMap.get(a.id);
+  const h = histMap.get(a.id) || histMap.set(a.id, []).get(a.id);
+  h.push([a.at, a.correct]);
+  if (h.length > 1 && h[h.length - 2][0] > a.at) h.sort((x, y) => (x[0] < y[0] ? -1 : 1));
   const first = !lastMap.has(a.id);
   lastMap.set(a.id, a);
   totalMap.set(a.id, (totalMap.get(a.id) || 0) + 1);
@@ -228,6 +232,45 @@ function wrongCounts() {
   return wrongMap;
 }
 const REPEAT = 2; // 「複数回間違えた」とみなす誤答回数
+/* ---------- 定着度: 2 回以上解いたら判定。直近 3 回すべて正解 = 定着 / 直近 2 回正解 = ほぼ定着 / 直近 3 回に正解あり = うろ覚え / 無し = 苦手 ---------- */
+const MASTERY = {
+  solid: ["定着", "直近 3 回続けて正解"],
+  almost: ["ほぼ定着", "直近 2 回続けて正解。あと 1 回で定着"],
+  shaky: ["うろ覚え", "直近 3 回の中に正解と不正解が混在"],
+  weak: ["苦手", "直近の回答に正解がない"],
+  pending: ["判定前", "2 回以上解くと判定します"],
+};
+function mastery(id) {
+  const h = histMap.get(id);
+  if (!h?.length) return null;
+  if (h.length < 2) return "pending";
+  const r = h.slice(-3).map((x) => x[1]);
+  if (r.length === 3 && r.every(Boolean)) return "solid";
+  if (r[r.length - 1] && r[r.length - 2]) return "almost";
+  return r.some(Boolean) ? "shaky" : "weak";
+}
+/** 直近 10 回の ○× と定着度のバッジ */
+function masteryBadge(id) {
+  const m = mastery(id);
+  const box = el("p", `mastery-line m-${m || "none"}`);
+  if (!m) return box;
+  box.append(el("span", `mastery-tag m-${m}`, MASTERY[m][0]));
+  const marks = el("span", "mastery-marks");
+  marks.setAttribute("aria-label", "直近の結果(古い順)");
+  (histMap.get(id) || []).slice(-10).forEach(([, ok]) => marks.append(el("i", ok ? "ok" : "ng", ok ? "○" : "×")));
+  box.append(marks, el("span", "muted", MASTERY[m][1]));
+  return box;
+}
+/** 資格問題(サービス知識・上級を除く)の定着度の内訳 */
+function masteryCounts() {
+  const n = { solid: 0, almost: 0, shaky: 0, weak: 0, pending: 0 };
+  for (const id of histMap.keys()) {
+    const q = questionMap.get(id);
+    if (!q || isSvc(q) || isExpert(q)) continue;
+    n[mastery(id)]++;
+  }
+  return n;
+}
 const DOMAINS = [...new Set(questions.map((q) => q.domain)), "サービス知識(試験外)"];
 function stats() {
   const last = latest();
@@ -261,6 +304,7 @@ function stats() {
     ),
     el("p", "score-note", "サイト内の正答率は公式スコアではありません。初見正答率は各問題の最初の回答だけで集計しています。"),
   );
+
   // 資格ごとの実施状況(1 問でも解いた資格のみ)
   const examRows = el("div", "domain-results exam-progress");
   EXAMS.forEach((e) => {
@@ -337,6 +381,31 @@ function startWith(ids, label) {
   window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids, label } }));
   $("quiz-start").click();
 }
+function masteryPanel() {
+  // 定着度の内訳(2 回以上解いた資格問題)。押すとその判定の問題で演習を始める
+  const mc = masteryCounts();
+  const judged = mc.solid + mc.almost + mc.shaky + mc.weak;
+  if (!(judged + mc.pending)) return null;
+  {
+    const grid = el("div", "mastery-grid");
+    ["solid", "almost", "shaky", "weak", "pending"].forEach((k) => {
+      const b = el("button", `mastery-card m-${k}`);
+      b.type = "button";
+      b.append(el("b", "", String(mc[k])), el("span", "", MASTERY[k][0]), el("small", "", k === "pending" ? "1 回だけ解いた" : judged ? `${Math.round((mc[k] / judged) * 100)}%` : "—"));
+      b.title = MASTERY[k][1];
+      if (!mc[k]) b.disabled = true;
+      else
+        b.addEventListener("click", () => {
+          const ids = [...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && !isSvc(q) && !isExpert(q) && mastery(id) === k; });
+          startWith(ids, `定着度「${MASTERY[k][0]}」の問題(${ids.length}問)`);
+        });
+      grid.append(b);
+    });
+    const wrap = el("div", "mastery-box");
+    wrap.append(el("p", "mastery-h", "定着度(2 回以上解いた資格問題を判定。直近 3 回連続正解で「定着」。押すとその問題を解けます)"), grid);
+    return wrap;
+  }
+}
 function renderWeak() {
   const box = $("weak-box");
   if (!box) return;
@@ -344,6 +413,8 @@ function renderWeak() {
   const list = weakList();
   weakPicked = new Set([...weakPicked].filter((id) => list.some((x) => x.q.id === id)));
   box.replaceChildren();
+  const mp = masteryPanel();
+  if (mp) box.append(mp);
   const head = el("div", "weak-head");
   const title = el("div");
   const wrongTotal = everything.reduce((s, x) => s + x.n, 0);
@@ -493,7 +564,11 @@ function pool() {
       (presetIds || svc || kind === "expert" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
       (diff === "all" || q.difficulty === Number(diff)) &&
       (mode === "all" ||
-        (mode === "wrong"
+        (mode === "weak"
+          ? ["weak", "shaky"].includes(mastery(q.id))
+          : mode === "almost"
+            ? mastery(q.id) === "almost"
+            : mode === "wrong"
           ? last.has(q.id) && !last.get(q.id).correct
           : mode === "repeat"
             ? (wc.get(q.id) || 0) >= REPEAT
@@ -1021,6 +1096,7 @@ function feedback(q) {
   );
   // 選んだ不正解の選択肢が「危険」「不適切」だったとき
   if (!s.correct) head.append(chosenAlert(q, s.sel, L));
+  if (!isSvc(q)) head.append(masteryBadge(q.id));
   box.append(head);
   // 論点・トピック
   if (q.concept) {
@@ -1067,16 +1143,17 @@ function feedback(q) {
     const row = el("div", choice.correct ? "explanation is-correct" : s.sel.has(i) ? "explanation is-chosen" : "explanation");
     row.append(el("strong", "", `${L[i]} · ${choice.correct ? "正解" : "不正解"}${s.sel.has(i) ? " / あなたの回答" : ""}`));
     row.append(choice.correct ? linkify(choice.text, el("p", "choice-recap")) : markedText(choice.text, choice.marks, el("p", "choice-recap"), true));
+    // why: 4 段落型の解説があれば qx.js が中身を差し替える(無い選択肢は空のまま隠しておく)
+    const why = el(choice.correct ? "p" : "div", choice.correct ? "" : "why-text");
     if (choice.explanation) {
-      const why = el("p", choice.correct ? "" : "why-text");
       if (choice.correct) linkify(choice.explanation, why);
       else why.append(el("span", "why-label", "なぜ間違い"), linkify(choice.explanation, el("span", "why-body")));
-      row.append(why);
-    }
+    } else why.hidden = true;
+    row.append(why);
     if (!choice.correct) row.append(rateTag(q, i));
     const slot = el("div", "qx-slot");
     row.append(slot);
-    qxSlots.push([i, slot]);
+    qxSlots.push([i, slot, why]);
     exp.append(row);
   });
   exp.append(qxEnd);
