@@ -77,7 +77,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
       return json({message:'unknown fixture route'},404);
     });
     const page=await context.newPage(); page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(url); await page.waitForFunction(()=>Number(document.getElementById('svc-total')?.textContent)>0);
+    await page.goto(url); await page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
     return {page,context,state};
   }
   async function login(page,email='alice@example.test') {
@@ -86,7 +86,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await page.locator('#accountForm input[name="password"]').fill('test-password-123');
     await page.locator('#accountForm button[type="submit"]').click();
     await eventually(async()=> (await page.locator('.account-email').textContent())===email);
-    await page.waitForFunction(()=>Number(document.getElementById('svc-total')?.textContent)>0);
+    await page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
   }
   async function openService(page, id='ec2') {
     await page.evaluate(id=>{location.hash='services/'+id},id);
@@ -141,7 +141,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await Promise.all([a.page.waitForEvent('load'),(await acct(a.page,'import')).click()]);
     const alice=accounts['alice@example.test'],bob=accounts['bob@example.test'];
     await eventually(()=>rows.get(alice)?.data.records['aaa.practice.attempts.v1']?.length===1);
-    await a.page.waitForFunction(()=>Number(document.getElementById('svc-total')?.textContent)>0);
+    await a.page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
     await login(b.page);
     assert.equal(await attemptCount(b.page),1);
     await openService(b.page);
@@ -156,7 +156,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     // Let page-navigation writes settle before syncing the other device.
     await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
     await (await acct(a.page,'refresh')).click();
-    await a.page.waitForFunction(()=>Number(document.getElementById('svc-total')?.textContent)>0);
+    await a.page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
     // A real edited memo, persisted while offline, survives reload.
     await openService(b.page);
     await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
@@ -166,7 +166,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await b.page.reload();await b.page.locator('.memo-text').waitFor();
     assert.equal(await b.page.locator('.memo-text').inputValue(),'オフラインの追記');
     // The first device advances the revision without silently replacing the pending edit.
-    await a.page.reload();await a.page.waitForFunction(()=>Number(document.getElementById('svc-total')?.textContent)>0);
+    await a.page.reload();await a.page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
     await openService(a.page);
     await a.page.locator('.memo-text').fill('別端末の更新');
     await eventually(()=>rows.get(alice)?.data.records['aaa.notebook.v1']?.notes.ec2==='別端末の更新');

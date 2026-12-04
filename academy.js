@@ -115,7 +115,7 @@ store.set("aaa.ui.sidebar", "open");
 
 /* ---------- ホーム: 前回の続きから ---------- */
 function resume() {
-  const holder = document.querySelector(".hero-copy");
+  const holder = document.getElementById("home-resume");
   if (!holder) return;
   let r = $("resume");
   const svc = store.get("aaa.resume.svc", null),

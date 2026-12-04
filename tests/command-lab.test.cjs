@@ -235,7 +235,7 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
-    await page.waitForFunction(() => Number(document.getElementById('svc-total')?.textContent) > 0);
+    await page.waitForFunction(() => Number(document.getElementById('plan')?.childElementCount > 0);
     return {page, context};
   }
   async function login(page) {

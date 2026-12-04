@@ -4,7 +4,7 @@ import { store } from "./storage.js";
 import { notebook } from "./data/notebook.js";
 import { questions } from "./data/questions.js";
 import { BUILD } from "./data/build.js";
-import { serviceCount, byId as svcById } from "./services.js";
+import { serviceCount } from "./services.js";
 import { memo } from "./memo.js";
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -147,71 +147,7 @@ function updateDashboard() {
       return row;
     }),
   );
-  const chart = $("weekly-chart");
-  chart.replaceChildren();
-  let total = 0;
-  const today = new Date();
-  // 回答日時は 1 回だけ数値にして、7 日分の集計に使う
-  const times = attempts.map((a) => Date.parse(a.at));
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() - i,
-    );
-    const next = new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate() + 1,
-    );
-    const from = date.getTime(), to = next.getTime();
-    let n = 0;
-    for (const t of times) if (t >= from && t < to) n++;
-    total += n;
-    const col = el("div", "chart-column");
-    col.append(el("span", "chart-value", n));
-    const bar = el("div", "chart-bar");
-    bar.dataset.value = n;
-    col.append(
-      bar,
-      el(
-        "span",
-        "chart-day",
-        new Intl.DateTimeFormat("ja-JP", { weekday: "short" }).format(date),
-      ),
-    );
-    col.setAttribute(
-      "aria-label",
-      `${date.getMonth() + 1}月${date.getDate()}日 ${n} 回答`,
-    );
-    chart.append(col);
-  }
-  const max = Math.max(
-    1,
-    ...[...chart.querySelectorAll(".chart-bar")].map((b) =>
-      Number(b.dataset.value),
-    ),
-  );
-  chart
-    .querySelectorAll(".chart-bar")
-    .forEach(
-      (bar) =>
-        (bar.style.height = `${(Number(bar.dataset.value) / max) * 110}px`),
-    );
-  $("weekly-summary").textContent =
-    `直近7日間に ${total} 回答`;
 }
-["cloudfront", "sqs", "rdsproxy"].forEach((id) => {
-  const s = svcById.get(id);
-  const row = el("article", "recommendation");
-  row.append(el("span", `svc-glyph c-${s.color}`, s.abbr));
-  const text = el("div");
-  const a = el("a", "", s.name);
-  a.href = `#services/${id}`;
-  text.append(a, el("p", "", s.purpose));
-  row.append(text);
-  $("recommended-notes").append(row);
-});
 function route() {
   const [page, id] = location.hash.slice(1).split("/");
   if (page === "connections") {

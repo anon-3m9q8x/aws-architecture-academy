@@ -1,4 +1,4 @@
-// 学習計画（#plan）: 取得目標の資格と受験予定日から「最短で合格する」ための日別の学習計画を作り、
+// 学習計画（ホーム #home に統合。旧 #plan は #home へ転送）: 取得目標の資格と受験予定日から「最短で合格する」ための日別の学習計画を作り、
 // 毎日の記録を残す。記録は 2 種類:
 //   自動 … 資格問題演習の回答履歴（aaa.practice.attempts.v1）から、日ごとの回答数・正答率・計画の達成度を集計
 //   手動 … 学習時間・調子（この画面で入力）
@@ -825,7 +825,7 @@ function domains(st) {
 
 function render() {
   if (!page) return;
-  page.replaceChildren(el("h1", "sr-only", "学習計画"));
+  page.replaceChildren(el("h2", "sr-only", "学習計画"));
   const valid = plan.exam && examByCode.has(plan.exam) && plan.days.length;
   if (!valid) {
     const intro = el("section", "plan-intro panel");
@@ -848,7 +848,7 @@ function render() {
     });
     const start = el("div", "plan-start");
     start.append(settingsForm(), recordList(today()));
-    page.append(intro, steps, start);
+    page.append(intro, steps, start, reviewCard("in-plan"));
     return;
   }
   const st = analyze(plan.exam);
@@ -863,78 +863,72 @@ function render() {
   page.append(grid);
 }
 
-/* ---------- ホームの「今日の学習プラン」 ---------- */
+/* ---------- ホーム最上部: 受験日までの残り日数 ---------- */
+// 学習計画があればその受験日、なければ取得目標で設定した受験予定日を使う
 function renderHome() {
-  const box = $("plan-home");
+  const box = $("home-countdown");
   if (!box) return;
   box.replaceChildren();
   const valid = plan.exam && examByCode.has(plan.exam) && plan.days.length;
-  const h = el("div", "goal-card-h");
-  h.append(el("h2", "", "📅 今日の学習プラン"));
-  const open = el("a", "goal-btn", valid ? "学習計画を開く →" : "最短合格プランを作る →");
-  open.href = "#plan";
-  h.append(open);
-  box.append(h, reviewCard("in-home"));
-  if (!valid) {
-    box.append(el("p", "goal-card-empty", "資格と 1 日の学習時間から、合格までの日別の計画を作ります。毎日の演習は自動で記録されます。"));
+  const t = today();
+  const end = valid ? plan.end : goalDate();
+  const codes = valid ? [plan.exam] : goalCodes();
+  const label = el("div", "cd-label");
+  label.append(el("span", "cd-kicker", "受験日まで"));
+  if (!end) {
+    box.className = "home-countdown panel is-empty";
+    label.append(el("strong", "cd-days", "未設定"), el("span", "cd-sub", "受験予定日を決めると、ここに残り日数を表示します。"));
+    const b = el("button", "button primary cd-btn", "🎯 目標の資格と受験日を設定");
+    b.type = "button";
+    b.addEventListener("click", openGoalDialog);
+    box.append(label, b);
     return;
   }
-  const st = analyze(plan.exam), t = today();
-  const day = plan.days.find((d) => d.d === t);
-  const left = diffDays(t, plan.end);
-  box.append(el("p", "goal-card-days", `${st.ex.code} ・ ${mdw(plan.end)} 受験 · ${left > 0 ? `あと ${left} 日` : left === 0 ? "今日が受験日" : "受験日を過ぎました"} ・ 連続 ${streak(st)} 日`));
-  const missHome = missedDays(st);
-  if (missHome.length) {
-    const a = el("a", "plan-home-miss", `⚠ 計画未達の日が ${missHome.length} 日あります（合計 ${missHome.reduce((x, d) => x + shortfall(d, st).lack, 0)} 問不足） →`);
-    a.href = "#plan";
-    box.append(a);
+  const left = diffDays(t, end);
+  box.className = `home-countdown panel${left < 0 ? " is-past" : left <= 14 ? " is-near" : ""}`;
+  const num = el("strong", "cd-days");
+  if (left > 0) num.append(el("span", "cd-pre", "残り"), el("b", "", String(left)), el("span", "cd-unit", "日"));
+  else num.textContent = left === 0 ? "今日が受験日" : "受験日を過ぎました";
+  label.append(num, el("span", "cd-sub", `${codes.join(" / ") || "資格未選択"} ・ ${mdw(end)} 受験${valid && !plan.fixed ? "（最短の日程）" : ""}`));
+  box.append(label);
+  // 今日の計画の進み具合
+  const info = el("div", "cd-info");
+  if (valid) {
+    const st = analyze(plan.exam);
+    const day = plan.days.find((d) => d.d === t);
+    const r = day ? dayRate(day, st) : null;
+    info.append(el("span", "cd-chip", day ? (r === null ? `今日: ${PHASE[day.ph][0]}` : `今日の計画 ${Math.round(r * 100)}%`) : "今日は計画の休み"));
+    info.append(el("span", "cd-chip", `連続 ${streak(st)} 日`));
+    const miss = missedDays(st).length;
+    if (miss) info.append(el("span", "cd-chip warn", `未達 ${miss} 日`));
+  } else {
+    const a = el("a", "cd-chip link", "↓ 最短合格プランを作る");
+    a.href = "#home";
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      page?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    info.append(a);
   }
-  if (!day) {
-    box.append(el("p", "goal-card-empty", t > plan.end ? "計画の期間が終わりました。結果に合わせて次の計画を作りましょう。" : "今日は計画の期間外です。"));
-    return;
-  }
-  const s = dayStat(st, t), log = plan.log[t];
-  const list = el("div", "plan-home-list");
-  day.tasks.forEach((tk) => {
-    const n = taskTarget(tk), done = Math.min(n, taskDone(tk, s, log));
-    const a = el("a", "goal-card-item");
-    a.href = "#plan";
-    a.append(el("b", "", PHASE[day.ph][0]), el("span", "goal-card-name", taskLabel(tk, st.ex)));
-    if (n && tk.k !== "final") {
-      const bar = el("span", "goal-card-bar");
-      const fill = el("i");
-      fill.style.width = Math.round((done / n) * 100) + "%";
-      bar.append(fill);
-      a.append(bar, el("small", "", `${done} / ${n} 問${done >= n ? " ✓" : ""}`));
-    } else if (tk.k === "final") a.append(el("small", "", done ? "✓ 完了" : "未完了"));
-    list.append(a);
-  });
-  box.append(list);
-  if ((dayRate(day, st) ?? 0) >= 1 && day.ph >= 1 && day.ph <= 4) {
-    const stages = ensureBonus(st);
-    const cur = stages.at(-1);
-    const left = cur.filter((b) => bonusDone(b, s) < b.n).length;
-    const a = el("a", "plan-home-bonus", left ? `🎉 今日の目標は達成！ 追加の目標（${stages.length} 段階目）があと ${left} つ →` : `🏆 追加の目標も達成しました`);
-    a.href = "#plan";
-    box.append(a);
-  }
+  box.append(info);
 }
 
 let dirty = false;
+const homeHidden = () => !!$("home")?.hidden;
 const refresh = () => {
   renderHome();
-  if (page && !page.hidden) render();
+  if (page && !homeHidden()) render();
   else dirty = true;
 };
 window.addEventListener("learning-update", refresh);
 window.addEventListener("goal-change", refresh);
 window.addEventListener("route-change", (e) => {
   const p = e.detail?.page;
-  if (p === "plan") {
-    if (dirty || !page.childElementCount) render();
+  if (p === "home") {
+    renderHome();
+    if (dirty || !page?.childElementCount) render();
     dirty = false;
   }
-  if (p === "home") renderHome();
 });
 // 日付が変わったら「今日」を更新する（開きっぱなしの対策）
 let lastDay = today();
@@ -946,4 +940,4 @@ setInterval(() => {
   }
 }, 60000);
 renderHome();
-if (page && !page.hidden) render();
+if (page && !homeHidden()) render();

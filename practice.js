@@ -78,7 +78,6 @@ import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDi
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
-$("question-count").textContent = questions.length;
 document
   .querySelectorAll("[data-question-count]")
   .forEach((n) => (n.textContent = questions.length));

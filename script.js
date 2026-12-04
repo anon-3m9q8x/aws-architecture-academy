@@ -1,15 +1,16 @@
 // AWS Architecture Academy — テーマ・ルーティング・ホーム
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
-import { SERVICES, byId, relsOf, serviceCount } from "./services.js";
+import { SERVICES, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
-import "./practice.js?v=20261204u";
-import "./home.js?v=20261201k";
+import "./practice.js?v=20261205a";
+import "./home.js?v=20261204a";
 import "./explorer.js?v=20261204u";
 import "./command-lab.js?v=20261201k";
-import { buildStats, refreshRec } from "./build.js?v=20261201k";
-import "./academy.js?v=20261201p";
+import { refreshRec } from "./build.js?v=20261201k";
+import "./academy.js?v=20261204a";
 import "./memopad.js?v=20261201k";
-import "./plan.js?v=20261202a";
+import "./plan.js?v=20261204a";
+import "./certs.js?v=20261204a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
 const $ = (id) => document.getElementById(id);
@@ -18,19 +19,19 @@ const syncHidden = () => document.documentElement.classList.toggle("is-hidden", 
 document.addEventListener("visibilitychange", syncHidden);
 syncHidden();
 const labels = {
-  home: "ホーム",
-  plan: "学習計画",
+  home: "ホーム・学習計画",
   services: "サービス図鑑",
   build: "構築問題",
   practice: "資格問題演習",
   "command-lab": "コマンド・ポリシー演習",
   connections: "連携を調べる",
   memo: "メモ",
+  certs: "資格ガイド",
   exam: "試験の予約・受験料",
 };
 // 旧ページの URL は統合先へ転送
 // 学習ノートは図鑑に統合: #notebook/<id> は #services/<id> へ
-const MOVED = { animation: "services", favorites: "services", notebook: "services", roadmap: "home", progress: "practice" };
+const MOVED = { animation: "services", favorites: "services", notebook: "services", roadmap: "home", plan: "home", progress: "practice" };
 
 const read = store.get, save = store.set;
 const uiKey = "aaa.ui.preferences.v1";
@@ -42,42 +43,12 @@ if ("theme" in preferences) {
   delete preferences.theme;
   save(uiKey, preferences);
 }
-function element(tag, cls, text) {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (text !== undefined) el.textContent = text;
-  return el;
-}
 
 /* ---------- ホーム ---------- */
 document.querySelectorAll("[data-service-count]").forEach((x) => (x.textContent = serviceCount));
 document.querySelectorAll("[data-build-count]").forEach((x) => (x.textContent = BUILD.length));
-$("svc-total").textContent = serviceCount;
-function updateBuild() {
-  refreshRec();
-  const b = buildStats();
-  $("build-solved").textContent = `${b.solved} / ${b.total}`;
-  $("build-progress").max = b.total;
-  $("build-progress").value = b.solved;
-}
-updateBuild();
-window.addEventListener("learning-update", updateBuild);
-window.addEventListener("scenes-ready", (e) => ($("scene-count").textContent = e.detail.length || "—"));
-// 試験によく出る連携
-[["cloudfront", "s3"], ["apigw", "lambda"], ["sns", "sqs"], ["ec2", "s3"], ["alb", "ec2"], ["lambda", "sqs"]].slice(0, 3).forEach(([a, b]) => {
-  const A = byId.get(a), B = byId.get(b);
-  const r = relsOf(a).find((x) => x.id === b);
-  const card = element("a", "card panel pair-card");
-  card.href = `#services/${a}`;
-  const icons = element("div", "pair-icons");
-  for (const s of [A, B]) {
-    const g = element("span", `svc-glyph c-${s.color}`, s.abbr);
-    icons.append(g);
-  }
-  icons.insertBefore(element("i", "pair-line"), icons.lastChild);
-  card.append(icons, element("h3", "", `${A.name} × ${B.name}`), element("p", "", r?.detail?.how || r?.label || A.purpose), element("span", "card-note", "連携を再生 →"));
-  $("featured").append(card);
-});
+// 構築問題の記録はアカウント同期で入れ替わるので読み直す
+window.addEventListener("learning-update", refreshRec);
 
 /* ---------- ルーティング ---------- */
 let lastPage = null;
