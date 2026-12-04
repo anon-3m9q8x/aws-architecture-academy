@@ -73,3 +73,5 @@ export function chosenAlert(q, sel, letters) {
 }
 /** 試験のまずい度データを読み込む(振り返りで使う) */
 export const badnessFor = load;
+/** 問題のまずい度データ { 選択肢番号: [段階, 理由] }(無ければ null) */
+export const rateData = (qid) => load(qid).then((d) => d[qid] || null);

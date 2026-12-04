@@ -1,0 +1,203 @@
+// 資格問題演習の解説を補強する: 判断軸の一文・要件ごとの比較表・選択肢ごとの構成図(SVG)・おさらいの問いかけ。
+// データは data/qx/<試験コード>.json(形式は data/qx/README.md、検査は tools/check-qx.mjs)。試験ごとに必要なときだけ読み込む。
+// 補強データが無い問題は、既存のデータ(決め手の記述・まずい度の理由)から比較表を作り、構成図は文章から自動で作る(qdiagram.js)。
+import { byId } from "./services.js";
+import { rateData } from "./choice-rate.js?v=20261206a";
+import { diagramOn, scenarioDiagram, choiceDiagram } from "./qdiagram.js?v=20261206b";
+
+const VER = "20261206a";
+const cache = new Map();
+const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
+function loadQx(qid) {
+  const code = codeOf(qid);
+  if (!/^[A-Z]{3}-C\d\d$/.test(code)) return Promise.resolve(null);
+  if (!cache.has(code)) cache.set(code, fetch(`data/qx/${code}.json?v=${VER}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  return cache.get(code).then((d) => d[qid] || null);
+}
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+const NS = "http://www.w3.org/2000/svg";
+const svg = (tag, attrs = {}, text) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+/* ---------- 比較表 ---------- */
+function rowHead(q, i, label, L, sel) {
+  const th = el("th", "qx-ch");
+  th.scope = "row";
+  th.append(el("span", "qx-mark", q.choices[i].correct ? "✅" : "❌"), el("b", "", String(L[i])), document.createTextNode(" " + label));
+  if (sel.has(i)) th.append(el("small", "", "あなたの回答"));
+  return th;
+}
+function table(q, x, order, L, sel) {
+  const wrap = el("div", "qx-table-wrap");
+  const t = el("table", "qx-table");
+  const hr = el("tr");
+  hr.append(el("th", "", "選択肢"), ...x.reqs.map((r) => el("th", "", r)));
+  const thead = el("thead");
+  thead.append(hr);
+  const tb = el("tbody");
+  order.forEach((i) => {
+    const c = x.choices[i];
+    const tr = el("tr", q.choices[i].correct ? "is-correct" : sel.has(i) ? "is-chosen" : "");
+    tr.append(rowHead(q, i, c.label, L, sel));
+    c.cells.forEach((cell, k) => {
+      const td = el("td", c.ok[k] ? "ok" : "ng");
+      td.append(el("i", "", c.ok[k] ? "○" : "×"), document.createTextNode(" " + cell));
+      tr.append(td);
+    });
+    tb.append(tr);
+  });
+  t.append(thead, tb);
+  wrap.append(t);
+  return wrap;
+}
+/** 補強データが無い問題: 決め手の記述と、まずい度の理由から作る表 */
+function autoTable(q, order, L, sel, rates) {
+  const wrap = el("div", "qx-table-wrap");
+  const t = el("table", "qx-table qx-auto");
+  const thead = el("thead"), hr = el("tr");
+  hr.append(el("th", "", "選択肢"), el("th", "", "決め手になる記述"), el("th", "", "判定の理由"));
+  thead.append(hr);
+  const tb = el("tbody");
+  order.forEach((i) => {
+    const c = q.choices[i];
+    const tr = el("tr", c.correct ? "is-correct" : sel.has(i) ? "is-chosen" : "");
+    const short = c.text.length > 26 ? c.text.slice(0, 26) + "…" : c.text;
+    tr.append(rowHead(q, i, short, L, sel));
+    const mk = el("td", c.correct ? "ok" : "ng");
+    mk.textContent = c.correct ? "すべての要件を満たす" : c.marks?.length ? c.marks.map((m) => `「${m}」`).join(" ") : "—";
+    const why = el("td", c.correct ? "ok" : "ng");
+    why.textContent = c.correct ? "○ 正解" : `× ${rates?.[i]?.[1] || "要件を満たさない"}`;
+    tr.append(mk, why);
+    tb.append(tr);
+  });
+  t.append(thead, tb);
+  wrap.append(t);
+  return wrap;
+}
+
+/* ---------- 選択肢ごとの構成図(SVG) ---------- */
+const NW = 124, NH = 62, GX = 74, ROW = 132, PAD = 14;
+function layout(c) {
+  const ids = c.nodes.map((n) => n.id);
+  const layer = new Map(ids.map((id) => [id, 0]));
+  // 左 → 右に並べる: 矢印の先を 1 列右へ(循環していても止まるよう回数を限る)
+  for (let pass = 0; pass < ids.length; pass++) {
+    let moved = false;
+    for (const e of c.edges) {
+      if (!layer.has(e.from) || !layer.has(e.to)) continue;
+      if (layer.get(e.to) < layer.get(e.from) + 1 && layer.get(e.from) + 1 < ids.length) {
+        layer.set(e.to, layer.get(e.from) + 1);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  const cols = [];
+  for (const id of ids) (cols[layer.get(id)] ||= []).push(id);
+  const used = cols.filter(Boolean);
+  const rows = Math.max(...used.map((col) => col.length));
+  const pos = new Map();
+  used.forEach((col, ci) => {
+    const off = ((rows - col.length) * ROW) / 2;
+    col.forEach((id, ri) => pos.set(id, { x: PAD + ci * (NW + GX), y: PAD + 8 + off + ri * ROW }));
+  });
+  return { pos, w: PAD * 2 + used.length * NW + (used.length - 1) * GX, h: PAD * 2 + rows * ROW };
+}
+export function svgDiagram(c, correct) {
+  const { pos, w, h } = layout(c);
+  const fig = el("div", `qx-fig ${correct ? "is-correct" : "is-wrong"}`);
+  const s = svg("svg", { viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: "img", class: "qx-svg" });
+  s.setAttribute("aria-label", `構成図: ${c.label}。${c.callouts.map((k) => k.text).join("、")}`);
+  const defs = svg("defs");
+  const mk = (id, color) => {
+    const m = svg("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+    m.append(svg("path", { d: "M0 0L10 5L0 10z", fill: color }));
+    return m;
+  };
+  const uid = Math.random().toString(36).slice(2, 8);
+  defs.append(mk(`a-${uid}`, "#22302b"), mk(`d-${uid}`, "#9aa5a0"));
+  s.append(defs);
+  const crossed = new Set(c.cross || []);
+  // 矢印
+  c.edges.forEach((e) => {
+    const a = pos.get(e.from), b = pos.get(e.to);
+    if (!a || !b) return;
+    const fwd = b.x > a.x;
+    const x1 = fwd ? a.x + NW : a.x + NW / 2, y1 = fwd ? a.y + NH / 2 : a.y + (b.y > a.y ? NH : 0);
+    const x2 = fwd ? b.x - 3 : b.x + NW / 2, y2 = fwd ? b.y + NH / 2 : b.y + (b.y > a.y ? -3 : NH + 3);
+    const dashed = e.style === "dashed";
+    s.append(svg("line", { x1, y1, x2, y2, stroke: dashed ? "#9aa5a0" : "#22302b", "stroke-width": 2, "stroke-dasharray": dashed ? "6 5" : "", "marker-end": `url(#${dashed ? "d" : "a"}-${uid})` }));
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    if (e.label) {
+      const tw = [...e.label].length * 11 + 8;
+      s.append(svg("rect", { x: mx - tw / 2, y: my - 20, width: tw, height: 16, rx: 3, fill: "#fffdf6" }));
+      s.append(svg("text", { x: mx, y: my - 8, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: dashed ? "#6b7772" : "#22302b" }, e.label));
+    }
+    if (crossed.has(`${e.from}>${e.to}`)) s.append(svg("text", { x: mx, y: my + 9, "text-anchor": "middle", "font-size": 26, "font-weight": 900, fill: "#e5484d" }, "×"));
+  });
+  // ノードと吹き出し
+  c.nodes.forEach((n) => {
+    const p = pos.get(n.id);
+    if (!p) return;
+    const sv = n.svc && byId.get(n.svc);
+    const fo = svg("foreignObject", { x: p.x, y: p.y, width: NW, height: NH });
+    const box = el("div", `qx-node${crossed.has(n.id) ? " crossed" : ""}`);
+    box.append(el("span", `svc-glyph c-${sv ? sv.color : "gray"}${sv && sv.abbr.length > 3 ? " long" : ""}`, sv ? sv.abbr : "□"), el("span", "qx-node-l", n.label));
+    if (sv) box.title = `${sv.full || sv.name}：${sv.purpose || ""}`;
+    fo.append(box);
+    s.append(fo);
+    if (crossed.has(n.id)) s.append(svg("text", { x: p.x + NW - 6, y: p.y + 12, "text-anchor": "middle", "font-size": 28, "font-weight": 900, fill: "#e5484d" }, "×"));
+    c.callouts.filter((k) => k.at === n.id).forEach((k, j) => {
+      const cw = Math.max(NW, [...k.text].reduce((a, ch) => a + (ch.charCodeAt(0) < 128 ? 7 : 12.5), 0) + 40);
+      const cf = svg("foreignObject", { x: Math.max(2, Math.min(w - cw - 2, p.x + NW / 2 - cw / 2)), y: p.y + NH + 5 + j * 28, width: cw, height: 26 });
+      cf.append(el("div", `qx-call ${k.tone}`, `${k.tone === "ok" ? "✓" : "✕"} ${k.text}`));
+      s.append(cf);
+    });
+  });
+  fig.append(s);
+  return fig;
+}
+
+/* ---------- 解説への組み込み ---------- */
+/** top: 選択肢一覧の上 / slots: [[選択肢番号, 要素]] / end: 一覧の下 */
+export function fillQx(q, { top, slots, end, order, labels, sel }) {
+  Promise.all([loadQx(q.id), rateData(q.id)]).then(([x, rates]) => {
+    if (x && Array.isArray(x.choices) && x.choices.length === q.choices.length) {
+      const ax = el("p", "qx-axis");
+      ax.append(el("b", "", "判断軸"), document.createTextNode(x.axis));
+      top.append(ax, table(q, x, order, labels, sel));
+      if (diagramOn()) slots.forEach(([i, slot]) => slot.append(svgDiagram(x.choices[i], q.choices[i].correct)));
+      if (x.review?.length) {
+        const rv = el("div", "qx-review");
+        rv.append(el("b", "", "📝 おさらい(答えを見ずに言えますか)"));
+        const ul = el("ul");
+        x.review.forEach((r) => ul.append(el("li", "", r)));
+        rv.append(ul);
+        end.append(rv);
+      }
+      return;
+    }
+    top.append(autoTable(q, order, labels, sel, rates));
+    if (!diagramOn()) return;
+    const fig = scenarioDiagram(q);
+    if (fig) top.append(fig);
+    slots.forEach(([i, slot]) => {
+      const cd = choiceDiagram(q, i);
+      if (!cd) return;
+      // 自動の図にも、正解は緑・不正解は赤の吹き出しを付ける
+      const c = q.choices[i];
+      const text = c.correct ? q.concept : rates?.[i]?.[1];
+      if (text) cd.prepend(el("span", `qx-call ${c.correct ? "ok" : "ng"} inline`, `${c.correct ? "✓" : "✕"} ${text}`));
+      slot.append(cd);
+    });
+  });
+}

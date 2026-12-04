@@ -4,7 +4,7 @@
 //            直近 7 日との比較・計画の達成度から、まとめと明日やることを文章にする。今日の分は途中経過として随時更新される。
 import { readAttempts, qById, ymd } from "./review.js?v=20261205a";
 import { examByCode, primaryExam } from "./data/exams.js";
-import { badnessFor } from "./choice-rate.js?v=20261118e";
+import { badnessFor } from "./choice-rate.js?v=20261206a";
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);

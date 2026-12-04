@@ -72,10 +72,11 @@ function contentMeta(q) {
   box.append(rep);
   return box;
 }
-import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261118e";
+import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, scenarioDiagram, choiceDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261205a";
+import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261206b";
+import { fillQx } from "./qx.js?v=20261206a";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -1058,9 +1059,9 @@ function feedback(q) {
   }
   exp.append(el("p", "eyebrow", q.choices.some((c) => c.explanation) ? "ALL CHOICES · 選択肢ごとの理由" : "CHOICES · 選択肢"));
   exp.append(rateSummary(q));
-  // 構成図付きで解くモード: 解説の「選択肢ごとの理由」に、問題文の構成図と選択肢ごとの構成図を出す
-  const fig = scenarioDiagram(q);
-  if (fig) exp.append(fig);
+  // 判断軸・比較表(と、構成図付きで解くモードなら選択肢ごとの構成図)を、読み込めたら差し込む(qx.js)
+  const qxTop = el("div", "qx-top"), qxEnd = el("div", "qx-end"), qxSlots = [];
+  exp.append(qxTop);
   order.forEach((i) => {
     const choice = q.choices[i];
     const row = el("div", choice.correct ? "explanation is-correct" : s.sel.has(i) ? "explanation is-chosen" : "explanation");
@@ -1073,10 +1074,13 @@ function feedback(q) {
       row.append(why);
     }
     if (!choice.correct) row.append(rateTag(q, i));
-    const cd = choiceDiagram(q, i);
-    if (cd) row.append(cd);
+    const slot = el("div", "qx-slot");
+    row.append(slot);
+    qxSlots.push([i, slot]);
     exp.append(row);
   });
+  exp.append(qxEnd);
+  if (!isSvc(q)) fillQx(q, { top: qxTop, slots: qxSlots, end: qxEnd, order, labels: L, sel: s.sel });
   box.append(exp);
   // 問題に登場したサービス → 図鑑
   const rel = servicesIn(q.prompt, ...q.choices.map((c) => c.text), q.explanation || "");
