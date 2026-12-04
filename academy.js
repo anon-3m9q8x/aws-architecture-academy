@@ -113,39 +113,9 @@ shell.classList.remove("side-collapsed");
 document.body.classList.remove("side-collapsed");
 store.set("aaa.ui.sidebar", "open");
 
-/* ---------- ホーム: 前回の続きから ---------- */
-function resume() {
-  const holder = document.getElementById("home-resume");
-  if (!holder) return;
-  let r = $("resume");
-  const svc = store.get("aaa.resume.svc", null),
-    pb = store.get("aaa.resume.build", null);
-  const items = [];
-  if (svc && svcById.has(svc)) items.push([`図鑑：${svcById.get(svc).name}`, `#services/${svc}`]);
-  if (pb) items.push([`構築問題の続き`, `#build/${pb}`]);
-  if (!items.length) {
-    r?.remove();
-    return;
-  }
-  if (!r) {
-    r = el("div", "resume");
-    r.id = "resume";
-    holder.append(r);
-  }
-  r.replaceChildren(el("span", "resume-label", "前回の続きから"));
-  items.forEach(([t, h]) => {
-    const a = el("a", "resume-link", t + " →");
-    a.href = h;
-    r.append(a);
-  });
-}
 window.addEventListener("route-change", (e) => {
   const { page, id } = e.detail;
-  if (page === "services" && id && svcById.has(id)) store.set("aaa.resume.svc", id);
-  if (page === "build" && id) store.set("aaa.resume.build", id);
-  if (page === "home") resume();
   document.body.dataset.page = page;
   if (page !== "practice") document.body.classList.remove("in-quiz");
   else if (!$("quiz-workspace").hidden) document.body.classList.add("in-quiz");
 });
-setTimeout(resume, 400);
