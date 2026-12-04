@@ -9,7 +9,7 @@ import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
 import { labsFor, labById } from "./engine/index.js?v=20261130h";
 import { mountLab, mountFault } from "./components/lab-panel.js?v=20261130h";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
-import { PRACTICE } from "./data/practice/index.js?v=20261204b";
+import { PRACTICE } from "./data/practice/index.js?v=20261204c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
 const toArch = (sc) => sceneToArch(sc, svcDesc);
