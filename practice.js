@@ -75,6 +75,7 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261118e";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
+import { diagramOn, setDiagram, scenarioDiagram, choiceDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261205a";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -1172,6 +1173,18 @@ function render() {
   termSeen = new Set();
   if (s.submitted && q.lines?.length) linedText(q.prompt, q.lines, $("quiz-prompt"), false);
   else termify(q.prompt, $("quiz-prompt"), termSeen); // 問題文の専門用語はクリックで解説を開ける
+  // 構成図付きで解くモード: 回答後、問題文の下に構成図を出す
+  let qd = $("quiz-diagram");
+  if (!qd) {
+    qd = el("div", "quiz-diagram");
+    qd.id = "quiz-diagram";
+    $("quiz-prompt").after(qd);
+  }
+  // 構成図は解説のとき(回答後・結果の確認中)だけ表示する
+  const showQd = s.submitted || finished;
+  const fig = showQd ? scenarioDiagram(q) : null;
+  qd.replaceChildren(...(fig ? [fig] : []));
+  qd.hidden = !fig;
   $("quiz-choices").replaceChildren();
   $("quiz-choices").append(el("legend", "", q.selectCount === 1 ? "1つ選んでください" : `${q.selectCount}つ選んでください`));
   orderOf(q, s).forEach((i, pos) => {
@@ -1194,6 +1207,11 @@ function render() {
       if (selections.size === q.selectCount) $("answer-form").requestSubmit();
     });
     label.append(input, el("span", "choice-letter", LETTERS[pos]), el("span", "choice-text", choice.text));
+    const cd = showQd ? choiceDiagram(q, i) : null;
+    if (cd) {
+      label.classList.add("with-diagram");
+      label.append(cd);
+    }
     $("quiz-choices").append(label);
   });
   renderChoiceMarks(q);
@@ -1212,6 +1230,17 @@ function goTo(i, focus = true) {
   if (scrollY > top) scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   if (focus) $("quiz-prompt").focus({ preventScroll: true });
 }
+/* ---------- 構成図付きで解くモードの切り替え ---------- */
+function renderDiagramSwitch() {
+  $("qd-switch-box")?.replaceChildren(diagramSwitch());
+  syncToggle($("quiz-diagram-toggle"));
+}
+$("quiz-diagram-toggle")?.addEventListener("click", () => setDiagram(!diagramOn()));
+window.addEventListener("qdiagram-change", () => {
+  renderDiagramSwitch();
+  if (!$("quiz-workspace").hidden && session.length) render();
+});
+renderDiagramSwitch();
 let lastJump = -1;
 function jumpMissing() {
   const list = states.map((s, i) => (statusOf(i) === "miss" ? i : -1)).filter((i) => i >= 0);
@@ -1423,7 +1452,7 @@ function renderLast() {
   const sum = el("summary");
   const txt = el("span", "last-txt");
   txt.append(
-    el("b", "", `↩ ${lastIdx === 0 ? "前回" : `${lastIdx + 1} 回前`}の演習${cur.label ? `：${cur.label}` : ""}`),
+    el("b", "", `↩ ${lastIdx === 0 ? "前回" : `${lastIdx + 1} 回前`}の演習を解き直す${cur.label ? `：${cur.label}` : ""}`),
     el("small", "", `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ・ ${cur.items.length} 問中 ${done.length} 問に回答（正解 ${ok}・不正解 ${done.length - ok}）`),
   );
   sum.append(txt);

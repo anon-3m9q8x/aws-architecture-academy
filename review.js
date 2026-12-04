@@ -341,7 +341,14 @@ export function recordList(open, limit = 21) {
 function renderPractice() {
   const holder = $("review-box");
   if (!holder) return;
-  holder.replaceChildren(reviewCard());
+  // 「前回の演習」(practice.js が #last-box に描く)も同じカードの中に入れて、復習の入口を 1 つにまとめる
+  const last = $("last-box");
+  const card = reviewCard();
+  holder.replaceChildren(card);
+  if (last) {
+    card.classList.add("has-last");
+    card.append(last);
+  }
 }
 let dirty = true;
 window.addEventListener("learning-update", () => {
