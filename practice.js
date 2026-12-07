@@ -572,7 +572,9 @@ function pool() {
           ? last.has(q.id) && !last.get(q.id).correct
           : mode === "repeat"
             ? (wc.get(q.id) || 0) >= REPEAT
-            : !last.has(q.id))) &&
+            : mode === "fav"
+              ? favSet().has(q.id)
+              : !last.has(q.id))) &&
       (!presetIds || presetIds.has(q.id)),
   );
 }
@@ -1280,6 +1282,7 @@ function render() {
   const [d, tier] = q.exams[code] || [];
   const p = probability(q, code);
   const others = Object.keys(q.exams).filter((c) => c !== code);
+  paintFav(q.id);
   if (isSvc(q)) $("quiz-domain-label").textContent = `サービス知識(試験外)· ${q.domain}`;
   else $("quiz-domain-label").textContent = `${code} · 分野${d} ${ex?.domains[d - 1]?.[0] || q.domain}${others.length ? ` · ほか ${others.join(" / ")}` : ""}`;
   let meta = $("quiz-meta2");
@@ -1605,6 +1608,88 @@ window.addEventListener("route-change", (e) => {
 const LAST_KEY = "aaa.practice.last.v1";
 // 本番形式の結果(日ごとの記録に、その日のいちばん高い点数を出す)。新しい順に 200 回分、アカウント同期
 const MOCK_KEY = "aaa.practice.mocks.v1";
+/* ---------- お気に入り ---------- */
+// 問題画面の ☆ で登録した問題(新しい順、アカウント同期)。設定画面の「お気に入り」から一覧・個別に開く・まとめて解ける。
+function readFavs() {
+  const l = store.get("aaa.practice.favs.v1", []);
+  return (Array.isArray(l) ? l : []).filter((x) => x && questionMap.has(x.id));
+}
+function favSet() {
+  return new Set(readFavs().map((x) => x.id));
+}
+function toggleFav(id) {
+  const l = readFavs();
+  const on = l.some((x) => x.id === id);
+  store.set("aaa.practice.favs.v1", on ? l.filter((x) => x.id !== id) : [{ id, at: new Date().toISOString() }, ...l]);
+  return !on;
+}
+function paintFav(id) {
+  const b = $("quiz-fav");
+  if (!b) return;
+  const on = favSet().has(id);
+  b.textContent = on ? "★ お気に入り登録済み" : "☆ お気に入りに追加";
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.title = on ? "もう一度押すとお気に入りから外します" : "この問題をお気に入りに登録します(設定画面の「お気に入り」から個別に表示できます)";
+}
+$("quiz-fav")?.addEventListener("click", () => {
+  const q = session[position];
+  if (!q) return;
+  toggleFav(q.id);
+  paintFav(q.id);
+  renderFavs();
+});
+function renderFavs() {
+  const box = $("fav-box");
+  if (!box) return;
+  box.replaceChildren();
+  const list = readFavs();
+  if (!list.length) return;
+  const det = el("details", "last-card fav-card");
+  const sum = el("summary");
+  const txt = el("span", "last-txt");
+  txt.append(el("b", "", `★ お気に入りの問題 · ${list.length} 問`), el("small", "", "問題画面の ☆ で登録した問題です。1 問ずつ開くことも、まとめて解くこともできます"));
+  sum.append(txt);
+  const acts = el("span", "last-acts");
+  const all = el("button", "primary", `お気に入りをまとめて解く(${list.length})`);
+  all.type = "button";
+  all.addEventListener("click", (e) => {
+    e.preventDefault();
+    window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: list.map((x) => x.id), label: "お気に入りの問題" } }));
+    $("quiz-start").click();
+  });
+  acts.append(all);
+  sum.append(acts);
+  det.append(sum);
+  const ul = el("ol", "last-qs fav-qs");
+  list.forEach((it) => {
+    const q = questionMap.get(it.id);
+    const li = el("li", "");
+    const code = examFor(q);
+    li.append(el("span", "fav-code", isSvc(q) ? "知識" : q.kind === "expert" ? `${code} 上級` : code || ""));
+    const b = el("button", "last-q", q.concept || q.topic || q.prompt.slice(0, 40));
+    b.type = "button";
+    b.title = q.prompt.slice(0, 140);
+    b.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: [it.id], label: "お気に入りの問題" } }));
+      $("quiz-start").click();
+    });
+    const rm = el("button", "fav-rm", "外す");
+    rm.type = "button";
+    rm.title = "お気に入りから外す";
+    rm.addEventListener("click", () => {
+      toggleFav(it.id);
+      renderFavs();
+      const d = $("fav-box").querySelector("details");
+      if (d) d.open = true;
+    });
+    li.append(b, rm);
+    ul.append(li);
+  });
+  det.append(ul);
+  box.append(det);
+}
+window.addEventListener("route-change", (e) => e.detail?.page === "practice" && renderFavs());
 let mockSaved = -1;
 function saveMock() {
   if (mockSaved === sessionId) return;
@@ -1700,6 +1785,7 @@ function renderLast() {
 }
 window.addEventListener("route-change", (e) => e.detail?.page === "practice" && renderLast());
 renderLast();
+renderFavs();
 renderPaused();
 $("quiz-exit").addEventListener("click", () => {
   const answered = states.filter((s) => s.submitted).length;
