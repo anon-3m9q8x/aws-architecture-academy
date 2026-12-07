@@ -282,13 +282,19 @@ export function recordList(open, limit = 21) {
   const open_ = (r) => r.wrong && latestOk.get(r.id) === false; // その日に間違えて、まだ正解し直していない
   const wrap = el("section", "record-list panel");
   const h = el("div", "plan-cal-h");
-  h.append(el("h2", "", "日ごとに解いた問題"), el("span", "plan-legend", `${days.size} 日分の記録`));
+  // 不正解が残っている日だけを表示する(すべて解き直して正解した日・不正解がなかった日は消す)
+  const pending = [...days.entries()].filter(([, recs]) => recs.some(open_));
+  h.append(el("h2", "", "日ごとに解いた問題"), el("span", "plan-legend", `不正解が残っている日 ${pending.length} 日`));
   wrap.append(h);
   if (!days.size) {
-    wrap.append(el("p", "plan-note-s", "資格問題演習で問題を解くと、日ごとに記録されます。"));
+    wrap.append(el("p", "plan-note-s", "資格問題演習で問題を解くと、不正解だった問題が日ごとに記録されます。解き直して正解すると消えます。"));
     return wrap;
   }
-  [...days.entries()].slice(0, limit).forEach(([d, recs]) => {
+  if (!pending.length) {
+    wrap.append(el("p", "plan-note-s", "不正解だった問題は、すべて解き直して正解しました。新しく間違えた問題があると、その日の記録がここに表示されます。"));
+    return wrap;
+  }
+  pending.slice(0, limit).forEach(([d, recs]) => {
     const det = el("details", "record-day");
     det.dataset.date = d;
     if (d === open) det.open = true;
