@@ -279,7 +279,8 @@ export function recordList(open, limit = 21) {
   // 問題ごとの最新の結果(日をまたいで、いちばん新しい回答)。解き直して正解になった問題は一覧から消す
   const latestOk = new Map();
   [...atts].sort(byTime).forEach((a) => latestOk.set(a.id, a.correct));
-  const open_ = (r) => r.wrong && latestOk.get(r.id) === false; // その日に間違えて、まだ正解し直していない
+  // その日の 1 回目に不正解で、まだ正解し直していない問題。これが 0 になるまで、その日の記録を残して解き直しを繰り返す
+  const open_ = (r) => !r.firstOk && latestOk.get(r.id) === false;
   const wrap = el("section", "record-list panel");
   const h = el("div", "plan-cal-h");
   // 不正解が残っている日だけを表示する(すべて解き直して正解した日・不正解がなかった日は消す)
@@ -298,10 +299,10 @@ export function recordList(open, limit = 21) {
     const det = el("details", "record-day");
     det.dataset.date = d;
     if (d === open) det.open = true;
-    const ok = recs.filter((r) => r.last).length;
+    const firstNgN = recs.filter((r) => !r.firstOk).length;
     const first = firstOkCount(recs);
     const sum = el("summary");
-    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", ok / recs.length >= 0.8 ? "rec-good" : ok / recs.length < 0.6 ? "rec-bad" : "", `最後の回答で正解 ${ok} / ${recs.length}`), el("span", recs.some(open_) ? "rec-bad" : "rec-good", recs.some(open_) ? `残りの不正解 ${recs.filter(open_).length} 問` : "不正解なし"));
+    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", "rec-bad", `残りの不正解 ${recs.filter(open_).length} / ${firstNgN} 問`));
     det.append(sum);
     det.addEventListener(
       "toggle",
@@ -309,18 +310,11 @@ export function recordList(open, limit = 21) {
         if (!det.open || det.dataset.ready) return;
         det.dataset.ready = "1";
         const acts = el("div", "record-acts");
-        const firstNg = recs.filter((r) => !r.firstOk).map((r) => r.id);
-        if (firstNg.length) {
-          const f = el("button", "goal-btn", `1回目に不正解だった ${firstNg.length} 問だけ`);
-          f.type = "button";
-          f.addEventListener("click", () => startIds(firstNg, `${mdw(d)} の 1回目に不正解だった問題`));
-          acts.append(f);
-        }
         const left = recs.filter(open_);
         if (left.length) {
-          const w = el("button", "goal-btn", `残っている不正解 ${left.length} 問を解き直す`);
+          const w = el("button", "goal-btn", `1回目に不正解だった問題を解き直す(残り ${left.length} 問)`);
           w.type = "button";
-          w.addEventListener("click", () => startIds(left.map((r) => r.id), `${mdw(d)} に不正解だった問題`));
+          w.addEventListener("click", () => startIds(left.map((r) => r.id), `${mdw(d)} の 1回目に不正解だった問題`));
           acts.append(w);
         }
         // 正解した問題は表示しない。不正解だった問題も、解き直して正解したら消える
@@ -336,15 +330,10 @@ export function recordList(open, limit = 21) {
           li.append(btn, el("small", "", `1回目 ${r.firstOk ? "○" : "✕"}${r.n > 1 ? ` · ${r.n} 回（正解 ${r.ok}）` : ""}`));
           ul.append(li);
         });
-        const fixed = recs.filter((r) => r.wrong && !open_(r)).length;
-        const note = left.length
-          ? `正解した問題は表示していません。解き直して正解すると、この一覧から消えます${fixed ? `(解き直し済み ${fixed} 問)` : ""}。`
-          : recs.some((r) => r.wrong)
-            ? `この日に間違えた ${fixed} 問は、すべて解き直して正解しました。`
-            : "この日は不正解の問題がありません。";
+        const fixed = firstNgN - left.length;
+        const note = `1回目に不正解だった ${firstNgN} 問がすべて正解になるまで、この日の記録が残ります。解き直して正解した問題は一覧から消えます${fixed ? `(解き直し済み ${fixed} 問)` : ""}。`;
         const p = el("p", "plan-note-s record-note", note);
-        det.append(acts, p);
-        if (left.length) det.append(ul);
+        det.append(acts, p, ul);
       },
     );
     wrap.append(det);
