@@ -583,7 +583,7 @@ let presetPlanDay = null, sessionPlanDay = null;
 let prevResults = new Map();
 function updatePool() {
   const count = pool().length;
-  const real = $("quiz-limit").value === "real" && count ? ` → 実試験と同じ ${Math.min(count, realCount())} 問をランダムに出題` : "";
+  const real = $("quiz-limit").value === "real" && count ? ` → 本番形式で ${Math.min(count, realCount())} 問をランダムに出題(制限時間 ${realMinutes()} 分・解説は終了後に表示)` : "";
   $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : " — 条件を変更してください"}${real}`);
   $("quiz-start").disabled = !count;
   const chip = $("preset-chip");
@@ -890,11 +890,16 @@ function realCount() {
   const code = $("quiz-cert").value;
   return examByCode.get(code === "goal" ? goalsWithQs()[0] : code)?.real?.[0] || 65;
 }
+/** 選択中の試験の本番の試験時間(分)。すべての資格のときは 130 分 */
+function realMinutes() {
+  const code = $("quiz-cert").value;
+  return examByCode.get(code === "goal" ? goalsWithQs()[0] : code)?.real?.[1] || 130;
+}
 function syncReal() {
   const o = $("quiz-limit").querySelector('option[value="real"]');
   if (!o) return;
   const ex = examByCode.get($("quiz-cert").value);
-  o.textContent = ex?.real ? `実試験と同じ ${ex.real[0]}問(本番 ${ex.real[1]}分)` : "実試験と同じ 65問(資格を選ぶとその試験の問題数)";
+  o.textContent = ex?.real ? `本番形式 · ${ex.real[0]}問・制限時間 ${ex.real[1]}分(解説は終了後)` : "本番形式 · 65問・制限時間 130分(資格を選ぶとその試験の問題数)";
   o.hidden = o.disabled = kind !== "exam";
   if (kind !== "exam" && $("quiz-limit").value === "real") $("quiz-limit").value = "10";
 }
@@ -1000,7 +1005,7 @@ function orderOf(q, s) {
 }
 function statusOf(i) {
   const s = states[i];
-  if (s.submitted) return s.correct ? "ok" : "ng";
+  if (s.submitted) return hideAnswers() ? "done" : s.correct ? "ok" : "ng";
   if (i === position) return "todo";
   return s.visited || i < maxVisited ? "miss" : "todo";
 }
@@ -1008,7 +1013,7 @@ function counts() {
   let ok = 0, ng = 0, skip = 0, todo = 0;
   states.forEach((_, i) => {
     const st = statusOf(i);
-    if (st === "ok") ok++;
+    if (st === "ok" || st === "done") ok++;
     else if (st === "ng") ng++;
     else if (st === "miss") skip++;
     else todo++;
@@ -1043,14 +1048,13 @@ function renderMap() {
     const cls = `qm ${st}${i === position ? " current" : ""}`;
     if (b.className === cls) continue;
     b.className = cls;
-    const label = { ok: "正解", ng: "不正解", miss: "未回答", todo: "これから" }[st];
+    const label = { ok: "正解", ng: "不正解", done: "回答済み", miss: "未回答", todo: "これから" }[st];
     b.setAttribute("aria-label", `問${i + 1} ${label}${i === position ? "（表示中）" : ""}`);
     b.title = `問${i + 1}：${label}`;
   }
   const c = counts();
   $("quiz-tally").replaceChildren(
-    el("span", "t ok", `正解 ${c.ok}`),
-    el("span", "t ng", `不正解 ${c.ng}`),
+    ...(hideAnswers() ? [el("span", "t done", `回答済み ${c.ok}`)] : [el("span", "t ok", `正解 ${c.ok}`), el("span", "t ng", `不正解 ${c.ng}`)]),
     el("span", "t miss", `未回答 ${c.skip}`),
     el("span", "t todo", `残り ${c.todo}`),
   );
@@ -1069,7 +1073,7 @@ function renderChoiceMarks(q) {
     txt.replaceChildren();
     if (s.submitted && !c.correct && c.marks?.length) markedText(c.text, c.marks, txt);
     else txt.textContent = c.text;
-    if (!s.submitted) return;
+    if (!s.submitted || hideAnswers()) return;
     const chosen = s.sel.has(i);
     if (q.choices[i].correct) label.classList.add(chosen ? "is-right" : "is-missed");
     else if (chosen) label.classList.add("is-wrong");
@@ -1080,8 +1084,8 @@ function feedback(q) {
   const s = cur();
   const box = $("quiz-feedback");
   box.replaceChildren();
-  box.hidden = !s.submitted;
-  if (!s.submitted) return;
+  box.hidden = !s.submitted || hideAnswers();
+  if (box.hidden) return;
   const order = orderOf(q, s);
   const L = labelsFor(order, LETTERS); // 元の番号 → 表示ラベル
   const head = el("div", `feedback-head ${s.correct ? "good" : "bad"}`);
@@ -1332,6 +1336,7 @@ $("quiz-start").addEventListener("click", () => {
   sessionLabel = presetIds ? $("preset-label").textContent : [$("quiz-cert").selectedOptions[0]?.textContent.replace(/ · .*$/, ""), $("quiz-domain").value !== "all" ? $("quiz-domain").selectedOptions[0]?.textContent.replace(/ · .*$/, "") : ""].filter(Boolean).join(" / ");
   states = session.map((q) => ({ sel: new Set(), submitted: false, correct: false, visited: false, first: !prevResults.has(q.id) }));
   sessionMode = $("quiz-limit").value === "real" ? "mock" : "study";
+  mockDeadline = sessionMode === "mock" ? Date.now() + realMinutes() * 60000 : null;
   sessionPlanDay = presetIds ? presetPlanDay : null;
   position = 0;
   maxVisited = -1;
@@ -1344,6 +1349,7 @@ $("quiz-start").addEventListener("click", () => {
   $("quiz-workspace").hidden = false;
   document.body.classList.add("in-quiz");
   render();
+  startTimer();
   $("quiz-prompt").setAttribute("tabindex", "-1");
   $("quiz-prompt").focus();
 });
@@ -1375,13 +1381,52 @@ $("answer-form").addEventListener("submit", (event) => {
   }
   window.dispatchEvent(new Event("learning-update"));
   render();
+  if (hideAnswers()) return void $("quiz-next").focus({ preventScroll: true });
   $("quiz-feedback").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   $("quiz-next").focus({ preventScroll: true });
   // 成績・間違えた問題の一覧・出題数は設定画面に戻ったときにまとめて更新する(回答ごとの再描画をしない)
 });
 let setupDirty = false;
 let sessionMode = "study"; // 演習モード: study = 学習 / mock = 模擬(実試験と同じ問題数)
+/* ---------- 本番形式(実試験と同じ問題数)の制限時間 ---------- */
+// 本番の試験時間から数える。止める機能はない(一時中断しても時間は進み、0 になると自動で採点する)
+let mockDeadline = null, timerId = 0;
+/** 本番形式で、まだ結果を見ていないあいだは正誤と解説を表示しない */
+function hideAnswers() {
+  return sessionMode === "mock" && !finished;
+}
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = 0;
+  const t = $("quiz-timer");
+  if (t) t.hidden = true;
+}
+function tickTimer() {
+  const t = $("quiz-timer");
+  if (!t || sessionMode !== "mock" || !mockDeadline || finished || !session.length) return stopTimer();
+  const left = Math.max(0, mockDeadline - Date.now());
+  const sec = Math.ceil(left / 1000);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), ss = sec % 60;
+  t.hidden = false;
+  t.querySelector("b").textContent = `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(ss).padStart(2, "0")}`;
+  t.classList.toggle("low", left <= 5 * 60000);
+  t.setAttribute("aria-label", `残り時間 ${h ? `${h}時間` : ""}${m}分`);
+  if (left <= 0) {
+    stopTimer();
+    timeUp = true;
+    showResult();
+  }
+}
+let timeUp = false;
+function startTimer() {
+  clearInterval(timerId);
+  timeUp = false;
+  if (sessionMode !== "mock" || !mockDeadline) return stopTimer();
+  tickTimer();
+  if (!finished) timerId = setInterval(tickTimer, 1000);
+}
 function settings() {
+  stopTimer();
   $("quiz-workspace").hidden = true;
   $("quiz-result").hidden = true;
   $("practice-setup").hidden = false;
@@ -1416,6 +1461,7 @@ function savePaused() {
     position,
     maxVisited,
     mode: sessionMode,
+    deadline: mockDeadline,
     planDay: sessionPlanDay,
     states: states.map((s) => ({ sel: [...s.sel], submitted: s.submitted, correct: s.correct, visited: s.visited, order: s.submitted ? s.order || null : null, ms: s.ms ?? null, first: s.first !== false })),
   });
@@ -1431,6 +1477,7 @@ function resumePaused() {
   session = p.ids.map((id) => questionMap.get(id));
   states = p.states.map((s) => ({ sel: new Set(s.sel || []), submitted: !!s.submitted, correct: !!s.correct, visited: !!s.visited, order: s.submitted && Array.isArray(s.order) ? s.order : null, ms: Number.isFinite(s.ms) ? s.ms : undefined, first: s.first !== false }));
   sessionMode = p.mode === "mock" ? "mock" : "study";
+  mockDeadline = sessionMode === "mock" && Number.isFinite(p.deadline) ? p.deadline : null;
   sessionPlanDay = /^\d{4}-\d{2}-\d{2}$/.test(p.planDay || "") ? p.planDay : null;
   position = Math.min(session.length - 1, Math.max(0, p.position || 0));
   maxVisited = p.maxVisited ?? -1;
@@ -1451,6 +1498,7 @@ function resumePaused() {
     if (next >= 0) position = next;
   }
   render();
+  startTimer();
   $("quiz-prompt").setAttribute("tabindex", "-1");
   $("quiz-prompt").focus({ preventScroll: true });
 }
@@ -1483,7 +1531,7 @@ $("quiz-pause").addEventListener("click", () => {
   if (!savePaused()) return;
   settings();
   renderPaused();
-  window.dispatchEvent(new CustomEvent("toast", { detail: "演習を一時中断しました。「続きから解く」で再開できます" }));
+  window.dispatchEvent(new CustomEvent("toast", { detail: sessionMode === "mock" ? "一時中断しました。本番形式の制限時間は中断中も進みます" : "演習を一時中断しました。「続きから解く」で再開できます" }));
 });
 // ページを閉じる・別のタブへ移るときは自動で保存
 const autoPause = () => session.length && !finished && !$("quiz-workspace").hidden && savePaused();
@@ -1496,6 +1544,17 @@ window.addEventListener("route-change", (e) => {
 // 演習を終えたとき(結果を見た・終了した)に、出題した問題と結果を aaa.practice.last.v1 に保存する(新しい順に 5 回分、アカウント同期)。
 // 設定画面の「前回の演習」から、同じ問題をもう一度・不正解だけ・1 問ずつ開き直せる。
 const LAST_KEY = "aaa.practice.last.v1";
+// 本番形式の結果(日ごとの記録に、その日のいちばん高い点数を出す)。新しい順に 200 回分、アカウント同期
+const MOCK_KEY = "aaa.practice.mocks.v1";
+let mockSaved = -1;
+function saveMock() {
+  if (mockSaved === sessionId) return;
+  mockSaved = sessionId;
+  const correct = states.filter((s) => s.submitted && s.correct).length;
+  const list = store.get(MOCK_KEY, []);
+  const code = session[0] ? examFor(session[0]) : "";
+  store.set(MOCK_KEY, [{ at: new Date().toISOString(), exam: code, label: sessionLabel, correct, total: session.length, answered: states.filter((s) => s.submitted).length }, ...(Array.isArray(list) ? list : [])].slice(0, 200));
+}
 function readLast() {
   const v = store.get(LAST_KEY, []);
   return (Array.isArray(v) ? v : []).filter((x) => x && Array.isArray(x.items) && x.items.length && x.items.every((it) => questionMap.has(it.id)));
@@ -1626,6 +1685,8 @@ $("quiz-next").addEventListener("click", () => {
 });
 function showResult() {
   finished = true;
+  stopTimer();
+  if (sessionMode === "mock") saveMock();
   if (store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   saveLast();
   lastIdx = 0;
@@ -1645,6 +1706,7 @@ function showResult() {
     el("p", "eyebrow", "SESSION COMPLETE"),
     el("h2", "", correct === session.length ? "全問正解。設計の判断がしっかり身についています。" : "今日の一歩、おつかれさまでした。"),
     ring,
+    ...(timeUp ? [el("p", "time-up", "制限時間になったため、自動で採点しました。")] : []),
     el(
       "p",
       "muted",

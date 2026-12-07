@@ -6,8 +6,8 @@
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js";
 import { EXAMS, examByCode } from "./data/exams.js";
-import { reviewCard, recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261207u";
-import { studyMinutes } from "./report.js?v=20261207u";
+import { reviewCard, recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261208a";
+import { studyMinutes } from "./report.js?v=20261208a";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const KEY = "aaa.plan.v1";

@@ -80,6 +80,18 @@ export function pickReview(recs, similarFor, shuffle, max) {
   k.forEach((id) => (kinds[id] = "right"));
   return { ids: [...w, ...l, ...s, ...k], kinds };
 }
+/** 本番形式の結果 [{ at, exam, correct, total }] → 日付ごとのいちばん高い点数(正答率が同じなら正解数の多いほう) */
+export function bestMockByDay(mocks) {
+  const best = new Map();
+  for (const m of Array.isArray(mocks) ? mocks : []) {
+    if (!m || !Number.isFinite(Date.parse(m.at)) || !(m.total > 0) || !(m.correct >= 0)) continue;
+    const d = ymd(new Date(m.at));
+    const b = best.get(d);
+    const r = m.correct / m.total;
+    if (!b || r > b.correct / b.total || (r === b.correct / b.total && m.correct > b.correct)) best.set(d, m);
+  }
+  return best;
+}
 /* pure:end */
 const today = () => ymd(new Date());
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
@@ -284,10 +296,12 @@ export function recordList(open, limit = 21) {
   const wrap = el("section", "record-list panel");
   const h = el("div", "plan-cal-h");
   // 不正解が残っている日だけを表示する(すべて解き直して正解した日・不正解がなかった日は消す)
-  const pending = [...days.entries()].filter(([, recs]) => recs.some(open_));
-  h.append(el("h2", "", "日ごとに解いた問題"), el("span", "plan-legend", `不正解が残っている日 ${pending.length} 日`));
+  // 本番形式で解いた日は、不正解がなくなっても点数(その日のいちばん高い点数)を残す
+  const mocks = bestMockByDay(store.get("aaa.practice.mocks.v1", []));
+  const pending = [...days.entries()].filter(([d, recs]) => recs.some(open_) || mocks.has(d));
+  h.append(el("h2", "", "日ごとに解いた問題"), el("span", "plan-legend", `不正解が残っている日 ${pending.filter(([, recs]) => recs.some(open_)).length} 日`));
   wrap.append(h);
-  if (!days.size) {
+  if (!days.size && !mocks.size) {
     wrap.append(el("p", "plan-note-s", "資格問題演習で問題を解くと、不正解だった問題が日ごとに記録されます。解き直して正解すると消えます。"));
     return wrap;
   }
@@ -302,7 +316,26 @@ export function recordList(open, limit = 21) {
     const firstNgN = recs.filter((r) => !r.firstOk).length;
     const first = firstOkCount(recs);
     const sum = el("summary");
-    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", "rec-bad", `残りの不正解 ${recs.filter(open_).length} / ${firstNgN} 問`));
+    const mk = mocks.get(d);
+    const leftN = recs.filter(open_).length;
+    if (mk) {
+      const t = el("span", "rec-mock", `模試 ${mk.correct} / ${mk.total}（${Math.round((mk.correct / mk.total) * 100)}%）`);
+      t.title = `この日に本番形式で解いたうち、いちばん高い点数${mk.exam ? `(${mk.exam})` : ""}`;
+      sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), t);
+      if (!leftN) {
+        sum.append(el("span", "muted", "不正解はすべて解き直し済み"));
+        det.append(sum);
+        det.addEventListener("toggle", () => {
+          if (!det.open || det.dataset.ready) return;
+          det.dataset.ready = "1";
+          det.append(el("p", "plan-note-s record-note", "この日に 1 回目で不正解だった問題は、すべて解き直して正解しました。本番形式の点数だけを残しています。"));
+        });
+        wrap.append(det);
+        if (det.open) det.dispatchEvent(new Event("toggle"));
+        return;
+      }
+    } else sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")));
+    sum.append(el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", "rec-bad", `残りの不正解 ${recs.filter(open_).length} / ${firstNgN} 問`));
     det.append(sum);
     det.addEventListener(
       "toggle",
