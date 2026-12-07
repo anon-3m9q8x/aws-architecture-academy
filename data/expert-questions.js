@@ -2,7 +2,7 @@
 // データは data/expert/<試験コード>.json(tools で生成)。問題 ID は <試験コード>-X01 〜。
 // 通常の問題と同じ形に整え、kind: "expert" を付ける(学習計画・前日の復習・成績の集計には含めない)。
 import { examByCode } from "./exams.js";
-import raw from "./expert/all.js?v=20261208m";
+import raw from "./expert/all.js?v=20261208n";
 
 export const expertQuestions = raw
   .filter((q) => q && examByCode.has(q.id.split("-").slice(0, 2).join("-")))
