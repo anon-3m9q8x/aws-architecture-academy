@@ -1627,7 +1627,7 @@ function paintFav(id) {
   const b = $("quiz-fav");
   if (!b) return;
   const on = favSet().has(id);
-  b.textContent = on ? "★ お気に入り登録済み" : "☆ お気に入りに追加";
+  b.textContent = on ? "★ お気に入り済み" : "☆ お気に入り";
   b.classList.toggle("on", on);
   b.setAttribute("aria-pressed", on ? "true" : "false");
   b.title = on ? "もう一度押すとお気に入りから外します" : "この問題をお気に入りに登録します(設定画面の「お気に入り」から個別に表示できます)";
