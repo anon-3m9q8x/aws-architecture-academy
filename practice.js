@@ -1,7 +1,7 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
 import { serviceQuestions } from "./data/service-questions.js";
-import { expertQuestions } from "./data/expert-questions.js?v=20261208i";
+import { expertQuestions } from "./data/expert-questions.js?v=20261208j";
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
 import { findTerms, termButton, termify } from "./glossary.js?v=20261207y";
@@ -76,7 +76,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261207y";
-import { fillQx } from "./qx.js?v=20261208i";
+import { fillQx } from "./qx.js?v=20261208j";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
