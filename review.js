@@ -274,7 +274,12 @@ export function reviewCard(cls = "") {
 
 /** 日ごとに解いた問題の一覧（学習計画のページで使う）。open に指定した日を開いておく */
 export function recordList(open, limit = 21) {
-  const days = dayRecords();
+  const atts = readAttempts();
+  const days = dayRecords(atts);
+  // 問題ごとの最新の結果(日をまたいで、いちばん新しい回答)。解き直して正解になった問題は一覧から消す
+  const latestOk = new Map();
+  [...atts].sort(byTime).forEach((a) => latestOk.set(a.id, a.correct));
+  const open_ = (r) => r.wrong && latestOk.get(r.id) === false; // その日に間違えて、まだ正解し直していない
   const wrap = el("section", "record-list panel");
   const h = el("div", "plan-cal-h");
   h.append(el("h2", "", "日ごとに解いた問題"), el("span", "plan-legend", `${days.size} 日分の記録`));
@@ -290,7 +295,7 @@ export function recordList(open, limit = 21) {
     const ok = recs.filter((r) => r.last).length;
     const first = firstOkCount(recs);
     const sum = el("summary");
-    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", ok / recs.length >= 0.8 ? "rec-good" : ok / recs.length < 0.6 ? "rec-bad" : "", `最後の回答で正解 ${ok} / ${recs.length}`));
+    sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")), el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", ok / recs.length >= 0.8 ? "rec-good" : ok / recs.length < 0.6 ? "rec-bad" : "", `最後の回答で正解 ${ok} / ${recs.length}`), el("span", recs.some(open_) ? "rec-bad" : "rec-good", recs.some(open_) ? `残りの不正解 ${recs.filter(open_).length} 問` : "不正解なし"));
     det.append(sum);
     det.addEventListener(
       "toggle",
@@ -309,18 +314,19 @@ export function recordList(open, limit = 21) {
           f.addEventListener("click", () => startIds(firstNg, `${mdw(d)} の 1回目に不正解だった問題`));
           acts.append(f);
         }
-        const wrongIds = recs.filter((r) => !r.last).map((r) => r.id);
-        if (wrongIds.length) {
-          const w = el("button", "goal-btn", `最後の回答が不正解の ${wrongIds.length} 問だけ`);
+        const left = recs.filter(open_);
+        if (left.length) {
+          const w = el("button", "goal-btn", `残っている不正解 ${left.length} 問を解き直す`);
           w.type = "button";
-          w.addEventListener("click", () => startIds(wrongIds, `${mdw(d)} に不正解だった問題`));
+          w.addEventListener("click", () => startIds(left.map((r) => r.id), `${mdw(d)} に不正解だった問題`));
           acts.append(w);
         }
+        // 正解した問題は表示しない。不正解だった問題も、解き直して正解したら消える
         const ul = el("ul", "record-qs");
-        recs.forEach((r) => {
+        left.forEach((r) => {
           const q = qById.get(r.id);
-          const li = el("li", r.last ? "ok" : "ng");
-          li.append(el("span", "rec-mark", r.last ? "○" : "×"), el("span", "rec-code", q.kind === "service" ? "サービス" : primaryExam(q) || ""));
+          const li = el("li", "ng");
+          li.append(el("span", "rec-mark", "×"), el("span", "rec-code", q.kind === "service" ? "サービス" : primaryExam(q) || ""));
           const btn = el("button", "rec-q", q.concept || q.topic || q.prompt.slice(0, 40));
           btn.type = "button";
           btn.title = "この問題を解き直す\n" + q.prompt.slice(0, 120);
@@ -328,7 +334,15 @@ export function recordList(open, limit = 21) {
           li.append(btn, el("small", "", `1回目 ${r.firstOk ? "○" : "✕"}${r.n > 1 ? ` · ${r.n} 回（正解 ${r.ok}）` : ""}`));
           ul.append(li);
         });
-        det.append(acts, ul);
+        const fixed = recs.filter((r) => r.wrong && !open_(r)).length;
+        const note = left.length
+          ? `正解した問題は表示していません。解き直して正解すると、この一覧から消えます${fixed ? `(解き直し済み ${fixed} 問)` : ""}。`
+          : recs.some((r) => r.wrong)
+            ? `この日に間違えた ${fixed} 問は、すべて解き直して正解しました。`
+            : "この日は不正解の問題がありません。";
+        const p = el("p", "plan-note-s record-note", note);
+        det.append(acts, p);
+        if (left.length) det.append(ul);
       },
     );
     wrap.append(det);
