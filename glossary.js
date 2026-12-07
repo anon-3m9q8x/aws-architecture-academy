@@ -82,6 +82,23 @@ function markify(text, parent, seen, marks, warns) {
 }
 
 /* ---------- 解説のダイアログ ---------- */
+// 背景(ダイアログの枠の外)を 1 回押しただけで閉じる。click は Safari で 1 回目のタップが届かないことがあるため、
+// 押した位置と離した位置がどちらも枠の外のとき、指・マウスを離した時点で閉じる。
+function lightDismiss(d) {
+  d.setAttribute("closedby", "any"); // 対応ブラウザでは標準の「外側で閉じる」も有効にする
+  const outside = (e) => {
+    const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let downOut = false;
+  d.addEventListener("pointerdown", (e) => (downOut = e.target === d && outside(e)));
+  d.addEventListener("pointerup", (e) => {
+    if (downOut && e.target === d && outside(e) && d.open) d.close();
+    downOut = false;
+  });
+  d.addEventListener("pointercancel", () => (downOut = false));
+}
+
 let dlg = null;
 const history = [];
 export function openTerm(id, push = true) {
@@ -90,8 +107,8 @@ export function openTerm(id, push = true) {
   if (!dlg) {
     dlg = el("dialog", "term-dialog");
     dlg.setAttribute("aria-label", "詳細解説");
+    lightDismiss(dlg);
     dlg.addEventListener("click", (e) => {
-      if (e.target === dlg) dlg.close();
       const b = e.target.closest("[data-term]");
       if (b && dlg.contains(b)) openTerm(b.dataset.term);
       const back = e.target.closest(".term-back");

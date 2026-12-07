@@ -1,5 +1,5 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
-import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261207x";
+import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261207y";
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
@@ -1141,12 +1141,28 @@ function richMarks(tag, t = "") {
   });
   return p;
 }
+// 背景(ダイアログの枠の外)を 1 回押しただけで閉じる。click は Safari で 1 回目のタップが届かないことがあるため、
+// 押した位置と離した位置がどちらも枠の外のとき、指・マウスを離した時点で閉じる。
+function lightDismiss(d) {
+  d.setAttribute("closedby", "any"); // 対応ブラウザでは標準の「外側で閉じる」も有効にする
+  const outside = (e) => {
+    const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let downOut = false;
+  d.addEventListener("pointerdown", (e) => (downOut = e.target === d && outside(e)));
+  d.addEventListener("pointerup", (e) => {
+    if (downOut && e.target === d && outside(e) && d.open) d.close();
+    downOut = false;
+  });
+  d.addEventListener("pointercancel", () => (downOut = false));
+}
 let kindDlg = null;
 function kindDialog() {
   if (kindDlg) return kindDlg;
   const d = el("dialog", "kind-dialog");
   d.setAttribute("aria-labelledby", "kind-dlg-title");
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // 背景のクリックで閉じる
+  lightDismiss(d); // 背景を 1 回押せば閉じる
   d.addEventListener("close", () => { document.documentElement.classList.remove("kind-open"); kindDlg.ret?.focus?.({ preventScroll: true }); });
   document.body.append(d);
   return (kindDlg = d);
