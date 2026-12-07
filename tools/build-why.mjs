@@ -33,6 +33,21 @@ if (!only.length) {
     }
   }
 }
+// 新規問題(data/added/*.json)と既存問題の改良(data/revise/*.json)の理由も加える(改良が最後に勝つ)
+if (!only.length) {
+  for (const sub of ["data/added", "data/revise"]) {
+  const addDir = path.join(root, sub);
+  for (const f of fs.existsSync(addDir) ? fs.readdirSync(addDir).filter((f) => /^[A-Z]{3}-C\d\d\.json$/.test(f)).sort() : []) {
+    for (const [id, w] of Object.entries(JSON.parse(fs.readFileSync(path.join(addDir, f), "utf8")))) {
+      out[id] = {};
+      for (const [i, { why, mark }] of Object.entries(w.why || {})) {
+        out[id][i] = [why, mark];
+        n++;
+      }
+    }
+  }
+  }
+}
 fs.writeFileSync(
   path.join(root, "data/why/index.js"),
   `// 自動生成: tools/build-why.mjs(${Object.keys(out).length} 問・${n} 選択肢)。{ 問題id: { 不正解の選択肢の番号: [なぜ間違いか, [間違いに直結する部分...]] } }\n` +

@@ -1229,7 +1229,7 @@ function render() {
   const imp = importanceOf(q, code);
   const pr = el("span", `pill prob-pill importance-pill band-${band} imp-${imp}`, `学習重要度 ${imp || "—"}`);
   pr.title = importanceReason(q, code);
-  const lv = el("span", `pill diff-pill lv${q.difficulty}`, `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(3 - q.difficulty)} ${DIFFICULTY[q.difficulty]}`);
+  const lv = el("span", `pill diff-pill lv${q.difficulty}`, `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(Math.max(0, 3 - q.difficulty))} ${DIFFICULTY[q.difficulty]}`);
   lv.title = DIFFICULTY[q.difficulty];
   const tp = el("span", "pill topic-pill", q.topic || "");
   // この問題の正答率: 演習を始めた時点までの全回答(今回の演習中の回答は含めない)から計算する

@@ -45,9 +45,11 @@ const FAMILY = (code) => code.split("-")[0];
 // 旧版の試験にも出題する(分野の並びが同じもの): DVA-C02 は DVA-C03 と同じ分野構成
 const ALSO = { "DVA-C03": ["DVA-C02"] };
 const REVIEW = "AWS 全資格 オリジナル問題集 v2(公式試験ガイドの分野・比重に準拠 / 実際の試験問題ではありません)";
-export const DIFFICULTY = ["", "基礎", "標準", "応用"];
+export const DIFFICULTY = ["", "基礎", "標準", "応用", "高難度"];
+// 新規の高難度問題(data/added → bank の added)。AI が作成し公式ドキュメントで要点を確認したもので、独立した査読の前
+const ADDED_STATUS = "高難度の新規問題(AI 作成・AWS 公式ドキュメントで要点を確認 / 独立した査読の前。本番より難しいことは未校正)";
 
-export const questions = BANK.flatMap(({ code, topics, q, sources, verified, partial }) =>
+export const questions = BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
     // 論点の重み(出題確率の推定に使う): 基礎・標準は中心の論点、応用は標準の論点
@@ -57,15 +59,18 @@ export const questions = BANK.flatMap(({ code, topics, q, sources, verified, par
     return {
       id, prompt, topic, concept, explanation, lines,
       domain: AREA[code]?.[topic] || AREA[code]?.["*"] || "その他",
-      difficulty: lv,
+      difficulty: added?.[id]?.lv || lv,
       exams,
       certification: FAMILY(code),
       certifications: [FAMILY(code)],
       selectCount: answer.length,
       choices: options.map((text, i) => ({ text, correct: answer.includes(i), explanation: WHY[id]?.[i]?.[0] || "", marks: WHY[id]?.[i]?.[1] || [] })),
-      reviewStatus: REVIEW,
+      reviewStatus: added?.[id] ? ADDED_STATUS : REVIEW,
+      ...(added?.[id] ? { source: added[id].src[0], sources: added[id].src, isNew: true, verification: { status: "AI 作成・AWS 公式ドキュメントで要点を確認(独立した査読の前)", date: "2026-12-07" } } : {}),
       // 公式ドキュメントと照合済みの問題だけ、出典と検証ステータスを持つ(bank の sources / verified)
       ...(verified?.[id] ? { source: sources?.[id] || verified[id][0], sources: verified[id], verification: { status: partial?.[id] ? "AWS 公式ドキュメントと照合(一部の記述は未確認)" : "AWS 公式ドキュメントと照合済み", date: "2026-12-02" } } : {}),
+      // 改良した既存問題(data/revise): 以前の照合は改良前の本文に対するものなので、改良版として表示し直す
+      ...(revised?.[id] ? { ...(revised[id].src.length ? { source: revised[id].src[0], sources: revised[id].src } : {}), verification: { status: "改良版(AI 作成・独立した査読の前)", date: "2026-12-07" } } : {}),
     };
   }),
 );
