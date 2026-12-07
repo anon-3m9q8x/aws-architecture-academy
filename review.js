@@ -309,10 +309,6 @@ export function recordList(open, limit = 21) {
         if (!det.open || det.dataset.ready) return;
         det.dataset.ready = "1";
         const acts = el("div", "record-acts");
-        const again = el("button", "goal-btn", `この日の ${recs.length} 問をもう一度`);
-        again.type = "button";
-        again.addEventListener("click", () => startIds(recs.map((r) => r.id), `${mdw(d)} に解いた問題`));
-        acts.append(again);
         const firstNg = recs.filter((r) => !r.firstOk).map((r) => r.id);
         if (firstNg.length) {
           const f = el("button", "goal-btn", `1回目に不正解だった ${firstNg.length} 問だけ`);
