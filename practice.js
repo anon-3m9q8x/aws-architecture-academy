@@ -1079,6 +1079,42 @@ function renderChoiceMarks(q) {
     else if (chosen) label.classList.add("is-wrong");
   });
 }
+/* ---------- 技術的要件との関連 ---------- */
+// 問題文の条件(根拠ライン)と、各選択肢の理由を「要件の種類」で結び付ける。キーワードは要件の種類ごとの言い回し
+const REQ_CATS = [
+  ["性能", /性能|遅延|レイテンシ|応答|スループット|高速|ミリ秒|秒以内|分以内|時間以内|待ち|処理時間|同時実行|スロットリング/],
+  ["可用性", /可用性|障害|フェイルオーバー|冗長|停止|ダウンタイム|RTO|RPO|復旧|耐久|災害|リージョン障害|AZ/],
+  ["セキュリティ", /セキュリティ|暗号|権限|認可|認証|アクセス許可|漏え|公開|機密|最小権限|キー|鍵|監査|コンプライアンス|個人情報|改ざん/],
+  ["運用", /運用|手作業|手動|管理の手間|オーバーヘッド|保守|自動|開発工数|労力|カスタムコード|コードの/],
+  ["コスト", /コスト|費用|料金|安価|課金|節約|低価格|最も安/],
+  ["規模", /規模|大量|数百万|数千|スケール|拡張|増加|急増|ピーク/],
+  ["既存環境", /既存|オンプレ|移行|変更せず|改修|そのまま|互換/],
+  ["整合性・順序", /整合性|順序|重複|冪等|一貫/],
+];
+const KIND_CAT = { "性能・時間の条件": "性能", "可用性の条件": "可用性", "セキュリティの条件": "セキュリティ", "運用の条件": "運用", "コストの条件": "コスト", "規模の条件": "規模", "既存環境の条件": "既存環境" };
+function catsOf(text) {
+  return REQ_CATS.filter(([, re]) => re.test(text || "")).map(([c]) => c);
+}
+/** 問題文の要件(根拠ライン)ごとの種類。[{ i, kind, quote, cats }] */
+function reqLines(q) {
+  return (q.lines || [])
+    .map(([a, b, kind], i) => {
+      const quote = q.prompt.slice(a, b);
+      const cats = new Set(catsOf(quote));
+      if (KIND_CAT[kind]) cats.add(KIND_CAT[kind]);
+      return { i, kind, quote, cats: [...cats] };
+    })
+    .filter((r) => r.kind !== "手掛かり" || r.cats.length);
+}
+/** 不正解の理由が触れている要件(問題文の該当箇所)を最大 2 つ */
+function missedReqs(q, choice, reqs) {
+  const cats = catsOf(`${choice.explanation || ""} ${choice.badReason || ""}`);
+  if (!cats.length) return [];
+  const hit = reqs.filter((r) => r.cats.some((c) => cats.includes(c)));
+  return hit.sort((x, y) => y.cats.filter((c) => cats.includes(c)).length - x.cats.filter((c) => cats.includes(c)).length).slice(0, 2);
+}
+// Amazon Bedrock Agents は現在 Agents Classic に名称が変わり、新規の申し込みを受け付けていない
+const BEDROCK_AGENTS = /Bedrock Agents|Bedrock のエージェント|Bedrock エージェント|Agents for Amazon Bedrock/;
 function feedback(q) {
   termSeen = new Set(); // 解説では、用語をあらためて最初の 1 回だけボタンにする
   const s = cur();
@@ -1112,13 +1148,14 @@ function feedback(q) {
   const exS = sentencesOf(q.explanation || "");
   if (q.lines?.length) {
     const card = el("section", "evidence-card");
-    card.append(el("p", "eyebrow", "EVIDENCE · 根拠ライン(問題文のこの部分から正解が導けます)"));
+    card.append(el("p", "eyebrow", "REQUIREMENTS · 技術的要件と正解の関係(問題文のこの条件から正解が決まります)"));
     card.append(linedText(q.prompt, q.lines, el("p", "ev-text"), true));
     const ol = el("ol", "ev-list");
     q.lines.forEach(([a, b, kind, ei], i) => {
       const li = el("li", `ev-${i % 4}`);
       const top = el("div", "ev-row");
       top.append(el("span", "ev-num", NUM[i] || String(i + 1)), el("span", "ev-kind", kind), el("q", "ev-quote", q.prompt.slice(a, b)));
+      li.dataset.req = String(i);
       li.append(top);
       if (exS[ei]) {
         const why = el("p", "ev-why");
@@ -1137,10 +1174,16 @@ function feedback(q) {
     exp.append(el("p", "eyebrow", "EXPLANATION · 解説"));
     exp.append(linkify(q.explanation, el("p", "fb-explanation")));
   }
+  if (BEDROCK_AGENTS.test([q.prompt, q.explanation, ...q.choices.map((c) => c.text)].join(" "))) {
+    const n = el("p", "fb-note-renamed");
+    n.append(el("b", "", "補足：名称と提供状況の変更"), document.createTextNode("Amazon Bedrock Agents は現在「Agents Classic」に名称が変わり、新規の利用申し込みは受け付けていません(すでに使っている場合は引き続き利用できます)。新しくエージェントを構築する場合は Amazon Bedrock AgentCore を使います。エージェントにツールやナレッジベースを組み合わせるという設計の考え方は、この問題と同じです。"));
+    exp.append(n);
+  }
   exp.append(el("p", "eyebrow", q.choices.some((c) => c.explanation) ? "ALL CHOICES · 選択肢ごとの理由" : "CHOICES · 選択肢"));
   exp.append(rateSummary(q));
   // 判断軸・比較表(と、構成図付きで解くモードなら選択肢ごとの構成図)を、読み込めたら差し込む(qx.js)
   const qxTop = el("div", "qx-top"), qxEnd = el("div", "qx-end"), qxSlots = [];
+  const reqs = reqLines(q);
   exp.append(qxTop);
   order.forEach((i) => {
     const choice = q.choices[i];
@@ -1154,6 +1197,22 @@ function feedback(q) {
       else why.append(el("span", "why-label", "なぜ間違い"), linkify(choice.explanation, el("span", "why-body")));
     } else why.hidden = true;
     row.append(why);
+    if (!choice.correct) {
+      const miss = missedReqs(q, choice, reqs);
+      if (miss.length) {
+        const r = el("p", "req-miss");
+        r.append(el("span", "req-miss-h", "合わない要件"));
+        miss.forEach((m) => {
+          const chip = el("span", "req-chip", `${NUM[m.i] || m.i + 1} ${m.kind}「${m.quote.length > 28 ? m.quote.slice(0, 28) + "…" : m.quote}」`);
+          r.append(chip);
+        });
+        row.append(r);
+      }
+    } else if (reqs.length && q.selectCount === 1) {
+      const r = el("p", "req-ok");
+      r.append(el("span", "req-miss-h", "満たす要件"), el("span", "req-chip ok", reqs.map((m) => NUM[m.i] || m.i + 1).join(" ") + " のすべて"));
+      row.append(r);
+    }
     if (!choice.correct) row.append(rateTag(q, i));
     const slot = el("div", "qx-slot");
     row.append(slot);
