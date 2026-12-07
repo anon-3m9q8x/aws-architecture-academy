@@ -3,8 +3,8 @@
 // ・findTerms(text) で文章中の用語を見つけ、termify() で用語をクリックできるボタンにする(資格問題演習で使用)
 // ・openTerm(id) で解説のダイアログを開く(構成要素の用語・関係するサービスへ移動できる)
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
-import DATA from "./data/glossary-data.js?v=20261204t";
-import MARKS from "./data/glossary-marks.js?v=20261204t";
+import DATA from "./data/glossary-data.js?v=20261207x";
+import MARKS from "./data/glossary-marks.js?v=20261207x";
 import { byId as svcById } from "./services.js";
 
 export const TERMS = DATA.filter((t) => t && t.id && t.term && t.body);
