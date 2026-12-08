@@ -1,6 +1,6 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
-import { dedicatedSets, dedicatedQuestions, mockSetStatus, isDedicated } from "./data/dedicated-mocks.js?v=20261208m";
+import { dedicatedSets, dedicatedQuestions, legacyQuestions, MOCK_VERSION, mockSetStatus, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v2";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261208r";
 import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
@@ -106,7 +106,7 @@ document
 // 資格試験の問題と、サービス知識問題(別枠)。回答履歴は両方まとめて保存する
 // 上級チャレンジ(試験より難しい問題)も別枠として同じ仕組みで出題する
 const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions, ...compositeQuestions];
-const questionMap = new Map([...allQuestions, ...reservedQuestions, ...dedicatedQuestions].map((q) => [q.id, q]));
+const questionMap = new Map([...allQuestions, ...reservedQuestions, ...legacyQuestions, ...dedicatedQuestions].map((q) => [q.id, q]));
 let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / composite = 複合演習
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
@@ -1456,7 +1456,7 @@ function render() {
     kp.title = "サービス図鑑の内容から作成した知識確認問題です。資格試験の問題とは別枠で記録されます。";
     meta.replaceChildren(prev, kp, lv, tp);
   } else if (q.mockSet) {
-    meta.replaceChildren(el("span","pill expert-pill","上級専用模試 第"+q.mockSet+"回"),lv,tp);
+    meta.replaceChildren(el("span","pill expert-pill","上級専用模試 "+(q.mockVersion===MOCK_VERSION?"改訂版":"旧版")+" 第"+q.mockSet+"回"),lv,tp);
   } else if (isExpert(q)) {
     const xp = el("span", "pill expert-pill", "上級チャレンジ · 試験より難しい");
     xp.title = q.why ? `難しいポイント：${q.why}` : "試験の想定レベルを超える専門的な問題です。";
@@ -2324,37 +2324,39 @@ function renderReadiness() {
   const cards=el("div","rd-cards");
   const full=el("div","rd-card"), mini=el("div","rd-card");
   const sets=dedicatedSets[rdCode];
-  full.append(el("h3","","初回本番形式 · 上級専用模試"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 × 5回 · 全問 高難度★★★★"));
+  full.append(el("h3","","初回本番形式 · 上級専用模試 V2"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 × 5回 · 全問 高難度★★★★"));
   const status=sets.map(set=>mockSetStatus(set,seen,history));
-  full.append(el("p","muted","初回受験可能 "+status.filter(s=>!s.started).length+" / 5回（通常演習に出題しない固定専用問題）"));
+  full.append(el("p","muted","初回受験可能 "+status.filter(s=>!s.started).length+" / 5回（改訂版・通常問題集とは別枠）"));
   const rows=el("ul","rd-domain");
   sets.forEach((set,i)=>{
     const st=status[i], row=el("li","");
     const score=r=>r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）";
     row.append(el("strong","","第"+set.number+"回 · "+(!st.started?"未受験":st.first?"初回終了":"着手済み・初回成績なし")));
-    if(st.first)row.append(el("p","muted","初回成績 "+score(st.first)));
+    if(st.first)row.append(el("p","muted",(st.first.priorRelated?"改訂版初回・参考成績 ":"改訂版初回成績 ")+score(st.first)));
+    if(st.priorRelated)row.append(el("p","score-note","旧専用模試の関連問題に接触済み。初回のスコアは参考値とし、未接触の初回診断とは区別します。"));
     if(st.retry)row.append(el("p","muted","最新再受験 "+score(st.retry)));
-    const go=el("button","primary","第"+set.number+"回 "+(st.started?"再受験":"初回受験"));go.type="button";go.disabled=blocked;
+    const go=el("button","primary","第"+set.number+"回 "+(st.started?"再受験":"初回受験（改訂版）"));go.type="button";go.disabled=blocked;
     go.addEventListener("click",()=>startReadiness("dedicated",set.number));row.append(go);rows.append(row);
   });
-  full.append(rows,el("p","muted","上級チャレンジ相当以上を設計目標に設定。複数制約、複数選択、数値・ポリシー判断を中心に構成。ANSは対応付け、SCSは対応付け・並べ替えも収録。配分はサイト独自。"));
-  full.append(el("p","score-note","全資格65シナリオからの関連要件バリエーションを含みます。各回で同じ問題は出しませんが、全問が独立した論点ではありません。AI作成・独立技術査読前であり、上級や実試験との難易度比較は未校正です。"));
+  full.append(rows,el("p","muted","上級チャレンジ相当以上を設計目標に、全25回で130シナリオ群を回ごとに分離。単一・複数選択をほぼ同率にし、実務資料型ケース100問と対応付け・並べ替えも収録。誤答には同じ要件に対する不十分な設計案を使用します。配分はサイト独自です。"));
+  full.append(el("p","score-note","同一のシナリオ群・判断キーを別の回で使用しません。ただし同じ回には関連要件の組み合わせがあり、異なる回でも共通のAWS技術論点があります。全問が完全に独立した問題ではなく、難易度は未校正です。"));
   mini.append(el("h3","","専用・未見実務ケース診断"),el("p","",reserved.length+"問 / "+(reserved.length*3)+"分 · 通常問題集に含まれない独立ケース。全分野を1問ずつ評価します。"));
   mini.append(el("p","muted", reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
   const go2=el("button","primary","専用診断を開始");go2.type="button";go2.disabled=blocked||!reserveReady||!reserved.length;go2.addEventListener("click",()=>startReadiness("reserved"));mini.append(go2);
   cards.append(full,mini);box.append(cards);
   if(blocked) box.append(el("p","score-note","中断中の演習を先に再開・終了してください。診断の開始で既存の中断データを上書きしません。"));
-  box.append(el("h3","","受験準備の目安"),el("p","",readinessStatus(history.filter(r=>r.type==="dedicated-first"))));
+  box.append(el("h3","","受験準備の目安"),el("p","",readinessStatus(history.filter(r=>isCurrentDedicated(r)&&r.type==="dedicated-first"&&!r.priorRelated))));
   for(const r of history.slice(0,4)){
-    box.append(el("p","muted",new Date(r.at).toLocaleDateString("ja-JP")+" · "+(isDedicated(r.type)?"第"+r.set+"回 "+(r.type==="dedicated-first"?"初回本番形式":"再受験"):r.type==="unseen"?"旧初回形式":"専用診断")+"："+r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）・回答 "+r.answered+"問"));
+    box.append(el("p","muted",new Date(r.at).toLocaleDateString("ja-JP")+" · "+(isDedicated(r.type)?(isCurrentDedicated(r)?"改訂版 ":"旧版 ")+"第"+r.set+"回 "+(r.type==="dedicated-first"?(r.priorRelated?"初回・参考":"初回本番形式"):"再受験"):r.type==="unseen"?"旧初回形式":"専用診断")+"："+r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）・回答 "+r.answered+"問"));
     const detail=el("details","rd-history");detail.append(el("summary","","分野・形式別の内訳"));
     appendDiagnosis(detail,r);box.append(detail);
   }
-  box.append(el("p","score-note","新専用模試の初回成績3回分で全体80%・各分野70%を満たすことはサイト独自の学習目安であり、AWSの合格点・合格確率ではありません。導入前の未回答閲覧・別アカウント・外部閲覧は判別できません。受験開始後はその回を中断終了しても初回受験済みとして扱います。再受験の成績は初回成績とは別に保存します。"));
+  box.append(el("p","score-note","改訂版の旧版関連問題未接触の初回成績3回分で全体80%・各分野70%を満たすことはサイト独自の学習目安であり、AWSの合格点・合格確率ではありません。導入前の未回答閲覧・別アカウント・外部閲覧は判別できません。受験開始後はその回を中断終了しても初回受験済みとして扱います。再受験の成績は初回成績とは別に保存します。"));
 }
 function startReadiness(type,setNo) {
   if(readPaused() || !$("quiz-workspace").hidden) return;
   const ex=examByCode.get(rdCode), seen=exposed();
+  let priorRelated=false;
   if(type==="reserved") {
     const list=reservedQuestions.filter(q=>q.exams[rdCode]);
     if(!list.length||list.some(q=>seen.has(q.id))) return renderReadiness();
@@ -2364,10 +2366,11 @@ function startReadiness(type,setNo) {
     if(!set)return renderReadiness();
     const st=mockSetStatus(set,seen,readinessRecord().history);
     type=st.started?"dedicated-retry":"dedicated-first";
+    priorRelated=st.priorRelated;
     session=shuffle(set.questions);
   } else return;
-  sessionReadiness={type,exam:rdCode,...(isDedicated(type)?{set:setNo}:{}),id:crypto.randomUUID?.()||String(Date.now())};
-  sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":"上級専用模試 第"+setNo+"回（"+(type==="dedicated-first"?"初回":"再受験")+"）");
+  sessionReadiness={type,exam:rdCode,...(isDedicated(type)?{set:setNo,mockVersion:MOCK_VERSION,priorRelated}:{}),id:crypto.randomUUID?.()||String(Date.now())};
+  sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":"上級専用模試 V2 第"+setNo+"回（"+(type==="dedicated-first"?(priorRelated?"初回・旧版関連接触済み":"初回"):"再受験")+"）");
   sessionMode="mock"; deferredMock=true; finalizedMock=false;
   mockDeadline=Date.now()+(type==="reserved"?session.length*3:ex.real[1])*60000;
   sessionPlanDay=null;prevResults=new Map(latest());
@@ -2397,7 +2400,7 @@ function renderDiagnosis(box) {
   }
   const diag=el("section","rd-card");
   diag.append(el("h3","","分野別・形式別の弱点診断"),el("p","muted",r.type==="reserved"?"専用ケースは各分野1問のため、参考値に留めてください。":"未回答も分母に含めた正答率です。70%未満の分野を優先して復習しましょう。"));
-  if(isDedicated(r.type))diag.append(el("p","","第"+r.set+"回 · "+(r.type==="dedicated-first"?"初回成績":"再受験成績（初回の診断には含めない）")+" · 実試験スコアへの換算なし"));
+  if(isDedicated(r.type))diag.append(el("p","",(isCurrentDedicated(r)?"改訂版 ":"旧版 ")+"第"+r.set+"回 · "+(r.type==="dedicated-first"?(r.priorRelated?"初回参考成績（旧版関連問題接触済み）":"初回成績"):"再受験成績（初回の診断には含めない）")+" · 実試験スコアへの換算なし"));
   appendDiagnosis(diag,r);box.append(diag);
 }
 
