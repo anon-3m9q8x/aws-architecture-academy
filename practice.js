@@ -148,18 +148,17 @@ attempts.forEach(indexAttempt);
 /* ---------- 解説の文章: 根拠ライン・サービス名のリンク ---------- */
 const NUM = "①②③④⑤⑥⑦⑧⑨";
 /** 文章にサービス名のリンクを付ける(図鑑へ移動し、戻るボタンで演習へ戻れる) */
-// 1 問の表示の中で、用語のボタンは各用語の最初の 1 回だけにする(問題を表示するたびに空にする)
-let termSeen = new Set();
+// 用語のボタンは、問題文から各解説まで同じ用語が出てくるたびに付ける(どこからでも詳細解説を開ける)。
+// termify の seen に「何も覚えない」集合を渡して、2 回目以降もボタンにする
+const EVERY_TIME = { has: () => false, add: () => {} };
 function linkify(text, parent) {
   let p = 0;
   // サービス名(図鑑へのリンク)と用語(解説のボタン)を、重ならないように順に置く
   const spans = [...findServices(text).map((x) => ({ ...x, k: "svc" })), ...findTerms(text).map((x) => ({ ...x, k: "term" }))].sort((a, b) => a.start - b.start || (a.k === "svc" ? -1 : 1));
   for (const { start, end, id, k } of spans) {
     if (start < p) continue;
-    if (k === "term" && termSeen.has(id)) continue;
     parent.append(document.createTextNode(text.slice(p, start)));
     if (k === "term") {
-      termSeen.add(id);
       parent.append(termButton(id, text.slice(start, end)));
     } else {
       const a = el("a", "svc-link", text.slice(start, end));
@@ -175,7 +174,7 @@ function linkify(text, parent) {
 }
 /** 問題文に根拠ライン(下線と番号)を引く。links=true ならサービス名もリンクにする */
 function linedText(text, lines, parent, links) {
-  const put = (t, into) => (links ? linkify(t, into) : termify(t, into, termSeen));
+  const put = (t, into) => (links ? linkify(t, into) : termify(t, into, EVERY_TIME));
   let p = 0;
   (lines || []).forEach(([a, b, kind], i) => {
     if (a < p) return;
@@ -1118,7 +1117,6 @@ function missedReqs(q, choice, reqs) {
 // Amazon Bedrock Agents は現在 Agents Classic に名称が変わり、新規の申し込みを受け付けていない
 const BEDROCK_AGENTS = /Bedrock Agents|Bedrock のエージェント|Bedrock エージェント|Agents for Amazon Bedrock/;
 function feedback(q) {
-  termSeen = new Set(); // 解説では、用語をあらためて最初の 1 回だけボタンにする
   const s = cur();
   const box = $("quiz-feedback");
   box.replaceChildren();
@@ -1322,9 +1320,8 @@ function render() {
   } else meta.replaceChildren(prev, pr, lv, tp);
   $("quiz-type").textContent = q.selectCount === 1 ? "単一選択" : `複数選択・${q.selectCount}つ`;
   $("quiz-prompt").replaceChildren();
-  termSeen = new Set();
   if (s.submitted && q.lines?.length) linedText(q.prompt, q.lines, $("quiz-prompt"), false);
-  else termify(q.prompt, $("quiz-prompt"), termSeen); // 問題文の専門用語はクリックで解説を開ける
+  else termify(q.prompt, $("quiz-prompt"), EVERY_TIME); // 問題文の専門用語はクリックで解説を開ける
   $("quiz-choices").replaceChildren();
   $("quiz-choices").append(el("legend", "", q.selectCount === 1 ? "1つ選んでください" : `${q.selectCount}つ選んでください`));
   orderOf(q, s).forEach((i, pos) => {
@@ -1609,7 +1606,7 @@ const LAST_KEY = "aaa.practice.last.v1";
 // 本番形式の結果(日ごとの記録に、その日のいちばん高い点数を出す)。新しい順に 200 回分、アカウント同期
 const MOCK_KEY = "aaa.practice.mocks.v1";
 /* ---------- お気に入り ---------- */
-// 問題画面の ☆ で登録した問題(新しい順、アカウント同期)。設定画面の「お気に入り」から一覧・個別に開く・まとめて解ける。
+// 問題画面の ☆ で登録した問題(新しい順、アカウント同期)。問題演習の画面(設定の下)に一覧を出し、個別に開く・まとめて解ける。
 function readFavs() {
   const l = store.get("aaa.practice.favs.v1", []);
   return (Array.isArray(l) ? l : []).filter((x) => x && questionMap.has(x.id));
@@ -1630,7 +1627,7 @@ function paintFav(id) {
   b.textContent = on ? "★ お気に入り済み" : "☆ お気に入り";
   b.classList.toggle("on", on);
   b.setAttribute("aria-pressed", on ? "true" : "false");
-  b.title = on ? "もう一度押すとお気に入りから外します" : "この問題をお気に入りに登録します(設定画面の「お気に入り」から個別に表示できます)";
+  b.title = on ? "もう一度押すとお気に入りから外します" : "この問題をお気に入りに登録します(問題演習の画面の「お気に入りの問題」に表示されます)";
 }
 $("quiz-fav")?.addEventListener("click", () => {
   const q = session[position];
@@ -1644,30 +1641,35 @@ function renderFavs() {
   if (!box) return;
   box.replaceChildren();
   const list = readFavs();
-  if (!list.length) return;
-  const det = el("details", "last-card fav-card");
-  const sum = el("summary");
+  // 問題演習の設定の下(余白)に、お気に入りの問題をいつも一覧で出す。0 件のときは登録の方法を案内する
+  const card = el("section", "fav-panel");
+  card.setAttribute("aria-label", "お気に入りの問題");
+  const head = el("div", "fav-head");
   const txt = el("span", "last-txt");
-  txt.append(el("b", "", `★ お気に入りの問題 · ${list.length} 問`), el("small", "", "問題画面の ☆ で登録した問題です。1 問ずつ開くことも、まとめて解くこともできます"));
-  sum.append(txt);
-  const acts = el("span", "last-acts");
-  const all = el("button", "primary", `お気に入りをまとめて解く(${list.length})`);
-  all.type = "button";
-  all.addEventListener("click", (e) => {
-    e.preventDefault();
-    window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: list.map((x) => x.id), label: "お気に入りの問題" } }));
-    $("quiz-start").click();
-  });
-  acts.append(all);
-  sum.append(acts);
-  det.append(sum);
+  txt.append(el("b", "", list.length ? `★ お気に入りの問題 · ${list.length} 問` : "★ お気に入りの問題"), el("small", "", "問題画面の ☆ で登録した問題です。押すとその問題を開きます"));
+  head.append(txt);
+  if (list.length) {
+    const all = el("button", "primary", `まとめて解く(${list.length})`);
+    all.type = "button";
+    all.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: list.map((x) => x.id), label: "お気に入りの問題" } }));
+      $("quiz-start").click();
+    });
+    head.append(all);
+  }
+  card.append(head);
+  if (!list.length) {
+    card.append(el("p", "fav-empty", "まだお気に入りはありません。演習中に問題の上にある「☆ お気に入り」を押すと、ここに表示されます。"));
+    box.append(card);
+    return;
+  }
   const ul = el("ol", "last-qs fav-qs");
   list.forEach((it) => {
     const q = questionMap.get(it.id);
     const li = el("li", "");
     const code = examFor(q);
     li.append(el("span", "fav-code", isSvc(q) ? "知識" : q.kind === "expert" ? `${code} 上級` : code || ""));
-    const b = el("button", "last-q", q.concept || q.topic || q.prompt.slice(0, 40));
+    const b = el("button", "last-q", (q.concept || q.topic ? `${q.concept || q.topic} — ` : "") + q.prompt.replace(/\s+/g, " ").slice(0, 80));
     b.type = "button";
     b.title = q.prompt.slice(0, 140);
     b.addEventListener("click", () => {
@@ -1680,15 +1682,15 @@ function renderFavs() {
     rm.addEventListener("click", () => {
       toggleFav(it.id);
       renderFavs();
-      const d = $("fav-box").querySelector("details");
-      if (d) d.open = true;
     });
     li.append(b, rm);
     ul.append(li);
   });
-  det.append(ul);
-  box.append(det);
+  card.append(ul);
+  box.append(card);
 }
+// 別のタブでお気に入りを変えたときも一覧を更新する
+window.addEventListener("storage", () => renderFavs());
 window.addEventListener("route-change", (e) => e.detail?.page === "practice" && renderFavs());
 let mockSaved = -1;
 function saveMock() {
