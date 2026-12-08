@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SERVICES, byId } from "../services.js";
 import { findServices } from "../data/service-terms.js";
+import { applyServiceFixes } from "./service-fixes.mjs";
 
 const outFile = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../data/bank/SERVICE.js");
 const SKIP_CAT = new Set(["一般概念"]);
@@ -144,6 +145,8 @@ for (const s of pool) {
     }
   }
 }
+// 査読による修正(data/service-fixes.js)を当てる
+applyServiceFixes(rows, pool, card);
 const ids = new Set();
 for (const r of rows) {
   if (ids.has(r[0])) throw new Error("重複 id " + r[0]);

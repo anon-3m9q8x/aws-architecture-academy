@@ -92,7 +92,7 @@ export const META = {
   appsync: ["AWS AppSync", D + "appsync/latest/devguide/what-is-appsync.html", "GraphQL API と Pub/Sub API を作成するサーバーレスサービスです。DynamoDB・Lambda・HTTP などのデータソースをリゾルバーで統合し、サブスクリプションでリアルタイム更新を配信します。"],
   ses: ["Amazon Simple Email Service (SES)", D + "ses/latest/dg/Welcome.html", "アプリケーションからメールを送受信するクラウドのメールサービスです。トランザクションメールや一斉配信に使い、受信メールを S3・SNS・Lambda に渡すこともできます。"],
   servicecatalog: ["AWS Service Catalog", D + "servicecatalog/latest/adminguide/introduction.html", "承認済みの IT サービス(CloudFormation テンプレートなど)をポートフォリオとして登録し、利用者がセルフサービスで統制された構成を起動できるようにするサービスです。"],
-  ce: ["AWS Cost Explorer", D + "cost-management/latest/userguide/ce-what-is.html", "AWS のコストと使用量を時系列で可視化・分析するツールです。サービス・タグ・アカウント別に絞り込み、最大 12 か月の予測や RI／Savings Plans の推奨を確認できます。"],
+  ce: ["AWS Cost Explorer", D + "cost-management/latest/userguide/ce-what-is.html", "AWS のコストと使用量を時系列で可視化・分析するツールです。サービス・タグ・アカウント別に絞り込み、最大 18 か月の予測や RI／Savings Plans の推奨を確認できます。"],
   budgets: ["AWS Budgets", D + "cost-management/latest/userguide/budgets-managing-costs.html", "コストや使用量の予算を設定し、実績や予測がしきい値を超えたときに通知するサービスです。予算アクションで IAM ポリシー適用やインスタンス停止も自動化できます。"],
   transfer: ["AWS Transfer Family", D + "transfer/latest/userguide/what-is-aws-transfer-family.html", "SFTP・FTPS・FTP・AS2 によるファイル転送を、S3 や EFS に対してフルマネージドで提供するサービスです。既存の取引先のファイル連携をそのまま移行できます。"],
   migrationhub: ["AWS Migration Hub", D + "migrationhub/latest/ug/whatishub.html", "複数の移行ツールにまたがるサーバー・アプリケーションの移行状況を一か所で追跡・計画するサービスです。2025-11-07 に新規顧客の受付を終了しました(既存の利用者は継続可、後継は AWS Transform)。"],
