@@ -41,7 +41,7 @@ for (const ex of exams) {
 }
 fs.writeFileSync(
   path.join(outDir, "index.js"),
-  `// 自動生成: tools/build-questions.mjs\n` + index.map((n, i) => `import e${i} from "./${n}.js";`).join("\n") + `\nexport const BANK = [${index.map((_, i) => "e" + i).join(", ")}];\n`,
+  `// 自動生成: tools/build-questions.mjs\nimport { withAdvancedBank } from "./advanced-readiness.js";\n` + index.map((n, i) => `import e${i} from "./${n}.js";`).join("\n") + `\nexport const BANK = [${index.map((_, i) => "e" + i).join(", ")}].map(withAdvancedBank);\n`,
 );
 console.log(`${index.length} 試験 / ${total} 問 → ${outDir}`);
 await import("./apply-balance.mjs");
