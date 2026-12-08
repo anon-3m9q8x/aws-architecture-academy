@@ -1,0 +1,44 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const uuid=i=>"00000000-0000-4000-8000-"+String(i).padStart(12,"0");
+test("validation export consent, anonymization, first-attempt and scope guards",async()=>{
+ const {buildObservation,makeExport}=await import("../data/mock/validation.js");
+ const {dedicatedSets,MOCK_VERSION}=await import("../data/dedicated-mocks.js");
+ const qs=dedicatedSets["SAP-C03"][0].questions;
+ const states=qs.map((q,i)=>({submitted:i>0,correct:i>1,sel:[1],personal:"not exported"}));
+ const obs=buildObservation(qs,states,10800000,180,123000);
+ assert.equal(obs.elapsedSeconds,123);assert.equal(obs.items[0].result,"unanswered");assert.equal(obs.items[1].result,"incorrect");
+ assert.deepEqual(Object.keys(obs.items[0]).sort(),["id","result"]);
+ const r={exam:"SAP-C03",mockVersion:MOCK_VERSION,set:1,type:"dedicated-first",priorRelated:false,validation:obs,email:"not exported"};
+ const outcome={actual:"passed",prep:"only-site",officialPracticePercent:null,afterMocks:true};
+ assert.throws(()=>makeExport(uuid(1),[r],outcome,false));
+ assert.throws(()=>makeExport("someone@example.com",[r],outcome,true));
+ assert.throws(()=>makeExport(uuid(1),[r],{...outcome,afterMocks:false},true));
+ assert.throws(()=>makeExport(uuid(1),[{...r,priorRelated:true}],outcome,true));
+ const p=makeExport(uuid(1),[r,{...r,type:"dedicated-retry"}],outcome,true);
+ assert.equal(p.attempts.length,1);assert.ok(!JSON.stringify(p).includes("not exported"));assert.equal(p.attempts[0].items.length,75);
+});
+test("calibration suppresses rates without actual evidence and rejects invalid datasets",async()=>{
+ const {analyze}=await import("../tools/calibrate-mocks.mjs");
+ const {dedicatedSets,MOCK_VERSION}=await import("../data/dedicated-mocks.js");
+ const example=i=>({schema:1,version:MOCK_VERSION,exam:"SAP-C03",candidateId:uuid(i),consent:true,attempts:dedicatedSets["SAP-C03"].slice(0,3).map(s=>({exam:s.exam,version:MOCK_VERSION,form:s.number,elapsedSeconds:2000,items:s.questions.map((q,j)=>({id:q.id,result:(j+i)%3?"correct":"incorrect"}))})),outcome:{actual:i%2?"passed":"failed",prep:"only-site",officialPracticePercent:70,afterMocks:true}});
+ const z=analyze([]).results["SAP-C03"];assert.equal(z.participants,0);assert.equal(z.outcome.observedRate,null);
+ assert.equal(analyze([example(1)]).results["SAP-C03"].outcome.observedRate,null);
+ const many=Array.from({length:30},(_,i)=>example(i+1));const r=analyze(many).results["SAP-C03"];
+ assert.equal(r.outcome.n,30);assert.equal(r.outcome.observedRate,.5);assert.ok(r.outcome.interval95[0]<.5&&r.outcome.interval95[1]>.5);
+ assert.equal(r.calibrated,false);assert.ok(r.itemsWith30Responses>0);
+ assert.throws(()=>analyze([example(1),example(1)]));assert.throws(()=>analyze([{...example(1),consent:false}]));
+ const broken=example(2);broken.attempts[0].items[0].id="wrong";assert.throws(()=>analyze([broken]));
+ const other=example(3);other.outcome.prep="other-materials";assert.equal(analyze([other]).results["SAP-C03"].outcome.n,0);
+});
+test("review packet covers every item and checks digest, evidence, two distinct reviewers",async()=>{
+ const {packet,verify}=await import("../tools/review-mocks.mjs");
+ const p=packet();assert.equal(p.items.length,1775);
+ assert.equal(verify([]).counts.pending,1775);
+ const item=p.items[0],review={...item.reviewTemplate,reviewerId:"reader-one",independentOfAuthor:true,reviewedAt:"2026-12-08",decision:"approved",checks:Object.fromEntries(p.criteria.map(c=>[c,true])),evidence:[item.source],notes:"TEST fixture — not an actual review"};
+ const one=verify([[review]]);assert.equal(one.counts["one-reviewer-approved"],1);
+ const two=verify([[review,{...review,reviewerId:"reader-two"}]]);assert.equal(two.counts["two-reviewer-approved"],1);
+ assert.equal(verify([[review,review]]).invalid.length,1);
+ assert.equal(verify([[{...review,digest:"bad"}]]).invalid.length,1);
+ assert.equal(verify([[{...review,evidence:["https://example.com"]}]]).invalid.length,1);
+ assert.equal(verify([[review,{...review,reviewerId:"reader-two",decision:"revise"}]]).counts["changes-required"],1);
+});
