@@ -3,12 +3,15 @@ import {EXTRA} from "./mock/scenarios-v2.js";
 import {CONTRASTS} from "./mock/contrasts.js";
 import {extraEvidence} from "./mock/case-evidence-extra.js";
 import {evidenceCases} from "./mock/case-evidence.js";
+import {standaloneCases} from "./mock/standalone-v3.js";
 import {ordering} from "./mock/ordering.js";
-import {dedicatedQuestions as legacyQuestions} from "./dedicated-mocks-legacy.js";
+import {dedicatedQuestions as v1Questions} from "./dedicated-mocks-legacy.js";
+import {dedicatedQuestions as v2Questions} from "./dedicated-mocks-v2.js";
+const legacyQuestions=[...v1Questions,...v2Questions];
 import {examByCode} from "./exams.js";
 import {UPPER,quotas,shuffle} from "../readiness-engine.js";
 
-export const MOCK_VERSION=2;
+export const MOCK_VERSION=3;
 export {legacyQuestions};
 const decks=[...RAW,...EXTRA].map((raw,index)=>{
  const [head,...body]=raw.split("\n");
@@ -76,27 +79,59 @@ function build(code){
  const sets=[];
  for(let number=1;number<=5;number++){
   const allocated=domainPools.map(p=>p[number-1]);
-  const items=[...evidenceCases(code,number),...extraEvidence(code,number)].map(q=>({...q,choices:shuffle(q.choices,random)}));
+  const items=[...evidenceCases(code,number),...extraEvidence(code,number),...standaloneCases(code,number)].map(q=>({...q,choices:shuffle(q.choices,random),assessmentRole:"standalone"}));
   if(family==="ANS"||family==="SCS"){
     // Rotate domains so matching covers different domains over the forms.
     const matchDomains=[(number-1)%allocated.length,number%allocated.length];
-    items.push(...matchDomains.map(i=>matching(allocated[i],random)));
+    items.push(...matchDomains.map(i=>({...matching(allocated[i],random),assessmentRole:"decision-core"})));
   }
-  if(family==="SCS")items.push(...ordering(number).map(q=>({...q,workflowCase:code+"-"+number+"-"+q.topic})));
+  if(family==="SCS")items.push(...ordering(number).map(q=>({...q,workflowCase:code+"-"+number+"-"+q.topic,assessmentRole:"standalone"})));
   const targets=quotas(ex.domains,ex.real[0]);
+  // First allocate mutually disjoint decision keys. Each of the six requirements
+  // can occur in the diagnostic core at most once, including matching questions.
+  // Additional related questions remain explicitly marked, not independent evidence.
+  const chosenCombinations=new Map();
+  for(let d=0;d<targets.length;d++){
+   const deck=allocated[d],domain=d+1;
+   const used=new Set(items.filter(q=>q.scenarioFamily===deck.index).flatMap(q=>q.decisionKeys));
+   const free=shuffle([0,1,2,3,4,5].filter(i=>!used.has(deck.index+":"+i)),random);
+   const selected=new Set();chosenCombinations.set(d,selected);
+   while(free.length>=2&&items.filter(q=>q.domain===domain).length<targets[d]){
+    const ids=free.splice(0,2).sort((a,b)=>a-b);
+    selected.add(ids.join(","));
+    items.push({...question(deck,ids,true,random),assessmentRole:"decision-core"});
+   }
+  }
+  // Keep the full timed form and its blueprint. Filler combinations deliberately
+  // remain labeled related: a unique combination is NOT a unique decision.
+  // Balance ordinary response formats over the entire form, not per family.
+  const special=items.filter(q=>q.format).length, desiredSingles=Math.floor((ex.real[0]-special)/2);
+  let singles=items.filter(q=>!q.format&&q.selectCount===1).length;
   for(let d=0;d<targets.length;d++){
    const deck=allocated[d],remaining=targets[d]-items.filter(q=>q.domain===d+1).length;
    if(remaining<0)throw Error("Evidence exceeds domain quota "+code+" "+d);
-   const pairs=shuffle(combinations(6,2),random),triples=shuffle(combinations(6,3),random);
-   // Near-equal single/multiple selection. Prefer 2- and 3-condition questions in rotation.
+   const selected=chosenCombinations.get(d);
+   const pairs=shuffle(combinations(6,2).filter(ids=>!selected.has(ids.join(","))),random);
+   const triples=shuffle(combinations(6,3),random);
    for(let i=0;i<remaining;i++){
-    const bundle=(i+number+d)%2===0,prefer=(i%3===0?"triples":"pairs");
+    const bundle=singles<desiredSingles && ((i+number+d)%2===0 || items.length+desiredSingles-singles>=ex.real[0]);
+    const prefer=i%3===0?"triples":"pairs";
     const ids=(prefer==="triples"?(triples.length?triples:pairs):(pairs.length?pairs:triples)).pop();
     if(!ids)throw Error("No unique combination "+code+" "+d);
-    items.push(question(deck,ids,bundle,random));
+    if(bundle)singles++;
+    items.push({...question(deck,ids,bundle,random),assessmentRole:"related"});
    }
   }
-  const questions=shuffle(items,random).map((q,i)=>({...q,id:code+"-MOCK-V2-"+String(number).padStart(2,"0")+"-"+String(i+1).padStart(3,"0"),kind:"reserved",mockSet:number,mockVersion:MOCK_VERSION,difficulty:4,domain:ex.domains[q.domain-1][0],exams:{[code]:[q.domain,"common"]},source:"https://docs.aws.amazon.com/"+q.src,sources:[{title:"参考AWS公式資料",url:"https://docs.aws.amazon.com/"+q.src},{title:"試験ガイド",url:ex.guide}],verification:{status:"高難度設計・個別技術査読対象",note:"別回に同一シナリオ群を再利用しない。回内の関連判断と共通技術論点は残る。実試験との難易度比較は未校正。"}}));
+  // A stricter scenario-independent subset uses only one question from each
+  // original family. It is a short diagnostic, not a full-length mock.
+  const families=new Set();
+  for(const q of items){
+    if(q.assessmentRole==="standalone"){q.scenarioIndependent=true;continue;}
+    if(q.assessmentRole==="decision-core"&&!families.has(q.scenarioFamily)){
+      q.scenarioIndependent=true;families.add(q.scenarioFamily);
+    }
+  }
+  const questions=shuffle(items,random).map((q,i)=>({...q,id:code+"-MOCK-V3-"+String(number).padStart(2,"0")+"-"+String(i+1).padStart(3,"0"),kind:"reserved",mockSet:number,mockVersion:MOCK_VERSION,difficulty:4,domain:ex.domains[q.domain-1][0],exams:{[code]:[q.domain,"common"]},source:"https://docs.aws.amazon.com/"+q.src,sources:[{title:"参考AWS公式資料",url:"https://docs.aws.amazon.com/"+q.src},{title:"試験ガイド",url:ex.guide}],verification:{status:"実務判断設計・個別技術査読対象",note:q.assessmentRole==="related"?"関連判断を含むため独立診断に算入しない。":"同一判断キーの反復を除外した診断対象。実試験との難易度実測は未実施。"}}));
   sets.push({exam:code,number,version:MOCK_VERSION,scenarioFamilies:allocated.map(d=>d.index),questions});
  }
  return sets;
@@ -105,6 +140,7 @@ export const dedicatedSets=Object.fromEntries(UPPER.map(code=>[code,build(code)]
 export const dedicatedQuestions=Object.values(dedicatedSets).flatMap(sets=>sets.flatMap(s=>s.questions));
 export const isDedicated=type=>type==="dedicated-first"||type==="dedicated-retry";
 export const isCurrentDedicated=r=>isDedicated(r?.type)&&r?.mockVersion===MOCK_VERSION;
+const legacyV2FormById=new Map(v2Questions.map(q=>[q.id,Object.keys(q.exams)[0]+":"+q.mockSet]));
 const legacyFamilyById=new Map(legacyQuestions.filter(q=>q.scenarioFamily!==undefined).map(q=>[q.id,q.scenarioFamily]));
 export function mockSetStatus(set,seen,history){
  const records=history.filter(r=>r.exam===set.exam&&r.set===set.number&&isCurrentDedicated(r));
@@ -112,7 +148,7 @@ export function mockSetStatus(set,seen,history){
  const retry=records.find(r=>r.type==="dedicated-retry");
  // A v1 completion/abandonment may have exposed related question families. Do not mislabel this as a clean first score.
  const families=new Set(set.scenarioFamilies);
- const priorRelated=[...seen].some(id=>families.has(legacyFamilyById.get(id)));
+ const priorRelated=[...seen].some(id=>families.has(legacyFamilyById.get(id))||legacyV2FormById.get(id)===set.exam+":"+set.number) || history.some(r=>isDedicated(r.type)&&r.exam===set.exam&&!isCurrentDedicated(r)&&(r.mockVersion===2?r.set===set.number:true));
  return {started:!!records.length||set.questions.some(q=>seen.has(q.id)),first,retry,priorRelated};
 }
 export const scenarioCount=decks.length;
