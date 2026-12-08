@@ -1,7 +1,8 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261208r";
-import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle } from "./readiness-engine.js?v=20261208r";
+import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208q";
+import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js";
 import { expertQuestions } from "./data/expert-questions.js?v=20261208c2";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
@@ -601,7 +602,7 @@ function pool() {
   const fmt = presetIds ? "all" : $("quiz-format")?.value || "all"; // 出題形式: all / 1（単一選択）/ 2（2つ選択）/ 3（3つ選択）
   return base.filter(
     (q) =>
-      (fmt === "all" || q.selectCount === Number(fmt)) &&
+      (fmt === "all" || formatOf(q) === fmt) &&
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
       (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
       (presetIds || svc || kind === "expert" || kind === "composite" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
@@ -980,6 +981,10 @@ function pickReal(cands, n) {
   const code = $("quiz-cert").value;
   const ex = examByCode.get(code);
   if (!ex || $("quiz-domain").value !== "all" || presetIds || cands.length <= n) return cands.slice(0, n);
+  if (UPPER.includes(code) && $("quiz-format").value === "all" && $("quiz-difficulty").value==="all" && $("quiz-prob").value==="all" && $("quiz-mode").value==="all") {
+    const plan=mixedPlan(cands,ex,n);
+    if(plan.selected.length) return plan.selected;
+  }
   const raw = ex.domains.map(([, w], i) => ({ d: i + 1, x: (n * w) / 100 }));
   const total = ex.domains.reduce((a, [, w]) => a + w, 0);
   raw.forEach((r) => (r.x = (r.x * 100) / total));
@@ -1004,14 +1009,14 @@ function syncKind() {
   $("quiz-domain").closest("label").firstChild.textContent = svc ? "カテゴリ" : "分野";
   const code = $("quiz-cert").value;
   $("practice-exam-pill").textContent = svc ? "サービス知識(試験外)" : code === "all" ? "全資格対応" : code === "goal" ? "目標の資格" : code;
-  const list = bankQ();
+  const list = svc || code === "all" || code === "goal" ? bankQ() : qsOf(code);
   // 出題形式(選ぶ数)ごとの問題数。該当 0 問の形式は表示しない
   const byCount = new Map();
-  list.forEach((q) => byCount.set(q.selectCount, (byCount.get(q.selectCount) || 0) + 1));
-  const fmtName = (n) => (n === 1 ? "単一" : `${n}つ選択`);
-  const types = [...byCount.keys()].sort((a, b) => a - b).map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
+  list.forEach((q) => byCount.set(formatOf(q), (byCount.get(formatOf(q)) || 0) + 1));
+  const fmtName = (n) => n === "matching" ? "対応付け" : n === "ordering" ? "並べ替え" : n === "1" ? "単一" : `${n}つ選択`;
+  const types = [...byCount.keys()].sort().map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
   $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "composite" ? (list.length ? `複合演習 ${list.length}問(読み込み済み) · ${types}` : "複合演習 · 資格を選ぶと読み込みます") : types;
-  $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(Number(o.value)) || 0}問）`));
+  $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(o.value) || 0}問）`));
   syncReal();
 }
 document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
@@ -1152,6 +1157,7 @@ function renderMap() {
   miss.querySelector("b").textContent = c.skip;
 }
 function renderChoiceMarks(q) {
+  if (q.format) return;
   const s = cur();
   const order = orderOf(q, s);
   $("quiz-choices").querySelectorAll(".choice").forEach((label, pos) => {
@@ -1210,6 +1216,19 @@ function feedback(q) {
   box.replaceChildren();
   box.hidden = (!s.submitted && !finished) || hideAnswers();
   if (box.hidden) return;
+  if (q.format) {
+    const head=el("div", `feedback-head ${s.correct?"good":"bad"}`);
+    head.append(el("h3",s.correct?"feedback-correct":"feedback-wrong",s.correct?"✓ 正解です":"すべての位置・対応が正しい場合に正解です"),masteryBadge(q.id));
+    box.append(head);
+    q.slots.forEach((slot,i)=>{
+      const user=slotChoice(q,s.sel,i), right=q.key[i];
+      const card=el("div",user===right?"explanation is-correct":"explanation is-chosen");
+      card.append(el("strong","",slot),el("p","",`正解：${q.choices[right].text}`),el("p","",`あなたの回答：${user<0?"未回答":q.choices[user].text}`),el("p","",q.reasons[i]));
+      box.append(card);
+    });
+    box.append(contentMeta(q));
+    return;
+  }
   const order = orderOf(q, s);
   const L = labelsFor(order, LETTERS); // 元の番号 → 表示ラベル
   const head = el("div", `feedback-head ${s.correct ? "good" : "bad"}`);
@@ -1337,8 +1356,8 @@ function feedback(q) {
 function syncButtons() {
   const q = session[position],
     s = cur();
-  $("quiz-submit").hidden = true; // 規定数を選ぶと自動で採点するため、確認ボタンは使わない
-  $("quiz-submit").disabled = selections.size !== q.selectCount;
+  $("quiz-submit").hidden = !q.format || s.submitted || finished || deferredMock; // 新形式は明示的に確定
+  $("quiz-submit").disabled = !complete(q,selections);
   $("quiz-next").hidden = !s.submitted && !finished;
   const last = position === session.length - 1;
   $("quiz-next").textContent = last ? "結果を見る →" : "次の問題へ →";
@@ -1347,11 +1366,44 @@ function syncButtons() {
   $("quiz-finish").hidden = finished;
   $("quiz-selected").textContent = s.submitted
     ? (deferredMock && !finished ? "回答済み・終了前は変更できます" : "")
+    : q.format ? `${selections.size} / ${q.selectCount} 入力済み（同じ候補は一度だけ使用）`
     : q.selectCount === 1
       ? selections.size
         ? `${labelsFor(orderOf(q, s), LETTERS)[[...selections][0]]} を選択`
         : "選択肢を選んでください（キー 1〜" + LETTERS[q.choices.length - 1] + "）"
       : `${selections.size} / ${q.selectCount} 選択 · あと ${q.selectCount - selections.size} つ${deferredMock ? "選択" : "選ぶと採点します"}`;
+}
+// ネイティブselectを使い、タッチ・キーボード・画面読み上げの全てで回答できる。
+function renderStructured(q,s) {
+  const box=$("quiz-choices"), order=orderOf(q,s), controls=[];
+  box.append(el("legend","",q.format==="ordering"?"必要な手順を実行順に選んでください":"各項目に対応する候補を選んでください"));
+  box.append(el("p","muted","同じ候補は一度だけ選択できます。全項目の一致で正解になります。"));
+  q.slots.forEach((slot,i)=>{
+    const label=el("label","choice");
+    label.style.display="grid";
+    label.append(el("span","choice-text",slot));
+    const select=el("select");
+    select.style.width="100%";select.style.maxWidth="100%";
+    const empty=el("option","","選択してください");empty.value="";select.append(empty);
+    for(const c of order){const o=el("option","",q.choices[c].text);o.value=String(c);select.append(o);}
+    const chosen=slotChoice(q,selections,i);select.value=chosen<0?"":String(chosen);
+    select.disabled=finished||(s.submitted&&!deferredMock);
+    select.addEventListener("change",()=>{
+      if(finished||(s.submitted&&!deferredMock))return;
+      const next=select.value===""?-1:Number(select.value);
+      for(const token of [...selections]){
+        const slotIndex=Math.floor(token/q.choices.length);
+        if(slotIndex===i || (next>=0 && token%q.choices.length===next))selections.delete(token);
+      }
+      if(next>=0)selections.add(slotToken(q,i,next));
+      s.sel=new Set(selections);
+      controls.forEach((ctl,j)=>{const c=slotChoice(q,selections,j);ctl.value=c<0?"":String(c);});
+      if(deferredMock){s.submitted=complete(q,selections);s.correct=grade(q,selections);submitted=s.submitted;}
+      $("quiz-progress").value=states.filter(x=>x.submitted).length;
+      syncButtons();renderMap();if(sessionReadiness)savePaused();
+    });
+    controls.push(select);label.append(select);box.append(label);
+  });
 }
 function render() {
   const q = session[position];
@@ -1371,7 +1423,7 @@ function render() {
   const others = Object.keys(q.exams).filter((c) => c !== code);
   paintFav(q.id);
   $("quiz-fav").hidden = hideAnswers() || q.kind === "reserved";
-  $("quiz-diagram-toggle").hidden = hideAnswers();
+  $("quiz-diagram-toggle").hidden = hideAnswers() || !!q.format;
   if (isSvc(q)) $("quiz-domain-label").textContent = `サービス知識(試験外)· ${q.domain}`;
   else $("quiz-domain-label").textContent = `${code} · 分野${d} ${ex?.domains[d - 1]?.[0] || q.domain}${others.length ? ` · ほか ${others.join(" / ")}` : ""}`;
   let meta = $("quiz-meta2");
@@ -1414,12 +1466,14 @@ function render() {
     meta.replaceChildren(prev, cp, lv, tp);
   } else meta.replaceChildren(prev, pr, lv, tp);
   if (hideAnswers()) { meta.replaceChildren(); $("quiz-domain-label").textContent = `${code || "試験"} · 本番形式`; }
-  $("quiz-type").textContent = q.selectCount === 1 ? "単一選択" : `複数選択・${q.selectCount}つ`;
+  $("quiz-type").textContent = formatLabel(q);
   $("quiz-prompt").replaceChildren();
   if (hideAnswers()) $("quiz-prompt").textContent = q.prompt;
   else if (s.submitted && q.lines?.length) linedText(q.prompt, q.lines, $("quiz-prompt"), false);
   else termify(q.prompt, $("quiz-prompt"), EVERY_TIME); // 問題文の専門用語はクリックで解説を開ける
   $("quiz-choices").replaceChildren();
+  if (q.format) renderStructured(q,s);
+  else {
   $("quiz-choices").append(el("legend", "", q.selectCount === 1 ? "1つ選んでください" : `${q.selectCount}つ選んでください`));
   orderOf(q, s).forEach((i, pos) => {
     const choice = q.choices[i];
@@ -1439,7 +1493,7 @@ function render() {
       cur().sel = new Set(selections);
       if (deferredMock) {
         s.submitted = selections.size === q.selectCount;
-        s.correct = s.submitted && q.choices.every((c,j)=>c.correct===selections.has(j));
+        s.correct = grade(q,selections);
         submitted = s.submitted;
          $("quiz-progress").value = states.filter(x=>x.submitted).length;
         syncButtons(); renderMap();
@@ -1453,6 +1507,7 @@ function render() {
     label.append(input, el("span", "choice-letter", LETTERS[pos]), el("span", "choice-text", choice.text));
     $("quiz-choices").append(label);
   });
+  }
   renderChoiceMarks(q);
   feedback(q);
   syncButtons();
@@ -1530,11 +1585,11 @@ $("answer-form").addEventListener("submit", (event) => {
   const s = cur();
   if (s.submitted || deferredMock) return;
   const q = session[position];
-  if (selections.size !== q.selectCount) return;
+  if (!complete(q,selections)) return;
   s.submitted = true;
   submitted = true;
   s.sel = new Set(selections);
-  const correct = q.choices.every((c, i) => c.correct === selections.has(i));
+  const correct = grade(q,selections);
   s.correct = correct;
   // dayFirst: その日(端末の現地日付)にこの問題を最初に解いた回答か。翌日の復習は、その日の 1 回目に不正解だった問題を中心に作る(review.js)
   const now = new Date();
@@ -2145,7 +2200,7 @@ document.addEventListener("keydown", (e) => {
   const q = session[position];
   if (!q) return;
   const idx = /^[1-8]$/.test(e.key) ? Number(e.key) - 1 : -1;
-  if (idx >= 0 && idx < q.choices.length && (!cur().submitted || deferredMock) && !finished) {
+  if (!q.format && idx >= 0 && idx < q.choices.length && (!cur().submitted || deferredMock) && !finished) {
     e.preventDefault();
     const input = $("quiz-choices").querySelectorAll("input")[idx];
     if (q.selectCount === 1) input.checked = true;
@@ -2156,7 +2211,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Enter") {
     if (!cur().submitted && !finished) {
-      if (selections.size === q.selectCount) {
+      if (complete(q,selections) && !deferredMock) {
         e.preventDefault();
         $("answer-form").requestSubmit();
       }
@@ -2265,11 +2320,13 @@ function renderReadiness() {
   const cards=el("div","rd-cards");
   const full=el("div","rd-card"), mini=el("div","rd-card");
   full.append(el("h3","","初回本番形式"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 · 公式分野比重に従い、既知の問題を除外"));
-  const sets=Math.min(...plan.targets.map((n,i)=>n?Math.floor(plan.available[i]/n):Infinity));
-  full.append(el("p","muted","現在の未見在庫で作成可能なセット数："+sets+"（分野別の必要数が足りない場合は開始不可）"));
+  const sets=plan.sets;
+  full.append(el("p","muted","現在の未見在庫で作成可能なセット数："+sets+"（分野・形式別の必要数が足りない場合は開始不可）"));
   const rows=el("ul","rd-domain");
   ex.domains.forEach(([name,w],i)=>rows.append(el("li","", "分野"+(i+1)+" "+w+"%："+plan.available[i]+"問 / 必要"+plan.targets[i]+"問"+(plan.shortages[i]?"（不足 "+plan.shortages[i]+"）":""))));
   full.append(rows);
+  if(plan.formatShortages?.length) full.append(el("p","score-note","形式別在庫不足："+plan.formatShortages.join(" / ")));
+  full.append(el("p","muted","サイト独自の練習配分：複数選択を最低約35%、ANSは対応付け、SCSは対応付け・並べ替えを各2問。AWSは形式の比率を公開していません。"));
   const go=el("button","primary","初回本番形式を開始");go.type="button";go.disabled=blocked||!plan.selected.length;go.addEventListener("click",()=>startReadiness("unseen"));full.append(go);
   mini.append(el("h3","","専用・未見実務ケース診断"),el("p","",reserved.length+"問 / "+(reserved.length*3)+"分 · 通常問題集に含まれない独立ケース。全分野を1問ずつ評価します。"));
   mini.append(el("p","muted", reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
