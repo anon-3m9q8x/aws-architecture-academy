@@ -31,7 +31,7 @@ for (const file of files) {
     const t = TARGET[levelOf(code)];
     if (revise) { if (!origIds.has(id)) E("改良の対象の問題 ID が既存にない"); }
     else {
-    if (!new RegExp(`^${code}-3\\d\\d$`).test(id)) E(`ID は ${code}-3NN(301〜)`);
+    if (!new RegExp(`^${code}-[3-9]\\d\\d$`).test(id)) E(`ID は ${code}-301〜999`);
     if (origIds.has(id)) E("既存の問題 ID と衝突");
     if (!Number.isInteger(w.d) || w.d < 1 || w.d > exam.domains.length) E(`d は 1〜${exam.domains.length} の分野番号`);
     if (!bank.topics.includes(w.t)) E(`t「${w.t}」は既存のトピック名から選ぶ: ${bank.topics.join(" / ")}`);
