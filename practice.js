@@ -1,7 +1,7 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
 import { serviceQuestions } from "./data/service-questions.js";
-import { expertQuestions } from "./data/expert-questions.js?v=20261208z";
+import { expertQuestions } from "./data/expert-questions.js?v=20261208a1";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 // 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
 const compositeQuestions = [];
@@ -90,7 +90,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261207y";
-import { fillQx } from "./qx.js?v=20261208z";
+import { fillQx } from "./qx.js?v=20261208a1";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
