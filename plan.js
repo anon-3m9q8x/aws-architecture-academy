@@ -6,7 +6,7 @@
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js";
 import { EXAMS, examByCode } from "./data/exams.js";
-import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261208a";
+import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261208b";
 import { studyMinutes } from "./report.js?v=20261208f1";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 

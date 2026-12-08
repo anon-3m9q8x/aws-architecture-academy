@@ -379,14 +379,12 @@ export function recordList(open, limit = 21) {
 function renderPractice() {
   const holder = $("review-box");
   if (!holder) return;
-  // 「前回の演習」(practice.js が #last-box に描く)も同じカードの中に入れて、復習の入口を 1 つにまとめる
+  // 「前日の復習」のカード(空色)は資格問題演習の画面には出さない(学習計画のページでは引き続き表示)。
+  // 復習で間違えた問題の解き直しと、「前回の演習」(practice.js が #last-box に描く)だけを残す
   const last = $("last-box");
-  const card = reviewCard();
-  holder.replaceChildren(card);
-  if (last) {
-    card.classList.add("has-last");
-    card.append(last);
-  }
+  if (last && holder.contains(last)) holder.before(last);
+  const retry = reviewCard().querySelector(".review-retry");
+  holder.replaceChildren(...(retry ? [retry] : []));
 }
 let dirty = true;
 window.addEventListener("learning-update", () => {
