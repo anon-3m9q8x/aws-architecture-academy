@@ -3,7 +3,7 @@ import { questions, DIFFICULTY } from "./data/questions.js";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261208r";
 import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle } from "./readiness-engine.js?v=20261208r";
 import { serviceQuestions } from "./data/service-questions.js";
-import { expertQuestions } from "./data/expert-questions.js?v=20261208a1";
+import { expertQuestions } from "./data/expert-questions.js?v=20261208b2";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 // 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
 const compositeQuestions = [];
@@ -26,7 +26,9 @@ import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } f
 const retired = (e) => { if (!e?.retire) return false; const d = new Date(); return e.retire < `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /* 学習重要度 S/A/B/C: 公式試験ガイドの分野配点と論点の頻出度から出す内部スコア(probability)を段階に変換する。
    数値(%)は出題予測として表示しない。フィルタ値 high/mid/low は保存データ互換のため維持(high=S・A, mid=B, low=C)。 */
-const IMPORTANCE_NOTE = "学習重要度はサイト独自の目安で、AWS公式の出題確率ではありません。重要度が低い論点も出題され得ます。";
+// 本番形式の合格ライン(1000 点満点。certs.js の PASS と同じ値)
+const PASS_SCORE = { Foundational: 700, Business: 700, Associate: 720, Professional: 750, Specialty: 750 };
+const IMPORTANCE_NOTE ="学習重要度はサイト独自の目安で、AWS公式の出題確率ではありません。重要度が低い論点も出題され得ます。";
 function importanceOf(q, code) {
   const p = probability(q, code);
   if (p === null || p === undefined) return null;
@@ -92,7 +94,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261207y";
-import { fillQx } from "./qx.js?v=20261208a1";
+import { fillQx } from "./qx.js?v=20261208b2";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -1972,10 +1974,28 @@ function showResult() {
   const ring = el("div", "result-ring");
   ring.style.setProperty("--p", rate);
   ring.append(el("div", "result-score", `${correct} / ${session.length}`), el("small", "", `正答率 ${rate}%`));
+  // 本番形式のみ 1000 点満点の目安点と合否を表示する(公式の採点方式ではなく、正答率からの換算)
+  const mockBlock = [];
+  if (sessionMode === "mock" && session.length) {
+    const code = examFor(session[0]);
+    const level = EXAMS.find((e) => e.code === code)?.level;
+    const pass = PASS_SCORE[level];
+    const score = Math.round((correct / session.length) * 1000);
+    const ok = pass != null && score >= pass;
+    mockBlock.push(
+      el(
+        "p",
+        "mock-score",
+        `目安スコア ${score} / 1000 · 合格ライン ${pass ?? "—"} `,
+      ),
+      el("span", "pill", ok ? "✓ 合格" : "✗ 不合格"),
+    );
+  }
   box.append(
     el("p", "eyebrow", "SESSION COMPLETE"),
     el("h2", "", correct === session.length ? "全問正解。設計の判断がしっかり身についています。" : "今日の一歩、おつかれさまでした。"),
     ring,
+    ...mockBlock,
     ...(timeUp ? [el("p", "time-up", "制限時間になったため、自動で採点しました。")] : []),
     el(
       "p",
