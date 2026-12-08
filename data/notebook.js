@@ -44,9 +44,9 @@ export const notebook = {
     },
     {
       "id": "ecs",
-      "name": "ECS/Fargate",
+      "name": "ECS",
       "category": "コンピューティング",
-      "tip": "サーバー管理不要はFargate。タスクロールとBlue/Green(CodeDeploy)が頻出",
+      "tip": "Fargateは実行基盤。ECSのデプロイ戦略はRolling・Blue/Green・Canary・Linear（CodeDeploy連携も可）",
       "features": [
         "Dockerコンテナの実行・管理",
         "Fargateならサーバー管理不要",
@@ -652,9 +652,9 @@ export const notebook = {
       "id": "ebs",
       "name": "EBS",
       "category": "ストレージ",
-      "tip": "EC2用ブロックストレージ。AZ内のみ。スナップショットで別AZ/リージョンへ。gp3/io2の使い分け",
+      "tip": "EC2用ブロックストレージ。単一AZとMulti-AZを区別。スナップショットで別AZ/リージョンへ。gp3/io2の使い分け",
       "features": [
-        "EC2用のブロックストレージ(AZ内)",
+        "EC2用のブロックストレージ（単一AZ／Multi-AZ）",
         "スナップショットで他AZ/リージョンへ複製",
         "gp3/io2などボリュームタイプを選択"
       ],
@@ -2860,12 +2860,12 @@ export const notebook = {
     {
       "a": "sqs",
       "b": "kinesis",
-      "text": "SQSは1メッセージを1つの消費者が処理して削除。Kinesisは順序保証・複数消費者・リプレイが可能"
+      "text": "SQSは原則メッセージを1つのコンシューマーが処理して削除（標準キューは重複配信あり）。Kinesisは順序保証・複数消費者・リプレイが可能"
     },
     {
       "a": "sqs",
       "b": "mq",
-      "text": "SQSはAWS独自のキュー。Amazon MQはActiveMQ/RabbitMQ互換で、既存アプリをそのまま移行する用途"
+      "text": "SQSはAWS独自のキュー。Amazon MQはActiveMQ/RabbitMQ互換で、既存のプロトコルを活かして移行する用途"
     },
     {
       "a": "sqs",
@@ -2910,7 +2910,7 @@ export const notebook = {
     {
       "a": "route53",
       "b": "globalacc",
-      "text": "Route 53はDNSで振り分け(DNSキャッシュの影響あり)。Global Acceleratorは固定のエニーキャストIPで即時に切り替え"
+      "text": "Route 53はDNSで振り分け(DNSキャッシュの影響あり)。Global Acceleratorは固定のエニーキャストIPを使い、DNSを変更せずに転送先を切り替え（既存接続は別途考慮）"
     },
     {
       "a": "vpcpeer",
@@ -2925,7 +2925,7 @@ export const notebook = {
     {
       "a": "vpce",
       "b": "natgw",
-      "text": "VPCエンドポイントはAWSサービスへ内部接続。NATゲートウェイはインターネットへの外向き通信"
+      "text": "VPCエンドポイントはAWSサービスへ内部接続。NATゲートウェイは外向きの通信に使う（パブリックNATはインターネット、プライベートNATはプライベートネットワーク）"
     },
     {
       "a": "igw",
@@ -2935,7 +2935,7 @@ export const notebook = {
     {
       "a": "natgw",
       "b": "eigw",
-      "text": "NATゲートウェイはIPv4の外向き。Egress-Only IGWはIPv6の外向き専用"
+      "text": "NATゲートウェイはIPv4の外向き通信やNAT64に使用。Egress-Only IGWはIPv6の外向き専用"
     },
     {
       "a": "waf",
@@ -2965,7 +2965,7 @@ export const notebook = {
     {
       "a": "securityhub",
       "b": "guardduty",
-      "text": "GuardDutyは検知する側。Security Hubは各サービスの検知結果を集約する側"
+      "text": "GuardDutyは検知する側。Security Hubは検出結果の相関分析・優先度付けを行う側。Security Hub CSPMは標準準拠を評価"
     },
     {
       "a": "kms",
@@ -3055,7 +3055,7 @@ export const notebook = {
     {
       "a": "ecs",
       "b": "apprunner",
-      "text": "ECSは細かく制御するコンテナ基盤。App Runnerは最短でWebアプリを公開"
+      "text": "ECSは細かく制御するコンテナ基盤。App Runnerは簡易なWebアプリ公開（新規顧客受付終了。新規ならECS Express Mode）"
     },
     {
       "a": "lambda",
@@ -3070,7 +3070,7 @@ export const notebook = {
     {
       "a": "ebs",
       "b": "efs",
-      "text": "EBSは1台のEC2に接続するブロック(AZ内)。EFSは複数EC2で共有するファイル(NFS)"
+      "text": "EBSはEC2に接続するブロック。単一AZの対応ボリュームは同一AZでMulti-Attach、対応gp3/io2のMulti-AZは2 AZ間の同期複製（Multi-Attachとは異なる）。EFSは複数EC2で共有するファイル(NFS)"
     },
     {
       "a": "efs",
@@ -3090,7 +3090,7 @@ export const notebook = {
     {
       "a": "datasync",
       "b": "snowball",
-      "text": "DataSyncは回線でオンライン転送。Snowballは物理デバイスでオフライン転送"
+      "text": "DataSyncは回線でオンライン転送。Snowballは既存顧客向け物理デバイスでオフライン転送。新規はData Transfer Terminal等を検討"
     },
     {
       "a": "dms",
@@ -3130,22 +3130,22 @@ export const notebook = {
     {
       "a": "redshift",
       "b": "athena",
-      "text": "Redshiftは専用クラスターのDWH(高速・大規模)。AthenaはS3を直接クエリするサーバーレス"
+      "text": "RedshiftはDWH（プロビジョンドまたはServerless）。AthenaはS3を直接クエリするサーバーレス"
     },
     {
       "a": "athena",
       "b": "emr",
-      "text": "Athenaは手軽なSQL分析。EMRはSpark/Hadoopで大規模な分散処理を自分で制御"
+      "text": "Athenaは手軽なSQL分析。EMRはSpark/Hadoop等で大規模な分散処理（EC2・EKS・Serverless）"
     },
     {
       "a": "glue",
       "b": "emr",
-      "text": "Glueはサーバーレスで運用が少ないETL。EMRはクラスターを自分で制御する分散処理"
+      "text": "Glueはサーバーレスで運用が少ないETL。EMRは分散処理のフレームワークを選べる（EC2・EKS・Serverless）"
     },
     {
       "a": "apigw",
       "b": "appsync",
-      "text": "API GatewayはREST/HTTP/WebSocket。AppSyncはGraphQLとリアルタイム購読"
+      "text": "API GatewayはREST/HTTP/WebSocket。AppSyncはGraphQL APIやリアルタイムPub/Sub API"
     },
     {
       "a": "ses",

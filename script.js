@@ -4,7 +4,7 @@ import { SERVICES, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
 import "./practice.js?v=20261208v4";
 import "./home.js?v=20261204a";
-import "./explorer.js?v=20261207y";
+import "./explorer.js?v=20261208review";
 import "./command-lab.js?v=20261201k";
 import { refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261205a";

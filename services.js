@@ -12,6 +12,9 @@ import { PATTERNS } from "./data/sap-patterns.js";
 import { VARIANTS } from "./data/variants.js?v=20261207y";
 import { FEATURES } from "./data/features.js";
 import { COMPARE } from "./data/compare-groups.js";
+import { RELATION_TYPES } from "./data/comparison-review.js";
+import { REVIEW_PAIRS } from "./data/comparison-additions.js";
+import { SERVICE_NOTICES } from "./data/service-review-notes.js";
 const EXTRA_ALL = { ...EXTRA, ...EXTRA_SAP, ...EXTRA_2026 };
 
 // 図鑑のカテゴリ(表示順)と色
@@ -59,6 +62,7 @@ const order = new Map(CATS.map(([c], i) => [c, i]));
 SERVICES.sort((a, b) => (order.get(a.cat) ?? 99) - (order.get(b.cat) ?? 99) || a.name.localeCompare(b.name, "ja"));
 export const byId = new Map(SERVICES.map((s) => [s.id, s]));
 SERVICES.forEach((s) => {
+  s.notice = SERVICE_NOTICES[s.id] || null;
   s.color = CAT_COLOR[s.cat] || "gray";
   s.abbr = ABBR[s.id] || (s.name.replace(/^(Amazon |AWS )/, "").match(/[A-Z0-9]/g) || [s.name.slice(0, 2)]).join("").slice(0, 3) || s.name.slice(0, 2);
   s.cues = cues[s.id] || null;
@@ -98,7 +102,15 @@ for (const p of PATTERNS)
 // 詳細解説のある連携を先頭に
 rel.forEach((list) => list.sort((p, q) => (q.detail ? 1 : 0) - (p.detail ? 1 : 0)));
 export const relsOf = (id) => rel.get(id) || [];
-const ALL_COMPS = [...notebook.comparisons, ...SIMILAR_PAIRS];
+const pairKey = (c) => [c.a, c.b].sort().join("|");
+const reviewed = new Map(REVIEW_PAIRS.map((c) => [pairKey(c), c]));
+const ALL_COMPS = [
+  ...[...notebook.comparisons, ...SIMILAR_PAIRS]
+    .filter((c) => !reviewed.has(pairKey(c)))
+    .map((c) => ({ ...c, relation: RELATION_TYPES[pairKey(c)] || "role" }))
+    .filter((c) => c.relation !== "exclude"),
+  ...REVIEW_PAIRS,
+];
 export const compsOf = (id) => ALL_COMPS.filter((c) => c.a === id || c.b === id);
 /** AWS 以外のよく比較されるサービス */
 export const extOf = (id) => SIMILAR_EXT[id] || [];

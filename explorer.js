@@ -47,7 +47,7 @@ const ht = el("div");
 ht.append(el("h1", "sr-only", "サービス図鑑"));
 const modeSeg = el("div", "seg ex-mode");
 modeSeg.setAttribute("role", "tablist");
-for (const [v, t] of [["list", "サービス一覧"], ["compare", `類似サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `詳細解説 ${TERMS.length}`]]) {
+for (const [v, t] of [["list", "サービス一覧"], ["compare", `類似・関連サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `詳細解説 ${TERMS.length}`]]) {
   // 末尾の件数は <small> に分けて、数字だけ大きく見せられるようにする
   const [, lab, num] = t.match(/^(.*?)(?: (\d+))?$/);
   const b = el("button", "seg-btn", lab);
@@ -285,7 +285,7 @@ function buildsFor(ids) {
   return BUILD.filter((pb) => pb.pattern && ids.some((x) => pb.pattern.includes(x)));
 }
 
-/* ---------- 類似サービス比較 ---------- */
+/* ---------- 類似・関連サービス比較 ---------- */
 /* ---------- 類似サービスの説明で重要な箇所に下線(マーカー)を引く ---------- */
 // 文を「、」「。」で区切り、違いを決める言い回し(だけ・特化・できない・数値・〜なら など)を含む部分を選んで <mark> で囲む
 const KEY_STRONG = /だけ|のみ|特化|専用|ではなく|できない|できません|使えない|使わない|向かない|向いていない|不向き|苦手|対象外|不可|唯一|必須|しかない/;
@@ -379,7 +379,7 @@ function openCompare(g) {
   view.hidden = true;
   detail.hidden = false;
   detail._spy?.disconnect();
-  const back = el("a", "ex-back", "← 類似サービス比較の一覧へ");
+  const back = el("a", "ex-back", "← 類似・関連サービス比較の一覧へ");
   back.href = "#services";
   back.addEventListener("click", () => { mode = "compare"; store.set("aaa.ex.mode", mode); });
   const i = COMPARE.indexOf(g);
@@ -393,14 +393,14 @@ function openCompare(g) {
   }
   const hero = el("header", "ex-hero c-teal");
   const t = el("div");
-  t.append(el("p", "eyebrow", "類似サービス比較"), el("h1", "", g.title));
+  t.append(el("p", "eyebrow", "類似・関連サービス比較"), el("h1", "", g.title));
   hero.append(t);
   detail.replaceChildren(back, hero, compareBlock(g, null, false), el("p", "study-notice", "AWS Decision Guides と各サービスのドキュメントを基にした学習用の整理です。要件によっては別の選択が正しい場合もあります。"), pn);
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
   window.scrollTo({ top: 0, behavior: "instant" });
-  document.title = `${g.title} | 類似サービス比較 | AWS Architecture Academy`;
+  document.title = `${g.title} | 類似・関連サービス比較 | AWS Architecture Academy`;
   $("page-label").textContent = `サービス図鑑 / ${g.title}`;
 }
 
@@ -508,7 +508,7 @@ function openDetail(s) {
   const exts = extOf(s.id);
   const labSet = labsFor(s.id);
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
-  const secs = [["about", "解説"], ["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
+  const secs = [["about", "解説"], ["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -601,6 +601,16 @@ function openDetail(s) {
   const grid2 = el("div", "ex-about");
   const def = el("div", "ex-box wide");
   def.append(el("h3", "", "公式ドキュメントでの位置づけ"), el("p", "", s.summary));
+  if (s.notice) {
+    const notice = el("div", "ex-box wide");
+    notice.append(el("h3", "", "最新仕様・提供状況の注意"), el("p", "", s.notice[0]));
+    const a = el("a", "cmp-ref", "公式ドキュメント ↗");
+    a.href = s.notice[1];
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    notice.append(a);
+    grid2.append(notice);
+  }
   grid2.append(def);
   // 現場での使われ方: なぜ必要か・実際の運用での使われ方・運用の注意(data/practice)
   const pr = PRACTICE[s.id];
@@ -691,32 +701,52 @@ function openDetail(s) {
   // 2-3. 類似サービスとの違い(用途ごと)
   let secS = null;
   if (groups.length || comps.length || exts.length) {
-    secS = section("similar", "類似サービスとの違い・用途ごとの選び方", "COMPARE");
-    groups.forEach((g) => secS.append(compareBlock(g, s.id, true)));
-    if (comps.length) {
+    secS = section("similar", "類似機能・関連サービスの使い分け", "COMPARE");
+    secS.append(el("p", "muted", "同じ要求に対する選択肢と、組み合わせて使う役割・実装手段を分けて表示します。用途別グループには補完関係も含まれます。"));
+    for (const [relation, title] of [
+      ["alternative", "類似・代替機能（要件に応じた選択肢）"],
+      ["implementation", "実装手段（組み合わせて使用）"],
+      ["role", "関連サービス（役割・対象・工程の違い）"],
+    ]) {
+      const entries = comps.filter((c) => c.relation === relation);
+      if (!entries.length) continue;
       const b = el("div", "ex-box wide");
-      b.append(el("h3", "", "1 対 1 で比べると"));
-      comps.forEach((c) => {
+      b.append(el("h3", "", title));
+      entries.forEach((c) => {
         const other = byId.get(c.a === s.id ? c.b : c.a);
         if (!other) return;
         const row = el("div", "ex-cmp");
         const a = el("a", "ex-rel-name");
         a.href = `#services/${other.id}`;
-        a.append(glyph(other), el("b", "", `${s.name} vs ${other.name}`));
+        const pairTitle = c.feature
+          ? (s.id === c.a ? `${s.name} vs ${other.name} — ${c.feature}` : `${s.name} — ${c.feature} vs ${other.name}`)
+          : `${s.name} vs ${other.name}`;
+        a.append(glyph(other), el("b", "", pairTitle));
         row.append(a);
+        if (other.notice && /受付を終了|サポート終了/.test(other.notice[0])) {
+          row.append(el("p", "muted ex-anim-note", other.notice[0]));
+        }
         if (c.same || c.diff) {
           // 補充分の比較: 共通点・違い・選び方
           const dl = el("dl", "ex-cmp-dl");
-          for (const [k2, t] of [["same", "共通点"], ["diff", "違い"], ["choose", "選び方"]]) if (c[k2]) dl.append(el("dt", "", t), markKey(c[k2], "dd"));
+          for (const [k2, t] of [["same", "共通点"], ["diff", "違い"], ["choose", relation === "alternative" ? "選び方" : "使い分け・組み合わせ方"]]) if (c[k2]) dl.append(el("dt", "", t), markKey(c[k2], "dd"));
           row.append(dl);
         } else row.append(markKey(c.text, "p"));
+        if (c.ref) {
+          const ref = el("a", "cmp-ref", "公式ドキュメント ↗");
+          ref.href = c.ref;
+          ref.target = "_blank";
+          ref.rel = "noopener noreferrer";
+          row.append(ref);
+        }
         b.append(row);
       });
       secS.append(b);
     }
+    groups.forEach((g) => secS.append(compareBlock(g, s.id, true)));
     if (exts.length) {
       const b = el("div", "ex-box wide");
-      b.append(el("h3", "", "AWS 以外の類似サービス(他社クラウド・OSS)"));
+      b.append(el("h3", "", "AWS 以外の類似・関連技術（他社クラウド・OSS）"));
       exts.forEach(([name, vendor, text]) => {
         const row = el("div", "ex-cmp ex-cmp-ext");
         const h = el("p", "ex-ext-h");
@@ -724,7 +754,7 @@ function openDetail(s) {
         row.append(h, markKey(text, "p"));
         b.append(row);
       });
-      b.append(el("p", "muted ex-anim-note", "AWS 以外のサービスは、学習の参考としての位置づけです。機能や提供形態は各社の情報を確認してください。"));
+      b.append(el("p", "muted ex-anim-note", "AWS 以外の技術には代替製品のほか、基盤 OSS・規格・実装ツールも含まれます。すべてが代替できるわけではありません。機能や提供形態は各社の情報を確認してください。"));
       secS.append(b);
     }
   }
