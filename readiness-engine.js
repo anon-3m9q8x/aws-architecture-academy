@@ -74,7 +74,7 @@ export function diagnose(session,states,ex) {
  return {total:session.length,answered:domains.reduce((a,b)=>a+b.answered,0),correct:domains.reduce((a,b)=>a+b.correct,0),domains,formats:formats.filter(f=>f.n)};
 }
 export function readinessStatus(history) {
- const full=history.filter(r=>r.type==="unseen").slice(0,3);
+ const full=history.filter(r=>(r.type==="unseen"||r.type==="dedicated-first")).slice(0,3);
  if(full.length<3)return "判定保留（初回本番形式を3回分実施）";
  return full.every(r=>r.correct/r.total>=.8&&r.domains.every(d=>d.n>0&&d.correct/d.n>=.7))?"サイト内の受験準備目安を達成":"要復習（3回とも全体80%・各分野70%が目安）";
 }

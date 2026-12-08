@@ -1,7 +1,8 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
+import { dedicatedSets, dedicatedQuestions, mockSetStatus, isDedicated } from "./data/dedicated-mocks.js?v=20261208m";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261208r";
-import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208q";
+import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js";
 import { expertQuestions } from "./data/expert-questions.js?v=20261208c2";
@@ -105,7 +106,7 @@ document
 // 資格試験の問題と、サービス知識問題(別枠)。回答履歴は両方まとめて保存する
 // 上級チャレンジ(試験より難しい問題)も別枠として同じ仕組みで出題する
 const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions, ...compositeQuestions];
-const questionMap = new Map([...allQuestions, ...reservedQuestions].map((q) => [q.id, q]));
+const questionMap = new Map([...allQuestions, ...reservedQuestions, ...dedicatedQuestions].map((q) => [q.id, q]));
 let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / composite = 複合演習
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
@@ -1080,6 +1081,7 @@ $("preset-clear")?.addEventListener("click", () => {
 
 /* ---------- セッション ---------- */
 let sessionReadiness = null, deferredMock = false, finalizedMock = false;
+const privateReadiness = () => sessionReadiness?.type === "reserved" || isDedicated(sessionReadiness?.type);
 let session = [], // 問題
   states = [], // { sel:Set, submitted, correct, visited, order } sel は元の選択肢番号。order は表示順(表示位置 → 元の番号)
   position = 0,
@@ -1453,6 +1455,8 @@ function render() {
     const kp = el("span", "pill svc-pill", "サービス知識 · 試験外");
     kp.title = "サービス図鑑の内容から作成した知識確認問題です。資格試験の問題とは別枠で記録されます。";
     meta.replaceChildren(prev, kp, lv, tp);
+  } else if (q.mockSet) {
+    meta.replaceChildren(el("span","pill expert-pill","上級専用模試 第"+q.mockSet+"回"),lv,tp);
   } else if (isExpert(q)) {
     const xp = el("span", "pill expert-pill", "上級チャレンジ · 試験より難しい");
     xp.title = q.why ? `難しいポイント：${q.why}` : "試験の想定レベルを超える専門的な問題です。";
@@ -1882,7 +1886,7 @@ function readLast() {
   return (Array.isArray(v) ? v : []).filter((x) => x && Array.isArray(x.items) && x.items.length && x.items.every((it) => questionMap.has(it.id)));
 }
 function saveLast() {
-  if (sessionReadiness?.type === "reserved") return;
+  if (privateReadiness()) return;
   const items = session.map((q, i) => ({ id: q.id, done: states[i].submitted, ok: states[i].submitted && states[i].correct }));
   if (!items.some((it) => it.done)) return;
   const list = readLast().slice(0, 4);
@@ -2012,7 +2016,7 @@ function showResult() {
   finished = true;
   stopTimer();
   finalizeDeferred();
-  if (sessionMode === "mock" && sessionReadiness?.type !== "reserved") saveMock();
+  if (sessionMode === "mock" && !privateReadiness()) saveMock();
   if (store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   saveLast();
   lastIdx = 0;
@@ -2031,7 +2035,7 @@ function showResult() {
   ring.append(el("div", "result-score", `${correct} / ${session.length}`), el("small", "", `正答率 ${rate}%`));
   // 本番形式のみ 1000 点満点の目安点と合否を表示する(公式の採点方式ではなく、正答率からの換算)
   const mockBlock = [];
-  if (sessionMode === "mock" && session.length) {
+  if (sessionMode === "mock" && session.length && !isDedicated(sessionReadiness?.type)) {
     const code = examFor(session[0]);
     const level = EXAMS.find((e) => e.code === code)?.level;
     const pass = PASS_SCORE[level];
@@ -2088,7 +2092,7 @@ function showResult() {
   back.addEventListener("click", settings);
   actions.append(back);
   const wrongIds = session.filter((q, i) => states[i].submitted && !states[i].correct).map((q) => q.id);
-  if (wrongIds.length && sessionReadiness?.type !== "reserved") {
+  if (wrongIds.length && !privateReadiness()) {
     const review = el("button", "", `間違えた${wrongIds.length}問をもう一度`);
     review.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: wrongIds, label: "前回間違えた問題" } }));
@@ -2096,7 +2100,7 @@ function showResult() {
     });
     actions.append(review);
   }
-  if (correct < session.length && sessionReadiness?.type !== "reserved") {
+  if (correct < session.length && !privateReadiness()) {
     const review2 = el("button", "", "誤答を復習する");
     review2.addEventListener("click", () => {
       settings();
@@ -2291,7 +2295,7 @@ function recordExposure(qs) {
 function finalizeDeferred() {
   if (!deferredMock || finalizedMock) return;
   finalizedMock = true;
-  if (sessionReadiness?.type === "reserved") return;
+  if (privateReadiness()) return;
   const now = new Date(), day0 = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
   for (const [i,q] of session.entries()) {
     const s = states[i];
@@ -2306,7 +2310,7 @@ function renderReadiness() {
   const box = $("readiness-panel");
   if (!box) return;
   box.replaceChildren();
-  const ex = examByCode.get(rdCode), seen=exposed(), plan=unseenPlan(questions,ex,seen);
+  const ex = examByCode.get(rdCode), seen=exposed();
   const reserved=reservedQuestions.filter(q=>q.exams[rdCode]);
   const reserveReady=reserved.every(q=>!seen.has(q.id));
   const record=readinessRecord(), history=record.history.filter(r=>r.exam===rdCode);
@@ -2319,45 +2323,55 @@ function renderReadiness() {
   select.value=rdCode;select.addEventListener("change",()=>{rdCode=select.value;renderReadiness();});label.append(select);box.append(label);
   const cards=el("div","rd-cards");
   const full=el("div","rd-card"), mini=el("div","rd-card");
-  full.append(el("h3","","初回本番形式"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 · 公式分野比重に従い、既知の問題を除外"));
-  const sets=plan.sets;
-  full.append(el("p","muted","現在の未見在庫で作成可能なセット数："+sets+"（分野・形式別の必要数が足りない場合は開始不可）"));
+  const sets=dedicatedSets[rdCode];
+  full.append(el("h3","","初回本番形式 · 上級専用模試"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 × 5回 · 全問 高難度★★★★"));
+  const status=sets.map(set=>mockSetStatus(set,seen,history));
+  full.append(el("p","muted","初回受験可能 "+status.filter(s=>!s.started).length+" / 5回（通常演習に出題しない固定専用問題）"));
   const rows=el("ul","rd-domain");
-  ex.domains.forEach(([name,w],i)=>rows.append(el("li","", "分野"+(i+1)+" "+w+"%："+plan.available[i]+"問 / 必要"+plan.targets[i]+"問"+(plan.shortages[i]?"（不足 "+plan.shortages[i]+"）":""))));
-  full.append(rows);
-  if(plan.formatShortages?.length) full.append(el("p","score-note","形式別在庫不足："+plan.formatShortages.join(" / ")));
-  full.append(el("p","muted","サイト独自の練習配分：複数選択を最低約35%、ANSは対応付け、SCSは対応付け・並べ替えを各2問。AWSは形式の比率を公開していません。"));
-  const go=el("button","primary","初回本番形式を開始");go.type="button";go.disabled=blocked||!plan.selected.length;go.addEventListener("click",()=>startReadiness("unseen"));full.append(go);
+  sets.forEach((set,i)=>{
+    const st=status[i], row=el("li","");
+    const score=r=>r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）";
+    row.append(el("strong","","第"+set.number+"回 · "+(!st.started?"未受験":st.first?"初回終了":"着手済み・初回成績なし")));
+    if(st.first)row.append(el("p","muted","初回成績 "+score(st.first)));
+    if(st.retry)row.append(el("p","muted","最新再受験 "+score(st.retry)));
+    const go=el("button","primary","第"+set.number+"回 "+(st.started?"再受験":"初回受験"));go.type="button";go.disabled=blocked;
+    go.addEventListener("click",()=>startReadiness("dedicated",set.number));row.append(go);rows.append(row);
+  });
+  full.append(rows,el("p","muted","上級チャレンジ相当以上を設計目標に設定。複数制約、複数選択、数値・ポリシー判断を中心に構成。ANSは対応付け、SCSは対応付け・並べ替えも収録。配分はサイト独自。"));
+  full.append(el("p","score-note","全資格65シナリオからの関連要件バリエーションを含みます。各回で同じ問題は出しませんが、全問が独立した論点ではありません。AI作成・独立技術査読前であり、上級や実試験との難易度比較は未校正です。"));
   mini.append(el("h3","","専用・未見実務ケース診断"),el("p","",reserved.length+"問 / "+(reserved.length*3)+"分 · 通常問題集に含まれない独立ケース。全分野を1問ずつ評価します。"));
   mini.append(el("p","muted", reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
   const go2=el("button","primary","専用診断を開始");go2.type="button";go2.disabled=blocked||!reserveReady||!reserved.length;go2.addEventListener("click",()=>startReadiness("reserved"));mini.append(go2);
   cards.append(full,mini);box.append(cards);
   if(blocked) box.append(el("p","score-note","中断中の演習を先に再開・終了してください。診断の開始で既存の中断データを上書きしません。"));
-  box.append(el("h3","","受験準備の目安"),el("p","",readinessStatus(history)));
+  box.append(el("h3","","受験準備の目安"),el("p","",readinessStatus(history.filter(r=>r.type==="dedicated-first"))));
   for(const r of history.slice(0,4)){
-    box.append(el("p","muted",new Date(r.at).toLocaleDateString("ja-JP")+" · "+(r.type==="unseen"?"初回本番形式":"専用診断")+"："+r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）・回答 "+r.answered+"問"));
+    box.append(el("p","muted",new Date(r.at).toLocaleDateString("ja-JP")+" · "+(isDedicated(r.type)?"第"+r.set+"回 "+(r.type==="dedicated-first"?"初回本番形式":"再受験"):r.type==="unseen"?"旧初回形式":"専用診断")+"："+r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）・回答 "+r.answered+"問"));
     const detail=el("details","rd-history");detail.append(el("summary","","分野・形式別の内訳"));
     appendDiagnosis(detail,r);box.append(detail);
   }
-  box.append(el("p","score-note","全体80%・各分野70%を3回連続で満たすことはサイト独自の学習目安であり、AWSの合格点・合格確率ではありません。導入前の未回答閲覧・別アカウント・外部閲覧は判別できません。問題の予約後は中断・終了しても初回候補から除外します。"));
+  box.append(el("p","score-note","新専用模試の初回成績3回分で全体80%・各分野70%を満たすことはサイト独自の学習目安であり、AWSの合格点・合格確率ではありません。導入前の未回答閲覧・別アカウント・外部閲覧は判別できません。受験開始後はその回を中断終了しても初回受験済みとして扱います。再受験の成績は初回成績とは別に保存します。"));
 }
-function startReadiness(type) {
+function startReadiness(type,setNo) {
   if(readPaused() || !$("quiz-workspace").hidden) return;
   const ex=examByCode.get(rdCode), seen=exposed();
   if(type==="reserved") {
     const list=reservedQuestions.filter(q=>q.exams[rdCode]);
     if(!list.length||list.some(q=>seen.has(q.id))) return renderReadiness();
     session=shuffle(list);
-  } else {
-    session=unseenPlan(questions,ex,seen).selected;
-    if(!session.length)return renderReadiness();
-  }
-  sessionReadiness={type,exam:rdCode,id:crypto.randomUUID?.()||String(Date.now())};
-  sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":"初回本番形式");
+  } else if(type==="dedicated") {
+    const set=dedicatedSets[rdCode]?.find(s=>s.number===setNo);
+    if(!set)return renderReadiness();
+    const st=mockSetStatus(set,seen,readinessRecord().history);
+    type=st.started?"dedicated-retry":"dedicated-first";
+    session=shuffle(set.questions);
+  } else return;
+  sessionReadiness={type,exam:rdCode,...(isDedicated(type)?{set:setNo}:{}),id:crypto.randomUUID?.()||String(Date.now())};
+  sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":"上級専用模試 第"+setNo+"回（"+(type==="dedicated-first"?"初回":"再受験")+"）");
   sessionMode="mock"; deferredMock=true; finalizedMock=false;
   mockDeadline=Date.now()+(type==="reserved"?session.length*3:ex.real[1])*60000;
   sessionPlanDay=null;prevResults=new Map(latest());
-  states=session.map(()=>({sel:new Set(),submitted:false,correct:false,visited:false,first:true}));
+  states=session.map(()=>({sel:new Set(),submitted:false,correct:false,visited:false,first:type!=="dedicated-retry"}));
   position=0;maxVisited=-1;sessionId++;results=[];finished=false;lastJump=-1;
   recordExposure(session);
   $("practice-setup").hidden=true;$("quiz-result").hidden=true;$("quiz-workspace").hidden=false;document.body.classList.add("in-quiz");
@@ -2377,9 +2391,13 @@ function renderDiagnosis(box) {
   const score=diagnose(session,states,ex);
   const r={...score,...sessionReadiness,at:new Date().toISOString()};
   const rec=readinessRecord();
-  if(!rec.history.some(x=>x.id===r.id))store.set(RD_KEY,{...rec,history:[r,...rec.history].slice(0,100)});
+  if(!rec.history.some(x=>x.id===r.id)){
+    const list=[r,...rec.history], first=list.filter(x=>x.type==="dedicated-first"), rest=list.filter(x=>x.type!=="dedicated-first").slice(0,Math.max(0,100-first.length));
+    store.set(RD_KEY,{...rec,history:[...first,...rest].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))});
+  }
   const diag=el("section","rd-card");
   diag.append(el("h3","","分野別・形式別の弱点診断"),el("p","muted",r.type==="reserved"?"専用ケースは各分野1問のため、参考値に留めてください。":"未回答も分母に含めた正答率です。70%未満の分野を優先して復習しましょう。"));
+  if(isDedicated(r.type))diag.append(el("p","","第"+r.set+"回 · "+(r.type==="dedicated-first"?"初回成績":"再受験成績（初回の診断には含めない）")+" · 実試験スコアへの換算なし"));
   appendDiagnosis(diag,r);box.append(diag);
 }
 
