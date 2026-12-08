@@ -9,9 +9,9 @@ test("上級専用25回・1775問: 分野、形式、固有ID、採点",async()=
  assert.equal(new Set(dedicatedQuestions.map(q=>q.prompt)).size,1775);
  assert.equal(scenarioCount,130);
  assert.equal(decisionCount,780);
- assert.equal(dedicatedQuestions.filter(q=>q.evidenceCase).length,230);
- assert.equal(new Set(dedicatedQuestions.filter(q=>q.evidenceCase).map(q=>q.evidenceCase)).size,230);
- assert.equal(legacyQuestions.length,3550);
+ assert.equal(dedicatedQuestions.filter(q=>q.evidenceCase).length,360);
+ assert.equal(new Set(dedicatedQuestions.filter(q=>q.evidenceCase).map(q=>q.evidenceCase)).size,360);
+ assert.equal(legacyQuestions.length,5325);
  const legacyIds=new Set(legacyQuestions.map(q=>q.id));
  assert.ok(dedicatedQuestions.every(q=>!legacyIds.has(q.id)));
  const familyForm=new Map(), decisionForm=new Map();
@@ -22,7 +22,7 @@ test("上級専用25回・1775問: 分野、形式、固有ID、採点",async()=
    const qs=set.questions;
    assert.equal(qs.length,ex.real[0]);
    assert.equal(set.version,MOCK_VERSION);
-   assert.equal(qs.filter(q=>q.evidenceCase).length,4+ex.domains.length);
+   assert.equal(qs.filter(q=>q.evidenceCase).length,4+2*ex.domains.length);
    assert.equal(set.scenarioFamilies.length,ex.domains.length);
    for(const id of set.scenarioFamilies){assert.ok(!familyForm.has(id),"cross-form family "+id);familyForm.set(id,code+":"+set.number);}
    const coreKeys=new Set(), strictFamilies=new Set();
@@ -78,9 +78,11 @@ test("専用模試は初回着手と再受験成績を分離",async()=>{
  assert.equal(prior.priorRelated,true);
  assert.equal(isCurrentDedicated(oldFirst),false);
  assert.equal(isCurrentDedicated(first),true);
+ const oldV3=legacyQuestions.find(q=>q.mockVersion===3&&q.mockSet===set.number&&q.exams[set.exam]);
+ assert.ok(oldV3);assert.equal(mockSetStatus(set,new Set([oldV3.id]),[]).priorRelated,true);
 });
 
-test("V3区分・公式ガイド照合・復元時の境界",async()=>{
+test("V4区分・公式ガイド照合・復元時の境界",async()=>{
  const {dedicatedSets,legacyQuestions,mockSetStatus}=await import("../data/dedicated-mocks.js");
  const {auditMock,diagnosticSlices,partitionSession,assessmentSection}=await import("../data/mock/audit.js");
  const {examByCode}=await import("../data/exams.js");
@@ -112,5 +114,5 @@ test("V3区分・公式ガイド照合・復元時の境界",async()=>{
    assert.equal(mockSetStatus(set,new Set([old.id]),[]).priorRelated,true);
   }
  }
- assert.equal(strict,370);assert.equal(core,610);assert.equal(related,1165);
+ assert.equal(strict,500);assert.equal(core,740);assert.equal(related,1035);
 });

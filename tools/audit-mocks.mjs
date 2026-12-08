@@ -1,7 +1,7 @@
 // Run on the repository: node tools/audit-mocks.mjs [--json]
 // Similarity is lexical and cannot establish semantic independence or difficulty.
 import {dedicatedSets} from "../data/dedicated-mocks.js";
-import {dedicatedSets as previous} from "../data/dedicated-mocks-v2.js";
+import {dedicatedSets as previous} from "../data/dedicated-mocks-v3.js";
 import {examByCode} from "../data/exams.js";
 import {auditMock, questionMetrics} from "../data/mock/audit.js";
 import expertRaw from "../data/expert/all.js";
@@ -26,6 +26,6 @@ for(const [code,sets] of Object.entries(dedicatedSets)){
  const strict=q.filter(q=>q.scenarioIndependent);
  results[code]={...audit,prior:questionMetrics(old),lexicalNearPairs:{previous:near(old),full:near(q),strict:near(strict)}};
 }
-const report={version:3,method:"2026-12-08: blueprint, choice counts, median character lengths, disjoint metadata, normalized prompt trigram Jaccard >= 0.65. Does not measure semantic equivalence or difficulty.",results};
+const report={version:4,method:"2026-12-08: blueprint, choice counts, median character lengths, disjoint metadata, normalized prompt trigram Jaccard >= 0.65. Does not measure semantic equivalence or difficulty.",results};
 console.log(JSON.stringify(report,null,2));
 if(Object.values(results).some(r=>!r.blueprint||r.duplicateCoreKeys||r.duplicateStrictFamilies))process.exitCode=1;
