@@ -153,7 +153,7 @@ export function dailyReport(d, opts = {}) {
   box.append(ul);
   // 5. 明日やること
   const next = [];
-  if (r.weak.length) next.push(`前日の復習で、間違えた ${r.weak.length} 問とその類題を解き直す`);
+  if (r.weak.length) next.push(`間違えた ${r.weak.length} 問とその類題を解き直す(資格問題演習の「直近の回答が不正解」)`);
   if (weakD[0]) next.push(`${weakD[0].label} を重点的に演習する`);
   if (r.relapse.length) next.push(`再び間違えた ${r.relapse.length} 問は、正解の根拠を言葉で説明できるか確認する`);
   (opts.tomorrow || []).slice(0, 2).forEach((t) => next.push(`計画：${t}`));

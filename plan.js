@@ -6,8 +6,8 @@
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js";
 import { EXAMS, examByCode } from "./data/exams.js";
-import { reviewCard, recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261208a";
-import { studyMinutes } from "./report.js?v=20261208a";
+import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261208a";
+import { studyMinutes } from "./report.js?v=20261208f1";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const KEY = "aaa.plan.v1";
@@ -371,12 +371,6 @@ function makeBonus(st, stage) {
   const n = Math.max(5, Math.round((plan.q || capOf(st.ex, plan.min)) * 0.3));
   const out = [];
   const used = new Set((plan.log[t]?.bonus || []).flat().map((b) => b.k + b.dom));
-  // ①前日の復習が残っていれば最優先
-  const set = reviewSet();
-  if (set && !used.has("prevundefined")) {
-    const p = reviewProgress(set);
-    if (p.done < p.total) out.push({ k: "prev", n: p.total - p.done, base: p.done });
-  }
   // ②正答率の低い分野(まだ追加の目標にしていないもの)
   // (3 問以上解いて正答率が 8 割未満の分野だけを「苦手」とみなす)
   const weak = [...st.doms].filter((d) => d.answered >= 3 && d.acc < 0.8 && !used.has("weak" + d.i)).sort((a, b) => a.acc - b.acc || b.w - a.w)[0];
@@ -668,7 +662,6 @@ function dayPanel(st) {
   if (day.ph >= 1 && day.ph <= 4) wrap.append(el("p", "plan-day-lead", PHASE[day.ph][1]));
   const dayShort = day.ph >= 1 && day.ph <= 4 && selected < t ? shortfall(day, st) : null;
   if (dayShort && dayShort.lack > 0) wrap.append(el("p", "plan-day-miss", `⚠ この日は計画未達でした（${dayShort.got} / ${dayShort.need} 問・あと ${dayShort.lack} 問不足）。「取り戻す」で今から補えます。`));
-  if (isToday) wrap.append(reviewCard("in-plan"));
   // 課題
   const list = el("ul", "plan-tasks");
   if (!day.tasks.length) list.append(el("li", "plan-task muted", "計画の期間外です。"));
@@ -854,7 +847,7 @@ function render() {
     });
     const start = el("div", "plan-start");
     start.append(settingsForm(), recordList(today()));
-    page.append(intro, steps, start, reviewCard("in-plan"));
+    page.append(intro, steps, start);
     return;
   }
   const st = analyze(plan.exam);

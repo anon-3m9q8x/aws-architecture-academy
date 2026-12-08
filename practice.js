@@ -5,7 +5,7 @@ import { reservedQuestions } from "./data/readiness-cases.js?v=20261208r";
 import { UPPER, unseenPlan, diagnose, readinessStatus, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js";
-import { expertQuestions } from "./data/expert-questions.js?v=20261208e2";
+import { expertQuestions } from "./data/expert-questions.js?v=20261208f1";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 // 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
 const compositeQuestions = [];
@@ -96,7 +96,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261207y";
-import { fillQx } from "./qx.js?v=20261208e2";
+import { fillQx } from "./qx.js?v=20261208f1";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
