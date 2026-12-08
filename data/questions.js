@@ -42,6 +42,8 @@ const AREA = {
   },
 };
 const FAMILY = (code) => code.split("-")[0];
+/** 試験 × トピック → 学習領域(複合演習の展開でも使う) */
+export const areaOf = (code, topic) => AREA[code]?.[topic] || AREA[code]?.["*"] || "その他";
 // 旧版の試験にも出題する(分野の並びが同じもの): DVA-C02 は DVA-C03 と同じ分野構成
 const ALSO = { "DVA-C03": ["DVA-C02"] };
 const REVIEW = "AWS 全資格 オリジナル問題集 v2(公式試験ガイドの分野・比重に準拠 / 実際の試験問題ではありません)";

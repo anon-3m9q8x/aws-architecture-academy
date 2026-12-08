@@ -1,7 +1,21 @@
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
 import { serviceQuestions } from "./data/service-questions.js";
-import { expertQuestions } from "./data/expert-questions.js?v=20261208q";
+import { expertQuestions } from "./data/expert-questions.js?v=20261208s";
+import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
+// 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
+const compositeQuestions = [];
+{
+  const codes = new Set();
+  const scan = (k) => {
+    try {
+      const raw = JSON.stringify(store.get(k, null));
+      if (raw) for (const m of raw.matchAll(/"([A-Z]{3}-C\d\d)-EXP-\d{4}"/g)) codes.add(m[1]);
+    } catch {}
+  };
+  ["aaa.practice.attempts.v1", "aaa.practice.favs.v1", "aaa.practice.last.v1", "aaa.practice.paused.v1"].forEach(scan);
+  for (const list of await Promise.all([...codes].map((c) => loadComposite(c).catch(() => [])))) compositeQuestions.push(...list);
+}
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
 import { findTerms, termButton, termify } from "./glossary.js?v=20261208g";
@@ -76,7 +90,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261207y";
-import { fillQx } from "./qx.js?v=20261208q";
+import { fillQx } from "./qx.js?v=20261208s";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -85,16 +99,42 @@ document
   .forEach((n) => (n.textContent = questions.length));
 // 資格試験の問題と、サービス知識問題(別枠)。回答履歴は両方まとめて保存する
 // 上級チャレンジ(試験より難しい問題)も別枠として同じ仕組みで出題する
-const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions];
+const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions, ...compositeQuestions];
 const questionMap = new Map(allQuestions.map((q) => [q.id, q]));
-let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい)
+let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / composite = 複合演習
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
-const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : questions);
+const isComposite = (q) => q?.kind === "composite";
+/** 資格ごとの実施数・定着度・学習計画に含めない別枠の問題(上級チャレンジ・複合演習) */
+const isExtra = (q) => isExpert(q) || isComposite(q);
+const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : kind === "composite" ? compositeQuestions : questions);
 const expertQs = new Map();
 expertQuestions.forEach((q) => Object.keys(q.exams).forEach((c) => (expertQs.get(c) || expertQs.set(c, []).get(c)).push(q)));
 /** 選択中の種類での、資格ごとの問題(通常の問題 / 上級チャレンジ) */
-const qsOf = (code) => (kind === "expert" ? expertQs : examQs).get(code) || [];
+const qsOf = (code) => (kind === "expert" ? expertQs : kind === "composite" ? compositeQs : examQs).get(code) || [];
+const compositeQs = new Map();
+const compositeLoaded = new Set();
+function addComposite(list) {
+  for (const q of list) {
+    if (questionMap.has(q.id)) continue;
+    if (!compositeQuestions.includes(q)) compositeQuestions.push(q);
+    allQuestions.push(q);
+    questionMap.set(q.id, q);
+  }
+  for (const q of list) Object.keys(q.exams).forEach((c) => compositeLoaded.add(c));
+  compositeQs.clear();
+  compositeQuestions.forEach((q) => Object.keys(q.exams).forEach((c) => (compositeQs.get(c) || compositeQs.set(c, []).get(c)).push(q)));
+}
+/** 複合演習の資格を読み込む(読み込み済みなら何もしない)。読み込んだら true */
+async function ensureComposite(codes) {
+  const need = codes.filter((c) => COMPOSITE_COUNTS[c] && !compositeLoaded.has(c));
+  if (!need.length) return false;
+  const pill = document.getElementById("practice-type-pill");
+  if (pill) pill.textContent = "複合演習を読み込み中…";
+  for (const list of await Promise.all(need.map((c) => loadComposite(c).catch(() => [])))) addComposite(list);
+  return true;
+}
+addComposite([...compositeQuestions]);
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -137,7 +177,7 @@ function indexAttempt(a) {
   totalMap.set(a.id, (totalMap.get(a.id) || 0) + 1);
   if (a.correct) correctTotal++;
   else wrongMap.set(a.id, (wrongMap.get(a.id) || 0) + 1);
-  if (isExpert(q)) return; // 上級チャレンジは資格ごとの実施数に含めない(別枠)
+  if (isExtra(q)) return; // 上級チャレンジ・複合演習は資格ごとの実施数に含めない(別枠)
   for (const c of Object.keys(q?.exams || {})) {
     examAnswers.set(c, (examAnswers.get(c) || 0) + 1);
     if (first) examDone.set(c, (examDone.get(c) || 0) + 1);
@@ -265,7 +305,7 @@ function masteryCounts() {
   const n = { solid: 0, almost: 0, shaky: 0, weak: 0, pending: 0 };
   for (const id of histMap.keys()) {
     const q = questionMap.get(id);
-    if (!q || isSvc(q) || isExpert(q)) continue;
+    if (!q || isSvc(q) || isExtra(q)) continue;
     n[mastery(id)]++;
   }
   return n;
@@ -323,7 +363,7 @@ function stats() {
   const agg = new Map();
   for (const a of attempts) {
     const q = questionMap.get(a.id);
-    const d = isSvc(q) ? "サービス知識(試験外)" : isExpert(q) ? "上級チャレンジ" : q.domain;
+    const d = isSvc(q) ? "サービス知識(試験外)" : isExpert(q) ? "上級チャレンジ" : isComposite(q) ? "複合演習" : q.domain;
     const r = agg.get(d) || agg.set(d, [0, 0]).get(d);
     r[0]++;
     if (a.correct) r[1]++;
@@ -395,7 +435,7 @@ function masteryPanel() {
       if (!mc[k]) b.disabled = true;
       else
         b.addEventListener("click", () => {
-          const ids = [...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && !isSvc(q) && !isExpert(q) && mastery(id) === k; });
+          const ids = [...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && !isSvc(q) && !isExtra(q) && mastery(id) === k; });
           startWith(ids, `定着度「${MASTERY[k][0]}」の問題(${ids.length}問)`);
         });
       grid.append(b);
@@ -547,8 +587,8 @@ function pool() {
   const base = presetIds
     ? allQuestions.filter((q) => presetIds.has(q.id))
     : !svc && goalSel
-      ? kind === "expert"
-        ? expertQuestions.filter((q) => goalCodes().some((c) => q.exams[c]))
+      ? kind === "expert" || kind === "composite"
+        ? bankQ().filter((q) => goalCodes().some((c) => q.exams[c]))
         : goalQuestions()
       : !svc && code !== "all"
         ? qsOf(code)
@@ -560,7 +600,7 @@ function pool() {
       (fmt === "all" || q.selectCount === Number(fmt)) &&
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
       (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
-      (presetIds || svc || kind === "expert" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
+      (presetIds || svc || kind === "expert" || kind === "composite" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
       (diff === "all" || q.difficulty === Number(diff)) &&
       (mode === "all" ||
         (mode === "weak"
@@ -805,6 +845,32 @@ function renderOverview() {
     );
     return;
   }
+  if (kind === "composite") {
+    // 複合演習: 資格ごとの問題数(読み込みは資格を選んだとき)
+    const grid = el("div", "exam-chips");
+    const only = code === "goal" ? goalCodes() : code !== "all" ? [code] : null;
+    EXAMS.forEach((e) => {
+      const n = COMPOSITE_COUNTS[e.code] || 0;
+      if (!n || (only && !only.includes(e.code))) return;
+      const list = compositeQs.get(e.code) || [];
+      const done = list.filter((q) => lastMap.has(q.id));
+      const ok = done.filter((q) => lastMap.get(q.id).correct).length;
+      const b = el("button", "exam-chip expert-chip");
+      b.type = "button";
+      b.append(el("b", "", e.code), el("span", "", `${n}問`), el("span", "exam-chip-done", !list.length ? "選ぶと読み込み" : done.length ? `実施 ${done.length} · 正解 ${ok}` : "未実施"));
+      b.title = e.name;
+      b.addEventListener("click", () => {
+        $("quiz-cert").value = e.code;
+        $("quiz-cert").dispatchEvent(new Event("change"));
+      });
+      grid.append(b);
+    });
+    box.append(
+      el("p", "exam-ov-h", "複合演習は、既存の問題を「ケース甲・乙・丙」として組み合わせ、ケースごとに正しい選択肢を選ぶ学習用の問題です(2 つ選択・3 つ選択が中心)。元の問題と知識が共通するため、初見の模試には向きません。実試験とは形式が異なり、本番形式・学習計画・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題を読み込みます。"),
+      grid,
+    );
+    return;
+  }
   if (kind === "expert") {
     // 上級チャレンジ: 資格ごとの問題数と、解いた数・正答率
     const grid = el("div", "exam-chips");
@@ -929,7 +995,7 @@ function syncKind() {
   const svc = kind === "service";
   document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
   $("quiz-cert").closest("label").hidden = svc;
-  $("quiz-prob").closest("label").hidden = svc || kind === "expert";
+  $("quiz-prob").closest("label").hidden = svc || kind === "expert" || kind === "composite";
   $("quiz-domain").closest("label").firstChild.textContent = svc ? "カテゴリ" : "分野";
   const code = $("quiz-cert").value;
   $("practice-exam-pill").textContent = svc ? "サービス知識(試験外)" : code === "all" ? "全資格対応" : code === "goal" ? "目標の資格" : code;
@@ -939,7 +1005,7 @@ function syncKind() {
   list.forEach((q) => byCount.set(q.selectCount, (byCount.get(q.selectCount) || 0) + 1));
   const fmtName = (n) => (n === 1 ? "単一" : `${n}つ選択`);
   const types = [...byCount.keys()].sort((a, b) => a - b).map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
-  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : types;
+  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "composite" ? (list.length ? `複合演習 ${list.length}問(読み込み済み) · ${types}` : "複合演習 · 資格を選ぶと読み込みます") : types;
   $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(Number(o.value)) || 0}問）`));
   syncReal();
 }
@@ -953,13 +1019,29 @@ document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
     renderOverview();
     syncKind();
     updatePool();
+    loadCompositeForCert();
   }),
 );
+/** 複合演習を選んでいるとき、選択中の資格(目標の資格)の問題を読み込んでから表示し直す */
+function loadCompositeForCert() {
+  if (kind !== "composite") return;
+  const code = $("quiz-cert").value;
+  const codes = code === "goal" ? goalCodes() : code === "all" ? [] : [code];
+  ensureComposite(codes).then((changed) => {
+    if (!changed || kind !== "composite") return;
+    fillDomains();
+    renderOverview();
+    syncKind();
+    updatePool();
+  });
+}
+$("quiz-cert")?.addEventListener("change", loadCompositeForCert);
 {
   const b = $("quiz-kind");
   b?.querySelector('[data-kind="exam"] small')?.replaceChildren(`${questions.length}問`);
   b?.querySelector('[data-kind="service"] small')?.replaceChildren(`${serviceQuestions.length}問`);
   b?.querySelector('[data-kind="expert"] small')?.replaceChildren(`${expertQuestions.length}問`);
+  b?.querySelector('[data-kind="composite"] small')?.replaceChildren(`${Object.values(COMPOSITE_COUNTS).reduce((a, n) => a + n, 0)}問`);
 }
 fillDomains();
 renderOverview();
@@ -1317,6 +1399,10 @@ function render() {
     const why = el("span", "pill why-pill", q.why ? `ポイント：${q.why}` : "");
     why.hidden = !q.why;
     meta.replaceChildren(prev, xp, xl, tp, why);
+  } else if (isComposite(q)) {
+    const cp = el("span", "pill expert-pill composite-pill", q.independent ? "複合演習 · 追加の独立問題" : "複合演習 · 複数ケースの組み合わせ");
+    cp.title = q.independent ? "追加パッケージの独立問題です(AI 作成・独立した査読の前)。" : `既存の問題(${(q.sourceIds || []).join("・")})を「ケース」として組み合わせた学習用の問題です。各ケースを独立に判断します。実試験とは形式が異なり、本番形式・成績の集計には含めません。`;
+    meta.replaceChildren(prev, cp, lv, tp);
   } else meta.replaceChildren(prev, pr, lv, tp);
   $("quiz-type").textContent = q.selectCount === 1 ? "単一選択" : `複数選択・${q.selectCount}つ`;
   $("quiz-prompt").replaceChildren();
@@ -1668,7 +1754,7 @@ function renderFavs() {
     const q = questionMap.get(it.id);
     const li = el("li", "");
     const code = examFor(q);
-    li.append(el("span", "fav-code", isSvc(q) ? "知識" : q.kind === "expert" ? `${code} 上級` : code || ""));
+    li.append(el("span", "fav-code", isSvc(q) ? "知識" : q.kind === "expert" ? `${code} 上級` : q.kind === "composite" ? `${code} 複合` : code || ""));
     const b = el("button", "last-q", (q.concept || q.topic ? `${q.concept || q.topic} — ` : "") + q.prompt.replace(/\s+/g, " ").slice(0, 80));
     b.type = "button";
     b.title = q.prompt.slice(0, 140);
