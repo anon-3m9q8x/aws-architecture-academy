@@ -1,7 +1,9 @@
 // 資格問題演習の問題: AWS 全資格 オリジナル問題集 v2(13 資格・3320 問。うち「3 つ選択」70 問は bank の verified に照合した公式 URL を持つ)。
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { BANK } from "./bank/index.js";
-import WHY from "./why/index.js";
+import BASE_WHY from "./why/index.js";
+import { ADVANCED_WHY } from "./bank/advanced-readiness.js";
+const WHY = { ...BASE_WHY, ...ADVANCED_WHY };
 
 // 成績表示・「すべての資格」での分野の絞り込みに使う学習領域(試験 × トピック → 領域)
 const AREA = {
@@ -51,7 +53,7 @@ export const DIFFICULTY = ["", "基礎", "標準", "応用", "高難度"];
 // 新規の高難度問題(data/added → bank の added)。AI が作成し公式ドキュメントで要点を確認したもので、独立した査読の前
 const ADDED_STATUS = "高難度の新規問題(AI 作成・AWS 公式ドキュメントで要点を確認 / 独立した査読の前。本番より難しいことは未校正)";
 
-export const questions = BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised }) =>
+export const questions = BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
     // 論点の重み(出題確率の推定に使う): 基礎・標準は中心の論点、応用は標準の論点
@@ -61,7 +63,7 @@ export const questions = BANK.flatMap(({ code, topics, q, sources, verified, par
     return {
       id, prompt, topic, concept, explanation, lines,
       domain: AREA[code]?.[topic] || AREA[code]?.["*"] || "その他",
-      difficulty: added?.[id]?.lv || lv,
+      difficulty: advanced?.[id]?.lv || added?.[id]?.lv || lv,
       exams,
       certification: FAMILY(code),
       certifications: [FAMILY(code)],
@@ -73,6 +75,8 @@ export const questions = BANK.flatMap(({ code, topics, q, sources, verified, par
       ...(verified?.[id] ? { source: sources?.[id] || verified[id][0], sources: verified[id], verification: { status: partial?.[id] ? "AWS 公式ドキュメントと照合(一部の記述は未確認)" : "AWS 公式ドキュメントと照合済み", date: "2026-12-02" } } : {}),
       // 改良した既存問題(data/revise): 以前の照合は改良前の本文に対するものなので、改良版として表示し直す
       ...(revised?.[id] ? { ...(revised[id].src.length ? { source: revised[id].src[0], sources: revised[id].src } : {}), verification: { status: "改良版(AI 作成・独立した査読の前)", date: "2026-12-07" } } : {}),
+      ...(advanced?.[id] ? { source: advanced[id].src[0], sources: advanced[id].src, isNew: true, reviewStatus: "上位資格の実務判断シナリオ（AI作成・公式資料の要点を確認、独立査読前）", verification: { status: "公式資料の要点を確認・独立査読前", date: "2026-12-08" } } : {}),
+      ...(id === "SAP-C03-395" ? { verification: { status: "技術的な曖昧さを修正・独立査読前", date: "2026-12-08" } } : {}),
     };
   }),
 );
