@@ -8,7 +8,7 @@ test("上位資格追加: ID・分野・選択数・解説・出典の整合性"
   const { ADVANCED_ENTRIES, ADVANCED_CORRECTION } = await imp("data/bank/advanced-readiness.js");
   const { BANK } = await imp("data/bank/index.js");
   const { questions } = await imp("data/questions.js");
-  assert.equal(Object.values(ADVANCED_ENTRIES).flat().length, 42);
+  assert.equal(Object.values(ADVANCED_ENTRIES).flat().length, 47);
   const byId = new Map(questions.map(q => [q.id, q]));
   assert.equal(byId.size, questions.length);
   for (const [code, entries] of Object.entries(ADVANCED_ENTRIES)) {
@@ -42,7 +42,7 @@ test("上位資格追加: ID・分野・選択数・解説・出典の整合性"
     }
   }
   const sap = BANK.find(b => b.code === "SAP-C03");
-  assert.equal(ADVANCED_ENTRIES["SAP-C03"].filter(e => e.row[1] === 5).length, 18);
+  assert.equal(ADVANCED_ENTRIES["SAP-C03"].filter(e => e.row[1] === 5).length, 19);
   assert.ok(sap.q.find(r => r[0] === ADVANCED_CORRECTION.row[0])[5].includes("本文は変更しません"));
   const fixed = byId.get("SAP-C03-395");
   assert.ok(fixed.prompt.includes("本文は変更しません"));
