@@ -4,7 +4,52 @@ import { store } from "./storage.js";
 
 const KEY = "aaa.memo.v1";
 const UI_KEY = "aaa.memo.ui"; // 最後に開いたメモ（端末ごとの表示の都合なので同期しない）
-const MAX = { notes: 500, title: 200, body: 50000 };
+const MAX = { notes: 500, title: 200, body: 50000, marks: 2000 };
+/** マーカーの色: [キー, 名前] */
+const MARK_COLORS = [["y", "黄"], ["g", "緑"], ["p", "ピンク"], ["b", "青"]];
+const MARK_KEYS = new Set(MARK_COLORS.map(([k]) => k));
+/** マーカー [開始, 終了, 色] の並びを、本文の長さに収め、重なりを除き、隣り合う同じ色をつなげる */
+function normMarks(marks, len) {
+  const list = (Array.isArray(marks) ? marks : [])
+    .filter((m) => Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]) && MARK_KEYS.has(m[2]))
+    .map(([a, b, c]) => [Math.max(0, Math.min(a, len)), Math.max(0, Math.min(b, len)), c])
+    .filter(([a, b]) => a < b)
+    .sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const m of list) {
+    const last = out[out.length - 1];
+    if (last && m[0] < last[1]) m[0] = last[1]; // 重なりは先のマーカーを優先
+    if (m[0] >= m[1]) continue;
+    if (last && last[1] === m[0] && last[2] === m[2]) last[1] = m[1];
+    else out.push(m);
+  }
+  return out.slice(0, MAX.marks);
+}
+/** 範囲 [a, b) に色 c を引く(c が null なら消す) */
+function paintRange(marks, a, b, c, len) {
+  const out = [];
+  for (const [s, e, k] of marks) {
+    if (e <= a || s >= b) out.push([s, e, k]);
+    else {
+      if (s < a) out.push([s, a, k]);
+      if (e > b) out.push([b, e, k]);
+    }
+  }
+  if (c) out.push([a, b, c]);
+  return normMarks(out, len);
+}
+/** 本文が書き換わったとき、マーカーの位置を追従させる(変わった部分の前は据え置き、後ろはずらす) */
+function shiftMarks(marks, before, after) {
+  if (!marks.length || before === after) return marks;
+  let p = 0;
+  const min = Math.min(before.length, after.length);
+  while (p < min && before[p] === after[p]) p++;
+  let q = 0;
+  while (q < min - p && before[before.length - 1 - q] === after[after.length - 1 - q]) q++;
+  const oldEnd = before.length - q, newEnd = after.length - q, d = newEnd - oldEnd;
+  const map = (x, isEnd) => (x < p || (x === p && isEnd) ? x : x >= oldEnd ? x + d : isEnd ? newEnd : p);
+  return normMarks(marks.map(([s, e, c]) => [map(s, false), map(e, true), c]), after.length);
+}
 const $ = (id) => document.getElementById(id);
 
 /* ---------- データ ---------- */
@@ -19,6 +64,7 @@ function clean(raw) {
       id: n.id,
       title: String(n.title || "").slice(0, MAX.title),
       body: String(n.body || "").slice(0, MAX.body),
+      marks: normMarks(n.marks, String(n.body || "").slice(0, MAX.body).length),
       created: Number(n.created) || Date.now(),
       updated: Number(n.updated) || Date.now(),
       ctx: n.ctx && typeof n.ctx === "object" ? { label: String(n.ctx.label || "").slice(0, 80), hash: String(n.ctx.hash || "").slice(0, 200) } : null,
@@ -60,7 +106,7 @@ function create(ctx) {
     return null;
   }
   const t = Date.now();
-  const n = { id: newId(), title: "", body: "", created: t, updated: t, ctx: ctx || null };
+  const n = { id: newId(), title: "", body: "", marks: [], created: t, updated: t, ctx: ctx || null };
   state.notes.push(n);
   return n;
 }
@@ -68,7 +114,11 @@ function update(id, patch) {
   const n = find(id);
   if (!n) return;
   if (patch.title != null) n.title = patch.title.slice(0, MAX.title);
-  if (patch.body != null) n.body = patch.body.slice(0, MAX.body);
+  if (patch.body != null) {
+    const body = patch.body.slice(0, MAX.body);
+    n.marks = patch.marks ? normMarks(patch.marks, body.length) : shiftMarks(n.marks || [], n.body, body);
+    n.body = body;
+  } else if (patch.marks) n.marks = normMarks(patch.marks, n.body.length);
   n.updated = Date.now();
   schedule();
   window.dispatchEvent(new CustomEvent("memo-change", { detail: { id } }));
@@ -112,7 +162,79 @@ function editor(root, opt) {
   body.placeholder = "ここにメモを書きます。入力すると自動で保存されます。";
   body.setAttribute("aria-label", "メモの本文");
   const meta = el("p", "mp-meta");
-  root.append(title, meta, body);
+  // マーカー: 本文の文字を選んで色のボタンを押す。本文はそのままの文字で保存し、色を引いた範囲だけを別に記録する
+  const bar = el("div", "mp-markbar");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "マーカー");
+  bar.append(el("span", "mp-markbar-l", "マーカー"));
+  const markBtn = (c, label, tip) => {
+    const b = el("button", `mp-mk${c ? " mk-" + c : " mk-off"}`, label);
+    b.type = "button";
+    b.title = tip;
+    b.setAttribute("aria-label", tip);
+    b.addEventListener("mousedown", (e) => e.preventDefault()); // 本文の選択を保ったまま押せるように
+    b.addEventListener("click", () => applyMark(c));
+    bar.append(b);
+  };
+  MARK_COLORS.forEach(([c, name]) => markBtn(c, "", `選んだ文字に${name}のマーカーを引く${c === "y" ? "（Ctrl+Shift+H）" : ""}`));
+  markBtn(null, "消す", "選んだ文字のマーカーを消す");
+  const hint = el("span", "mp-markbar-hint", "文字を選んでから色を押します");
+  bar.append(hint);
+  const wrap = el("div", "mp-bodywrap");
+  const hl = el("div", "mp-hl");
+  hl.setAttribute("aria-hidden", "true");
+  wrap.append(body, hl);
+  root.append(title, meta, bar, wrap);
+  const MIRROR = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "textIndent", "tabSize", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "wordSpacing", "textTransform"];
+  function drawMarks() {
+    const n = find(opt.getId());
+    const marks = n?.marks || [];
+    hl.hidden = !marks.length;
+    if (!marks.length) return hl.replaceChildren();
+    const cs = getComputedStyle(body);
+    for (const k of MIRROR) hl.style[k] = cs[k];
+    hl.style.borderStyle = "solid";
+    hl.style.borderColor = "transparent";
+    Object.assign(hl.style, { top: body.offsetTop + "px", left: body.offsetLeft + "px", width: body.offsetWidth + "px", height: body.offsetHeight + "px" });
+    // スクロールバーの分だけ折り返し幅を合わせる
+    hl.style.paddingRight = parseFloat(cs.paddingRight) + (body.offsetWidth - body.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) + "px";
+    const text = body.value;
+    const inner = el("div", "mp-hl-in");
+    let at = 0;
+    for (const [a, b, c] of marks) {
+      if (a > at) inner.append(text.slice(at, a));
+      inner.append(el("mark", "mk-" + c, text.slice(a, b)));
+      at = b;
+    }
+    inner.append(text.slice(at) + "\n");
+    hl.replaceChildren(inner);
+    hl.scrollTop = body.scrollTop;
+  }
+  function applyMark(c) {
+    const a = Math.min(body.selectionStart, body.selectionEnd), b = Math.max(body.selectionStart, body.selectionEnd);
+    if (a === b) {
+      hint.classList.add("warn");
+      setTimeout(() => hint.classList.remove("warn"), 1200);
+      body.focus();
+      return;
+    }
+    const id = ensure();
+    if (!id) return;
+    const n = find(id);
+    if (n.body !== body.value) update(id, { title: title.value, body: body.value });
+    update(id, { marks: paintRange(n.marks || [], a, b, c, body.value.length) });
+    body.focus();
+    body.setSelectionRange(b, b);
+    drawMarks();
+  }
+  body.addEventListener("scroll", () => (hl.scrollTop = body.scrollTop));
+  body.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "h") {
+      e.preventDefault();
+      applyMark("y");
+    }
+  });
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => drawMarks()).observe(body);
   function ensure() {
     let id = opt.getId();
     if (id && find(id)) return id;
@@ -124,6 +246,7 @@ function editor(root, opt) {
   const onInput = () => {
     const id = ensure();
     if (id) update(id, { title: title.value, body: body.value });
+    drawMarks();
   };
   title.addEventListener("input", onInput);
   body.addEventListener("input", onInput);
@@ -131,6 +254,7 @@ function editor(root, opt) {
     const n = find(opt.getId());
     if (document.activeElement !== title) title.value = n ? n.title : "";
     if (document.activeElement !== body) body.value = n ? n.body : "";
+    drawMarks();
     meta.replaceChildren();
     if (n) {
       meta.append(el("span", "", `更新 ${when(n.updated)}`));
