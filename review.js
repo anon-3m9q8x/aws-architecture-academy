@@ -9,8 +9,8 @@
 //   「その日の 1 回目」は、同じ日・同じ問題の回答のうち at が最も早いもの。新しい回答には dayFirst（true / false）も保存しているが、
 //   過去の履歴や端末間の同期でも結果が変わらないよう、集計は常に at から導出する（at が同時刻のときだけ dayFirst: true を優先）。
 import { store } from "./storage.js";
-import { questions } from "./data/questions.js";
-import { serviceQuestions } from "./data/service-questions.js";
+import { questions } from "./data/questions.js?v=20261209review2";
+import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { servicesIn } from "./data/service-terms.js";
 import { primaryExam } from "./data/exams.js";
 

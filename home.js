@@ -2,7 +2,7 @@ import { store } from "./storage.js";
 // ホーム(学習の続き・今週の回答数・おすすめ)、全体検索、「連携を調べる」。
 // 旧・学習ノートのページは廃止し、内容はサービス図鑑に統合した(メモは memo.js)。
 import { notebook } from "./data/notebook.js";
-import { questions } from "./data/questions.js";
+import { questions } from "./data/questions.js?v=20261209review2";
 import { BUILD } from "./data/build.js";
 import { serviceCount } from "./services.js";
 import { memo } from "./memo.js";

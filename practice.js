@@ -1,13 +1,13 @@
-import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209";
+import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209review2";
 import { store } from "./storage.js";
-import { questions, DIFFICULTY } from "./data/questions.js";
+import { questions, DIFFICULTY } from "./data/questions.js?v=20261209review2";
 import { dedicatedSets, dedicatedQuestions, legacyQuestions, MOCK_VERSION, mockSetStatus, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v4";
 import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from "./data/mock/audit.js?v=20261208v4";
 import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261209";
-import { reservedQuestions } from "./data/readiness-cases.js?v=20261209";
+import { reservedQuestions } from "./data/readiness-cases.js?v=20261209review2";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
-import { serviceQuestions } from "./data/service-questions.js";
+import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { expertQuestions } from "./data/expert-questions.js?v=20261209b";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 // 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
