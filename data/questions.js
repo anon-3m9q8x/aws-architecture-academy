@@ -83,7 +83,7 @@ export const questions = [...BANK.flatMap(({ code, topics, q, sources, verified,
       selectCount: answer.length,
       choices: options.map((text, i) => ({ text, correct: answer.includes(i), explanation: WHY[id]?.[i]?.[0] || "", marks: WHY[id]?.[i]?.[1] || [] })),
       reviewStatus: added?.[id] ? ADDED_STATUS : REVIEW,
-      ...(added?.[id] ? { source: added[id].src[0], sources: added[id].src, isNew: true, verification: { status: "AI 作成・AWS 公式ドキュメントで要点を確認(独立した査読の前)", date: "2026-12-07" } } : {}),
+      ...(added?.[id] ? { source: added[id].src[0], sources: added[id].src, isNew: true, verification: { status: "AI 作成・AWS 公式ドキュメントで要点を確認(独立した査読の前)", date: added[id].date ?? "2026-12-07" } } : {}),
       // 公式ドキュメントと照合済みの問題だけ、出典と検証ステータスを持つ(bank の sources / verified)
       ...(verified?.[id] ? { source: sources?.[id] || verified[id][0], sources: verified[id], verification: { status: partial?.[id] ? "AWS 公式ドキュメントと照合(一部の記述は未確認)" : "AWS 公式ドキュメントと照合済み", date: "2026-12-02" } } : {}),
       // 改良した既存問題(data/revise): 以前の照合は改良前の本文に対するものなので、改良版として表示し直す

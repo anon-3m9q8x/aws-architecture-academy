@@ -44,7 +44,7 @@ for (const b of banks) {
     const ti = b.data.topics.indexOf(w.t);
     if (ti < 0) throw new Error(`${id}: topic ${w.t}`);
     b.data.q.push([id, w.d, ti, Math.min(w.lv, 3), w.c, w.q, w.o, w.a, w.e, []]);
-    b.data.added[id] = { lv: w.lv, src: w.src };
+    b.data.added[id] = { lv: w.lv, src: w.src, ...(w.date ? { date: w.date } : {}) };
     n++;
   }
 }
