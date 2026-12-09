@@ -162,24 +162,42 @@ function editor(root, opt) {
   body.placeholder = "ここにメモを書きます。入力すると自動で保存されます。";
   body.setAttribute("aria-label", "メモの本文");
   const meta = el("p", "mp-meta");
-  // マーカー: 本文の文字を選んで色のボタンを押す。本文はそのままの文字で保存し、色を引いた範囲だけを別に記録する
+  // マーカー: 先に色(または「消す」)を選び、本文の文字をなぞる(選択する)と、その色で塗る。もう一度同じボタンを押すと終わる。
+  // 本文はそのままの文字で保存し、色を引いた範囲だけを別に記録する
   const bar = el("div", "mp-markbar");
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "マーカー");
   bar.append(el("span", "mp-markbar-l", "マーカー"));
-  const markBtn = (c, label, tip) => {
-    const b = el("button", `mp-mk${c ? " mk-" + c : " mk-off"}`, label);
+  let pen = null; // 選んでいる道具: 色のキー / "erase"(消す) / null(使っていない)
+  const penName = (k) => (k === "erase" ? "消しゴム" : `${MARK_COLORS.find(([c]) => c === k)?.[1]}のマーカー`);
+  const pens = [];
+  const markBtn = (k, label, tip) => {
+    const b = el("button", `mp-mk${k === "erase" ? " mk-off" : " mk-" + k}`, label);
     b.type = "button";
     b.title = tip;
     b.setAttribute("aria-label", tip);
-    b.addEventListener("mousedown", (e) => e.preventDefault()); // 本文の選択を保ったまま押せるように
-    b.addEventListener("click", () => applyMark(c));
+    b.setAttribute("aria-pressed", "false");
+    b.dataset.pen = k;
+    b.addEventListener("mousedown", (e) => e.preventDefault()); // 本文のフォーカスを保ったまま押せるように
+    b.addEventListener("click", () => setPen(pen === k ? null : k));
+    pens.push(b);
     bar.append(b);
   };
-  MARK_COLORS.forEach(([c, name]) => markBtn(c, "", `選んだ文字に${name}のマーカーを引く${c === "y" ? "（Ctrl+Shift+H）" : ""}`));
-  markBtn(null, "消す", "選んだ文字のマーカーを消す");
-  const hint = el("span", "mp-markbar-hint", "文字を選んでから色を押します");
+  MARK_COLORS.forEach(([c, name]) => markBtn(c, "", `${name}のマーカーを選ぶ（もう一度押すと終了）`));
+  markBtn("erase", "消す", "マーカーを消す（もう一度押すと終了）");
+  const hint = el("span", "mp-markbar-hint");
   bar.append(hint);
+  function setPen(k) {
+    pen = k;
+    pens.forEach((b) => {
+      const on = b.dataset.pen === k;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    body.classList.toggle("mp-penning", !!k);
+    hint.textContent = k ? `${penName(k)}：文字をなぞると${k === "erase" ? "消えます" : "塗れます"}（同じボタンで終了）` : "色を選んでから、文字をなぞって塗ります";
+    if (k) body.focus();
+  }
   const wrap = el("div", "mp-bodywrap");
   const hl = el("div", "mp-hl");
   hl.setAttribute("aria-hidden", "true");
@@ -212,12 +230,7 @@ function editor(root, opt) {
   }
   function applyMark(c) {
     const a = Math.min(body.selectionStart, body.selectionEnd), b = Math.max(body.selectionStart, body.selectionEnd);
-    if (a === b) {
-      hint.classList.add("warn");
-      setTimeout(() => hint.classList.remove("warn"), 1200);
-      body.focus();
-      return;
-    }
+    if (a === b) return;
     const id = ensure();
     if (!id) return;
     const n = find(id);
@@ -228,12 +241,25 @@ function editor(root, opt) {
     drawMarks();
   }
   body.addEventListener("scroll", () => (hl.scrollTop = body.scrollTop));
+  // 道具を選んでいるときは、なぞり終えた(選択を確定した)時点で塗る
+  const paintSel = () => pen && body.selectionStart !== body.selectionEnd && applyMark(pen === "erase" ? null : pen);
+  body.addEventListener("pointerup", () => setTimeout(paintSel, 0));
+  body.addEventListener("keyup", (e) => e.key === "Shift" && paintSel()); // Shift + 矢印キーで選んだとき
+  // スマホ: 選択のつまみを動かし終えたら塗る
+  let touchTimer = null;
+  document.addEventListener("selectionchange", () => {
+    if (!pen || document.activeElement !== body || !matchMedia("(pointer: coarse)").matches) return;
+    clearTimeout(touchTimer);
+    touchTimer = setTimeout(paintSel, 700);
+  });
   body.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "h") {
       e.preventDefault();
-      applyMark("y");
+      setPen(pen === "y" ? null : "y");
+      paintSel();
     }
   });
+  setPen(null);
   if (typeof ResizeObserver === "function") new ResizeObserver(() => drawMarks()).observe(body);
   function ensure() {
     let id = opt.getId();
