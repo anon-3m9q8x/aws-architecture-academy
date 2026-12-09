@@ -48,7 +48,7 @@ test('encyclopedia: all existing pair decisions, complete records and valid bidi
 });
 
 test('encyclopedia: browser displays every service and separates blue/green comparisons', {timeout:180000}, async () => {
-  const {chromium} = require('playwright');
+  const {launchChromium} = require('./helpers/browser.cjs');
   const {SERVICES} = await import('../services.js');
   const root = resolve(__dirname,'..');
   const server = createServer(async (req,res)=>{
@@ -64,7 +64,7 @@ test('encyclopedia: browser displays every service and separates blue/green comp
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   let browser;
   try {
-    browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+    browser = await launchChromium();
     const page = await browser.newPage();
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));

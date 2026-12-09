@@ -194,7 +194,7 @@ test('command lab engine: syntax, equivalence, over-grant, roles, unsupported, C
 });
 
 test('command lab browser: routes, grading, persistence, account sync, mobile, no AWS traffic', {timeout: 120000}, async () => {
-  const {chromium} = require('playwright');
+  const {launchChromium} = require('./helpers/browser.cjs');
   const server = createServer(async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/aws-architecture-academy\//, '/');
@@ -210,7 +210,7 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
   const origin = 'https://academy-test.supabase.co';
   const id = '00000000-0000-4000-8000-000000000001';
   const rows = new Map(), errors = [], awsCalls = [];
-  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox']});
+  let browser;
   const eventually = async (fn) => { for (let i = 0; i < 120; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail('Expected condition was not reached'); };
   async function device(viewport, configured) {
     const context = await browser.newContext({viewport, serviceWorkers: 'block'});
@@ -235,7 +235,7 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
-    await page.waitForFunction(() => Number(document.getElementById('plan')?.childElementCount > 0);
+    await page.waitForFunction(() => (document.getElementById('plan')?.childElementCount ?? 0) > 0);
     return {page, context};
   }
   async function login(page) {
@@ -248,6 +248,7 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
   }
   const MODEL = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject"],"Resource":"arn:aws:s3:::my-bucket/users/${aws:username}/*"}]}';
   try {
+    browser = await launchChromium();
     // ゲスト: 一覧 → 問題 → 採点 → 再読み込みでも下書き・進捗が残る(AC-01・AC-10)
     const g = await device({width: 1440, height: 950}, false);
     await g.page.evaluate(() => { location.hash = 'command-lab'; });
@@ -271,10 +272,11 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     await g.page.locator('.cl-card').first().waitFor();
     assert.match(await g.page.locator('.cl-card[href="#command-lab/iam-s3-001"] .bd-st').textContent(), /クリア/);
     await g.page.evaluate(() => { location.hash = 'home'; });
-    assert.equal(await g.page.locator('#lab-solved').textContent(), '1 / 80');
+    await g.page.locator('#home').waitFor({state: 'visible'});
     // Phase 2: ロードマップ・分野別の成績、CloudFormation の模擬デプロイ、行の印、図鑑からの関連演習
     await g.page.evaluate(() => { location.hash = 'command-lab'; });
     await g.page.locator('.cl-roadmap .cl-rm-step').first().waitFor();
+    assert.match(await g.page.locator('#command-lab .bd-prog').textContent(), /^1 \/ 80問 クリア$/);
     assert.equal(await g.page.locator('.cl-rm-step').count(), 10);
     assert.match(await g.page.locator('.cl-rm-step').first().textContent(), /1 \/ 5/);
     await g.page.locator('.cl-stats-panel summary').click();
@@ -350,8 +352,10 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     await eventually(() => rows.get(id)?.data.records['aaa.commandLab.progress.v1']?.items?.['iam-s3-002']?.cleared === true);
     const b = await device({width: 1440, height: 950}, true);
     await login(b.page);
-    await b.page.evaluate(() => { location.hash = 'home'; });
-    await eventually(async () => (await b.page.locator('#lab-solved').textContent()) === '1 / 80');
+    await b.page.evaluate(() => { location.hash = 'command-lab'; });
+    await b.page.locator('#command-lab .bd-prog').waitFor();
+    await eventually(async () => /^1 \/ 80問 クリア$/.test(await b.page.locator('#command-lab .bd-prog').textContent()));
+    assert.match(await b.page.locator('.cl-card[href="#command-lab/iam-s3-002"] .bd-st').textContent(), /クリア/);
     assert.equal(await b.page.evaluate(() => window.AcademyAccount.isLearningKey('aaa.commandLab.progress.v1') && window.AcademyAccount.isLearningKey('aaa.commandLab.drafts.v1')), true);
     // 壊れた学習記録は読み飛ばし、画面は動き続ける
     await g.page.evaluate(() => localStorage.setItem('aaa.commandLab.progress.v1', JSON.stringify({schemaVersion: 1, items: {'iam-s3-001': {attempts: 'x', cleared: 'yes'}, 'bogus': {cleared: true}}})));
@@ -361,5 +365,5 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     // シミュレーションは AWS の実環境へ通信しない(AC-12)
     assert.deepEqual(awsCalls, []);
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+  } finally { await browser?.close(); await new Promise((r) => server.close(r)); }
 });

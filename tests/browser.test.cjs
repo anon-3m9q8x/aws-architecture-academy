@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {createServer} = require('node:http');
 const {readFile} = require('node:fs/promises');
 const {resolve, extname, sep} = require('node:path');
-const {chromium} = require('playwright');
+const {launchChromium} = require('./helpers/browser.cjs');
 
 const root = resolve(__dirname, '..');
 const accounts = {
@@ -46,7 +46,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const url = `http://127.0.0.1:${server.address().port}/aws-architecture-academy/`;
-  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+  let browser;
   const rows = new Map(), errors=[];
   async function device(viewport={width:390,height:844}, configured=true) {
     const context = await browser.newContext({viewport,serviceWorkers:'block'});
@@ -77,7 +77,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
       return json({message:'unknown fixture route'},404);
     });
     const page=await context.newPage(); page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(url); await page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
+    await page.goto(url); await page.waitForFunction(()=>(document.getElementById('plan')?.childElementCount ?? 0)>0);
     return {page,context,state};
   }
   async function login(page,email='alice@example.test') {
@@ -86,7 +86,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await page.locator('#accountForm input[name="password"]').fill('test-password-123');
     await page.locator('#accountForm button[type="submit"]').click();
     await eventually(async()=> (await page.locator('.account-email').textContent())===email);
-    await page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
+    await page.waitForFunction(()=>(document.getElementById('plan')?.childElementCount ?? 0)>0);
   }
   async function openService(page, id='ec2') {
     await page.evaluate(id=>{location.hash='services/'+id},id);
@@ -110,6 +110,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await home(page);
   }
   try {
+    browser = await launchChromium();
     const a=await device(), b=await device();
     await (await acct(a.page,'login')).click();
     await a.page.locator('[data-account="signup"]').click();
@@ -141,7 +142,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await Promise.all([a.page.waitForEvent('load'),(await acct(a.page,'import')).click()]);
     const alice=accounts['alice@example.test'],bob=accounts['bob@example.test'];
     await eventually(()=>rows.get(alice)?.data.records['aaa.practice.attempts.v1']?.length===1);
-    await a.page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
+    await a.page.waitForFunction(()=>(document.getElementById('plan')?.childElementCount ?? 0)>0);
     await login(b.page);
     assert.equal(await attemptCount(b.page),1);
     await openService(b.page);
@@ -156,7 +157,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     // Let page-navigation writes settle before syncing the other device.
     await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
     await (await acct(a.page,'refresh')).click();
-    await a.page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
+    await a.page.waitForFunction(()=>(document.getElementById('plan')?.childElementCount ?? 0)>0);
     // A real edited memo, persisted while offline, survives reload.
     await openService(b.page);
     await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
@@ -166,7 +167,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await b.page.reload();await b.page.locator('.memo-text').waitFor();
     assert.equal(await b.page.locator('.memo-text').inputValue(),'オフラインの追記');
     // The first device advances the revision without silently replacing the pending edit.
-    await a.page.reload();await a.page.waitForFunction(()=>Number(document.getElementById('plan')?.childElementCount>0);
+    await a.page.reload();await a.page.waitForFunction(()=>(document.getElementById('plan')?.childElementCount ?? 0)>0);
     await openService(a.page);
     await a.page.locator('.memo-text').fill('別端末の更新');
     await eventually(()=>rows.get(alice)?.data.records['aaa.notebook.v1']?.notes.ec2==='別端末の更新');
@@ -230,5 +231,5 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     assert.equal(await blocked.locator('.memo-text').inputValue(),'memory only');
     await blockedContext.close();
     assert.deepEqual(errors,[]);
-  } finally {await browser.close();await new Promise(r=>server.close(r));}
+  } finally {await browser?.close();await new Promise(r=>server.close(r));}
 });
