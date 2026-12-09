@@ -294,40 +294,41 @@
  "SAA-C03-009": {
   "q": "ある企業は、AWS Organizations で約 30 個の AWS アカウントを管理しており、各チームが自分のアカウントで S3 バケットを作成しています。昨年、あるチームが検証のために作成したバケットが、バケットポリシーの誤りで公開され、社外秘の資料が外部から閲覧できる状態になりました。セキュリティ部門は、ACL とバケットポリシーのどちらによる公開も作成の時点で防ぎ、各アカウントの管理者権限を持つ利用者にもその設定を解除させたくないと考えています。運用上のオーバーヘッドが最も小さい対応の組み合わせを選択してください。(2 つ選択)",
   "o": [
-   "AWS Config のルール s3-bucket-public-read-prohibited を全アカウントに展開し、非準拠のバケットを AWS-DisableS3BucketPublicReadWrite で自動修復します。",
-   "各アカウントで、アカウントレベルの S3 ブロックパブリックアクセスの BlockPublicAcls、IgnorePublicAcls、BlockPublicPolicy、RestrictPublicBuckets を有効にし、全バケットに適用します。",
-   "各アカウントで、アカウントレベルの S3 ブロックパブリックアクセスのうち BlockPublicAcls と IgnorePublicAcls の 2 つを有効にし、全バケットに適用します。",
-   "s3:PutAccountPublicAccessBlock と s3:PutBucketPublicAccessBlock を拒否する SCP を作成し、組織のルートにアタッチします。",
-   "s3:PutAccountPublicAccessBlock を拒否するカスタマー管理の IAM ポリシーを各アカウントに作成し、すべての IAM グループとロールにアタッチします。"
+   "AWS Config のルール s3-bucket-public-read-prohibited を全アカウントに展開し、AWS-DisableS3BucketPublicReadWrite で自動修復します。",
+   "管理アカウントで、AWS Organizations の S3 ポリシーのポリシータイプを有効にし、組織で S3 ポリシーを作成してアタッチできる状態にします。",
+   "各アカウントで、アカウントレベルの S3 ブロックパブリックアクセスの 4 つの設定を有効にし、アカウント内の既存と新規の全バケットに適用します。",
+   "ブロックパブリックアクセスの 4 つの設定を有効にする S3 ポリシーを作成し、組織のルートにアタッチして、全アカウントの S3 リソースに適用します。",
+   "s3:PutAccountPublicAccessBlock を拒否する SCP を作成し、組織のルートにアタッチして、アカウントの設定の変更を防ぎます。"
   ],
   "a": [
    1,
    3
   ],
-  "e": "アカウントレベルの S3 ブロックパブリックアクセスの 4 つの設定(BlockPublicAcls、IgnorePublicAcls、BlockPublicPolicy、RestrictPublicBuckets)を有効にすると、そのアカウントの既存と新規のすべてのバケットで、ACL とバケットポリシーの両方による公開が作成の時点で拒否されます。ただし、アカウントの管理者はこの設定を変更できるため、設定の変更の API を拒否する SCP を組織のルートにアタッチして、メンバーアカウントのどのプリンシパルにも解除させないようにします。2 つは役割が分かれており、片方だけでは要件を満たせません。AWS Config の自動修復は、公開された後に検出して戻す仕組みで、公開されている時間が生じます。ACL に関する 2 つの設定だけでは、今回の事故の原因であるバケットポリシーによる公開を防げません。IAM ポリシーによる拒否は、アカウントの管理者がポリシーをデタッチしたり、新しいロールを作成したりして回避できます。",
+  "e": "AWS Organizations の S3 ポリシーは、S3 ブロックパブリックアクセスの 4 つの設定(BlockPublicAcls、IgnorePublicAcls、BlockPublicPolicy、RestrictPublicBuckets)をまとめて組織、OU、アカウントの単位で一元的に適用する機能です。管理アカウントで S3 ポリシーのポリシータイプを有効にしたうえで、4 つの設定を有効にする S3 ポリシーを組織のルートにアタッチすると、配下のアカウントの S3 リソースに設定が適用され、ポリシーが有効な間はアカウントレベルの設定で上書きできません。ポリシータイプの有効化だけでは何も適用されず、ポリシーはタイプが有効でないと使えないため、2 つは役割が分かれています。AWS Config の自動修復は、公開された後に検出して戻す仕組みで、公開されている時間が生じます。各アカウントのアカウントレベルの設定は公開を防げますが、アカウントの管理者が解除でき、30 個のアカウントで個別に設定する手間もかかります。SCP で設定の変更を拒否するだけでは、ブロックパブリックアクセス自体が有効にならず、公開を防げません。各アカウントの設定と SCP を組み合わせる構成も成り立ちますが、アカウントごとの設定の作業が残り、S3 ポリシーより運用の負荷が大きくなります。",
   "why": {
    "0": {
-    "why": "AWS Config のルールと自動修復は、公開された後に検出して戻す仕組みで、作成の時点では防げません。",
+    "why": "公開された後に検出して修復する仕組みで、作成の時点で公開を防ぐ要件を満たせません。",
     "mark": [
-     "非準拠のバケットを AWS-DisableS3BucketPublicReadWrite で自動修復します"
+     "AWS-DisableS3BucketPublicReadWrite で自動修復します"
     ]
    },
    "2": {
-    "why": "ACL に関する 2 つの設定だけでは、バケットポリシーによる公開(BlockPublicPolicy と RestrictPublicBuckets の対象)を防げません。",
+    "why": "公開は防げますが、アカウントの管理者が設定を解除でき、30 個のアカウントで個別に設定する運用の負荷もかかります。",
     "mark": [
-     "BlockPublicAcls と IgnorePublicAcls の 2 つを有効にし"
+     "各アカウントで、アカウントレベルの S3 ブロックパブリックアクセスの 4 つの設定を有効にし"
     ]
    },
    "4": {
-    "why": "アカウント内の IAM ポリシーは、管理者権限を持つ利用者がデタッチや新しいロールの作成で回避できます。",
+    "why": "設定の変更を拒否するだけで、ブロックパブリックアクセス自体は有効にならないため、公開を防げません。",
     "mark": [
-     "カスタマー管理の IAM ポリシーを各アカウントに作成し"
+     "s3:PutAccountPublicAccessBlock を拒否する SCP を作成し"
     ]
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html",
-   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_s3.html",
+   "https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disables3bucketpublicreadwrite.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html"
   ]
  },
  "SAA-C03-221": {
@@ -625,6 +626,120 @@
   "src": [
    "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html",
    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/UsingAlarmActions.html"
+  ]
+ },
+ "SAA-C03-148": {
+  "q": "ある企業は、Windows Server の上で動く会計の業務アプリケーションを AWS に移行します。複数の Windows のインスタンスから SMB プロトコルで共有フォルダにアクセスし、既存の Active Directory のユーザーとグループで、フォルダのアクセス権限を管理する必要があります。ファイルサーバーの OS のパッチ適用やバックアップの管理は、できるだけ AWS に任せたいと考えています。最も適したストレージはどれですか。",
+  "o": [
+   "Amazon EFS のファイルシステムを汎用モードで作成し、各 Windows インスタンスから NFS クライアントでマウントして、POSIX のアクセス権限を AD のグループに対応付けて管理する。",
+   "Windows Server の EC2 インスタンスをファイルサーバーとして構築して AD に参加させ、SMB の共有フォルダを NTFS の ACL で管理し、AWS Backup で EBS ボリュームを日次で保護する。",
+   "Amazon FSx for Windows File Server のファイルシステムを作成して既存の AD に参加させ、SMB の共有フォルダを提供し、NTFS の ACL で AD のユーザーとグループの権限を管理する。",
+   "EBS マルチアタッチを有効にした io2 のボリュームを作成して各 Windows インスタンスに同時にアタッチし、NTFS でフォーマットして、AD のグループで NTFS の権限を管理する。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Amazon FSx for Windows File Server は Windows Server の上に構築されたフルマネージドのファイルストレージで、SMB プロトコル、NTFS の ACL、セルフマネージドまたは AWS Managed Microsoft AD への参加をサポートします。OS のパッチ適用は AWS が行い、自動の日次バックアップも提供されるため、要件をすべて満たします。Amazon EFS は Windows のインスタンスではサポートされておらず、SMB でのアクセスもできません。EC2 上に自前の Windows ファイルサーバーを構築すると SMB と AD は満たせますが、OS のパッチ適用やファイルサーバーの運用は利用者の責任となり、AWS に任せたいという要件に合いません。EBS マルチアタッチは同じアベイラビリティーゾーンの複数インスタンスにボリュームをアタッチする機能ですが、NTFS のような標準のファイルシステムは複数のホストからの同時アクセスを想定しておらず、データ破損のおそれがあり、SMB の共有も提供しません。",
+  "why": {
+   "0": {
+    "why": "Amazon EFS は Windows のインスタンスをサポートしておらず、SMB でのアクセスも提供しません。",
+    "mark": [
+     "各 Windows インスタンスから NFS クライアントでマウント"
+    ]
+   },
+   "1": {
+    "why": "SMB と AD は満たせますが、EC2 上の自前のファイルサーバーは OS のパッチ適用を利用者が担うため、運用を AWS に任せる要件に合いません。",
+    "mark": [
+     "Windows Server の EC2 インスタンスをファイルサーバーとして構築"
+    ]
+   },
+   "3": {
+    "why": "NTFS は複数のホストからの同時アクセスを想定しておらずデータ破損のおそれがあり、SMB の共有も提供しません。",
+    "mark": [
+     "各 Windows インスタンスに同時にアタッチし、NTFS でフォーマット"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/what-is.html",
+   "https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html",
+   "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html"
+  ]
+ },
+ "SAA-C03-104": {
+  "q": "ある企業は、Auto Scaling グループの Amazon EC2 のワーカーで Amazon SQS のキューからジョブを受け取り、1 件あたり最大 20 分かけて処理しています。スケールインの時に処理の途中のインスタンスが終了され、ジョブが中断されたり、ローカルに作成した中間ファイルが失われたりしています。スケーリングの自動化は維持したまま、処理と中間ファイルの退避を終えてからインスタンスを終了させたいと考えています。最も適した方法はどれですか。",
+  "o": [
+   "Auto Scaling グループのデフォルトのクールダウンを 1,200 秒に設定して、スケールインのアクティビティの間隔を処理の最大時間以上に空け、処理の途中のインスタンスが終了されるのを避ける。",
+   "SQS キューの可視性タイムアウトを 30 分に設定して、終了されたインスタンスで処理の途中だったジョブのメッセージを、別のワーカーが受信して最初から再処理できるようにし、中断の影響を抑える。",
+   "Auto Scaling グループのヘルスチェックの猶予期間を 1,800 秒に設定して、処理に時間がかかっているインスタンスが異常と判定されてスケールインの前に置き換えられないようにする。",
+   "終了時のライフサイクルフックをハートビートタイムアウト 30 分で作成し、ワーカーが処理と中間ファイルの退避を終えてから complete-lifecycle-action を呼び出す。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Auto Scaling のライフサイクルフックを終了時(autoscaling:EC2_INSTANCE_TERMINATING)に設定すると、インスタンスは Terminating:Wait の状態で一時停止し、ハートビートタイムアウト(既定 1 時間、全体の上限は 48 時間またはハートビートタイムアウトの 100 倍の小さい方)の間、終了を待たせられます。ワーカーは処理中のジョブと中間ファイルの退避を終えてから complete-lifecycle-action を送り、終了を続行させます。スケーリングの自動化はそのまま維持できます。クールダウンはスケーリングのアクティビティの間隔を空けるだけで、どのタイミングで終了されても処理中のインスタンスは中断されます。可視性タイムアウトの調整はメッセージの再処理を可能にする事後対応で、処理の中断と中間ファイルの消失は防げません。ヘルスチェックの猶予期間は起動直後のヘルスチェックの開始を遅らせる設定で、スケールインによる終了には効きません。",
+  "why": {
+   "0": {
+    "why": "クールダウンはスケーリングの間隔を空けるだけで、スケールインで選ばれた処理中のインスタンスの終了は止められません。",
+    "mark": [
+     "デフォルトのクールダウンを 1,200 秒に設定"
+    ]
+   },
+   "1": {
+    "why": "中断後にジョブを再処理する事後対応で、処理の中断と中間ファイルの消失そのものは防げません。",
+    "mark": [
+     "別のワーカーが受信して最初から再処理できるようにし"
+    ]
+   },
+   "2": {
+    "why": "ヘルスチェックの猶予期間は起動直後の判定を遅らせる設定で、スケールインによる終了には効きません。",
+    "mark": [
+     "ヘルスチェックの猶予期間を 1,800 秒に設定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scaling-cooldowns.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html"
+  ]
+ },
+ "SAA-C03-068": {
+  "q": "ある企業では、複数の開発チームがそれぞれの判断で Amazon RDS のデータベースや Amazon EBS のボリュームを作成しています。社内のセキュリティ基準では保管中のデータの暗号化が必須ですが、監査で既存の一部のリソースが暗号化されていないことが分かりました。セキュリティ部門は、既存と新規の両方の未暗号化リソースを継続的に検出し、準拠状況をダッシュボードで確認して、検出時の通知を自動化したいと考えています。最も適した方法はどれですか。",
+  "o": [
+   "Amazon Inspector を有効にして EC2 インスタンスと RDS のスキャンを行い、暗号化されていないリソースの検出結果を Security Hub に集約して、EventBridge のルールで SNS に通知する。",
+   "AWS Config のマネージドルール rds-storage-encrypted と encrypted-volumes を有効にし、準拠状況をダッシュボードで確認して、評価結果の変化を EventBridge で SNS に通知する。",
+   "各リージョンで EBS 暗号化のデフォルト設定を有効にし、RDS は暗号化を必須とする IAM ポリシーで作成を制限して、拒否されたリクエストを EventBridge で SNS に通知する。",
+   "CloudTrail の CreateVolume と CreateDBInstance のイベントを EventBridge のルールで受け取り、Lambda 関数で Encrypted 属性の有無を判定して、未暗号化のリソースを SNS でチームに通知する。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "AWS Config のマネージドルール rds-storage-encrypted は RDS インスタンスのストレージ暗号化を、encrypted-volumes はアタッチされた EBS ボリュームの暗号化を評価し、設定変更をトリガーに既存と新規のリソースを継続的に評価します。準拠状況は Config のダッシュボードで確認でき、コンプライアンスの変化のイベントを EventBridge で受け取って SNS で通知できます。Amazon Inspector はソフトウェアの脆弱性やネットワーク到達性を評価するサービスで、RDS や EBS の暗号化設定は評価しません。EBS のデフォルト暗号化は新規作成のボリュームにだけ効く予防策で、既存の未暗号化リソースを検出せず、準拠状況のダッシュボードもありません。CloudTrail のイベントを使う方法は作成時のイベントにしか反応せず、すでに存在する未暗号化リソースを検出できず、準拠状況を一覧するダッシュボードもありません。",
+  "why": {
+   "0": {
+    "why": "Amazon Inspector は脆弱性を評価するサービスで、RDS や EBS の暗号化設定は評価しません。",
+    "mark": [
+     "Amazon Inspector を有効にして EC2 インスタンスと RDS のスキャンを行い"
+    ]
+   },
+   "2": {
+    "why": "新規作成を防ぐ予防策で、すでに存在する未暗号化リソースの検出や準拠状況の確認ができません。",
+    "mark": [
+     "各リージョンで EBS 暗号化のデフォルト設定を有効にし"
+    ]
+   },
+   "3": {
+    "why": "作成時のイベントにしか反応しないため、既存の未暗号化リソースを検出できず、準拠状況のダッシュボードもありません。",
+    "mark": [
+     "CloudTrail の CreateVolume と CreateDBInstance のイベント"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/encrypted-volumes.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/rds-storage-encrypted.html",
+   "https://docs.aws.amazon.com/inspector/latest/user/what-is-inspector.html"
   ]
  }
 }

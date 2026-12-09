@@ -353,7 +353,7 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/vpc-endpoints-dynamodb.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/privatelink-interface-endpoints.html",
    "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html"
   ]
  },
@@ -477,7 +477,7 @@
   "a": [
    2
   ],
-  "e": "S3 のバケットで Amazon EventBridge への通知を有効にすると、Object Created などのイベントがデフォルトのイベントバスに送られます。EventBridge のルールのイベントパターンで object.key のプレフィックスなどを照合し、ターゲットに Lambda、Step Functions のステートマシン、別アカウントのイベントバスを指定できます。ルールの追加だけで振り分けを増やせ、処理を自分で実装する必要はありません。Lambda で判定して転送する方法は振り分けの処理を自分で実装することになります。S3 のイベント通知の送信先は SNS、SQS、Lambda に限られ、Step Functions やイベントバスへは直接送れません。SNS のサブスクリプションのプロトコルに Step Functions はなく、直接配信できません。",
+  "e": "S3 のバケットで Amazon EventBridge への通知を有効にすると、Object Created などのイベントがデフォルトのイベントバスに送られます。EventBridge のルールのイベントパターンで object.key のプレフィックスなどを照合し、ターゲットに Lambda、Step Functions のステートマシン、別アカウントのイベントバスを指定できます。ルールの追加だけで振り分けを増やせ、処理を自分で実装する必要はありません。Lambda で判定して転送する方法は振り分けの処理を自分で実装することになります。S3 のイベント通知で prefix と suffix のフィルターごとに指定できる送信先は SNS、SQS、Lambda で、Step Functions や別アカウントのイベントバスは指定できません。SNS のサブスクリプションのプロトコルに Step Functions はなく、直接配信できません。",
   "why": {
    "0": {
     "why": "動作はしますが、振り分けの処理を Lambda の関数として自分で実装・保守することになり、要件に反します。",
@@ -486,7 +486,7 @@
     ]
    },
    "1": {
-    "why": "S3 のイベント通知の送信先は SNS、SQS、Lambda に限られ、Step Functions や別アカウントのイベントバスへは直接送れません。",
+    "why": "prefix と suffix のフィルターごとに指定できるイベント通知の送信先は SNS、SQS、Lambda で、Step Functions や別アカウントのイベントバスは指定できません。",
     "mark": [
      "Lambda、Step Functions、別アカウントのイベントバスに直接送ります"
     ]
@@ -500,7 +500,7 @@
   },
   "src": [
    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventBridge.html",
-   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html"
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html"
   ]
  },
  "DVA-C03-232": {
@@ -536,7 +536,6 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/lambda/latest/operatorguide/profile-functions.html",
    "https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html"
   ]
  },
@@ -868,6 +867,83 @@
   "src": [
    "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html",
    "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html"
+  ]
+ },
+ "DVA-C03-001": {
+  "q": "ある企業の開発者は、AWS SDK を使って Amazon DynamoDB のテーブルに注文データを書き込むアプリケーションを開発しています。アクセスが集中する時間帯に ProvisionedThroughputExceededException などのスロットリングのエラーが時々返され、書き込みに失敗しています。テーブルはプロビジョンドモードで、テーブル全体の消費キャパシティには余裕があります。テーブルの課金モードは変更しない方針です。アプリケーション側の対処として適切なものはどれですか。(2 つ選択)",
+  "o": [
+   "スロットリングのエラーの時に、すべてのクライアントが同じ固定の 1 秒間隔で再試行するように SDK の再試行の設定を変更し、SDK の最大の再試行回数を 10 回に引き上げて書き込みを再送する。",
+   "スロットリングのエラーの時に、ジッター付きのエクスポネンシャルバックオフで再試行するように、SDK の再試行モード(standard など)と最大の再試行回数を調整して、書き込みを再送する。",
+   "DynamoDB Accelerator(DAX)のクラスターを作成し、アプリケーションの書き込みを DAX クライアント経由に変更して、テーブルへの書き込みの負荷をキャッシュで吸収する。",
+   "CloudWatch Contributor Insights で書き込みが特定のパーティションキーに集中していないかを確認し、キーにランダムなサフィックスを付けるなどして、キーの設計を見直す。",
+   "書き込み先のテーブルに別のパーティションキーを持つグローバルセカンダリインデックスを追加して、注文データの書き込みを複数のインデックスのパーティションに分散させ、書き込みのスロットリングを避ける。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "テーブル全体のキャパシティに余裕があるのにスロットリングが起きる場合は、特定のパーティションキーへのアクセスの集中(ホットパーティション)が疑われます。CloudWatch Contributor Insights for DynamoDB で頻繁にアクセスされるキーを特定し、書き込みシャーディングなどでキー設計を見直すことが根本的な対処です。あわせて、一時的なスロットリングにはジッター付きのエクスポネンシャルバックオフで再試行することで、再試行が集中せずに成功率が上がります。AWS SDK は再試行モードと最大の再試行回数を設定できます。全クライアントが固定間隔で再試行すると、再試行のタイミングがそろって再び負荷が集中します。DAX はライトスルーのキャッシュで、書き込みは DynamoDB に送られてから確定するため、書き込みのスロットリングは減りません。GSI を追加してもベーステーブルへの書き込みは分散されず、GSI への書き込みも発生し、GSI がスロットリングするとベーステーブルの書き込みもスロットリングされます。",
+  "why": {
+   "0": {
+    "why": "全クライアントが同じ固定間隔で再試行すると再試行のタイミングがそろい、負荷が再び集中します。",
+    "mark": [
+     "すべてのクライアントが同じ固定の 1 秒間隔で再試行する"
+    ]
+   },
+   "2": {
+    "why": "DAX はライトスルーのキャッシュで、書き込みは DynamoDB に送られるため書き込みのスロットリングは減りません。",
+    "mark": [
+     "テーブルへの書き込みの負荷をキャッシュで吸収する"
+    ]
+   },
+   "4": {
+    "why": "GSI を追加してもベーステーブルへの書き込みは分散されず、GSI への書き込みが増えて、GSI のスロットリングがベーステーブルにも及びます。",
+    "mark": [
+     "グローバルセカンダリインデックスを追加して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Programming.Errors.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/contributorinsights_HowItWorks.html"
+  ]
+ },
+ "DVA-C03-217": {
+  "q": "ある企業では、多数の AWS Lambda 関数が、自動で作成されたロググループにアプリケーションのログを出力しています。ロググループの保持期間は既定の「失効しない」のままのため、ログが何年分もたまり、CloudWatch Logs のストレージ料金が増え続けています。社内の規程では、アプリケーションのログは 90 日間保存すればよいとされています。運用上のオーバーヘッドが最も少ない方法はどれですか。",
+  "o": [
+   "CreateExportTask で各ロググループのログを S3 バケットにエクスポートし、S3 のライフサイクルルールで 90 日を過ぎたオブジェクトを自動で削除するように設定する。",
+   "Lambda 関数の LoggingConfig で ApplicationLogLevel を WARN に変更して、ロググループに出力されるアプリケーションのログの量を減らし、ストレージの増加を抑える。",
+   "PutRetentionPolicy で各 Lambda 関数のロググループの保持期間を 90 日に設定し、期限を過ぎたログイベントを CloudWatch Logs に自動で削除させるようにする。",
+   "EventBridge Scheduler で毎日 Lambda 関数を起動し、最後のイベントから 90 日を過ぎたログストリームを DeleteLogStream で削除して、古いログを取り除く。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "CloudWatch Logs のロググループには保持期間を設定でき(PutRetentionPolicy、コンソールの「保持の編集」)、設定した期間を過ぎたログイベントは CloudWatch Logs が自動で削除します。既存のロググループに設定すれば、たまった古いログも削除対象になり、追加のコードやスケジュールも不要です。S3 へのエクスポートは S3 側の削除しか自動化できず、ロググループのログは失効しないまま残るため、CloudWatch Logs のストレージ料金は減りません。ログレベルを上げると新しく出力されるログの量は減りますが、既存のログは残り続け、保持期間の問題は解決しません。スケジュール実行の Lambda でログストリームを削除する方法は動作はしますが、コードの開発と保守、権限管理が必要で、保持期間の設定より運用負荷が大きくなります。",
+  "why": {
+   "0": {
+    "why": "S3 側のオブジェクトしか削除されず、ロググループのログは失効しないまま残るため、CloudWatch Logs の料金は減りません。",
+    "mark": [
+     "S3 のライフサイクルルールで 90 日を過ぎたオブジェクトを自動で削除する"
+    ]
+   },
+   "1": {
+    "why": "新しいログの量は減りますが、既存のログは失効しないまま残り続け、保持期間の問題は解決しません。",
+    "mark": [
+     "ApplicationLogLevel を WARN に変更して"
+    ]
+   },
+   "3": {
+    "why": "動作はしますが、削除用のコードと権限、スケジュールを保守する必要があり、保持期間の設定より運用負荷が大きくなります。",
+    "mark": [
+     "EventBridge Scheduler で毎日 Lambda 関数を起動し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Working-with-log-groups-and-streams.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html"
   ]
  }
 }

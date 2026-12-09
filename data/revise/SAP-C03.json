@@ -643,35 +643,34 @@
   },
   "src": [
    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html",
-   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm_Suppression.html",
    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutCompositeAlarm.html"
   ]
  },
  "SAP-C03-238": {
-  "q": "ある製造業の大企業は、AWS Organizations の約 200 のアカウントを運用しており、Amazon CloudWatch Logs のロググループの多くが保持の期間を設定しないまま増え続け、ログの保存の費用が前年の 3 倍になりました。セキュリティ部門は、全アカウントの VPC フローログと AWS CloudTrail のログを中央のログアカウントに複製し、送信元のアカウントが閉鎖された後も 1 年間は分析できることを求めています。アプリケーションのデバッグのログは、各アカウントで 30 日間保持すれば十分で、中央に集める必要はありません。毎月数個の新しいアカウントが作成されるため、新しいアカウントと新しく作成されるロググループにも、同じ設定が人手を介さずに適用される必要があります。これらの要件を、運用上のオーバーヘッドを最小限に抑えて満たす対応を選択してください。(2 つ選択)",
+  "q": "ある製造業の大企業は、AWS Organizations の約 200 のアカウントを運用しており、Amazon CloudWatch Logs のロググループの多くが保持の期間を設定しないまま増え続け、ログの保存の費用が前年の 3 倍になりました。セキュリティ部門は、全アカウントの VPC フローログと AWS CloudTrail のログを中央のログアカウントに複製し、送信元のアカウントが閉鎖された後も 1 年間は分析できることを求めています。アプリケーションのデバッグのログは、各アカウントで 30 日間保持すれば十分で、中央に集める必要はありません。クラウド推進チームは 3 名で、毎月数個の新しいアカウントが Account Factory から作成されるため、新しいアカウントと新しく作成されるロググループにも、同じ設定が人手を介さずに適用される必要があります。これらの要件を、運用上のオーバーヘッドを最小限に抑えて満たす対応を選択してください。(2 つ選択)",
   "o": [
-   "AWS Config の組織のコンフォーマンスパックを委任管理者のアカウントから展開し、cw-loggroup-retention-period-check のルールと、非準拠のロググループに PutRetentionPolicy で 30 日を設定する Systems Manager Automation の自動修復を組み込みます。",
-   "AWS Config の組織のコンフォーマンスパックを委任管理者のアカウントから展開し、cw-loggroup-retention-period-check のルールを組み込み、非準拠のロググループを Config アグリゲータで集計して、各アカウントの担当者に週次で通知します。",
-   "CloudWatch Logs の組織向けのログの一元化のルールを作成し、ソースを組織全体、ロググループの選択条件を VPC フローログと CloudTrail のロググループ、宛先を中央のログアカウントに指定して、宛先のロググループの保持の期間を 1 年に設定します。",
-   "CloudWatch Logs の組織向けのログの一元化のルールを作成し、ソースを組織全体、ロググループの選択条件は指定せずにすべてのロググループ、宛先を中央のログアカウントに指定して、宛先のロググループの保持の期間を 1 年に設定します。",
+   "CloudFormation StackSets をサービスマネージド型のアクセス許可と自動デプロイを有効にしてログアカウント以外の OU に展開し、CreateLogGroup の CloudTrail イベントで EventBridge ルールから Lambda 関数を起動して PutRetentionPolicy で 30 日を設定します。",
+   "CloudFormation StackSets をサービスマネージド型のアクセス許可で自動デプロイを無効にしてログアカウント以外の OU に展開し、CreateLogGroup の CloudTrail イベントで EventBridge ルールから Lambda 関数を起動して PutRetentionPolicy で 30 日を設定します。",
+   "CloudWatch Logs の組織向けのログの一元化のルールを作成し、ソースを組織全体、ロググループの選択条件を LogGroupName で VPC フローログと CloudTrail のロググループに絞り、宛先を中央のログアカウントの /central/${source.accountId}${source.logGroup} に指定します。",
+   "CloudWatch Logs の組織向けのログの一元化のルールを作成し、ソースを組織全体、ロググループの選択条件は指定せずにすべてのロググループとし、宛先を中央のログアカウントの /central/${source.accountId}${source.logGroup} に指定します。",
    "CloudWatch のクロスアカウントオブザーバビリティで、中央のログアカウントにシンクを作成し、各アカウントのリンクで AWS::Logs::LogGroup を共有して、中央のアカウントの Logs Insights から VPC フローログと CloudTrail のログを検索します。"
   ],
   "a": [
    0,
    2
   ],
-  "e": "保持の期間の統制と、セキュリティ関連のログの集約は、別々の仕組みが分担します。AWS Config の組織のコンフォーマンスパックは、組織のメンバーアカウントと後から加わるアカウントにルールと修復アクションをまとめて展開でき、cw-loggroup-retention-period-check で保持の期間が未設定のロググループを見つけ、Systems Manager Automation から PutRetentionPolicy を実行して 30 日を設定できます。CloudWatch Logs の一元化のルールは、組織内の複数のアカウントのログを中央のアカウントのロググループへ複製するため、送信元のアカウントが閉鎖されても中央に残り、選択条件で VPC フローログと CloudTrail に絞れば、デバッグのログは複製されません。修復のないルールは検出と通知にとどまり、設定は人手になります。選択条件を省くとデバッグのログまで 1 年分複製され、費用が増えます。クロスアカウントオブザーバビリティは、ソースのアカウントにあるログを中央から参照する仕組みで、ログは複製されず、アカウントの閉鎖後は分析できません。",
+  "e": "保持の期間の統制と、セキュリティ関連のログの集約は、別々の仕組みが分担します。CloudFormation StackSets をサービスマネージド型のアクセス許可で自動デプロイを有効にして展開すると、対象の OU に後から加わったアカウントにもスタックが自動で作成されます。各アカウントで CreateLogGroup の API 呼び出しを EventBridge ルールで捉えて Lambda 関数から PutRetentionPolicy を実行すれば、新しく作成されるロググループに人手を介さず 30 日が設定されます。ログアカウントを対象から外すことで、中央に集めたログが 30 日で消えることも防げます。CloudWatch Logs の一元化のルールは、組織内のアカウントのログを中央のアカウントのロググループへ複製するため、送信元のアカウントが閉鎖されても中央に残ります。選択条件は LogGroupName をキーに指定でき、VPC フローログと CloudTrail に絞ればデバッグのログは複製されません。自動デプロイを無効にすると新しいアカウントにはスタックが作成されません。選択条件を省くとデバッグのログまで中央に複製され、費用が増えます。クロスアカウントオブザーバビリティは、ソースのアカウントにあるログを中央から参照する仕組みで、ログは複製されず、アカウントの閉鎖後は分析できません。なお、Config のマネージドルール cw-loggroup-retention-period-check は保持の期間が「失効しない」のロググループを準拠と判定するため、未設定のロググループの検出には使えません。",
   "why": {
    "1": {
-    "why": "ルールは非準拠を検出するだけで、保持の期間の設定は各アカウントの担当者の手作業になり、人手を介さずに適用するという要件を満たせません。",
+    "why": "自動デプロイが無効のため、組織に新しく加わったアカウントにはスタックが作成されず、新しいアカウントに人手を介さず設定を適用するという要件を満たせません。",
     "mark": [
-     "各アカウントの担当者に週次で通知します"
+     "自動デプロイを無効にして"
     ]
    },
    "3": {
-    "why": "選択条件を省くと、中央に集める必要のないデバッグのログまで複製されて 1 年間保持され、ログの保存の費用がさらに増えます。",
+    "why": "選択条件を省くと、中央に集める必要のないデバッグのログまで中央のログアカウントに複製されて保存され、ログの保存の費用がさらに増えます。",
     "mark": [
-     "選択条件は指定せずにすべてのロググループ"
+     "選択条件は指定せずにすべてのロググループとし"
     ]
    },
    "4": {
@@ -684,7 +683,7 @@
   "src": [
    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html",
    "https://docs.aws.amazon.com/config/latest/developerguide/cw-loggroup-retention-period-check.html",
-   "https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html",
    "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html"
   ]
  },
@@ -723,7 +722,6 @@
   },
   "src": [
    "https://docs.aws.amazon.com/prescriptive-guidance/latest/large-migration-guide/migration-strategies.html",
-   "https://docs.aws.amazon.com/mgn/latest/ug/what-is-application-migration-service.html",
    "https://docs.aws.amazon.com/mgn/latest/ug/launching-test-servers.html"
   ]
  },
@@ -761,7 +759,6 @@
    }
   },
   "src": [
-   "https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/",
    "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_use_bulkhead.html"
   ]
  },
@@ -801,7 +798,8 @@
   "src": [
    "https://docs.aws.amazon.com/cdk/v2/guide/aspects.html",
    "https://docs.aws.amazon.com/cdk/v2/guide/tagging.html",
-   "https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/guard-hooks.html"
+   "https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/guard-hooks.html",
+   "https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd.html"
   ]
  },
  "SAP-C03-209": {
@@ -913,8 +911,7 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/mgn/latest/ug/post-launch-settings.html",
-   "https://docs.aws.amazon.com/mgn/latest/ug/post-launch-action-settings-overview.html"
+   "https://docs.aws.amazon.com/mgn/latest/ug/post-launch-settings.html"
   ]
  },
  "SAP-C03-204": {
@@ -989,7 +986,8 @@
   },
   "src": [
    "https://docs.aws.amazon.com/directconnect/latest/UserGuide/direct-connect-transit-gateways.html",
-   "https://docs.aws.amazon.com/directconnect/latest/UserGuide/direct-connect-gateways-intro.html"
+   "https://docs.aws.amazon.com/directconnect/latest/UserGuide/direct-connect-gateways-intro.html",
+   "https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-dxattach-about.html"
   ]
  },
  "SAP-C03-163": {
@@ -1249,8 +1247,82 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html",
    "https://docs.aws.amazon.com/controltower/latest/userguide/region-deny.html"
+  ]
+ },
+ "SAP-C03-131": {
+  "q": "あるゲーム会社は AWS Organizations で約 50 のアカウントを運用しています。開発チームは 1 年以上前から、ほぼすべてのリソースに「project」タグを付けてきましたが、管理アカウントでコスト配分タグとして有効にしていなかったため、Cost Explorer ではプロジェクト別の費用を見られません。来週の経営会議で、過去 6 か月分のプロジェクト別の費用の推移を出すよう求められました。経理の担当者は 1 名で、表計算での集計や追加の分析基盤の構築に割ける時間はほとんどありません。この依頼に応える方法として最も適切なものはどれですか。",
+  "o": [
+   "Organizations の管理アカウントの請求コンソールで project タグをコスト配分タグとして有効にし、反映を待ってから Cost Explorer でタグごとにグループ化して、過去 6 か月分のプロジェクト別の費用の推移を月別に表示します。",
+   "Organizations の管理アカウントの請求コンソールで project タグをコスト配分タグとして有効にし、過去の月へのコスト配分タグのバックフィルをリクエストしたうえで、Cost Explorer でタグごとにグループ化して月別に表示します。",
+   "Organizations の各メンバーアカウントの請求コンソールで project タグをコスト配分タグとして有効にし、各アカウントからバックフィルをリクエストしたうえで、管理アカウントの Cost Explorer でタグごとに月別に表示します。",
+   "Cost Explorer の設定でリソースレベルの詳細データを有効にし、リソース ID ごとの日次の費用を取得して、Resource Groups のタグエディタで取得した project タグの一覧と照合し、プロジェクト別に表計算で集計します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "コスト配分タグは有効にした時点以降の請求データに反映されるのが基本ですが、管理アカウントからコスト配分タグのバックフィルをリクエストすると、最大 12 か月前までさかのぼってタグを請求データに反映できます。過去にリソースへ実際に付いていた project タグであれば、付け直しなしで過去 6 か月分のプロジェクト別の推移を Cost Explorer で表示できます。有効にするだけでは過去分は空のままです。バックフィルは管理アカウントのユーザーが行う操作で、メンバーアカウント側からは依頼できません。Cost Explorer のリソースレベルのデータは直近 14 日分に限られ、6 か月の推移は出せず、照合の手作業も残ります。",
+  "why": {
+   "0": {
+    "why": "有効化だけでは、有効にした後の請求データにしかタグが反映されず、過去 6 か月分の推移は表示できません。バックフィルの依頼が欠けています。",
+    "mark": [
+     "反映を待ってから Cost Explorer でタグごとにグループ化して"
+    ]
+   },
+   "2": {
+    "why": "Organizations の環境では、コスト配分タグの有効化とバックフィルの依頼は管理アカウントのユーザーが行う操作で、各メンバーアカウントからは行えません。",
+    "mark": [
+     "各メンバーアカウントの請求コンソールで project タグをコスト配分タグとして有効にし"
+    ]
+   },
+   "3": {
+    "why": "Cost Explorer のリソースレベルのデータは直近 14 日分しか扱えないため 6 か月の推移は出せず、照合の手作業も経理担当者 1 名の負担になります。",
+    "mark": [
+     "リソースレベルの詳細データを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-allocation-backfill.html",
+   "https://aws.amazon.com/about-aws/whats-new/2024/03/aws-cost-allocation-tags-retroactive-application"
+  ]
+ },
+ "SAP-C03-247": {
+  "q": "ある物流会社では、AWS から届いた EC2 インスタンスのリタイア予定の通知を見落とし、基盤のハードウェアの退役で本番のインスタンスが予定どおり停止する障害が起きました。通知は約 60 のアカウントのルートユーザーのメールに届いていましたが、宛先がばらばらで、誰が見るかも決まっていませんでした。対象のインスタンスはすべて EBS ボリュームをルートとし、ALB の背後で複数台に冗長化されているため、1 台ずつであれば通知を受けた時点で停止と起動をしてもかまいません。運用チームは 3 名で、全アカウントの Health イベントは 1 か所で見たいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "AWS Health の組織ビューを有効にし、各アカウントに StackSets で AWS_EC2_PERSISTENT_INSTANCE_RETIREMENT_SCHEDULED を対象とする EventBridge ルールを配布して、AWS-RestartEC2Instance ランブックを実行します。",
+   "AWS Health の組織ビューを有効にし、各アカウントに StackSets で AWS_EC2_INSTANCE_RETIREMENT_SCHEDULED を対象とする EventBridge ルールを配布して、Systems Manager の AWS-RestartEC2Instance ランブックを実行します。",
+   "AWS Health の組織ビューを有効にし、各アカウントに StackSets で EBS ルートのインスタンスのリタイア予定のイベントを対象とする EventBridge ルールを配布して、Lambda 関数から対象インスタンスに RebootInstances を呼び出します。",
+   "AWS Health の組織ビューを有効にし、管理アカウントの Lambda 関数を EventBridge Scheduler で毎日実行して DescribeEventsForOrganization でリタイア予定を一覧にし、担当者が対象インスタンスを停止して起動します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS Health の組織ビューを使うと、Organizations の全アカウントの Health イベントを管理アカウントや委任管理者のアカウントで一元的に確認できます。EBS ボリュームをルートとするインスタンスのリタイア予定は AWS_EC2_PERSISTENT_INSTANCE_RETIREMENT_SCHEDULED として届くため、このイベントを EventBridge ルールで受けて Systems Manager Automation の AWS-RestartEC2Instance を実行すれば、停止と起動で別のホストへ移せます。StackSets でルールを配布すれば 60 アカウントへの展開の手間も抑えられます。AWS_EC2_INSTANCE_RETIREMENT_SCHEDULED はインスタンスストアをルートとするインスタンス向けのイベントです。再起動は同じ物理ホストに残るためリタイアを回避できず、毎日の一覧と手作業は自動化の要件と 3 名の体制に合いません。",
+  "why": {
+   "1": {
+    "why": "AWS_EC2_INSTANCE_RETIREMENT_SCHEDULED はインスタンスストアをルートとするインスタンス向けのイベントで、EBS をルートとする本件のインスタンスのリタイア予定には一致しません。",
+    "mark": [
+     "AWS_EC2_INSTANCE_RETIREMENT_SCHEDULED を対象とする"
+    ]
+   },
+   "2": {
+    "why": "再起動ではインスタンスが同じ物理ホストにとどまるため、退役するハードウェアから移すことができません。停止と起動が必要です。",
+    "mark": [
+     "RebootInstances を呼び出します"
+    ]
+   },
+   "3": {
+    "why": "一覧は作れますが、検知が最大 1 日遅れ、停止と起動も手作業のため、3 名の運用チームの負担が残り自動化になりません。",
+    "mark": [
+     "担当者が対象インスタンスを停止して起動します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/health/latest/ug/automating-instance-actions.html",
+   "https://docs.aws.amazon.com/health/latest/ug/aggregating-health-events.html",
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html"
   ]
  }
 }
