@@ -1,8 +1,11 @@
+import { DMS_OPERATION_TERMS, DMS_SETTINGS_FOR_QUESTION } from "./dms-operation-terms.js";
+
 // Operations use AWS's exact identifiers. Word meanings are specific to the operation.
 const s3 = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/";
 const sqs = "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/";
 
 export const AWS_OPERATION_TERMS = [
+  ...DMS_OPERATION_TERMS,
   {
     id: "aws-operation-zonal-autoshift",
     term: "ゾーンオートシフト",
@@ -121,6 +124,7 @@ export const AWS_OPERATION_TERMS = [
 }));
 
 const settingsForQuestion = new Map([
+  ...DMS_SETTINGS_FOR_QUESTION,
   ["SAA-C03-208", ["NoncurrentVersionExpiration"]],
   ["SAA-C03-209", ["AbortIncompleteMultipartUpload"]],
   ["SAP-C03-158", ["NoncurrentVersionExpiration", "AbortIncompleteMultipartUpload"]],
@@ -129,6 +133,7 @@ const settingsForQuestion = new Map([
 ]);
 const byName = new Map(AWS_OPERATION_TERMS.map((operation) => [operation.term, operation.id]));
 
-export function relatedOperationIds(questionId) {
-  return (settingsForQuestion.get(questionId) || []).map((name) => byName.get(name));
+export function relatedOperationIds(questionId, sourceIds = []) {
+  return [...new Set([questionId, ...sourceIds].flatMap(id =>
+    (settingsForQuestion.get(id) || []).map(name => byName.get(name))))];
 }

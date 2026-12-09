@@ -28,8 +28,8 @@ const compositeQuestions = [];
 }
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261209arc";
-import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261209arc";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261209dms";
+import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261209dms";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
 const retired = (e) => { if (!e?.retire) return false; const d = new Date(); return e.retire < `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -104,8 +104,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209arc";
-import { fillQx } from "./qx.js?v=20261209arc";
+import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209dms";
+import { fillQx } from "./qx.js?v=20261209dms";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -1237,7 +1237,7 @@ const BEDROCK_AGENTS = /Bedrock Agents|Bedrock のエージェント|Bedrock エ
 function appendOperationDetails(box, q) {
   const text = [q.prompt, q.explanation, ...(q.slots || []), ...(q.reasons || []),
     ...q.choices.flatMap(({ text, explanation }) => [text, explanation])].join("\n");
-  const ids = new Set(relatedOperationIds(q.id));
+  const ids = new Set(relatedOperationIds(q.id, q.sourceIds));
   for (const { id } of findTerms(text)) if (termById.get(id)?.words) ids.add(id);
   if (!ids.size) return;
   const section = el("section", "question-operations");
