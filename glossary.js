@@ -5,7 +5,7 @@
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
 import DATA from "./data/glossary-data.js?v=20261208g";
 import MARKS from "./data/glossary-marks.js?v=20261208g";
-import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js";
+import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261209arc";
 import { byId as svcById } from "./services.js";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];

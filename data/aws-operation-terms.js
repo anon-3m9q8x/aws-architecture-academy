@@ -4,6 +4,19 @@ const sqs = "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReferen
 
 export const AWS_OPERATION_TERMS = [
   {
+    id: "aws-operation-zonal-autoshift",
+    term: "ゾーンオートシフト",
+    aliases: ["Zonal autoshift", "ゾーン自動シフト"],
+    kind: "Amazon ARC の可用性機能",
+    words: [["Zonal", "アベイラビリティーゾーン（AZ）単位の"], ["Auto", "自動で"], ["Shift", "トラフィックを移す"]],
+    services: ["nlb", "asg"],
+    short: "AWSがAZの障害を検知した際に、有効化したリソースのトラフィックを影響のあるAZから自動で退避させる",
+    body: "Amazon Application Recovery Controller（ARC）がAWS側の障害情報に基づいてシフトを開始し、不要になれば終了します。運用者が開始する手動ゾーンシフトとは、開始の判断を誰が行うかが異なります。シフトの対象はリージョン内のAZです。大阪など別リージョンへの切り替えはリージョン間の災害対策として別に設計します。",
+    example: "この設問では、東京の3つのAZのうち1つからNLBのトラフィックを退避させます。残る2つのAZでピーク負荷を処理できるよう、EC2の台数と処理能力を平常時から確保します。ARCを有効にするだけでは、残りのAZに処理能力が追加されるわけではありません。",
+    exam: "有効化には練習実行の設定が必要です。ARCはおおむね週1回、1つのAZからトラフィックを退避させて確認します。結果アラームは必須で、練習中に決済APIのエラー率や応答時間が悪化すれば練習を失敗として終了します。ブロックアラームは任意で、障害対応中や月末の高負荷時に練習の開始を抑えます。結果アラームは「退避に耐えられたか」、ブロックアラームは「今、練習してよいか」を判断するために使います。これらは練習用で、本番の自動退避を開始するトリガーはAWS側の判断です。",
+    source: "https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-autoshift.considerations.html",
+  },
+  {
     term: "AbortIncompleteMultipartUpload",
     kind: "S3 ライフサイクル設定",
     words: [["Abort", "中止する"], ["Incomplete", "完了していない"], ["Multipart", "複数のパートに分割した"], ["Upload", "アップロード"]],
