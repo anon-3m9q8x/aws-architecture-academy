@@ -3,7 +3,8 @@
 // Reports descriptive estimates + Wilson intervals, not guaranteed pass probability.
 import fs from "node:fs";
 import {pathToFileURL} from "node:url";
-import {dedicatedSets,MOCK_VERSION} from "../data/dedicated-mocks.js";
+import {dedicatedSets,MOCK_VERSION} from "../data/mock/current-forms.js";
+import {examByCode} from "../data/exams.js";
 import {VALIDATION_SCHEMA,normalizeBenchmark} from "../data/mock/validation.js";
 const key=(c,f)=>c+":"+f;
 const forms=new Map(Object.entries(dedicatedSets).flatMap(([code,sets])=>sets.map(s=>[key(code,s.number),s])));
@@ -24,7 +25,7 @@ function validate(obj){
  if(!o||!["unknown","passed","failed","not-taken"].includes(o.actual)||!["unknown","only-site","other-materials"].includes(o.prep)||(("passed"===o.actual||"failed"===o.actual)&&o.afterMocks!==true)||!(o.officialPracticePercent===null||typeof o.officialPracticePercent==="number"&&Number.isFinite(o.officialPracticePercent)&&o.officialPracticePercent>=0&&o.officialPracticePercent<=100))throw Error("outcome invalid");
  const seen=new Set();
  const attempts=obj.attempts.map(a=>{
-  const form=forms.get(key(obj.exam,a.form));if(!form||a.exam!==obj.exam||a.version!==obj.version||seen.has(a.form)||!Array.isArray(a.items)||a.items.length!==form.questions.length||a.elapsedSeconds!==null&&(!Number.isInteger(a.elapsedSeconds)||a.elapsedSeconds<0||a.elapsedSeconds>(obj.exam.startsWith("ANS")||obj.exam.startsWith("SCS")?170:180)*60))throw Error("attempt invalid");
+  const form=forms.get(key(obj.exam,a.form));if(!form||a.exam!==obj.exam||a.version!==obj.version||seen.has(a.form)||!Array.isArray(a.items)||a.items.length!==form.questions.length||a.elapsedSeconds!==null&&(!Number.isInteger(a.elapsedSeconds)||a.elapsedSeconds<0||a.elapsedSeconds>examByCode.get(obj.exam).real[1]*60))throw Error("attempt invalid");
   seen.add(a.form); const items=new Map(a.items.map(i=>[i.id,i.result]));
   if(items.size!==form.questions.length||form.questions.some(q=>!statuses.has(items.get(q.id))))throw Error("item mismatch");
   const strict=form.questions.filter(q=>q.scenarioIndependent), core=form.questions.filter(q=>q.assessmentRole!=="related");

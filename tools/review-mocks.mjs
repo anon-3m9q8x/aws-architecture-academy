@@ -6,7 +6,7 @@
 import {createHash} from "node:crypto";
 import fs from "node:fs";
 import {pathToFileURL} from "node:url";
-import {dedicatedQuestions,MOCK_VERSION} from "../data/dedicated-mocks.js";
+import {dedicatedQuestions,MOCK_VERSION} from "../data/mock/current-forms.js";
 import {grade,slotToken} from "../data/question-formats.js";
 const criteria=["answerAccuracy","distractorValidity","singleBestOrExactCount","clarity","currentServiceLimits","examDomain","independenceClassification","advancedReasoning"];
 const official=url=>{try{return ["docs.aws.amazon.com","aws.amazon.com","repost.aws"].includes(new URL(url).hostname)&&new URL(url).protocol==="https:";}catch{return false;}};

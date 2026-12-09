@@ -1,14 +1,18 @@
-import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209review2";
+import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209exp";
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js?v=20261209review2";
-import { dedicatedSets, dedicatedQuestions, legacyQuestions, MOCK_VERSION, mockSetStatus, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v4";
-import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from "./data/mock/audit.js?v=20261208v4";
+import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v4";
+import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261209exp";
+import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
+import {specialistQuestions} from "./data/mock/specialist-cases.js?v=20261209exp";
+import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from "./data/mock/audit.js?v=20261209exp";
 import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261209";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261209review2";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
-import { expertQuestions } from "./data/expert-questions.js?v=20261209i";
+import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261209i";
+const expertQuestions=[...existingExpertQuestions,...specialistQuestions];
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
 import { BUILD } from "./data/build.js";
@@ -35,8 +39,7 @@ import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } f
 const retired = (e) => { if (!e?.retire) return false; const d = new Date(); return e.retire < `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /* 学習重要度 S/A/B/C: 公式試験ガイドの分野配点と論点の頻出度から出す内部スコア(probability)を段階に変換する。
    数値(%)は出題予測として表示しない。フィルタ値 high/mid/low は保存データ互換のため維持(high=S・A, mid=B, low=C)。 */
-// 本番形式の合格ライン(1000 点満点。certs.js の PASS と同じ値)
-const PASS_SCORE = { Foundational: 700, Business: 700, Associate: 720, Professional: 750, Specialty: 750 };
+
 const IMPORTANCE_NOTE ="学習重要度はサイト独自の目安で、AWS公式の出題確率ではありません。重要度が低い論点も出題され得ます。";
 function importanceOf(q, code) {
   const p = probability(q, code);
@@ -1133,7 +1136,7 @@ function counts() {
   return { ok, ng, skip, todo, unanswered: states.filter((s) => !s.submitted).length };
 }
 function activeAssessmentSection() {
-  if(finished||!isDedicated(sessionReadiness?.type)||!(sessionReadiness.mockVersion>=3))return {start:0,end:session.length,index:0,active:false};
+  if(finished||sessionReadiness?.examOperation||!isDedicated(sessionReadiness?.type)||!(sessionReadiness.mockVersion>=3))return {start:0,end:session.length,index:0,active:false};
   return assessmentSection(sessionReadiness.boundaries,sessionReadiness.assessmentFloor,session.length);
 }
 function renderMap() {
@@ -1166,15 +1169,18 @@ function renderMap() {
     const b = buttons[i];
     b.hidden = !!wl && !wl.includes(i);
     b.disabled=section.active&&(i<section.start||i>=section.end);
-    const cls = `qm ${st}${i === position ? " current" : ""}`;
+    const cls = `qm ${st}${i === position ? " current" : ""}${states[i].flagged?" flagged":""}`;
     if (b.className === cls) continue;
     b.className = cls;
     const label = { ok: "正解", ng: "不正解", done: "回答済み", miss: "未回答", todo: "これから" }[st];
     b.setAttribute("aria-label", `問${i + 1} ${label}${i === position ? "（表示中）" : ""}`);
-    b.title = `問${i + 1}：${label}`;
+    b.title = `問${i + 1}：${label}${states[i].flagged?"（見直し）":""}`;
+    b.firstElementChild.textContent=String(i+1)+(states[i].flagged?"⚑":"");
+    if(states[i].flagged)b.setAttribute("aria-label",b.getAttribute("aria-label")+"・見直し");
   }
   const c = counts();
   if (wl) {
+    $("quiz-flag").hidden=true; $("quiz-flag-jump").hidden=true;
     $("quiz-tally").replaceChildren(el("span", "t ng", `誤答 ${wl.length}問を復習中`));
     $("quiz-miss").hidden = true;
     return;
@@ -1188,6 +1194,9 @@ function renderMap() {
   const availableMiss=states.filter((_,i)=>i>=section.start&&i<section.end&&statusOf(i)==="miss").length;
   miss.hidden = !availableMiss;
   miss.querySelector("b").textContent = availableMiss;
+  const op=!!sessionReadiness?.examOperation&&!finished;
+  $("quiz-flag").hidden=!op; $("quiz-flag").textContent=cur()?.flagged?"⚑ 見直し解除":"⚐ 見直しにマーク"; $("quiz-flag").setAttribute("aria-pressed",String(!!cur()?.flagged));
+  $("quiz-flag-jump").hidden=!op; const flagged=states.filter(s=>s.flagged).length; $("quiz-flag-jump").disabled=!flagged; $("quiz-flag-jump").textContent="見直し "+flagged+"問へ";
 }
 function renderChoiceMarks(q) {
   if (q.format) return;
@@ -1407,7 +1416,7 @@ function syncButtons() {
     s = cur();
   $("quiz-submit").hidden = !q.format || s.submitted || finished || deferredMock; // 新形式は明示的に確定
   $("quiz-submit").disabled = !complete(q,selections);
-  $("quiz-next").hidden = !s.submitted && !finished;
+  $("quiz-next").hidden = !s.submitted && !finished && !sessionReadiness?.examOperation;
   const wl = wrongNav();
   const last = wl ? position >= wl[wl.length - 1] : position === session.length - 1;
   $("quiz-next").textContent = last ? "結果を見る →" : wl ? "次の誤答へ →" : "次の問題へ →";
@@ -1416,7 +1425,7 @@ function syncButtons() {
   if (wl) $("quiz-prev").textContent = "← 前の誤答";
   else $("quiz-prev").textContent = "← 前の問題";
   if(section.active&&position===section.end-1&&section.end<session.length)$("quiz-next").textContent="次の評価区分へ →";
-  $("quiz-skip").hidden = s.submitted || last || finished;
+  $("quiz-skip").hidden = s.submitted || last || finished || !!sessionReadiness?.examOperation;
   $("quiz-finish").hidden = finished;
   $("quiz-selected").textContent = s.submitted
     ? (deferredMock && !finished ? "回答済み・終了前は変更できます" : "")
@@ -1521,9 +1530,10 @@ function render() {
     const difficulty=q.mockVersion>=3?el("span","pill diff-pill","難度未校正"):lv;
     meta.replaceChildren(el("span","pill expert-pill","上級専用模試 "+(q.mockVersion===MOCK_VERSION?"改訂版":"旧版")+" 第"+q.mockSet+"回"),difficulty,tp);
   } else if (isExpert(q)) {
-    const xp = el("span", "pill expert-pill", "上級チャレンジ · 試験より難しい");
-    xp.title = q.why ? `難しいポイント：${q.why}` : "試験の想定レベルを超える専門的な問題です。";
-    const xl = el("span", "pill diff-pill lvx", "難易度 ★★★★ 上級");
+    const specialist=q.id.includes("-SPECIALIST-");
+    const xp = el("span", "pill expert-pill", specialist?"専門実務演習 · 難度未校正":"上級チャレンジ · 試験より難しい");
+    xp.title = q.why ? `難しいポイント：${q.why}` : specialist?"公式資料候補を付けた実務判断の演習。難度・技術査読未完。":"試験の想定レベルを超える専門的な問題です。";
+    const xl = el("span", "pill diff-pill lvx", specialist?"設計・実装・障害分析":"難易度 ★★★★ 上級");
     const why = el("span", "pill why-pill", q.why ? `ポイント：${q.why}` : "");
     why.hidden = !q.why;
     meta.replaceChildren(prev, xp, xl, tp, why);
@@ -1635,10 +1645,10 @@ function jumpMissing() {
   lastJump = t;
   goTo(t);
 }
-function beginPractice(candidates, { mode, label, planDay = null, lookup = false }) {
+function beginPractice(candidates, { mode, label, planDay = null, lookup = false, count = null }) {
   prevResults = new Map(latest());
   if (!lookup) candidates.sort((a, b) => Number(prevResults.has(a.id)) - Number(prevResults.has(b.id)));
-  const selected = lookup ? candidates : mode === "mock" ? pickReal(candidates, realCount()) : candidates.slice(0, Number($("quiz-limit").value));
+  const selected = lookup ? candidates : mode === "mock" ? pickReal(candidates, realCount()) : candidates.slice(0, count ?? Number($("quiz-limit").value));
   if (!selected.length) return;
   session = selected;
   sessionLookup = lookup;
@@ -1713,6 +1723,9 @@ $("question-lookup").addEventListener("submit", async (event) => {
   if (!question) {
     status.textContent = "その番号の問題が見つかりません。問題番号を確認してください。";
     return;
+  }
+  if (question.kind==="reserved" && question.id.includes("-MOCK-V4-01-") && ["DEA","MLA"].includes(question.certification) && !exposed().has(question.id)) {
+    status.textContent="未受験の初回専用問題です。初回本番形式から受験してください。";return;
   }
   if (readPaused()?.readiness) {
     status.textContent = "中断中の専用模試・初回診断を再開するか、終了してから問題を開いてください。";
@@ -1840,7 +1853,7 @@ function savePaused() {
     deadline: mockDeadline,
     planDay: sessionPlanDay,
     readiness: sessionReadiness, deferredMock,
-    states: states.map((s) => ({ sel: [...s.sel], submitted: s.submitted, correct: s.correct, visited: s.visited, order: s.order || null, ms: s.ms ?? null, first: s.first !== false })),
+    states: states.map((s) => ({ sel: [...s.sel], submitted: s.submitted, correct: s.correct, visited: s.visited, order: s.order || null, ms: s.ms ?? null, first: s.first !== false, flagged: !!s.flagged })),
   });
   return true;
 }
@@ -1853,11 +1866,11 @@ function resumePaused() {
   const p = readPaused();
   if (!p) return renderPaused();
   session = p.ids.map((id) => questionMap.get(id));
-  states = p.states.map((s) => ({ sel: new Set(s.sel || []), submitted: !!s.submitted, correct: !!s.correct, visited: !!s.visited, order: Array.isArray(s.order) ? s.order : null, ms: Number.isFinite(s.ms) ? s.ms : undefined, first: s.first !== false }));
+  states = p.states.map((s) => ({ sel: new Set(s.sel || []), submitted: !!s.submitted, correct: !!s.correct, visited: !!s.visited, order: Array.isArray(s.order) ? s.order : null, ms: Number.isFinite(s.ms) ? s.ms : undefined, first: s.first !== false, flagged: !!s.flagged }));
   sessionMode = p.mode === "mock" ? "mock" : "study";
   deferredMock = sessionMode === "mock" && p.deferredMock === true;
   finalizedMock = false;
-  sessionReadiness = deferredMock && p.readiness && UPPER.includes(p.readiness.exam) ? p.readiness : null;
+  sessionReadiness = deferredMock && p.readiness && readinessCodes.includes(p.readiness.exam) ? p.readiness : null;
   mockDeadline = sessionMode === "mock" && Number.isFinite(p.deadline) ? p.deadline : null;
   sessionPlanDay = /^\d{4}-\d{2}-\d{2}$/.test(p.planDay || "") ? p.planDay : null;
   position = Math.min(session.length - 1, Math.max(0, p.position || 0));
@@ -1878,7 +1891,7 @@ function resumePaused() {
   $("quiz-pause").hidden = false;
   document.body.classList.add("in-quiz");
   // 未回答の問題から再開する
-  if (states[position]?.submitted) {
+  if (states[position]?.submitted && !sessionReadiness?.examOperation) {
     const section=activeAssessmentSection();
     const next = states.findIndex((s,i) => !s.submitted&&i>=section.start&&i<section.end);
     if (next >= 0) position = next;
@@ -2132,6 +2145,8 @@ $("quiz-exit").addEventListener("click", () => {
 $("quiz-prev").addEventListener("click", () => step(-1));
 $("quiz-skip").addEventListener("click", () => step(1));
 $("quiz-miss").addEventListener("click", jumpMissing);
+$("quiz-flag").addEventListener("click",()=>{if(!sessionReadiness?.examOperation||finished)return;cur().flagged=!cur().flagged;renderMap();savePaused();});
+$("quiz-flag-jump").addEventListener("click",()=>{if(!sessionReadiness?.examOperation||finished)return;const i=states.findIndex((s,j)=>j>position&&s.flagged);const target=i>=0?i:states.findIndex(s=>s.flagged);if(target>=0)goTo(target);});
 $("quiz-map").addEventListener("click", (e) => {
   const b = e.target.closest("[data-jump]");
   if (b) goTo(Number(b.dataset.jump));
@@ -2139,10 +2154,10 @@ $("quiz-map").addEventListener("click", (e) => {
 $("quiz-finish").addEventListener("click", () => tryFinish());
 function tryFinish() {
   const left = states.map((s, i) => (!s.submitted ? i : -1)).filter((i) => i >= 0);
-  if (!left.length) return showResult();
-  confirmBox(`未回答が${left.length}問あります（オレンジ／灰色の番号）。${sessionMode === "mock" ? "本番形式では未回答も不正解として集計します。" : "未回答は記録されません。"}`, "このまま結果を見る", "未回答へ移動").then((ok) => {
+  if (!left.length && !sessionReadiness?.examOperation) return showResult();
+  confirmBox(`未回答 ${left.length}問${sessionReadiness?.examOperation?"・見直しマーク "+states.filter(s=>s.flagged).length+"問":""}。${sessionMode === "mock" ? "本番形式では未回答も不正解として集計します。" : "未回答は記録されません。"}`, "このまま結果を見る", sessionReadiness?.examOperation?"受験に戻る":"未回答へ移動").then((ok) => {
     if (ok) showResult();
-    else {const section=activeAssessmentSection();const target=left.find(i=>i>=section.start&&i<section.end);if(target!==undefined)goTo(target);}
+    else {const section=activeAssessmentSection();const target=left.find(i=>i>=section.start&&i<section.end);if(target!==undefined)goTo(target);else if(sessionReadiness?.examOperation){const i=states.findIndex(s=>s.flagged);if(i>=0)goTo(i);}}
   });
 }
 $("quiz-next").addEventListener("click", () => {
@@ -2152,6 +2167,7 @@ $("quiz-next").addEventListener("click", () => {
     else showResult();
     return;
   }
+  if(sessionReadiness?.examOperation){if(position<session.length-1)return goTo(position+1);return tryFinish();}
   if (!cur().submitted) return;
   const nextOpen = states.findIndex((s, i) => i > position && !s.submitted);
   if (position < session.length - 1) {
@@ -2182,23 +2198,8 @@ function showResult() {
   const ring = el("div", "result-ring");
   ring.style.setProperty("--p", rate);
   ring.append(el("div", "result-score", `${correct} / ${session.length}`), el("small", "", `正答率 ${rate}%`));
-  // 本番形式のみ 1000 点満点の目安点と合否を表示する(公式の採点方式ではなく、正答率からの換算)
-  const mockBlock = [];
-  if (sessionMode === "mock" && session.length && !isDedicated(sessionReadiness?.type)) {
-    const code = examFor(session[0]);
-    const level = EXAMS.find((e) => e.code === code)?.level;
-    const pass = PASS_SCORE[level];
-    const score = Math.round((correct / session.length) * 1000);
-    const ok = pass != null && score >= pass;
-    mockBlock.push(
-      el(
-        "p",
-        "mock-score",
-        `目安スコア ${score} / 1000 · 合格ライン ${pass ?? "—"} `,
-      ),
-      el("span", "pill", ok ? "✓ 合格" : "✗ 不合格"),
-    );
-  }
+  // AWS uses scaled scoring; raw practice accuracy is not a pass/fail result.
+  const mockBlock = sessionMode === "mock" ? [el("p","score-note","本番形式の正答率は学習の目安です。AWSの尺度スコア・合格点への換算はできません。")] : [];
   box.append(
     el("p", "eyebrow", "SESSION COMPLETE"),
     el("h2", "", correct === session.length ? "全問正解。設計の判断がしっかり身についています。" : "今日の一歩、おつかれさまでした。"),
@@ -2465,7 +2466,7 @@ function renderValidationExport(box,history) {
   const panel=el("details","rd-history");panel.append(el("summary","","難易度・合格実績の検証データ（任意）"));
   panel.append(el("p","muted","初回模試を完了すると、問題ID・正誤・所要秒数の検証用記録が学習履歴に残ります。氏名、メール、実試験の問題、回答原文は出力しません。出力は端末へのJSON保存のみで自動送信されません。提供する場合はご自身の判断で管理者へ共有してください。"));
   const eligible=history.filter(r=>isCurrentDedicated(r)&&r.type==="dedicated-first"&&!r.priorRelated&&r.validation?.items?.length);
-  panel.append(el("p","", "検証対象の初回完了記録："+eligible.length+" / 5回。実受験結果の比較は学習方法・受験時期が確認できる記録を使用します。"));
+  panel.append(el("p","", "検証対象の初回完了記録："+eligible.length+" / "+dedicatedSets[rdCode].length+"回（公開済み）。実受験結果の比較は学習方法・受験時期が確認できる記録を使用します。"));
   if(!eligible.length){panel.append(el("p","score-note","記録がまだありません。検証目的で模試を開始する必要はありません。通常学習は引き続き利用できます。"));box.append(panel);return;}
   const field=(name,input)=>{const label=el("label","");label.append(el("span","",name),input);panel.append(label);return input;};
   const selectField=(name,options)=>{const input=el("select");for(const [v,t] of options){const o=el("option","",t);o.value=v;input.append(o);}return field(name,input);};
@@ -2514,15 +2515,16 @@ function renderReadiness() {
   box.append(el("p","muted","正答を覚えた結果と初回の判断力を分けます。通常演習の条件には影響しません。"));
   const label=el("label","","対象資格");
   const select=el("select"); select.setAttribute("aria-label","受験準備診断の資格");
-  for(const code of UPPER){ const o=el("option","",code+" · "+examByCode.get(code).name);o.value=code;select.append(o); }
+  for(const code of readinessCodes){ const o=el("option","",code+" · "+examByCode.get(code).name);o.value=code;select.append(o); }
   select.value=rdCode;select.addEventListener("change",()=>{rdCode=select.value;renderReadiness();});label.append(select);box.append(label);
   const cards=el("div","rd-cards");
   const full=el("div","rd-card"), mini=el("div","rd-card");
   const sets=dedicatedSets[rdCode];
   const audit=auditMock(ex,sets,expertQuestions);
-  full.append(el("h3","","初回本番形式 · 上級専用模試 V4"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 × 5回 · 高難度設計・比較検証中"));
+  const pilot=sets[0].pilot;
+  full.append(el("h3","",pilot?"初回本番形式 · 専用模試（新規パイロット）":"初回本番形式 · 上級専用模試 V4"),el("p","",ex.real[0]+"問 / "+ex.real[1]+"分 × "+sets.length+"回 · "+(pilot?"1/5回公開・技術査読・難度校正待ち":"高難度設計・比較検証中")));
   const status=sets.map(set=>mockSetStatus(set,seen,history));
-  full.append(el("p","muted","初回受験可能 "+status.filter(s=>!s.started).length+" / 5回（改訂版・通常問題集とは別枠）"));
+  full.append(el("p","muted","初回受験可能 "+status.filter(s=>!s.started).length+" / "+sets.length+"回（改訂版・通常問題集とは別枠）"));
   const rows=el("ul","rd-domain");
   sets.forEach((set,i)=>{
     const st=status[i], row=el("li","");
@@ -2533,25 +2535,31 @@ function renderReadiness() {
     if(st.priorRelated)row.append(el("p","score-note","旧専用模試の関連問題に接触済み。初回のスコアは参考値とし、未接触の初回診断とは区別します。"));
     if(st.retry)row.append(el("p","muted","最新再受験 "+score(st.retry)));
     const go=el("button","primary","第"+set.number+"回 "+(st.started?"再受験":"初回受験（改訂版）"));go.type="button";go.disabled=blocked;
-    go.addEventListener("click",()=>startReadiness("dedicated",set.number));row.append(go);rows.append(row);
+    go.addEventListener("click",()=>startReadiness("dedicated",set.number));row.append(go);
+    const operation=el("button","","本番操作で受験"+(fa.n>fa.independent?"（参考成績）":""));operation.type="button";operation.disabled=blocked;operation.addEventListener("click",async()=>{if(!st.started&&fa.n>fa.independent){const ok=await confirmBox("自由移動では関連問題から答えを推測できるため、未受験の回を消費し初見力診断は参考成績になります。厳密な初回診断は通常の初回受験を選んでください。","本番操作で受験","戻る");if(!ok)return;}startReadiness("dedicated",set.number,true);});row.append(operation);rows.append(row);
   });
-  full.append(rows,el("p","muted","全25回・1775問を維持。V3の関連演習から個別作成ケース130問を新たに置換（累計260問追加）。最初にシナリオ群が重複しない区分、次に判断キーが重複しない区分、最後に関連演習を実施します。各区分を確定後は前の区分に戻れません（初見評価のためのサイト独自仕様）。"));
-  full.append(el("p","score-note","完全独立への置換は未完了です。関連演習は独立診断に算入しません。別回でも共通のAWS技術論点や異なる問題間の意味的な類似は残ります。"));
+  full.append(rows,el("p","muted",pilot?"新規65問は通常演習に出さない専用バンク。第2〜5回は未作成です。":"全25回・1775問を維持。V3の関連演習から個別作成ケース130問を新たに置換（累計260問追加）。最初にシナリオ群が重複しない区分、次に判断キーが重複しない区分、最後に関連演習を実施します。各区分を確定後は前の区分に戻れません（初見評価のためのサイト独自仕様）。"));
+  full.append(el("p","score-note",pilot?"個別に作成した専用問題ですが、意味的な重複・技術の正確性・難度を独立査読していません。":"完全独立への置換は未完了です。関連演習は独立診断に算入しません。別回でも共通のAWS技術論点や異なる問題間の意味的な類似は残ります。"));
+  full.append(el("p","muted","本番操作モード：全問の自由移動、見直しマーク、時間制限、終了まで解説非表示。採点対象外の模擬抽出は終了後だけ表示します。関連演習のある回は初見力の厳密な診断に算入しません。"));
   const quality=el("details","rd-history");
   quality.append(el("summary","","試験ガイド照合・上級問題との構造比較"));
-  quality.append(el("p","",audit.blueprint?"問題数・制限時間・分野配分・許容形式の照合済み（配点比率は総問題数へ按分）":"試験ガイド照合：確認が必要です。"));
+  quality.append(el("p","",(audit.blueprint||pilot&&audit.formAudit.every(f=>f.blueprint)&&!audit.formatViolations)?"公開済み各回の問題数・制限時間・分野配分・許容形式の照合済み（配点比率は総問題数へ按分）":"試験ガイド照合：確認が必要です。"));
   quality.append(el("p","muted","初回専用 "+audit.metric.n+"問／上級チャレンジ "+audit.challenge.n+"問。問題文中央値 "+audit.metric.medianPrompt+"文字／"+audit.challenge.medianPrompt+"文字、選択肢総文字数中央値 "+audit.metric.medianOptions+"文字／"+audit.challenge.medianOptions+"文字。"));
   quality.append(el("p","muted","独立ケース "+audit.strict+"問、判断キー非重複の評価対象 "+(audit.roles.standalone+audit.roles["decision-core"])+"問、関連演習 "+audit.roles.related+"問。評価区分内の判断キー重複 "+audit.duplicateCoreKeys+"件・独立区分の同一シナリオ群重複 "+audit.duplicateStrictFamilies+"件。"));
   quality.append(el("p","score-note","構造比較では難しいほど長いとは限りません。AIによる選択肢別の公式資料照合："+sets.flatMap(s=>s.questions).filter(q=>TECHNICAL_REVIEWS[q.id]).length+"/"+audit.metric.n+"問。第三者技術査読：0/"+audit.metric.n+"問（提出記録なし）。初回受験者データ・本試験結果による難易度校正も未実施。合格確率は算出しません。AWSの出題形式の割合は非公開で、ANS/SCSの概要ページと詳細ガイドの形式表記には差があります。"));
   const guide=el("a","source-link","AWS公式試験ガイド ↗");guide.href=ex.guide;guide.target="_blank";guide.rel="noopener noreferrer";quality.append(guide);full.append(quality);
-  mini.append(el("h3","","専用・未見実務ケース診断"),el("p","",reserved.length+"問 / "+(reserved.length*3)+"分 · 通常問題集に含まれない独立ケース。全分野を1問ずつ評価します。"));
-  mini.append(el("p","muted", reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
+  mini.append(el("h3","","専用・未見実務ケース診断"),el("p","",reserved.length?reserved.length+"問 / "+(reserved.length*3)+"分 · 通常問題集に含まれない独立ケース。全分野を1問ずつ評価します。":"この資格の短時間専用診断は未提供です。初回専用模試をご利用ください。"));
+  mini.append(el("p","muted", !reserved.length?"":reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
   const go2=el("button","primary","専用診断を開始");go2.type="button";go2.disabled=blocked||!reserveReady||!reserved.length;go2.addEventListener("click",()=>startReadiness("reserved"));mini.append(go2);
   cards.append(full,mini);box.append(cards);
+  const specialist=specialistQuestions.filter(q=>q.exams[rdCode]);
+  if(specialist.length){const panel=el("div","rd-card");panel.append(el("h3","","専門実務演習（ログ・設定・設計）"),el("p","muted",specialist.length+"問 · 初回専用模試とは別の反復可能な問題。公式資料候補と解説付・難度未校正。"));const b=el("button","primary","専門実務演習を開始");b.type="button";b.disabled=blocked;b.addEventListener("click",()=>{if(readPaused()||!$("quiz-workspace").hidden)return;beginPractice(shuffle(specialist),{mode:"study",label:rdCode+" · 専門実務演習",count:specialist.length});});panel.append(b);box.append(panel);}
   if(blocked) box.append(el("p","score-note","中断中の演習を先に再開・終了してください。診断の開始で既存の中断データを上書きしません。"));
   box.append(el("h3","","受験準備の目安（参考）"));
   const clean=history.filter(r=>isCurrentDedicated(r)&&r.type==="dedicated-first"&&!r.priorRelated&&r.slices);
-  box.append(el("p","",clean.length<3?"判定保留（初回3回分の独立区分を実施）":"独立区分の初回成績を確認できます。問題数が限られ、難易度未校正のため合否判定は行いません。"));
+  const evidence=readinessEvidence(clean,ex,questionMap);
+  if(evidence.forms){box.append(el("p","","独立ケース初回 "+evidence.forms+"回 · "+evidence.total+"問 · 正答率 "+evidence.accuracy+"% · 各回最低/最高 "+evidence.min+"% / "+evidence.max+"% · 平均所要 "+(evidence.meanMinutes??"未記録")+"分"));const dl=el("ul","rd-domain");for(const d of evidence.domains)dl.append(el("li","",d.name+"："+(d.n?d.correct+"/"+d.n+"（"+d.percent+"%）":"未評価")));box.append(dl);}
+  box.append(el("p","",clean.length<3?"判定保留（初回3回分の独立区分が必要。公開回数不足の場合は追加公開待ち）":"独立区分の初回成績を確認できます。問題数が限られ、難易度未校正のため合否判定は行いません。"));
   renderValidationExport(box,history);
   for(const r of history.slice(0,4)){
     box.append(el("p","muted",new Date(r.at).toLocaleDateString("ja-JP")+" · "+(isDedicated(r.type)?(isCurrentDedicated(r)?"改訂版 ":"旧版 ")+"第"+r.set+"回 "+(r.type==="dedicated-first"?(r.priorRelated?"初回・参考":"初回本番形式"):"再受験"):r.type==="unseen"?"旧初回形式":"専用診断")+"："+r.correct+"/"+r.total+"（"+Math.round(100*r.correct/r.total)+"%）・回答 "+r.answered+"問"));
@@ -2560,10 +2568,10 @@ function renderReadiness() {
   }
   box.append(el("p","score-note","改訂版ではシナリオ独立区分・判断非重複区分・関連演習の成績を別に記録します。いずれもサイト独自の参考値であり、AWSの合格点・合格確率ではありません。導入前の未回答閲覧・別アカウント・外部閲覧は判別できません。受験開始後はその回を中断終了しても初回受験済みとして扱います。再受験の成績は初回成績とは別に保存します。"));
 }
-function startReadiness(type,setNo) {
+function startReadiness(type,setNo,examOperation=false) {
   if(readPaused() || !$("quiz-workspace").hidden) return;
   const ex=examByCode.get(rdCode), seen=exposed();
-  let priorRelated=false,boundaries=null;
+  let priorRelated=false,boundaries=null,scoredIds=null;
   if(type==="reserved") {
     const list=reservedQuestions.filter(q=>q.exams[rdCode]);
     if(!list.length||list.some(q=>seen.has(q.id))) return renderReadiness();
@@ -2573,11 +2581,11 @@ function startReadiness(type,setNo) {
     if(!set)return renderReadiness();
     const st=mockSetStatus(set,seen,readinessRecord().history);
     type=st.started?"dedicated-retry":"dedicated-first";
-    priorRelated=st.priorRelated;
-    const partition=partitionSession(set.questions,shuffle);session=partition.questions;boundaries=partition.boundaries;
+    priorRelated=st.priorRelated || (examOperation&&set.questions.some(q=>!q.scenarioIndependent));
+    if(examOperation){session=shuffle(set.questions);scoredIds=chooseScored(session,ex);}else{const partition=partitionSession(set.questions,shuffle);session=partition.questions;boundaries=partition.boundaries;}
   } else return;
-  sessionReadiness={type,exam:rdCode,...(isDedicated(type)?{set:setNo,mockVersion:MOCK_VERSION,priorRelated,boundaries,assessmentFloor:0}:{}),id:crypto.randomUUID?.()||String(Date.now())};
-  sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":"上級専用模試 V4 第"+setNo+"回（"+(type==="dedicated-first"?(priorRelated?"初回・旧版関連接触済み":"初回"):"再受験")+"）");
+  sessionReadiness={type,exam:rdCode,...(isDedicated(type)?{set:setNo,mockVersion:MOCK_VERSION,priorRelated,boundaries,assessmentFloor:0,examOperation,scoredIds}:{}),id:crypto.randomUUID?.()||String(Date.now())};
+  sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":(examOperation?"本番操作模試":"専用模試 V4")+" 第"+setNo+"回（"+(type==="dedicated-first"?(priorRelated?"初回・参考評価":"初回"):"再受験")+"）");
   sessionMode="mock"; deferredMock=true; finalizedMock=false;
   mockDeadline=Date.now()+(type==="reserved"?session.length*3:ex.real[1])*60000;
   sessionPlanDay=null;prevResults=new Map(latest());
@@ -2608,7 +2616,9 @@ function renderDiagnosis(box) {
   }
   const diag=el("section","rd-card");
   diag.append(el("h3","","分野別・形式別の弱点診断"),el("p","muted",r.type==="reserved"?"専用ケースは各分野1問のため、参考値に留めてください。":"未回答も分母に含めた正答率です。70%未満の分野を優先して復習しましょう。"));
-  if(isDedicated(r.type))diag.append(el("p","",(isCurrentDedicated(r)?"改訂版 ":"旧版 ")+"第"+r.set+"回 · "+(r.type==="dedicated-first"?(r.priorRelated?"初回参考成績（旧版関連問題接触済み）":"初回成績"):"再受験成績（初回の診断には含めない）")+" · 実試験スコアへの換算なし"));
+  if(isDedicated(r.type))diag.append(el("p","",(isCurrentDedicated(r)?"改訂版 ":"旧版 ")+"第"+r.set+"回 · "+(r.type==="dedicated-first"?(r.priorRelated?"初回参考成績（関連問題への接触または本番操作）":"初回成績"):"再受験成績（初回の診断には含めない）")+" · 実試験スコアへの換算なし"));
+  const simulated=r.examOperation?simulationScore(session,states,r.scoredIds):null;
+  if(simulated)diag.append(el("p","score-note","採点対象外を模擬した参考結果："+simulated.correct+"/"+simulated.scored+"問（対象外 "+simulated.unscored+"問）。AWS尺度スコアへの換算・合否判定はしません。全問の成績は別に表示します。"));
   appendDiagnosis(diag,r);box.append(diag);
 }
 

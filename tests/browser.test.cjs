@@ -101,7 +101,9 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await page.locator('#quiz-start').click();
     const good=await page.evaluate(async()=>{
       const {questions}=await import('./data/questions.js');
-      const q=questions.find(q=>q.prompt===document.getElementById('quiz-prompt').textContent);
+      // Match immutable question ID, not term-highlighted or formatted DOM text.
+      const id=document.getElementById('quiz-question-number').textContent.replace(/^Q-/, '');
+      const q=questions.find(q=>q.id===id);
       return q.choices.flatMap((c,i)=>c.correct?[i]:[]);
     });
     for(const i of good)await page.locator(`#quiz-choices input[value="${i}"]`).check(); // 選択肢は表示順がシャッフルされるため value(元の番号)で選ぶ
@@ -223,6 +225,23 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
       assert.equal(await guest.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     }
     await guest.page.screenshot({path:'/tmp/academy-account-desktop.png',fullPage:true});
+    // Validate new mock in an isolated guest account, not the real public site.
+    await guest.page.evaluate(()=>{location.hash='practice'});
+    await guest.page.getByLabel('受験準備診断の資格').selectOption('DEA-C01');
+    await guest.page.getByRole('button',{name:'本番操作で受験',exact:true}).click();
+    await guest.page.locator('#quiz-workspace').waitFor({state:'visible'});
+    assert.match(await guest.page.locator('#quiz-position').textContent(),/01 \/ 65/);
+    assert.equal(await guest.page.locator('#quiz-feedback').isVisible(),false);
+    await guest.page.locator('#quiz-flag').click();
+    assert.equal(await guest.page.locator('#quiz-flag').getAttribute('aria-pressed'),'true');
+    await guest.page.locator('#quiz-next').click();
+    assert.match(await guest.page.locator('#quiz-position').textContent(),/02 \/ 65/);
+    await guest.page.locator('#quiz-flag-jump').click();
+    assert.match(await guest.page.locator('#quiz-position').textContent(),/01 \/ 65/);
+    await guest.page.locator('#quiz-pause').click();
+    await guest.page.locator('#paused-box button.primary').click();
+    assert.equal(await guest.page.locator('#quiz-flag').getAttribute('aria-pressed'),'true');
+    assert.equal(await guest.page.locator('#quiz-feedback').isVisible(),false);
     await home(b.page);
     await b.page.evaluate(()=>window.scrollTo(0,0));
     await b.page.screenshot({path:'/tmp/academy-account-mobile.png'});
