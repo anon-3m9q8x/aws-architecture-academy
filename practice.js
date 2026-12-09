@@ -105,7 +105,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
-import { fillQx } from "./qx.js?v=20261209g";
+import { fillQx } from "./qx.js?v=20261209h";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
