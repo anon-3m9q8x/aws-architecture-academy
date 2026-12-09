@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import {pathToFileURL} from "node:url";
 import {dedicatedSets,MOCK_VERSION} from "../data/dedicated-mocks.js";
-import {VALIDATION_SCHEMA} from "../data/mock/validation.js";
+import {VALIDATION_SCHEMA,normalizeBenchmark} from "../data/mock/validation.js";
 const key=(c,f)=>c+":"+f;
 const forms=new Map(Object.entries(dedicatedSets).flatMap(([code,sets])=>sets.map(s=>[key(code,s.number),s])));
 const statuses=new Set(["correct","incorrect","unanswered"]);
@@ -31,7 +31,7 @@ function validate(obj){
   const stat=qs=>({correct:qs.filter(q=>items.get(q.id)==="correct").length,total:qs.length,answered:qs.filter(q=>items.get(q.id)!=="unanswered").length});
   return {form:a.form,elapsed:a.elapsedSeconds,items,strict:stat(strict),core:stat(core),all:stat(form.questions),formDef:form};
  });
- return {id:obj.candidateId.toLowerCase(),exam:obj.exam,version:obj.version,outcome:o,attempts};
+ return {id:obj.candidateId.toLowerCase(),exam:obj.exam,version:obj.version,outcome:{...o,officialBenchmark:normalizeBenchmark(o.officialBenchmark)},attempts};
 }
 export function analyze(raw){
  // Each anonymous candidate contributes once per qualification. Merged/conflicting
@@ -63,8 +63,23 @@ export function analyze(raw){
    return {lowerInclusive:lo,upperExclusive:Math.min(hi,1),includesPerfect:hi>1,n,pass:wins,observedRate:n>=30?ratio(wins,n):null,interval95:n>=30?wilson(wins,n):null};
   });
   const paired=candidateScores.filter(x=>x.p.outcome.officialPracticePercent!==null);
+  // Compare only same-code, first timed attempts within 7 days without intervening study.
+  // The site score is the independent-scenario section of the specified site form,
+  // not the cumulative score from several forms. The timing/conditions are self-reported.
+  const benchmarkRows=candidateScores.flatMap(x=>{
+    const b=x.p.outcome.officialBenchmark;if(!b)return [];
+    const a=b.form===null?(x.p.attempts.length===1?x.p.attempts[0]:null):x.p.attempts.find(a=>a.form===b.form);
+    if(!a||!b.firstTimed||!b.noStudyBetween||b.order==="unknown"||b.days===null||b.days>7||a.elapsed===null||!a.strict.total)return [];
+    return [{...b,score:ratio(a.strict.correct,a.strict.total)}];
+  });
+  const benchmark=Object.fromEntries(["exam-percent","exam-scaled","exam-pass","questions-percent"].map(kind=>{
+    const rows=benchmarkRows.filter(b=>b.kind===kind),n=rows.length,ready=n>=30;
+    const values=rows.map(b=>kind==="exam-pass"?Number(b.value==="passed"):b.value);
+    return [kind,{n,minimumSample:30,siteIndependentMedian:ready?median(rows.map(b=>b.score)):null,officialMedian:ready&&kind!=="exam-pass"?median(values):null,pearson:ready?pearson(rows.map(b=>b.score),values):null,pairedDifferencePercentagePoints:ready&&kind==="exam-percent"?mean(rows.map(b=>100*b.score-b.value)):null,officialPassRate:ready&&kind==="exam-pass"?mean(values):null}];
+  }));
   results[code]={participants:ps.length,attempts:ps.reduce((n,p)=>n+p.attempts.length,0),formsWithData:new Set(ps.flatMap(p=>p.attempts.map(a=>a.form))).size,strictScoreMedian:median(candidateScores.map(x=>x.score)),strictAnsweredMedian:median(candidateScores.map(x=>x.answered)),elapsedSecondsMedian:median(elapsed),
-   officialPractice:{n:paired.length,pearson:paired.length>=30?pearson(paired.map(x=>x.score),paired.map(x=>x.p.outcome.officialPracticePercent)):null},
+   officialBenchmark:{groups:benchmark,excluded:candidateScores.filter(x=>x.p.outcome.officialBenchmark).length-benchmarkRows.length,criteria:"same exam code, specified eligible first site form, first timed official attempt, within 7 days, no intervening study, known order; self-reported. Question set and exam scores separate. No raw/scale conversion or equivalence claim."},
+   officialPractice:{legacyUncontrolled:true,n:paired.length,pearson:paired.length>=30?pearson(paired.map(x=>x.score),paired.map(x=>x.p.outcome.officialPracticePercent)):null},
    outcome:{n:eligible.length,pass,fail:eligible.length-pass,observedRate:eligible.length>=30?ratio(pass,eligible.length):null,interval95:eligible.length>=30?wilson(pass,eligible.length):null,scorePassCorrelation:eligible.length>=30?pearson(eligible.map(x=>x.score),eligible.map(x=>Number(x.p.outcome.actual==="passed"))):null,minimumSampleForDescriptiveRate:30,scoreBands},
    itemsWithData:items.size,itemsWith30Responses:[...items.values()].filter(rs=>rs.length>=30).length,itemStats,calibrated:false,
    caveat:"Self-reported, non-random study sample; selection bias, confounders, form differences. At least three first forms, site-only self-report, real exam after mocks. Observed rate and Wilson interval are not an individualized probability or proof of equivalence."};

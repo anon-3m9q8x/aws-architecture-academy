@@ -54,6 +54,18 @@ export const DIFFICULTY = ["", "基礎", "標準", "応用", "高難度"];
 // 新規の高難度問題(data/added → bank の added)。AI が作成し公式ドキュメントで要点を確認したもので、独立した査読の前
 const ADDED_STATUS = "高難度の新規問題(AI 作成・AWS 公式ドキュメントで要点を確認 / 独立した査読の前。本番より難しいことは未校正)";
 
+// Keep root-cause highlight offsets aligned when reviewed prompt text is edited.
+function replacePrompt(q,from,to){
+  const start=q.prompt.indexOf(from);
+  if(start<0)throw Error("Reviewed prompt drift: "+q.id);
+  const end=start+from.length,delta=to.length-from.length;
+  const lines=q.lines.map(([a,b,...rest])=>[
+    a>=end?a+delta:a>start?start:a,
+    b>=end?b+delta:b>start?start+to.length:b,
+    ...rest
+  ]);
+  return {...q,prompt:q.prompt.replace(from,to),lines};
+}
 export const questions = [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
@@ -80,4 +92,10 @@ export const questions = [...BANK.flatMap(({ code, topics, q, sources, verified,
       ...(id === "SAP-C03-395" ? { verification: { status: "技術的な曖昧さを修正・独立査読前", date: "2026-12-08" } } : {}),
     };
   }),
-), ...makeQualityQuestions(BANK, areaOf)];
+), ...makeQualityQuestions(BANK, areaOf)].map(q=>{
+  // Clarify three reviewed SAP cases without changing IDs or answer positions.
+  if(q.id==="SAP-C03-001") return {...replacePrompt(q,"処理全体を停止させたい","Map Runを失敗させたい（判定後も進行中の子処理がしばらく継続することは許容する）"),explanation:q.explanation.replace("実行全体を失敗させられ","Map Runを失敗させられます（しきい値超過直後にすべての子処理を停止する保証はありません）。さらに")};
+  if(q.id==="SAP-C03-004") return {...q,explanation:q.explanation.replace("実行時間の上限もなく","Lambdaの15分のようなタスク実行時間制限はなく").replace("処理がない日は費用もかかりません","タスクを起動していない間のFargateコンピューティング料金を避けられます（ECRやS3などの料金は別途発生し得ます）")};
+  if(q.id==="SAP-C03-005") return {...replacePrompt(q,"注文確定の可用性を高めるとともに","業務上は注文の受付後に在庫引き当て等を非同期処理し、失敗時は注文状態を補償処理することが許容されています。注文受付の可用性を高めるとともに"),choices:q.choices.map(c=>c.correct?{...c,text:c.text.replace("注文確定時に","注文受付時に").replace("注文確定のイベント","注文受付のイベント")}:c),explanation:q.explanation.replace("注文確定の応答","注文受付の応答")+" なお、受付と確定を区別し、イベント発行失敗（PutEventsの部分失敗等）への再試行・必要な補償・冪等処理を設計します。"};
+  return q;
+});

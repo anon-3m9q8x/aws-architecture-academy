@@ -1,9 +1,10 @@
+import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209";
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js";
 import { dedicatedSets, dedicatedQuestions, legacyQuestions, MOCK_VERSION, mockSetStatus, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v4";
 import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from "./data/mock/audit.js?v=20261208v4";
-import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261208v4";
-import { reservedQuestions } from "./data/readiness-cases.js?v=20261208r";
+import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261209";
+import { reservedQuestions } from "./data/readiness-cases.js?v=20261209";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js";
@@ -72,13 +73,14 @@ function contentMeta(q) {
   const box = el("div", "content-meta");
   const id = String(q.id ?? "");
   box.append(el("span", "content-meta-h", "教材情報"), el("span", "", `ID ${id}`));
-  const v = q.verification;
+  const reviewed = TECHNICAL_REVIEWS[id];
+  const v = reviewed ? {status:"AIによる選択肢別の公式資料照合（独立査読前）",date:reviewed.date} : q.verification;
   const vText = v ? (typeof v === "string" ? v : [v.status, v.note || v.date].filter(Boolean).join(" · ")) : "未検証（AI作成・公式仕様との個別照合前）";
   box.append(el("span", `content-meta-status${v ? "" : " unverified"}`, `検証: ${vText}`));
   const codes = Object.keys(q.exams || {});
   box.append(el("span", "", codes.length ? `試験 ${codes.join(" / ")}` : isSvc(q) ? "サービス知識(試験外)" : "試験 —"));
-  const srcs = Array.isArray(q.sources) ? q.sources : q.sources ? [q.sources] : [];
-  srcs.slice(0, 3).forEach((src, i) => {
+  const srcs = reviewed ? reviewed.sources : Array.isArray(q.sources) ? q.sources : q.sources ? [q.sources] : q.source ? [q.source] : [];
+  srcs.slice(0, reviewed ? srcs.length : 3).forEach((src, i) => {
     const url = typeof src === "string" ? src : src?.url;
     if (!url || !/^https?:\/\//.test(url)) return;
     const a = el("a", "", typeof src === "object" && src.title ? `${src.title} ↗` : `出典${srcs.length > 1 ? i + 1 : ""} ↗`);
@@ -87,6 +89,7 @@ function contentMeta(q) {
     a.rel = "noopener noreferrer";
     box.append(a);
   });
+  if (reviewed) box.append(el("p","",reviewed.note));
   const rep = el("a", "content-report", "誤りを報告 ↗");
   rep.href = `${REPORT_BASE}?template=content-error.yml&title=${encodeURIComponent("[誤情報] " + id)}&content_id=${encodeURIComponent(id)}`;
   rep.target = "_blank";
@@ -1314,6 +1317,8 @@ function feedback(q) {
       else why.append(el("span", "why-label", "なぜ間違い"), linkify(choice.explanation, el("span", "why-body")));
     } else why.hidden = true;
     row.append(why);
+    const evidenceNote=TECHNICAL_REVIEWS[q.id]?.optionNotes[i];
+    if(evidenceNote)row.append(el("p","why-text","公式資料との照合："+evidenceNote));
     if (!choice.correct) {
       const miss = missedReqs(q, choice, reqs);
       if (miss.length) {
@@ -2349,7 +2354,16 @@ function renderValidationExport(box,history) {
   field("ランダム匿名コード（同じ資格の報告には同一コードを使用）",candidate);
   const actual=selectField("実試験の結果（自己申告）",[["unknown","未報告"],["not-taken","未受験"],["passed","合格"],["failed","不合格"]]);
   const prep=selectField("受験に向けた学習方法（自己申告）",[["unknown","未報告"],["only-site","このサイトのみで試験対策"],["other-materials","その他教材・学習サービスも利用"]]);
-  const official=el("input");official.type="number";official.min="0";official.max="100";official.step="any";official.placeholder="未受験・不明は空欄";field("AWS公式模試の実測正答率（任意、%）",official);
+  const formChoice=selectField("公式教材と比較するサイト初回模試",[["all","比較対象を選択"],...eligible.map(r=>[String(r.set),"第"+r.set+"回のみ"])]);
+  const officialKind=selectField("AWS公式教材の受験結果（任意）",[["none","未受験・未報告"],["exam-percent","公式模試・正答率（%表示がある場合のみ）"],["exam-scaled","公式模試・尺度スコア（数値表示がある場合のみ）"],["exam-pass","公式模試・合否のみ"],["questions-percent","公式20問セット・正答率（模試とは別集計）"]]);
+  const official=el("input");official.type="number";official.step="any";official.placeholder="成績に表示された数値";field("正答率または尺度スコア（換算しない）",official);
+  const officialPass=selectField("公式模試の合否（合否のみの場合）",[["unknown","未報告"],["passed","合格"],["failed","不合格"]]);
+  const officialOrder=selectField("公式教材の受験時期",[["unknown","不明"],["before","サイト初回模試より前"],["after","サイト初回模試より後"]]);
+  const officialDays=el("input");officialDays.type="number";officialDays.min="0";officialDays.max="365";officialDays.step="1";field("両教材の受験間隔（日、同日なら0）",officialDays);
+  const officialFirst=el("input");officialFirst.type="checkbox";field("同じ試験コードの公式教材を初回・時間制限内に受験した",officialFirst);
+  const officialStudy=el("input");officialStudy.type="checkbox";field("両教材の受験間に追加学習・解説閲覧を行っていない",officialStudy);
+  const officialLink=el("a","source-link","AWS公式試験対策・模試 ↗");officialLink.href="https://aws.amazon.com/certification/certification-prep/";officialLink.target="_blank";officialLink.rel="noopener noreferrer";panel.append(officialLink);
+  const updateKind=()=>{const k=officialKind.value;official.disabled=!["exam-percent","exam-scaled","questions-percent"].includes(k);official.max=k==="exam-scaled"?"1000":"100";official.min=k==="exam-scaled"?"100":"0";officialPass.disabled=k!=="exam-pass";[formChoice,officialOrder,officialDays,officialFirst,officialStudy].forEach(x=>x.disabled=k==="none");};officialKind.addEventListener("change",updateKind);updateKind();
   const after=el("input");after.type="checkbox";field("実試験は、出力する初回模試すべての受験後に受けた",after);
   const consent=el("input");consent.type="checkbox";field("上記の匿名化した検証用データを端末へ出力することに同意する",consent);
   const message=el("p","score-note");message.setAttribute("role","status");
@@ -2357,7 +2371,8 @@ function renderValidationExport(box,history) {
   consent.addEventListener("change",()=>{download.disabled=!consent.checked;});
   download.addEventListener("click",()=>{
    try{
-    const payload=makeExport(candidate.value.trim(),eligible,{actual:actual.value,prep:prep.value,officialPracticePercent:official.value===""?null:official.valueAsNumber,afterMocks:after.checked},consent.checked);
+    if(officialKind.value!=="none"&&formChoice.value==="all"&&eligible.length>1)throw Error("公式模試と比較する初回記録を1回選んでください。");
+    const payload=makeExport(candidate.value.trim(),eligible,{actual:actual.value,prep:prep.value,officialPracticePercent:null,officialBenchmark:officialKind.value==="none"?null:{kind:officialKind.value,value:officialKind.value==="exam-pass"?officialPass.value:official.valueAsNumber,form:formChoice.value==="all"?null:Number(formChoice.value),order:officialOrder.value,days:officialDays.value===""?null:officialDays.valueAsNumber,firstTimed:officialFirst.checked,noStudyBetween:officialStudy.checked},afterMocks:after.checked},consent.checked);
     try{localStorage.setItem(storageKey,payload.candidateId);}catch{}
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"})),a=el("a");a.href=url;a.download="academy-validation-"+payload.exam+"-v"+payload.version+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     message.textContent="JSONを作成しました。自動送信は行っていません。";
@@ -2406,7 +2421,7 @@ function renderReadiness() {
   quality.append(el("p","",audit.blueprint?"問題数・制限時間・分野配分・許容形式の照合済み（配点比率は総問題数へ按分）":"試験ガイド照合：確認が必要です。"));
   quality.append(el("p","muted","初回専用 "+audit.metric.n+"問／上級チャレンジ "+audit.challenge.n+"問。問題文中央値 "+audit.metric.medianPrompt+"文字／"+audit.challenge.medianPrompt+"文字、選択肢総文字数中央値 "+audit.metric.medianOptions+"文字／"+audit.challenge.medianOptions+"文字。"));
   quality.append(el("p","muted","独立ケース "+audit.strict+"問、判断キー非重複の評価対象 "+(audit.roles.standalone+audit.roles["decision-core"])+"問、関連演習 "+audit.roles.related+"問。評価区分内の判断キー重複 "+audit.duplicateCoreKeys+"件・独立区分の同一シナリオ群重複 "+audit.duplicateStrictFamilies+"件。"));
-  quality.append(el("p","score-note","構造比較では難しいほど長いとは限りません。第三者技術査読：0/"+audit.metric.n+"問（提出記録なし）。初回受験者データ・本試験結果による難易度校正も未実施。合格確率は算出しません。AWSの出題形式の割合は非公開で、ANS/SCSの概要ページと詳細ガイドの形式表記には差があります。"));
+  quality.append(el("p","score-note","構造比較では難しいほど長いとは限りません。AIによる選択肢別の公式資料照合："+sets.flatMap(s=>s.questions).filter(q=>TECHNICAL_REVIEWS[q.id]).length+"/"+audit.metric.n+"問。第三者技術査読：0/"+audit.metric.n+"問（提出記録なし）。初回受験者データ・本試験結果による難易度校正も未実施。合格確率は算出しません。AWSの出題形式の割合は非公開で、ANS/SCSの概要ページと詳細ガイドの形式表記には差があります。"));
   const guide=el("a","source-link","AWS公式試験ガイド ↗");guide.href=ex.guide;guide.target="_blank";guide.rel="noopener noreferrer";quality.append(guide);full.append(quality);
   mini.append(el("h3","","専用・未見実務ケース診断"),el("p","",reserved.length+"問 / "+(reserved.length*3)+"分 · 通常問題集に含まれない独立ケース。全分野を1問ずつ評価します。"));
   mini.append(el("p","muted", reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
