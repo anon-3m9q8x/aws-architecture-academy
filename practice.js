@@ -8,7 +8,7 @@ import { reservedQuestions } from "./data/readiness-cases.js?v=20261209review2";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
-import { expertQuestions } from "./data/expert-questions.js?v=20261209f";
+import { expertQuestions } from "./data/expert-questions.js?v=20261209g";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
 import { BUILD } from "./data/build.js";
@@ -105,7 +105,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
-import { fillQx } from "./qx.js?v=20261209f";
+import { fillQx } from "./qx.js?v=20261209g";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)

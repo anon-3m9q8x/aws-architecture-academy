@@ -145,7 +145,7 @@ function remove(id) {
   persist();
   window.dispatchEvent(new CustomEvent("memo-change", { detail: { id, removed: true } }));
 }
-const titleOf = (n) => n.title.trim() || n.body.trim().split("\n")[0].replace(/^[ \u3000]*・ ?/, "").slice(0, 40) || "無題のメモ";
+const titleOf = (n) => n.title.trim() || n.body.trim().split("\n")[0].replace(/^([ \u3000]*・ ?)+/, "").slice(0, 40) || "無題のメモ";
 function when(t) {
   const d = new Date(t), now = new Date();
   const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -212,14 +212,17 @@ function editor(root, opt) {
       b.setAttribute("aria-pressed", String(on));
     });
     body.classList.toggle("mp-penning", !!k);
-    hint.textContent = k ? `${penName(k)}：文字をなぞると${k === "erase" ? "消えます" : "塗れます"}（同じボタンで終了）` : "色を選んでから、文字をなぞって塗ります";
+    hint.textContent = k === "pin" ? "📌 ピックアップしたい文字をなぞって選んでください（もう一度押すとやめる）" : k ? `${penName(k)}：文字をなぞると${k === "erase" ? "消えます" : "塗れます"}（同じボタンで終了）` : "色を選んでから、文字をなぞって塗ります";
     if (k) body.focus();
   }
   /* ピックアップ: 本文の好きな文字を選んで「📌」を押すと、本文の上の帯にいつでも出しておける(LINE のアナウンスのように)。
    * 帯を押すとその文字へ飛んで選択する。何も選ばずに押すと、カーソルのある行をピックアップする。 */
   const pinBtn = el("button", "mp-pinbtn", "📌 ピックアップ");
   pinBtn.type = "button";
-  pinBtn.title = "選んだ文字（選んでいなければカーソルの行）をピックアップして、上の帯からいつでも飛べるようにする";
+  pinBtn.title = "押してから文字をなぞると、その文字をピックアップして上の帯からいつでも飛べるようにする（もう一度押すとやめる）";
+  pinBtn.dataset.pen = "pin";
+  pinBtn.setAttribute("aria-pressed", "false");
+  pens.push(pinBtn);
   pinBtn.addEventListener("mousedown", (e) => e.preventDefault());
   const pinbar = el("div", "mp-pins");
   pinbar.hidden = true;
@@ -286,19 +289,18 @@ function editor(root, opt) {
     void wrap.offsetWidth;
     wrap.classList.add("mp-flash");
   }
+  // ボタンを押してから文字をなぞると、なぞり終えた時点でピックアップする(1回ピックアップしたら元に戻る)
   pinBtn.addEventListener("click", () => {
+    if (pen === "pin") return setPen(null);
+    setPen("pin");
+    if (body.selectionStart !== body.selectionEnd) addPin(); // 先に選んであればすぐピックアップ
+  });
+  function addPin() {
     let a = Math.min(body.selectionStart, body.selectionEnd), b = Math.max(body.selectionStart, body.selectionEnd);
-    if (a === b) {
-      // 選んでいなければカーソルのある行(行頭の「・ 」は除く)
-      a = body.value.lastIndexOf("\n", a - 1) + 1;
-      const e = body.value.indexOf("\n", b);
-      b = e < 0 ? body.value.length : e;
-      const m = body.value.slice(a, b).match(/^[ \u3000]*・ /);
-      if (m) a += m[0].length;
-    }
+    setPen(null);
     while (a < b && /\s/.test(body.value[a])) a++;
     while (b > a && /\s/.test(body.value[b - 1])) b--;
-    if (a >= b) return alert("ピックアップしたい文字を選んでから押してください。");
+    if (a >= b) return;
     const id = ensure();
     if (!id) return;
     const n = find(id);
@@ -312,7 +314,8 @@ function editor(root, opt) {
     }
     drawPins();
     body.focus();
-  });
+    body.setSelectionRange(b, b);
+  }
   const wrap = el("div", "mp-bodywrap");
   const hl = el("div", "mp-hl");
   hl.setAttribute("aria-hidden", "true");
@@ -357,7 +360,7 @@ function editor(root, opt) {
   }
   body.addEventListener("scroll", () => (hl.scrollTop = body.scrollTop));
   // 道具を選んでいるときは、なぞり終えた(選択を確定した)時点で塗る
-  const paintSel = () => pen && body.selectionStart !== body.selectionEnd && applyMark(pen === "erase" ? null : pen);
+  const paintSel = () => pen && body.selectionStart !== body.selectionEnd && (pen === "pin" ? addPin() : applyMark(pen === "erase" ? null : pen));
   body.addEventListener("pointerup", () => setTimeout(paintSel, 0));
   body.addEventListener("keyup", (e) => e.key === "Shift" && paintSel()); // Shift + 矢印キーで選んだとき
   // スマホ: 選択のつまみを動かし終えたら塗る
