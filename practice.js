@@ -10,6 +10,9 @@ import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./d
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { expertQuestions } from "./data/expert-questions.js?v=20261209e";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
+import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
+import { BUILD } from "./data/build.js";
+import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
 const compositeQuestions = [];
 {
@@ -25,7 +28,8 @@ const compositeQuestions = [];
 }
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termify } from "./glossary.js?v=20261208g";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261209operations";
+import { relatedOperationIds } from "./data/aws-operation-terms.js";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
 const retired = (e) => { if (!e?.retire) return false; const d = new Date(); return e.retire < `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -72,7 +76,7 @@ const REPORT_BASE = "https://github.com/anon-3m9q8x/aws-architecture-academy/iss
 function contentMeta(q) {
   const box = el("div", "content-meta");
   const id = String(q.id ?? "");
-  box.append(el("span", "content-meta-h", "教材情報"), el("span", "", `ID ${id}`));
+  box.append(el("span", "content-meta-h", "教材情報"), el("code", "question-number", questionNumber(id)));
   const reviewed = TECHNICAL_REVIEWS[id];
   const v = reviewed ? {status:"AIによる選択肢別の公式資料照合（独立査読前）",date:reviewed.date} : q.verification;
   const vText = v ? (typeof v === "string" ? v : [v.status, v.note || v.date].filter(Boolean).join(" · ")) : "未検証（AI作成・公式仕様との個別照合前）";
@@ -100,8 +104,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261207y";
-import { fillQx } from "./qx.js?v=20261209e";
+import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209lookup";
+import { fillQx } from "./qx.js?v=20261209lookup";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -112,6 +116,10 @@ document
 // 上級チャレンジ(試験より難しい問題)も別枠として同じ仕組みで出題する
 const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions, ...compositeQuestions];
 const questionMap = new Map([...allQuestions, ...reservedQuestions, ...legacyQuestions, ...dedicatedQuestions].map((q) => [q.id, q]));
+const otherQuestionRoutes = new Map([
+  ...BUILD.map((q) => [normalizeQuestionNumber(q.id), `build/${q.id}`]),
+  ...LAB_QUESTIONS.map((q) => [normalizeQuestionNumber(q.id), `command-lab/${q.id}`]),
+]);
 let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / composite = 複合演習
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
@@ -1226,6 +1234,18 @@ function missedReqs(q, choice, reqs) {
 }
 // Amazon Bedrock Agents は現在 Agents Classic に名称が変わり、新規の申し込みを受け付けていない
 const BEDROCK_AGENTS = /Bedrock Agents|Bedrock のエージェント|Bedrock エージェント|Agents for Amazon Bedrock/;
+function appendOperationDetails(box, q) {
+  const text = [q.prompt, q.explanation, ...(q.slots || []), ...(q.reasons || []),
+    ...q.choices.flatMap(({ text, explanation }) => [text, explanation])].join("\n");
+  const ids = new Set(relatedOperationIds(q.id));
+  for (const { id } of findTerms(text)) if (termById.get(id)?.words) ids.add(id);
+  if (!ids.size) return;
+  const section = el("section", "question-operations");
+  const links = el("div");
+  for (const id of ids) links.append(termButton(id, termById.get(id).term));
+  section.append(el("h4", "", "AWS 操作・設定の詳細解説"), links);
+  box.append(section);
+}
 function feedback(q) {
   const s = cur();
   const box = $("quiz-feedback");
@@ -1242,6 +1262,7 @@ function feedback(q) {
       card.append(el("strong","",slot),el("p","",`正解：${q.choices[right].text}`),el("p","",`あなたの回答：${user<0?"未回答":q.choices[user].text}`),el("p","",q.reasons[i]));
       box.append(card);
     });
+    appendOperationDetails(box, q);
     box.append(contentMeta(q));
     return;
   }
@@ -1369,6 +1390,7 @@ function feedback(q) {
     source.rel = "noopener noreferrer";
     foot.append(source);
   }
+  appendOperationDetails(box, q);
   box.append(foot, contentMeta(q));
 }
 function syncButtons() {
@@ -1430,6 +1452,7 @@ function renderStructured(q,s) {
 }
 function render() {
   const q = session[position];
+  $("quiz-question-number").textContent = questionNumber(q.id);
   const s = cur();
   s.visited = true;
   if (!finished) recordExposure([q]);
@@ -1595,26 +1618,21 @@ function jumpMissing() {
   lastJump = t;
   goTo(t);
 }
-$("quiz-start").addEventListener("click", () => {
-  if (readPaused()?.readiness) { window.dispatchEvent(new CustomEvent("toast",{detail:"中断中の専用・初回診断を先に再開または破棄してください。"})); return; }
-  const candidates = pool();
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-  }
-  // まだ解いたことのない問題を先に出す(同じグループ内はランダム)
+function beginPractice(candidates, { mode, label, planDay = null, lookup = false }) {
   prevResults = new Map(latest());
-  candidates.sort((a, b) => Number(prevResults.has(a.id)) - Number(prevResults.has(b.id)));
-  session = $("quiz-limit").value === "real" ? pickReal(candidates, realCount()) : candidates.slice(0, Number($("quiz-limit").value));
-  if (!session.length) return;
+  if (!lookup) candidates.sort((a, b) => Number(prevResults.has(a.id)) - Number(prevResults.has(b.id)));
+  const selected = lookup ? candidates : mode === "mock" ? pickReal(candidates, realCount()) : candidates.slice(0, Number($("quiz-limit").value));
+  if (!selected.length) return;
+  session = selected;
+  sessionLookup = lookup;
   sessionReadiness = null;
   finalizedMock = false;
-  sessionLabel = presetIds ? $("preset-label").textContent : [$("quiz-cert").selectedOptions[0]?.textContent.replace(/ · .*$/, ""), $("quiz-domain").value !== "all" ? $("quiz-domain").selectedOptions[0]?.textContent.replace(/ · .*$/, "") : ""].filter(Boolean).join(" / ");
+  sessionLabel = label;
   states = session.map((q) => ({ sel: new Set(), submitted: false, correct: false, visited: false, first: !prevResults.has(q.id) }));
-  sessionMode = $("quiz-limit").value === "real" ? "mock" : "study";
+  sessionMode = mode;
   deferredMock = sessionMode === "mock";
   mockDeadline = sessionMode === "mock" ? Date.now() + realMinutes() * 60000 : null;
-  sessionPlanDay = presetIds ? presetPlanDay : null;
+  sessionPlanDay = planDay;
   position = 0;
   maxVisited = -1;
   sessionId++;
@@ -1624,11 +1642,68 @@ $("quiz-start").addEventListener("click", () => {
   $("practice-setup").hidden = true;
   $("quiz-result").hidden = true;
   $("quiz-workspace").hidden = false;
+  $("quiz-pause").hidden = lookup;
   document.body.classList.add("in-quiz");
   render();
   startTimer();
   $("quiz-prompt").setAttribute("tabindex", "-1");
   $("quiz-prompt").focus();
+}
+$("quiz-start").addEventListener("click", () => {
+  if (readPaused()?.readiness) { window.dispatchEvent(new CustomEvent("toast",{detail:"中断中の専用・初回診断を先に再開または破棄してください。"})); return; }
+  const candidates = pool();
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const label = presetIds ? $("preset-label").textContent : [$("quiz-cert").selectedOptions[0]?.textContent.replace(/ · .*$/, ""), $("quiz-domain").value !== "all" ? $("quiz-domain").selectedOptions[0]?.textContent.replace(/ · .*$/, "") : ""].filter(Boolean).join(" / ");
+  beginPractice(candidates, { mode: $("quiz-limit").value === "real" ? "mock" : "study", label, planDay: presetIds ? presetPlanDay : null });
+});
+
+$("question-lookup").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("question-number-input");
+  const button = event.currentTarget.querySelector("button");
+  const status = $("question-lookup-status");
+  const value = input.value;
+  const number = normalizeQuestionNumber(value);
+  status.textContent = "";
+  const route = otherQuestionRoutes.get(number);
+  if (route) {
+    location.hash = route;
+    return;
+  }
+  const find = () => questionMap.get(number) || [...questionMap.values()].find((q) => q.id.toUpperCase() === number);
+  let question = find();
+  const compositeExam = /^([A-Z]{3}-C\d{2})-EXP-\d+$/.exec(number)?.[1];
+  if (!question && compositeExam && COMPOSITE_COUNTS[compositeExam] && !compositeLoaded.has(compositeExam)) {
+    button.disabled = true;
+    status.textContent = "問題を読み込んでいます…";
+    try {
+      addComposite(await loadComposite(compositeExam));
+      question = find();
+    } catch {
+      status.textContent = "問題を読み込めませんでした。時間をおいて再度お試しください。";
+      return;
+    } finally {
+      button.disabled = false;
+    }
+    if (input.value !== value || document.body.dataset.route !== "practice" || $("practice-setup").hidden) {
+      status.textContent = "";
+      return;
+    }
+  }
+  if (!question) {
+    status.textContent = "その番号の問題が見つかりません。問題番号を確認してください。";
+    return;
+  }
+  if (readPaused()?.readiness) {
+    status.textContent = "中断中の専用模試・初回診断を再開するか、終了してから問題を開いてください。";
+    return;
+  }
+  status.textContent = "";
+  input.value = questionNumber(question.id);
+  beginPractice([question], { mode: "study", label: questionNumber(question.id), lookup: true });
 });
 $("answer-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -1665,6 +1740,7 @@ $("answer-form").addEventListener("submit", (event) => {
 });
 let setupDirty = false;
 let sessionMode = "study"; // 演習モード: study = 学習 / mock = 模擬(実試験と同じ問題数)
+let sessionLookup = false; // 番号検索で開いた1問は、別の中断セッションに触れない。
 /* ---------- 本番形式(実試験と同じ問題数)の制限時間 ---------- */
 // 本番の試験時間から数える。止める機能はない(一時中断しても時間は進み、0 になると自動で採点する)
 let mockDeadline = null, timerId = 0;
@@ -1705,6 +1781,7 @@ function startTimer() {
 function settings() {
   stopTimer();
   $("quiz-workspace").hidden = true;
+  $("quiz-pause").hidden = false;
   $("quiz-result").hidden = true;
   $("practice-setup").hidden = false;
   document.body.classList.remove("in-quiz");
@@ -1713,6 +1790,7 @@ function settings() {
   results = [];
   finished = false;
   sessionReadiness = null;
+  sessionLookup = false;
   deferredMock = false;
   finalizedMock = false;
   if (setupDirty) {
@@ -1734,7 +1812,7 @@ function readPaused() {
   return p;
 }
 function savePaused() {
-  if (!session.length || finished) return false;
+  if (!session.length || finished || sessionLookup) return false;
   store.set(PAUSE_KEY, {
     at: new Date().toISOString(),
     label: sessionLabel,
@@ -1780,6 +1858,7 @@ function resumePaused() {
   $("practice-setup").hidden = true;
   $("quiz-result").hidden = true;
   $("quiz-workspace").hidden = false;
+  $("quiz-pause").hidden = false;
   document.body.classList.add("in-quiz");
   // 未回答の問題から再開する
   if (states[position]?.submitted) {
@@ -2027,7 +2106,7 @@ $("quiz-exit").addEventListener("click", () => {
   saveLast();
   lastIdx = 0;
   // 「終了」は中断の保存をしない(自動保存された分も消す)
-  if (store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
+  if (!sessionLookup && store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   settings();
   renderPaused();
   renderLast();
@@ -2070,7 +2149,7 @@ function showResult() {
   stopTimer();
   finalizeDeferred();
   if (sessionMode === "mock" && !privateReadiness()) saveMock();
-  if (store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
+  if (!sessionLookup && store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   saveLast();
   lastIdx = 0;
   renderLast();
@@ -2124,7 +2203,7 @@ function showResult() {
     btn.type = "button";
     btn.append(
       el("span", "mark", s.submitted ? (s.correct ? "✓" : "×") : "—"),
-      el("span", "q", `${String(i + 1).padStart(2, "0")}. ${q.prompt}`),
+      el("span", "q", `${String(i + 1).padStart(2, "0")}. ${questionNumber(q.id)} · ${q.prompt}`),
       isSvc(q)
         ? el("span", "sum-tag", `サービス知識 · ${q.domain} · ${DIFFICULTY[q.difficulty]}`)
         : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
@@ -2146,7 +2225,7 @@ function showResult() {
   back.addEventListener("click", settings);
   actions.append(back);
   const wrongIds = session.filter((q, i) => states[i].submitted && !states[i].correct).map((q) => q.id);
-  if (wrongIds.length && !privateReadiness()) {
+  if (wrongIds.length && !privateReadiness() && !sessionLookup) {
     const review = el("button", "", `間違えた${wrongIds.length}問をもう一度`);
     review.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: wrongIds, label: "前回間違えた問題" } }));

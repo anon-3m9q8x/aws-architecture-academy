@@ -1,5 +1,6 @@
 // サービス構築問題: サービスを配置し、線でつないで構成を組み立てる。採点後に模範解答をアニメーションで確認。
 import { BUILD } from "./data/build.js";
+import { questionNumber } from "./data/question-number.js";
 import { PATTERNS } from "./data/sap-patterns.js";
 import { SOURCE_LIST } from "./data/build-refs.js";
 import { byId, metaOf, linkDetail } from "./services.js";
@@ -78,6 +79,7 @@ function renderList() {
     a.href = `#build/${pb.id}`;
     const top = el("div", "bd-card-top");
     top.append(el("span", `bd-lv lv-${pb.level}`, pb.level), ...(pb.mode === "fix" ? [el("span", "bd-lv lv-fix", "障害対応")] : []), el("span", "bd-dom", pb.domain), el("span", "bd-st", r?.ok ? "✓ 正解" : r ? `挑戦 ${r.tries} 回` : "未挑戦"));
+    top.append(el("code", "question-number", questionNumber(pb.id)));
     const icons = el("div", "bd-icons");
     pb.slots.forEach((sl) => {
       const sv = byId.get(sl.any[0]);
@@ -131,9 +133,11 @@ function openProblem(pb) {
   const reqs = el("ul", "bd-reqs");
   pb.reqs.forEach((r) => reqs.append(el("li", "", r)));
   brief.append(bt, el("h1", "", pb.title));
+  const scenario = el("div", "question-scenario");
+  scenario.append(el("code", "question-number question-number-caption", questionNumber(pb.id)), el("p", pb.mode === "fix" ? "" : "bd-scn", pb.scenario));
   if (pb.mode === "fix") {
     const tk = el("div", "bd-ticket");
-    tk.append(el("b", "", "障害チケット"), el("p", "", pb.scenario));
+    tk.append(el("b", "", "障害チケット"), scenario);
     brief.append(tk);
     if (pb.log?.length) {
       const lg = el("pre", "bd-log");
@@ -141,7 +145,7 @@ function openProblem(pb) {
       brief.append(el("h3", "", "観測・証跡(模擬)"), lg);
     }
     brief.append(el("p", "muted bd-fixnote", "キャンバスには現在の(問題のある)構成が置かれています。足りないものを追加し、原因になっているものは外してください。"));
-  } else brief.append(el("p", "bd-scn", pb.scenario));
+  } else brief.append(scenario);
   brief.append(el("h3", "", pb.mode === "fix" ? "修復後に満たすこと" : "満たすべき要件"), reqs);
   if (pb.exam) brief.append(el("p", "bd-exam", `${pb.exam}${pb.wa ? "  ·  Well-Architected: " + pb.wa : ""}`));
   if (pb.pattern?.length || pb.src) {

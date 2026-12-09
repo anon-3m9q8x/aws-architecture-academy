@@ -5,9 +5,10 @@
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
 import DATA from "./data/glossary-data.js?v=20261208g";
 import MARKS from "./data/glossary-marks.js?v=20261208g";
+import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js";
 import { byId as svcById } from "./services.js";
 
-export const TERMS = DATA.filter((t) => t && t.id && t.term && t.body);
+export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
 export const termById = new Map(TERMS.map((t) => [t.id, t]));
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -128,7 +129,7 @@ export function openTerm(id, push = true) {
     back.type = "button";
     head.append(back);
   }
-  head.append(el("span", "term-kind", "詳細解説"), el("span", "term-cat", t.cat || "用語"));
+  head.append(el("span", "term-kind", "詳細解説"), el("span", "term-cat", t.kind || t.cat || "用語"));
   const x = el("button", "term-x", "×");
   x.type = "button";
   x.setAttribute("aria-label", "閉じる");
@@ -137,6 +138,17 @@ export function openTerm(id, push = true) {
   dlg.append(head, el("h2", "term-title", t.term));
   if (t.aliases?.length) dlg.append(el("p", "term-alias", `別の表記：${t.aliases.join("・")}`));
   dlg.append(el("p", "term-short", t.short || ""));
+  if (t.words?.length) {
+    const section = el("div", "term-sec");
+    const words = el("dl", "term-operation-words");
+    for (const [word, meaning] of t.words) {
+      const name = el("dt");
+      name.append(el("code", "", word));
+      words.append(name, el("dd", "", meaning));
+    }
+    section.append(el("h3", "", "単語ごとの意味"), words);
+    dlg.append(section);
+  }
   const seen = new Set([t.id]);
   const mk = MARKS[t.id] || {};
   if (mk.body || mk.exam || mk.example || mk.warn) {
@@ -170,7 +182,21 @@ export function openTerm(id, push = true) {
     dlg.append(d);
   }
   sec("AWS での使われ方", t.example, "example");
+  if (t.config) {
+    const section = el("div", "term-sec");
+    const example = el("pre", "term-operation-example");
+    example.append(el("code", "", JSON.stringify(t.config, null, 2)));
+    section.append(el("h3", "", "設定例（抜粋）"), example);
+    dlg.append(section);
+  }
   sec("試験のポイント", t.exam, "exam");
+  if (t.source) {
+    const source = el("a", "term-svc", "AWS 公式ドキュメント ↗");
+    source.href = t.source;
+    source.target = "_blank";
+    source.rel = "noopener noreferrer";
+    dlg.append(source);
+  }
   const svcs = (t.services || []).filter((s) => svcById.has(s));
   const users = TERMS.filter((u) => u.id !== t.id && (u.parts || []).includes(t.id));
   if (svcs.length || users.length) {
@@ -207,7 +233,7 @@ document.addEventListener("click", (e) => {
 }, true);
 
 /* ---------- 図鑑の「詳細解説」タブ ---------- */
-const CAT_ORDER = ["生成AI", "機械学習", "ネットワーク", "セキュリティ", "可用性・信頼性", "データ・分析", "開発・運用", "アーキテクチャ", "ビジネス・ガバナンス"];
+const CAT_ORDER = ["生成AI", "機械学習", "ネットワーク", "セキュリティ", "可用性・信頼性", "データ・分析", "開発・運用", "AWS 操作・設定", "アーキテクチャ", "ビジネス・ガバナンス"];
 let gq = "", gcat = "all";
 export function renderGlossary(box) {
   box.replaceChildren();

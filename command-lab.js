@@ -2,6 +2,7 @@
 // 入力はすべて文字列として扱い、HTML として描画しない(textContent のみ)。eval やシェルの実行は行わない。
 // シミュレーションはブラウザの中だけで完結し、AWS の実環境へは通信しない。
 import { LAB_QUESTIONS, labById, CATEGORY, MODE, LEVEL, EXAM_TAGS, iamEnv, readPolicies, searchText } from "./data/command-lab/index.js";
+import { questionNumber } from "./data/question-number.js";
 import { gradePolicy, gradeChoice, gradeGoals, gradeTemplate, lineDiff, STATUS, DECISION_LABEL } from "./lab-engine/grade.js";
 import { deployTemplate, RESOURCE_SPECS } from "./lab-engine/cfn.js";
 import { ROADMAP } from "./data/command-lab/roadmap.js";
@@ -289,6 +290,7 @@ function card(q, i) {
   const top = el("div", "bd-card-top");
   top.append(el("span", `cl-cat c-${q.category}`, CATEGORY[q.category].icon), chip(MODE[q.mode].label, `m-${q.mode}`), el("span", "cl-lv", stars(q.level)), el("span", "bd-st", STATE_LABEL[STATE(q.id)] + (progress.items[q.id]?.review ? " · 復習" : "")));
   const tags = el("div", "cl-tags");
+  tags.append(el("code", "question-number", questionNumber(q.id)));
   q.examTags.forEach((t) => tags.append(chip(t, "tag")));
   a.append(top, el("h3", "", q.title), el("p", "", q.scenario), tags);
   return a;
@@ -314,7 +316,7 @@ function renderProblem(q) {
   if (next) nav.append(link("次の問題 ›", `#command-lab/${next.id}`, "cl-pn"));
   const title = el("div", "cl-title");
   const meta = el("div", "cl-meta");
-  meta.append(el("span", `cl-cat c-${q.category}`, CATEGORY[q.category].icon), chip(CATEGORY[q.category].label, "cat"), chip(`${MODE[q.mode].label} · ${MODE[q.mode].note}`, `m-${q.mode}`), chip(`レベル ${q.level} ${stars(q.level)}`, "lv"), ...q.examTags.map((t) => chip(t, "tag")), el("code", "cl-id", q.id));
+  meta.append(el("span", `cl-cat c-${q.category}`, CATEGORY[q.category].icon), chip(CATEGORY[q.category].label, "cat"), chip(`${MODE[q.mode].label} · ${MODE[q.mode].note}`, `m-${q.mode}`), chip(`レベル ${q.level} ${stars(q.level)}`, "lv"), ...q.examTags.map((t) => chip(t, "tag")));
   title.append(meta, el("h1", "", q.title));
   const reviewBtn = button(r.review ? "★ 復習に登録済み" : "☆ 復習に追加", "cl-review", () => { const x = rec(q.id); x.review = !x.review; saveProgress(); reviewBtn.textContent = x.review ? "★ 復習に登録済み" : "☆ 復習に追加"; reviewBtn.setAttribute("aria-pressed", String(x.review)); });
   reviewBtn.setAttribute("aria-pressed", String(r.review));
@@ -375,7 +377,9 @@ function renderBrief() {
   const p = cur.panes.brief;
   const det = el("details", "cl-scn");
   det.open = true;
-  det.append(el("summary", "", "シナリオ"), el("p", "", q.scenario));
+  const scenario = el("div", "question-scenario");
+  scenario.append(el("code", "cl-id question-number question-number-caption", questionNumber(q.id)), el("p", "", q.scenario));
+  det.append(el("summary", "", "シナリオ"), scenario);
   const envSec = section("初期環境", list(q.environment));
   const reqs = el("ul", "cl-checklist");
   (q.requirements || []).forEach((t) => { const li = el("li"); li.append(el("span", "cl-box", "□"), el("span", "", t)); reqs.append(li); });
