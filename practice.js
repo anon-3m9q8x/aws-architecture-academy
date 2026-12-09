@@ -1645,10 +1645,10 @@ function jumpMissing() {
   lastJump = t;
   goTo(t);
 }
-function beginPractice(candidates, { mode, label, planDay = null, lookup = false }) {
+function beginPractice(candidates, { mode, label, planDay = null, lookup = false, count = null }) {
   prevResults = new Map(latest());
   if (!lookup) candidates.sort((a, b) => Number(prevResults.has(a.id)) - Number(prevResults.has(b.id)));
-  const selected = lookup ? candidates : mode === "mock" ? pickReal(candidates, realCount()) : candidates.slice(0, Number($("quiz-limit").value));
+  const selected = lookup ? candidates : mode === "mock" ? pickReal(candidates, realCount()) : candidates.slice(0, count ?? Number($("quiz-limit").value));
   if (!selected.length) return;
   session = selected;
   sessionLookup = lookup;
@@ -1677,9 +1677,6 @@ function beginPractice(candidates, { mode, label, planDay = null, lookup = false
   $("quiz-prompt").focus();
 }
 $("quiz-start").addEventListener("click", () => {
-  if (question.kind==="reserved" && question.id.includes("-MOCK-V4-01-") && ["DEA","MLA"].includes(question.certification) && !exposed().has(question.id)) {
-    status.textContent="未受験の初回専用問題です。初回本番形式から受験してください。";return;
-  }
   if (readPaused()?.readiness) { window.dispatchEvent(new CustomEvent("toast",{detail:"中断中の専用・初回診断を先に再開または破棄してください。"})); return; }
   const candidates = pool();
   for (let i = candidates.length - 1; i > 0; i--) {
@@ -1726,6 +1723,9 @@ $("question-lookup").addEventListener("submit", async (event) => {
   if (!question) {
     status.textContent = "その番号の問題が見つかりません。問題番号を確認してください。";
     return;
+  }
+  if (question.kind==="reserved" && question.id.includes("-MOCK-V4-01-") && ["DEA","MLA"].includes(question.certification) && !exposed().has(question.id)) {
+    status.textContent="未受験の初回専用問題です。初回本番形式から受験してください。";return;
   }
   if (readPaused()?.readiness) {
     status.textContent = "中断中の専用模試・初回診断を再開するか、終了してから問題を開いてください。";
@@ -2552,6 +2552,8 @@ function renderReadiness() {
   mini.append(el("p","muted", !reserved.length?"":reserveReady?"初回のみ利用可能。短い診断なので合否の判定には使用しません。":"出題済み：初回専用セットは再受験できません。"));
   const go2=el("button","primary","専用診断を開始");go2.type="button";go2.disabled=blocked||!reserveReady||!reserved.length;go2.addEventListener("click",()=>startReadiness("reserved"));mini.append(go2);
   cards.append(full,mini);box.append(cards);
+  const specialist=specialistQuestions.filter(q=>q.exams[rdCode]);
+  if(specialist.length){const panel=el("div","rd-card");panel.append(el("h3","","専門実務演習（ログ・設定・設計）"),el("p","muted",specialist.length+"問 · 初回専用模試とは別の反復可能な問題。公式資料候補と解説付・難度未校正。"));const b=el("button","primary","専門実務演習を開始");b.type="button";b.disabled=blocked;b.addEventListener("click",()=>{if(readPaused()||!$("quiz-workspace").hidden)return;beginPractice(shuffle(specialist),{mode:"study",label:rdCode+" · 専門実務演習",count:specialist.length});});panel.append(b);box.append(panel);}
   if(blocked) box.append(el("p","score-note","中断中の演習を先に再開・終了してください。診断の開始で既存の中断データを上書きしません。"));
   box.append(el("h3","","受験準備の目安（参考）"));
   const clean=history.filter(r=>isCurrentDedicated(r)&&r.type==="dedicated-first"&&!r.priorRelated&&r.slices);
