@@ -102,6 +102,15 @@ test('encyclopedia: browser displays every service and separates blue/green comp
       assert.equal(await page.locator('.ex-beginner').evaluate(n=>n.previousElementSibling?.querySelector('h3')?.textContent),'公式ドキュメントでの位置づけ',s.id);
       if(s.foundation) assert.equal(await page.locator('#sec-anim').count(),0,s.id);
     }
+    await page.evaluate(()=>location.hash='#services/s3');
+    await page.waitForFunction(()=>document.querySelector('.ex-hero h1')?.textContent.includes('S3'));
+    await page.locator('#sec-kinds .kind-item').filter({hasText:'Transfer Acceleration / マルチパートアップロード'}).click();
+    const transfer = page.locator('.kind-dialog[open]');
+    assert.ok(await transfer.isVisible());
+    const transferText = await transfer.innerText();
+    for(const phrase of ['250 MB','東京リージョン','米国リージョン','両方の併用','100 MB','アップロード・ダウンロード','転送経路の改善','転送方法の改善','失敗したパートだけ再送','効果が小さい場合']) assert.ok(transferText.includes(phrase),phrase);
+    await transfer.getByRole('button',{name:'閉じる'}).click();
+    assert.equal(await transfer.count(),0);
     await page.setViewportSize({width:320,height:800});
     await page.evaluate(()=>location.hash='#services/learning');
     await page.waitForSelector('.ex-learning-overview');

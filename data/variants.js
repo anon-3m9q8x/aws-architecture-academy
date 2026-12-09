@@ -7,7 +7,7 @@
 // 追加・書き換えたら node tools/check-variants.mjs で形式を検査する。
 import { PART as P01 } from "./variants/part-01.js";
 import { PART as P02 } from "./variants/part-02.js";
-import { PART as P03 } from "./variants/part-03.js";
+import { PART as P03 } from "./variants/part-03.js?v=20261209s3transfer";
 import { PART as P04 } from "./variants/part-04.js";
 import { PART as P05 } from "./variants/part-05.js";
 import { PART as P06 } from "./variants/part-06.js";
