@@ -1,6 +1,7 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261208g";
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
+import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
 import { ArchPlayer } from "./arch-player.js?v=20261130l";
@@ -27,7 +28,7 @@ let scenes = [];
   if (bar) new ResizeObserver(setH).observe(bar);
 }
 let player = null;
-let mode = "list"; // list | patterns | compare | scenes
+let mode = "list"; // list | learning | patterns | compare | scenes | terms
 let cat = "all";
 let query = "";
 const host = $("services");
@@ -47,7 +48,7 @@ const ht = el("div");
 ht.append(el("h1", "sr-only", "サービス図鑑"));
 const modeSeg = el("div", "seg ex-mode");
 modeSeg.setAttribute("role", "tablist");
-for (const [v, t] of [["list", "サービス一覧"], ["compare", `類似・関連サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `詳細解説 ${TERMS.length}`]]) {
+for (const [v, t] of [["list", "サービス一覧"], ["learning", "推奨学習順"], ["compare", `類似・関連サービス比較 ${COMPARE.length}`], ["patterns", `設計パターン ${PATTERNS.length}`], ["scenes", "連携シナリオ"], ["terms", `詳細解説 ${TERMS.length}`]]) {
   // 末尾の件数は <small> に分けて、数字だけ大きく見せられるようにする
   const [, lab, num] = t.match(/^(.*?)(?: (\d+))?$/);
   const b = el("button", "seg-btn", lab);
@@ -67,7 +68,7 @@ const chips = el("div", "ex-cats");
 chips.setAttribute("role", "group");
 chips.setAttribute("aria-label", "カテゴリ");
 const catCount = Object.fromEntries(CATS.map(([c]) => [c, SERVICES.filter((s) => s.cat === c).length]));
-[["all", "すべて", serviceCount], ...CATS.filter(([c]) => catCount[c]).map(([c, col]) => [c, c, catCount[c], col])].forEach(([v, t, n, col]) => {
+[["all", "すべて", SERVICES.length], ["foundation", "AWS基礎知識", SERVICES.filter(s=>s.foundation).length, "gray"], ...CATS.filter(([c]) => catCount[c]).map(([c, col]) => [c, c, catCount[c], col])].forEach(([v, t, n, col]) => {
   const b = el("button", "ex-cat");
   b.type = "button";
   b.dataset.v = v;
@@ -84,6 +85,14 @@ const sceneGrid = el("div", "ex-scenes");
 const patGrid = el("div", "ex-patterns");
 const cmpGrid = el("div", "cmp-grid");
 const glossGrid = el("div", "gl-view");
+const learningGrid = el("div", "ex-learning");
+const intro = el("div", "ex-learning-intro");
+const introText = el("div");
+introText.append(el("h2", "", "学習を補助するサービス図鑑"), el("p", "", "初めてならAWSの基礎知識から、次に主要サービスへ。資格演習や構築問題で分からない項目が出たときは辞書として活用してください。すべてのサービスの暗記は必要ありません。"));
+const guideLink = el("a", "button", "推奨学習順を見る →");
+guideLink.href = "#services/learning";
+intro.append(introText, guideLink);
+
 // メモのバックアップ(旧・学習ノートの機能)
 const backup = el("details", "panel memo-backup");
 {
@@ -117,8 +126,8 @@ const backup = el("details", "panel memo-backup");
 }
 // 見出し・切替・検索・件数は1枚のノート紙(ex-top)にまとめ、カードはその下の机に並べる
 const topSheet = el("section", "ex-top");
-topSheet.append(head, tools, countLine);
-view.append(topSheet, grid, cmpGrid, patGrid, sceneGrid, glossGrid, backup);
+topSheet.append(head, intro, tools, countLine);
+view.append(topSheet, grid, learningGrid, cmpGrid, patGrid, sceneGrid, glossGrid, backup);
 const detail = el("div", "ex-detail");
 host.replaceChildren(view, detail);
 
@@ -129,7 +138,7 @@ function card(s) {
   const a = el("a", `ex-card c-${s.color}`);
   a.href = `#services/${s.id}`;
   const top = el("div", "ex-card-top");
-  top.append(glyph(s), el("span", "ex-card-cat", s.cat));
+  top.append(glyph(s), el("span", "ex-card-cat", s.foundation ? "AWS基礎知識 · 概念" : s.cat));
   if (memo.isDone(s.id)) top.append(el("span", "ex-done", "✓ 学習済み"));
   else if (memo.get(s.id)) top.append(el("span", "ex-done memo", "✎ メモ"));
   a.append(top, el("h3", "", s.name), el("p", "", s.purpose || s.summary));
@@ -138,19 +147,72 @@ function card(s) {
   const foot = el("span", "ex-card-foot");
   foot.append("連携 ", el("b", "", String(n)), " 件");
   if (np) foot.append("  ·  設計パターン ", el("b", "", String(np)));
-  foot.append("  ·  ▶ アニメーション");
+  if (s.foundation) { foot.replaceChildren("基礎概念 · 関連項目へ"); }
+  else foot.append("  ·  ▶ アニメーション");
   a.append(foot);
   return a;
 }
+function renderLearning() {
+  const core = LEARNING_STAGES.filter(st=>st.core);
+  const coreIds = core.flatMap(st=>st.ids);
+  const completed = coreIds.filter(id=>memo.isDone(id)).length;
+  const nextId = coreIds.find(id=>!memo.isDone(id));
+  const overview = el("div", "ex-box ex-learning-overview");
+  overview.append(el("h2", "", "基本ルート（まずここから）"), el("p", "", "以下は理解の前提を考慮した推奨順であり、資格ごとの公式カリキュラムではありません。既に理解している項目は飛ばせます。各解説を読み、アニメーションや演習で確かめてから「学習済みにする」を押してください。"));
+  const progress = el("progress", "ex-learning-progress");
+  progress.max = coreIds.length; progress.value = completed;
+  progress.setAttribute("aria-label", "基本ルートの学習済み項目");
+  overview.append(el("b", "", `基本ルート ${completed} / ${coreIds.length} 項目 学習済み`), progress);
+  if (nextId) {
+    const start = el("a", "button", `次の未学習：${byId.get(nextId).name} →`);
+    start.href = "#services/"+nextId; overview.append(start);
+  } else overview.append(el("p", "", "基本ルートを完了しました。資格演習や発展項目に進みましょう。"));
+  const fragment = document.createDocumentFragment();
+  fragment.append(overview);
+  let extendedHeading = false;
+  for (const [i, st] of LEARNING_STAGES.entries()) {
+    if (!st.core && !extendedHeading) {
+      extendedHeading = true;
+      const h = el("div", "ex-learning-extra");
+      h.append(el("h2", "", "目的別の発展ルート（必要に応じて）"), el("p", "muted", "基本ルートの後は、資格の出題範囲や業務に合わせて関連分野を参照してください。"));
+      fragment.append(h);
+    }
+    const group = el("details", "ex-learning-stage");
+    group.open = st.core && (st.ids.includes(nextId) || (!nextId && i === 0));
+    const title = el("summary", "ex-learning-summary");
+    const n = st.ids.filter(id=>memo.isDone(id)).length;
+    title.append(el("span", "ex-learning-number", st.core ? `STEP ${i+1}` : "発展"), el("strong", "", st.title), el("small", "", `${n}/${st.ids.length} 学習済み`));
+    group.append(title, el("p", "ex-learning-objective", st.objective));
+    const items = el("ol", "ex-learning-items");
+    for (const id of st.ids) {
+      const svc=byId.get(id);
+      const li=el("li");
+      const a=el("a", "ex-learning-item");
+      a.href="#services/"+id;
+      a.append(el("span", "ex-learning-index", String(LEARNING_POSITION.get(id)+1).padStart(2,"0")), glyph(svc), el("span", "ex-learning-name", svc.name), el("span", "ex-learning-status", memo.isDone(id) ? "✓ 学習済み" : svc.foundation ? "基礎知識" : "未学習"));
+      li.append(a);items.append(li);
+    }
+    group.append(items); fragment.append(group);
+  }
+  learningGrid.replaceChildren(fragment);
+}
+
 function renderList() {
   modeSeg.querySelectorAll(".seg-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === mode)));
   modeSlide();
+  intro.hidden = mode !== "list";
   tools.hidden = mode !== "list";
+  learningGrid.hidden = mode !== "learning";
   grid.hidden = mode !== "list";
   sceneGrid.hidden = mode !== "scenes";
   patGrid.hidden = mode !== "patterns";
   cmpGrid.hidden = mode !== "compare";
   glossGrid.hidden = mode !== "terms";
+  if (mode === "learning") {
+    countLine.textContent = `図鑑の全${LEARNING_ORDER.length}項目を理解の順番に整理しています。基本ルート＋目的別の発展ルートです。`;
+    renderLearning();
+    return;
+  }
   if (mode === "terms") {
     countLine.textContent = `詳細解説：問題文や解説に出てくる専門用語 ${TERMS.length} 語。クリックすると、画面の前面に詳しい解説・構成する用語・関係するサービスを表示します。演習中も、点線の付いた用語をクリックすると同じ詳細解説が開きます。`;
     if (!glossGrid.childElementCount) renderGlossary(glossGrid);
@@ -171,7 +233,7 @@ function renderList() {
   chips.querySelectorAll(".ex-cat").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === cat)));
   catSlide();
   const q = query.trim().toLowerCase();
-  const list = SERVICES.filter((s) => (cat === "all" || s.cat === cat) && (!q || [s.name, s.full, s.cat, s.purpose, s.summary, s.useCases, ...(s.features || []), ...(s.cues?.words || []), ...s.variants.map((v) => v[0])].join(" ").toLowerCase().includes(q)));
+  const list = SERVICES.filter((s) => (cat === "all" || (cat === "foundation" ? s.foundation : s.cat === cat)) && (!q || [s.name, s.full, s.abbr, s.cat, s.foundation ? "AWS基礎知識" : "", s.purpose, s.summary, s.useCases, ...(s.features || []), ...(s.cues?.words || []), ...s.variants.map((v) => v[0])].join(" ").toLowerCase().includes(q)));
   // 件数は「サービス」の数で表示(一般概念は別に数える)。ワークスペースの表示と揃える
   const nSvc = list.filter((s) => s.cat !== "一般概念").length, nGen = list.length - nSvc;
   countLine.textContent = list.length
@@ -179,14 +241,17 @@ function renderList() {
     : "0 件 — キーワードやカテゴリを変えてみてください。";
   // 件数の数字だけ <b> で囲む(文言は数字と固定文のみ)
   countLine.innerHTML = countLine.textContent.replace(/\d+/g, "<b>$&</b>");
-  grid.replaceChildren(...list.map(card));
+  const ordered = [...list.filter(s=>s.foundation).sort((a,b)=>LEARNING_POSITION.get(a.id)-LEARNING_POSITION.get(b.id)), ...list.filter(s=>!s.foundation)];
+  grid.replaceChildren(...ordered.map(card));
 }
 modeSeg.addEventListener("click", (e) => {
   const b = e.target.closest(".seg-btn");
   if (!b) return;
   mode = b.dataset.v;
   store.set("aaa.ex.mode", mode);
-  renderList();
+  if (mode === "learning") { if (location.hash !== "#services/learning") location.hash = "#services/learning"; else renderList(); }
+  else if (location.hash === "#services/learning") location.hash = "#services";
+  else renderList();
 });
 chips.addEventListener("click", (e) => {
   const b = e.target.closest(".ex-cat");
@@ -198,12 +263,14 @@ search.addEventListener("input", () => {
   query = search.value;
   renderList();
 });
-mode = ["scenes", "patterns", "compare", "terms"].includes(store.get("aaa.ex.mode", "list")) ? store.get("aaa.ex.mode", "list") : "list";
+mode = ["scenes", "patterns", "compare", "terms", "learning"].includes(store.get("aaa.ex.mode", "list")) ? store.get("aaa.ex.mode", "list") : "list";
 window.addEventListener("explorer-search", (e) => {
   mode = "list";
   cat = "all";
   query = search.value = e.detail || "";
-  renderList();
+  store.set("aaa.ex.mode", mode);
+  if (location.hash === "#services/learning") location.hash = "#services";
+  else renderList();
 });
 
 function renderScenes() {
@@ -466,7 +533,8 @@ function openDetail(s) {
   player = null;
   view.hidden = true;
   detail.hidden = false;
-  const idx = SERVICES.indexOf(s);
+  const idx = LEARNING_POSITION.get(s.id);
+  const learningStage = LEARNING_STAGES.find(st=>st.ids.includes(s.id));
   const back = el("a", "ex-back", "← サービス図鑑へ戻る");
   back.href = "#services";
   // 見出し
@@ -474,7 +542,7 @@ function openDetail(s) {
   const hl = el("div", "ex-hero-main");
   hl.append(glyph(s, true));
   const ttl = el("div");
-  ttl.append(el("p", "eyebrow", s.cat), el("h1", "", s.name), el("p", "ex-full", s.full));
+  ttl.append(el("p", "eyebrow", s.foundation ? "AWS基礎知識 · 一般概念" : s.cat), el("h1", "", s.name), el("p", "ex-full", s.full));
   hl.append(ttl);
   const sum = el("p", "ex-sum", s.summary);
   const links = el("div", "ex-hero-links");
@@ -498,7 +566,9 @@ function openDetail(s) {
     paintDone();
   });
   links.append(done);
-  hero.append(hl, sum, links);
+  const learningLink = el("a", "ex-learning-position", `推奨学習順 ${idx+1}/${LEARNING_ORDER.length} · ${learningStage?.title || ""} →`);
+  learningLink.href = "#services/learning";
+  hero.append(hl, sum, learningLink, links);
   // セクションの切り替えタブ(スクロール位置と連動してスライド)
   const tabs = el("nav", "ex-tabs");
   tabs.setAttribute("aria-label", "このページの内容");
@@ -508,7 +578,7 @@ function openDetail(s) {
   const exts = extOf(s.id);
   const labSet = labsFor(s.id);
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
-  const secs = [["about", "解説"], ["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -612,6 +682,35 @@ function openDetail(s) {
     grid2.append(notice);
   }
   grid2.append(def);
+  const beginner = el("div", "ex-box wide ex-beginner");
+  beginner.append(el("h3", "", "初学者向け：イメージで理解する"), el("p", "ex-beginner-example", s.example), el("p", "muted ex-beginner-note", "イメージをつかむための比喩・利用例です。正確な仕様や制限は上の公式解説・公式資料を確認してください。"));
+  grid2.append(beginner);
+  if (s.foundation) {
+    if (["region","az","resource-scope","subnet","multi-az"].includes(s.id)) {
+      const illustration = el("div", "ex-box wide ex-foundation-illustration");
+      illustration.append(el("h3", "", "構成イメージ：リージョンとAZ、VPC、サブネット"));
+      const region = el("div", "ex-geo-region");
+      region.append(el("strong", "", "リージョン（例：東京）"));
+      const azs = el("div", "ex-geo-azs");
+      for (const name of ["AZ A", "AZ B"]) {
+        const zone = el("div", "ex-geo-az");
+        zone.append(el("b", "", name), el("span", "ex-geo-subnet", "同じVPCのサブネット ①"), el("span", "ex-geo-subnet", "同じVPCのサブネット ②"));
+        azs.append(zone);
+      }
+      region.append(el("span", "ex-geo-vpc", "1つのVPCが複数AZにまたがる（青い区画）"), azs); illustration.append(region, el("p", "muted", "簡略図：AZはVPCに属する設備ではなく、VPCが複数AZにまたがります。各サブネットは1つのAZに配置されます。図は2つのAZを抜粋。"));
+      grid2.append(illustration);
+    }
+    const related = el("div", "ex-box wide");
+    related.append(el("h3", "", "次に理解したい関連項目"));
+    const row = el("div", "ex-foundation-links");
+    for (const id of s.related) {
+      const other = byId.get(id);
+      if (!other) continue;
+      const a = el("a", "button ghost", other.name + " →");
+      a.href = "#services/"+id; row.append(a);
+    }
+    related.append(row); grid2.append(related);
+  }
   // 現場での使われ方: なぜ必要か・実際の運用での使われ方・運用の注意(data/practice)
   const pr = PRACTICE[s.id];
   if (pr) {
@@ -909,14 +1008,14 @@ function openDetail(s) {
 
   // 前後のサービス
   const pn = el("nav", "ex-pn");
-  for (const [o, t] of [[SERVICES[idx - 1], "←"], [SERVICES[idx + 1], "→"]]) {
+  for (const [o, t] of [[byId.get(LEARNING_ORDER[idx - 1]), "←"], [byId.get(LEARNING_ORDER[idx + 1]), "→"]]) {
     if (!o) { pn.append(el("span")); continue; }
     const a = el("a", "ex-pn-a");
     a.href = `#services/${o.id}`;
-    a.append(el("small", "", t === "←" ? "前のサービス" : "次のサービス"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
+    a.append(el("small", "", t === "←" ? "推奨順：前の項目" : "推奨順：次の項目"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...[back, hero, tabs, secB, secA, secL, secK, secS, secC, secD, secM, trust, pn].filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, hero, tabs, secB, secM, trust, pn] : [back, hero, tabs, secB, secA, secL, secK, secS, secC, secD, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -926,7 +1025,7 @@ function openDetail(s) {
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = [secB, secA, secL, secK, secS, secC, secD, secM].filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secA, secL, secK, secS, secC, secD, secM]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
@@ -1095,6 +1194,13 @@ function route(id) {
     requestAnimationFrame(() => { modeSlide(true); catSlide(true); });
     return;
   }
+  if (id === "learning") {
+    mode = "learning";
+    store.set("aaa.ex.mode", mode);
+    route("");
+    $("page-label").textContent = "サービス図鑑 / 推奨学習順";
+    return;
+  }
   if (id.startsWith("term:")) {
     // 用語集を開いて、その用語の解説を表示する
     mode = "terms";
@@ -1130,7 +1236,7 @@ window.addEventListener("route-change", (e) => {
     return;
   }
   // 解説ページ(サービス・設計パターン・比較・シナリオ)ではサイドバーを閉じ、一覧では開く
-  autoSidebar(!!id);
+  autoSidebar(!!id && id !== "learning");
   if (id === lastId) return;
   lastId = id;
   route(id);

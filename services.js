@@ -15,6 +15,8 @@ import { COMPARE } from "./data/compare-groups.js";
 import { RELATION_TYPES } from "./data/comparison-review.js";
 import { REVIEW_PAIRS } from "./data/comparison-additions.js";
 import { SERVICE_NOTICES } from "./data/service-review-notes.js";
+import { FOUNDATIONS } from "./data/foundations.js?v=20261209learning";
+import { BEGINNER_EXAMPLES } from "./data/beginner-examples.js?v=20261209learning";
 const EXTRA_ALL = { ...EXTRA, ...EXTRA_SAP, ...EXTRA_2026 };
 
 // 図鑑のカテゴリ(表示順)と色
@@ -31,7 +33,7 @@ const CAT_FIX = {
   grafana: "一般概念", internet: "一般概念", user: "一般概念", onprem: "一般概念",
 };
 const ABBR = {
-  bluegreen: "B/G",
+  bluegreen: "B/G", region: "REG", az: "AZ", "edge-location": "EDGE", subnet: "SUB", cidr: "CIDR", "route-table": "RT", "security-group": "SG", "network-acl": "ACL", "rto-rpo": "DR", "aws-account": "ACC", "multi-az": "M-AZ", "multi-region": "M-RG",
   ec2: "EC2", asg: "ASG", lambda: "λ", ecs: "ECS", s3: "S3", backup: "BKP", rds: "RDS", aurora: "AUR", dynamodb: "DDB", elasticache: "EC$",
   vpc: "VPC", alb: "ALB", cloudfront: "CF", route53: "R53", apigw: "API", tgw: "TGW", dx: "DX", vpn: "VPN", vpce: "EP", sqs: "SQS", sns: "SNS",
   eventbridge: "EB", stepfn: "SFN", iam: "IAM", kms: "KMS", waf: "WAF", cognito: "ID", orgs: "ORG", cloudwatch: "CW", cloudtrail: "CT", config: "CFG",
@@ -58,10 +60,12 @@ for (const nb of notebook.services) {
 for (const [id, x] of Object.entries(EXTRA_ALL)) {
   SERVICES.push({ id, name: x.n, full: x.f, doc: x.d, summary: x.s, cat: x.c === "IoT・エンドユーザー" ? "IoT" : x.c, purpose: x.p, features: x.ft || [], useCases: x.u, tip: x.t, note: false });
 }
+SERVICES.push(...FOUNDATIONS);
 const order = new Map(CATS.map(([c], i) => [c, i]));
 SERVICES.sort((a, b) => (order.get(a.cat) ?? 99) - (order.get(b.cat) ?? 99) || a.name.localeCompare(b.name, "ja"));
 export const byId = new Map(SERVICES.map((s) => [s.id, s]));
 SERVICES.forEach((s) => {
+  s.example = s.example || BEGINNER_EXAMPLES[s.id] || "";
   s.notice = SERVICE_NOTICES[s.id] || null;
   s.color = CAT_COLOR[s.cat] || "gray";
   s.abbr = ABBR[s.id] || (s.name.replace(/^(Amazon |AWS )/, "").match(/[A-Z0-9]/g) || [s.name.slice(0, 2)]).join("").slice(0, 3) || s.name.slice(0, 2);

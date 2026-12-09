@@ -6,7 +6,7 @@ const {resolve, extname, sep} = require('node:path');
 const key = c => [c.a,c.b].sort().join('|');
 
 test('encyclopedia: all existing pair decisions, complete records and valid bidirectional comparison links', async () => {
-  const {SERVICES, byId, compsOf, groupsOf, COMPARE, extOf} = await import('../services.js');
+  const {SERVICES, byId, compsOf, groupsOf, COMPARE, extOf, serviceCount} = await import('../services.js');
   const {notebook} = await import('../data/notebook.js');
   const {SIMILAR_PAIRS} = await import('../data/similar.js');
   const {RELATION_TYPES} = await import('../data/comparison-review.js');
@@ -15,6 +15,27 @@ test('encyclopedia: all existing pair decisions, complete records and valid bidi
   assert.deepEqual(new Set(Object.keys(RELATION_TYPES)), new Set(original.map(key)));
   assert.equal(new Set(REVIEW_PAIRS.map(key)).size, REVIEW_PAIRS.length);
   assert.equal(SERVICES.length, byId.size);
+  const {FOUNDATIONS} = await import('../data/foundations.js');
+  assert.ok(FOUNDATIONS.length >= 25);
+  assert.equal(serviceCount,SERVICES.filter(s=>s.cat!=='一般概念').length);
+  for (const s of FOUNDATIONS) {
+    assert.equal(byId.get(s.id)?.foundation,true,s.id);
+    assert.equal(s.cat,'一般概念',s.id);
+    assert.match(s.doc,/^https:\/\/(?:docs\.)?aws\.amazon\.com\//,s.id);
+    assert.ok(s.related.length && s.related.every(id=>byId.has(id)),s.id);
+  }
+  const {BEGINNER_EXAMPLES} = await import('../data/beginner-examples.js');
+  for (const s of SERVICES) {
+    assert.ok(s.example?.length>=30,s.id+' beginner explanation');
+    if(!s.foundation) assert.equal(s.example, BEGINNER_EXAMPLES[s.id],s.id);
+  }
+  assert.equal(new Set(SERVICES.map(s=>s.example)).size,SERVICES.length);
+  const {LEARNING_STAGES,LEARNING_ORDER,LEARNING_POSITION} = await import('../data/encyclopedia-learning.js');
+  assert.equal(LEARNING_ORDER.length,SERVICES.length);
+  assert.deepEqual(new Set(LEARNING_ORDER),new Set(byId.keys()));
+  assert.equal(LEARNING_STAGES.filter(s=>s.core).length,7);
+  assert.ok(LEARNING_STAGES.some(s=>!s.core));
+  for(const [a,b] of [['region','az'],['az','subnet'],['vpc','subnet'],['iam','iam-role'],['ec2','asg'],['s3','cloudfront'],['rto-rpo','dr-strategies'],['ecr','ecs']]) assert.ok(LEARNING_POSITION.get(a)<LEARNING_POSITION.get(b),a+' before '+b);
   for(const s of SERVICES) {
     for(const f of ['id','name','summary','purpose','tip']) assert.ok(s[f], s.id+' '+f);
     if (s.cat !== '一般概念') assert.match(s.doc,/^https:\/\//,s.id);
@@ -77,7 +98,37 @@ test('encyclopedia: browser displays every service and separates blue/green comp
       await page.evaluate(id=>location.hash='#services/'+id,s.id);
       await page.waitForFunction(name=>document.querySelector('.ex-hero h1')?.textContent===name,s.name);
       assert.ok(await page.locator('#sec-about').isVisible(),s.id);
+      assert.equal(await page.locator('.ex-beginner-example').textContent(),s.example,s.id);
+      assert.equal(await page.locator('.ex-beginner').evaluate(n=>n.previousElementSibling?.querySelector('h3')?.textContent),'公式ドキュメントでの位置づけ',s.id);
+      if(s.foundation) assert.equal(await page.locator('#sec-anim').count(),0,s.id);
     }
+    await page.setViewportSize({width:320,height:800});
+    await page.evaluate(()=>location.hash='#services/learning');
+    await page.waitForSelector('.ex-learning-overview');
+    assert.equal(await page.locator('.ex-learning-item').count(),SERVICES.length);
+    assert.match(await page.locator('.ex-learning-overview').innerText(),/基本ルート 0 \/ /);
+    const first = page.locator('.ex-learning-overview a');
+    assert.equal(await first.getAttribute('href'),'#services/cloud-basics');
+    await first.click();
+    await page.waitForSelector('.ex-hero h1');
+    assert.equal(await page.locator('.ex-hero h1').innerText(),'クラウドコンピューティング');
+    await page.locator('.ex-done-btn').click();
+    assert.equal(await page.locator('.ex-done-btn').getAttribute('aria-pressed'),'true');
+    await page.locator('.ex-learning-position').click();
+    await page.waitForSelector('.ex-learning-overview');
+    assert.match(await page.locator('.ex-learning-overview').innerText(),/基本ルート 1 \/ /);
+    assert.equal(await first.getAttribute('href'),'#services/onprem');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'learning route mobile overflow');
+    await page.locator('[data-v="list"].seg-btn').click();
+    await page.waitForSelector('.ex-cats');
+    await page.locator('.ex-cat[data-v="foundation"]').click();
+    assert.equal(await page.locator('.ex-grid .ex-card').count(),SERVICES.filter(s=>s.foundation).length);
+    await page.locator('input[aria-label="サービスを検索"]').fill('リージョン');
+    assert.ok(await page.locator('.ex-grid a[href="#services/region"]').isVisible());
+    await page.locator('.ex-grid a[href="#services/region"]').click();
+    await page.waitForSelector('.ex-geo-region');
+    assert.equal(await page.locator('.ex-geo-az').count(),2);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'foundation detail mobile overflow');
     assert.deepEqual(errors,[]);
   } finally {
     await browser?.close();

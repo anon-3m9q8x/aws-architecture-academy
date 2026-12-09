@@ -35,7 +35,7 @@ const add = (t, id) => {
 };
 for (const [t, id] of ALIASES) add(t, id);
 for (const s of SERVICES) {
-  if (SKIP.has(s.id)) continue;
+  if (s.foundation || SKIP.has(s.id)) continue; // 基礎概念はサービス利用の集計・自動リンクに混ぜない
   const names = [s.name, s.full].filter(Boolean);
   for (const n of names) {
     const bare = strip(n);

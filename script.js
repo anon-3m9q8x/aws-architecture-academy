@@ -3,8 +3,8 @@
 import { SERVICES, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
 import "./practice.js?v=20261209d";
-import "./home.js?v=20261209review2";
-import "./explorer.js?v=20261208review";
+import "./home.js?v=20261209learning";
+import "./explorer.js?v=20261209learning";
 import "./command-lab.js?v=20261201k";
 import { refreshRec } from "./build.js?v=20261201k";
 import "./academy.js?v=20261205a";

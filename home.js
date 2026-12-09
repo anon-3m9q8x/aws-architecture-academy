@@ -4,7 +4,7 @@ import { store } from "./storage.js";
 import { notebook } from "./data/notebook.js";
 import { questions } from "./data/questions.js?v=20261209review2";
 import { BUILD } from "./data/build.js";
-import { serviceCount } from "./services.js";
+import { SERVICES, serviceCount } from "./services.js";
 import { memo } from "./memo.js";
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -114,11 +114,14 @@ function updateDashboard() {
     : [];
   const answered = new Set(attempts.map((a) => a.id));
   const solved = Object.values(build || {}).filter((r) => r && r.ok).length;
+  const rawViewed = readJson("aaa.ex.viewed", []);
+  const viewed = new Set(Array.isArray(rawViewed) ? rawViewed : []);
+  const actualServices = SERVICES.filter(s=>s.cat !== "一般概念");
   const tracks = [
-    ["連携を動きで見る、サービス図鑑", `${serviceCount} サービス・連携アニメーション`, Math.min(readJson("aaa.ex.viewed", []).length, serviceCount), serviceCount, "#services", "animation"],
+    ["連携を動きで見る、サービス図鑑", `${serviceCount} サービス・連携アニメーション`, actualServices.filter(s=>viewed.has(s.id)).length, serviceCount, "#services", "animation"],
     ["要件から組み立てる、構築問題", `${BUILD.length} 問・置いてつないで採点`, solved, BUILD.length, "#build", "notes"],
     ["問題で確かめる、資格問題演習", `${questions.length} 問・全 13 資格`, answered.size, questions.length, "#practice", "practice"],
-    ["学習済みにしたサービス", `図鑑でメモと学習済みを記録`, memo.doneCount(), serviceCount, "#services", "animation"],
+    ["学習済みにしたサービス", `図鑑でメモと学習済みを記録`, actualServices.filter(s=>memo.isDone(s.id)).length, serviceCount, "#services", "animation"],
   ];
   void sceneHistory;
   const box = $("learning-tracks");
