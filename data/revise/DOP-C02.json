@@ -690,5 +690,565 @@
    }
   },
   "src": []
+ },
+ "DOP-C02-226": {
+  "q": "ある企業では、外部の認証局で発行して AWS Certificate Manager（ACM）にインポートした SSL/TLS の証明書を ALB で使っていますが、担当者の異動で証明書の更新を忘れ、Web サイトが数時間アクセスできなくなる障害が発生しました。インポートした証明書は、ACM によるマネージド更新の対象外です。組織には約 50 のインポートした証明書があり、有効期限はそれぞれ異なります。チームは、有効期限が近づいた証明書を自動で検知し、有効期限の少なくとも 30 日前には担当のチームに通知が届くようにしたいと考えています。証明書ごとに個別の設定を追加する運用は避けたいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "AWS Config のマネージドルールの acm-certificate-expiration-check を daysToExpiration が既定の 14 のまま有効にし、NON_COMPLIANT への変更を EventBridge のルールで受け取って、Amazon SNS のトピックから担当のチームへ通知します。",
+   "aws.acm を送信元とする「ACM Certificate Renewal Action Required」のイベントに一致する EventBridge のルールを作成し、更新に対応が必要になった証明書の ARN を Amazon SNS のトピックから担当のチームへ通知します。",
+   "aws.acm を送信元とする「ACM Certificate Approaching Expiration」のイベントに一致する EventBridge のルールを作成し、既定で有効期限の 45 日前から毎日送られるイベントを Amazon SNS のトピックから担当のチームへ通知します。",
+   "aws.acm を送信元とする「ACM Certificate Expired」のイベントに一致する EventBridge のルールを作成し、イベントに含まれる証明書の ARN と有効期限の情報を Amazon SNS のトピックから担当のチームへ通知します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "ACM は、インポートした証明書を含むすべての証明書について、有効期限の 45 日前（既定。PutAccountConfiguration の DaysBeforeExpiry で変更可能）から毎日「ACM Certificate Approaching Expiration」のイベントを EventBridge に送ります。このイベントに一致するルールを 1 つ作って SNS のトピックをターゲットにすれば、約 50 の証明書に個別の設定をせずに、30 日前より早く通知を受け取れます。acm-certificate-expiration-check は有効な手段ですが、daysToExpiration が既定の 14 のままでは、非準拠になるのが 14 日前で要件の 30 日前に間に合いません。「ACM Certificate Renewal Action Required」は ACM が発行した証明書のマネージド更新で利用者の対応が必要なときのイベントで、更新の対象外であるインポートした証明書では発生しません。「ACM Certificate Expired」は期限が切れた後のイベントで、事前の通知になりません。",
+  "why": {
+   "0": {
+    "why": "daysToExpiration が既定の 14 のままだと、証明書が非準拠になるのは有効期限の 14 日前で、30 日前までに通知するという要件を満たせません。",
+    "mark": [
+     "daysToExpiration が既定の 14 のまま有効にし"
+    ]
+   },
+   "1": {
+    "why": "このイベントは ACM が発行した証明書のマネージド更新に利用者の対応が必要な場合に送られるもので、マネージド更新の対象外であるインポートした証明書の期限の接近は検知できません。",
+    "mark": [
+     "「ACM Certificate Renewal Action Required」のイベント"
+    ]
+   },
+   "3": {
+    "why": "このイベントは証明書の有効期限が切れた時点で送られるため、通知が届いたときにはすでに障害が起きており、事前の通知になりません。",
+    "mark": [
+     "「ACM Certificate Expired」のイベント"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/acm-certificate-expiration-check.html"
+  ]
+ },
+ "DOP-C02-203": {
+  "q": "ある企業では、新しいバージョンのデプロイの直後から、注文の API のエラー率が通常の 0.1% から 8% に上昇しました。デプロイには AWS CodeDeploy の EC2 のブルー/グリーンを使っており、トラフィックはすでにグリーンに切り替わっていますが、デプロイは元のインスタンス（ブルー）の終了を待っている段階で、ブルーはまだ稼働しています。同じ時間帯に、別のチームが AWS AppConfig で機能フラグの設定を段階的に展開している最中であることもわかりました。このサービスは 1 日に約 100 万件の注文を処理しており、どちらの変更が原因かはまだ判別できていません。原因の切り分けに時間をかけず、最も短い時間で利用者への影響を止めるための初動の組み合わせを選択してください。（2 つ選択）",
+  "o": [
+   "CodeDeploy で進行中のデプロイに対して自動ロールバックを有効にした StopDeployment を実行し、ロードバランサーのトラフィックをまだ稼働しているブルーのインスタンスへ戻して、グリーンのインスタンスを切り離します。",
+   "CodeDeploy で 1 つ前のリビジョンを指定した新しいブルー/グリーンのデプロイを作成し、置き換え用のインスタンスを新たにプロビジョニングしてアプリケーションをインストールした後に、トラフィックを切り替えます。",
+   "AppConfig で展開中のデプロイに対して StopDeployment を実行し、機能フラグの設定を展開の前のバージョンへロールバックさせて、すでに新しい設定を受け取っていたクライアントにも以前の設定を取得させます。",
+   "AppConfig で機能フラグを無効にした新しいホスト型の設定バージョンを作成し、AppConfig.Linear20PercentEvery6Minutes のデプロイ戦略を指定して、同じ環境に対する新しいデプロイとして開始します。",
+   "CloudWatch Logs Insights のクエリと X-Ray のトレースでエラーの発生箇所を分析し、デプロイと機能フラグのどちらが原因かを特定してから、原因と判明した側の変更だけを CodeDeploy または AppConfig で切り戻します。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "初動では原因の特定より影響の停止を優先し、エラーの発生と時刻が重なる直近の変更を、最も速い手段で切り戻します。変更は 2 つあり原因が判別できていないため、それぞれを担当する手段が必要です。CodeDeploy のブルー/グリーンでは、元のインスタンスが終了される前であれば、デプロイを停止してロールバックすることでトラフィックをブルーへ戻せます。AppConfig の展開中のデプロイは StopDeployment で停止すると ROLLED_BACK になり、設定が以前のバージョンに戻ります。1 つ前のリビジョンを新しいブルー/グリーンのデプロイとして流す方法は、インスタンスのプロビジョニングとインストールを待つ分だけ復旧が遅れます。機能フラグを無効にした設定を Linear20PercentEvery6Minutes で展開する方法は、全体に行き渡るまで約 30 分かかり、進行中のデプロイを止める操作の代わりになりません。原因を特定してから片方だけ切り戻す方法は、分析の間も 8% のエラーが続きます。",
+  "why": {
+   "1": {
+    "why": "稼働中のブルーへトラフィックを戻せば済む状況で、置き換え用のインスタンスの起動とインストールを待つことになり、復旧までの時間が長くなります。",
+    "mark": [
+     "置き換え用のインスタンスを新たにプロビジョニングしてアプリケーションをインストールした後に"
+    ]
+   },
+   "3": {
+    "why": "この戦略では 6 分ごとに 20% ずつ、全体への展開に約 30 分かかります。進行中の展開を止めて元に戻す操作に比べて、影響の停止が遅れます。",
+    "mark": [
+     "AppConfig.Linear20PercentEvery6Minutes のデプロイ戦略を指定して"
+    ]
+   },
+   "4": {
+    "why": "原因を特定するまで両方の変更が残るため、分析している間も利用者への影響が続き、最も短い時間で影響を止めるという要件に合いません。",
+    "mark": [
+     "デプロイと機能フラグのどちらが原因かを特定してから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html",
+   "https://docs.aws.amazon.com/appconfig/2019-10-09/APIReference/API_StopDeployment.html"
+  ]
+ },
+ "DOP-C02-166": {
+  "q": "ある企業の注文の API では、障害が発生すると、レイテンシー、5xx のエラー率、ALB のターゲットの異常の数、データベースの接続の数などの約 15 個の CloudWatch のアラームが同時に発報し、オンコールの担当者に数十件の通知が届いて、重要な情報が埋もれてしまっています。また、デプロイの直後の一時的なレイテンシーの上昇だけでも通知が届くことがあります。運用チームは、5xx のエラー率の上昇に加えて、レイテンシーの悪化かターゲットの異常のどちらかが起きているときだけ、1 件の通知を送りたいと考えています。個々のアラームの状態は、ダッシュボードで引き続き確認できるようにする必要があります。最も適切な方法はどれですか。",
+  "o": [
+   "15 個のアラームをすべて OR でつないだアラームルールを持つ CloudWatch の複合アラームを作成し、個別のアラームから Amazon SNS のアクションを外して、複合アラームの ALARM のアクションにだけ SNS のトピックを設定します。",
+   "ALARM(5xx) AND (ALARM(レイテンシー) OR ALARM(ターゲット異常)) のアラームルールを持つ CloudWatch の複合アラームを作成し、個別のアラームの Amazon SNS のアクションは残したまま、複合アラームにも同じトピックを設定します。",
+   "個別のアラームの通知先である Amazon SNS のトピックのサブスクリプションに、FilterPolicyScope を MessageBody にしたフィルターポリシーを設定し、NewStateValue が ALARM のメッセージだけをオンコールの担当者に配信します。",
+   "ALARM(5xx) AND (ALARM(レイテンシー) OR ALARM(ターゲット異常)) のアラームルールを持つ CloudWatch の複合アラームを作成し、個別のアラームから Amazon SNS のアクションを外して、複合アラームにだけトピックを設定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "CloudWatch の複合アラームは、ほかのアラームの状態を AND、OR、NOT で組み合わせたアラームルールを評価し、ルールが真になったときだけ ALARM になります。5xx のエラー率とレイテンシーまたはターゲットの異常を組み合わせたルールにすれば、レイテンシーだけの一時的な上昇では通知されません。さらに個別のアラームから SNS のアクションを外して複合アラームにだけ設定することで、通知は 1 件になります。個別のアラーム自体は残るので、状態はダッシュボードで確認できます。全アラームを OR でつなぐと、どれか 1 つが ALARM になるだけで通知され、デプロイ直後の誤報が残ります。個別のアラームのアクションを残すと、複合アラームの通知に加えて従来の数十件も届き続けます。SNS のフィルターポリシーはメッセージ 1 件ごとに判定するため、複数のアラームの状態を組み合わせた条件は表現できず、通知の件数も減りません。",
+  "why": {
+   "0": {
+    "why": "OR だけのルールでは 1 つのアラームが ALARM になるだけで通知されるため、レイテンシーの一時的な上昇だけでも通知が届く問題が残ります。",
+    "mark": [
+     "15 個のアラームをすべて OR でつないだアラームルール"
+    ]
+   },
+   "1": {
+    "why": "個別のアラームに通知のアクションが残っていると、複合アラームの 1 件に加えて従来どおり数十件の通知が届き、集約になりません。",
+    "mark": [
+     "個別のアラームの Amazon SNS のアクションは残したまま"
+    ]
+   },
+   "2": {
+    "why": "フィルターポリシーは 1 件のメッセージの内容だけで配信を判定するため、複数のアラームの状態がそろったときだけ通知するという条件を表現できず、ALARM の通知はすべて届きます。",
+    "mark": [
+     "NewStateValue が ALARM のメッセージだけをオンコールの担当者に配信します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html"
+  ]
+ },
+ "DOP-C02-231": {
+  "q": "ある企業は、AWS Security Hub CSPM で AWS Organizations の約 100 のアカウントの検出結果を委任管理者のアカウントに集約しています。開発用の OU のアカウントで発生する特定のコントロールの検出結果は、社内でリスクの受容が承認されていますが、毎回担当者が手作業で抑制しているため、1 日に数時間の作業が発生しています。監査のため、これらの検出結果は生成を止めずに、抑制した記録として残す必要があります。一方、本番のアカウントの決済のシステムのタグが付いたリソースに関する検出結果は、重大度を引き上げて優先的に対応したいと考えています。チームは、独自のコードを開発・保守せずに、検出結果を受信した時点で自動で処理したいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "委任管理者のアカウントで中央設定の設定ポリシーを作成して開発用の OU に関連付け、該当するコントロールを無効にします。本番の検出結果は、カスタムアクションを EventBridge のルールと Systems Manager Automation のランブックにつなぎ、担当者が選択した検出結果の重大度を更新します。",
+   "委任管理者のアカウントで EventBridge のルールを作成して「Security Hub Findings - Imported」のイベントを受け取り、ターゲットの Lambda 関数から BatchUpdateFindings を呼び出して、ワークフローのステータスと重大度を更新します。",
+   "委任管理者のアカウントの自動化ルールで、AwsAccountId と ComplianceSecurityControlId に一致する検出結果は Workflow.Status を SUPPRESSED に、ResourceTags に一致する検出結果は Severity.Label を CRITICAL に更新します。",
+   "CloudFormation StackSets のサービスマネージド型のアクセス許可で、AWS::SecurityHub::AutomationRule のリソースを各メンバーアカウントにデプロイし、アカウントごとの自動化ルールで検出結果の Workflow.Status と Severity.Label を受信時に更新します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Security Hub CSPM の自動化ルールは、管理者のアカウントで定義し、検出結果が作成・更新された時点で、AwsAccountId、ComplianceSecurityControlId、ResourceTags などの条件に一致するものへ、Workflow.Status や Severity.Label の更新を自動で適用します。開発用のアカウントの該当コントロールを SUPPRESSED にするルールと、決済のタグが付いた本番のリソースを CRITICAL にするルールを作れば、コードなしで両方の要件を満たせ、検出結果そのものは抑制の記録として残ります。設定ポリシーでコントロールを無効にすると検出結果が生成されなくなり、記録を残す要件に反するうえ、カスタムアクションは担当者が検出結果を選んで実行する手動の操作です。EventBridge と Lambda の構成は機能しますが、独自のコードの開発と保守が必要です。自動化ルールを作成できるのは管理者のアカウントだけで、メンバーアカウントには作成できません。",
+  "why": {
+   "0": {
+    "why": "コントロールを無効にすると検出結果が生成されなくなり、抑制した記録として残す要件に合いません。カスタムアクションも担当者が検出結果を選んで実行する手動の操作です。",
+    "mark": [
+     "該当するコントロールを無効にします",
+     "担当者が選択した検出結果の重大度を更新します"
+    ]
+   },
+   "1": {
+    "why": "処理そのものは実現できますが、Lambda 関数の開発と保守が必要になり、独自のコードを持たないという要件に合いません。",
+    "mark": [
+     "ターゲットの Lambda 関数から BatchUpdateFindings を呼び出して"
+    ]
+   },
+   "3": {
+    "why": "自動化ルールを作成・管理できるのは Security Hub CSPM の管理者のアカウントだけで、メンバーアカウントごとに作成することはできません。",
+    "mark": [
+     "各メンバーアカウントにデプロイし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html",
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html"
+  ]
+ },
+ "DOP-C02-139": {
+  "q": "ある企業では、約 500 の CloudWatch Logs のロググループの費用が毎月増え続けており、前年の 2 倍になっています。調査の結果、ロググループの多くで保持の期間が既定の「無期限」のままになっていることがわかりました。監査の要件では、ログは 1 年間保存する必要があり、それより古いログは不要です。また、1 日あたり約 500 GB のログの大半は、障害の際に Logs Insights で調査するだけで、メトリクスフィルターやサブスクリプションフィルターを使わないアプリケーションのデバッグのログです。チームは、ログを別のストレージへ複製せずに、保存と取り込みの両方の費用を下げたいと考えています。監査の要件を満たしつつ費用を削減するための対応の組み合わせを選択してください。（2 つ選択）",
+  "o": [
+   "デバッグのログを出力している既存のロググループに対して、ロググループのクラスを Standard から低頻度アクセス（Infrequent Access）へ変更する設定の更新を行い、ログストリームと過去のログを残したまま取り込みの料金を下げます。",
+   "デバッグのログ用に、ログクラスを低頻度アクセス（Infrequent Access）にしたロググループを新しく作成し、アプリケーションの出力先をそのロググループに切り替えて、以後のログを Standard より低い取り込みの料金で受け付けます。",
+   "CreateExportTask を毎日実行する EventBridge Scheduler のスケジュールを作成し、すべてのロググループのログを Amazon S3 のバケットへエクスポートして、ロググループの保持の期間は無期限のままにします。",
+   "デバッグのログのロググループにサブスクリプションフィルターを作成し、Amazon Data Firehose の配信ストリームを経由して Amazon S3 のバケットへ配信したうえで、ロググループのログクラスは Standard のままにします。",
+   "PutRetentionPolicy で各ロググループの retentionInDays を 365 に設定し、1 年を過ぎたログイベントを CloudWatch Logs に自動で削除させて、無期限に増え続けている保存の費用を抑えます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "費用は保存と取り込みの 2 つに分かれ、それぞれ別の対応が必要です。保存の費用は、PutRetentionPolicy で保持の期間を 365 日にすれば、1 年を過ぎたログイベントが自動で削除されて増加が止まり、監査の要件も満たします。取り込みの費用は、低頻度アクセスのログクラスを使うと Standard より低くなります。このクラスは Logs Insights のクエリは使えますが、メトリクスフィルターやサブスクリプションフィルターは使えないため、調査専用のデバッグのログに合います。ログクラスはロググループの作成時にだけ指定でき、後から変更できないので、新しいロググループを作って出力先を切り替えます。S3 へのエクスポートで保持を無期限のままにすると、保存の費用は減らずにデータが複製されます。Firehose で S3 に配信しても Standard の取り込みの料金は変わらず、配信の費用と複製が増えます。",
+  "why": {
+   "0": {
+    "why": "ログクラスはロググループの作成時にだけ指定でき、作成後に Standard から低頻度アクセスへ変更することはできません。",
+    "mark": [
+     "ロググループのクラスを Standard から低頻度アクセス（Infrequent Access）へ変更する設定の更新を行い"
+    ]
+   },
+   "2": {
+    "why": "保持の期間が無期限のままでは CloudWatch Logs の保存の費用が増え続け、S3 にも同じログが複製されるため、費用の削減にも複製しないという制約にも合いません。",
+    "mark": [
+     "ロググループの保持の期間は無期限のままにします"
+    ]
+   },
+   "3": {
+    "why": "Standard のままでは取り込みの料金が下がらず、Firehose の配信の費用と S3 への複製が加わるため、費用はむしろ増えます。",
+    "mark": [
+     "ロググループのログクラスは Standard のままにします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatchLogs/latest/APIReference/API_PutRetentionPolicy.html"
+  ]
+ },
+ "DOP-C02-197": {
+  "q": "ある企業は、災害対策の訓練で、大阪リージョンに AWS CloudFormation のスタックを作成して本番と同じ環境を構築しようとしましたが、約 200 のリソースのうちの 1 つの作成に失敗して CREATE_FAILED になり、スタックがロールバックされました。ロールバックで作成の途中のリソースがすべて削除されるため、どのリソースがなぜ失敗したのかの調査や、修正の後の再作成に毎回 1 時間以上かかっています。チームは、失敗した時点のリソースをスタックの管理下に保持したまま原因を調べたいと考えています。修正の後には、作成済みのリソースを作り直さずに、同じスタックで失敗したところから処理を再開する必要があります。最も適切な方法はどれですか。",
+  "o": [
+   "CreateStack の RollbackConfiguration にロールバックトリガーとして CloudWatch のアラームと MonitoringTimeInMinutes を指定してスタックを作成し、失敗の際にはアラームの状態とスタックのイベントから原因を確認して、テンプレートを修正します。",
+   "CreateStack の DisableRollback を true に指定してスタックを作成し、失敗の際には CREATE_FAILED のスタックに残ったリソースとスタックのイベントから原因を確認して、修正したテンプレートで同じスタックに対する UpdateStack を実行します。",
+   "テンプレートのすべてのリソースに DeletionPolicy 属性として Retain を指定してスタックを作成し、失敗の際にはロールバックの後に残ったリソースから原因を確認して、ROLLBACK_COMPLETE のスタックに対して UpdateStack を実行します。",
+   "CreateStack の EnableTerminationProtection を true に指定してスタックを作成し、失敗の際には CREATE_FAILED になった時点のリソースとスタックのイベントから原因を確認して、修正したテンプレートで UpdateStack を実行します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "スタックの失敗オプションで、プロビジョニングに成功したリソースを保持する設定（CreateStack の DisableRollback を true、または OnFailure を DO_NOTHING）にすると、作成に失敗してもロールバックされず、スタックは CREATE_FAILED のまま作成済みのリソースを保持します。この状態のスタックは、原因を調べた後に修正したテンプレートで更新するか再試行でき、成功済みのリソースは作り直されません。ロールバックトリガーは、アラームが ALARM になったときにロールバックを起こす機能で、ロールバックを止めるものではありません。DeletionPolicy の Retain はリソースを残せても、スタック自体は ROLLBACK_COMPLETE になり、この状態のスタックは削除しかできないため再開できません。終了保護は DeleteStack によるスタックの削除を防ぐ設定で、作成の失敗によるロールバックは止められません。",
+  "why": {
+   "0": {
+    "why": "ロールバックトリガーは、監視中にアラームが ALARM になるとロールバックを起こす機能です。失敗の際のロールバックを止めてリソースを保持する設定ではありません。",
+    "mark": [
+     "RollbackConfiguration にロールバックトリガーとして CloudWatch のアラームと MonitoringTimeInMinutes を指定して"
+    ]
+   },
+   "2": {
+    "why": "ROLLBACK_COMPLETE のスタックは削除しかできず、更新はできません。残ったリソースもスタックの管理から外れるため、同じスタックで再開できません。",
+    "mark": [
+     "ROLLBACK_COMPLETE のスタックに対して UpdateStack を実行します"
+    ]
+   },
+   "3": {
+    "why": "終了保護はスタックの削除の操作を防ぐ設定です。作成の失敗によるロールバックは通常どおり行われ、作成途中のリソースは削除されます。",
+    "mark": [
+     "EnableTerminationProtection を true に指定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-failure-options.html"
+  ]
+ },
+ "DOP-C02-200": {
+  "q": "ある企業の AWS CloudFormation のスタックの更新が失敗し、自動のロールバックが始まりましたが、以前に担当者がコンソールから手動で削除していた Amazon SQS のキューを CloudFormation が元の状態に戻せなかったため、スタックが UPDATE_ROLLBACK_FAILED の状態になりました。この状態のままでは、スタックを更新できません。このスタックには本番の Amazon DynamoDB のテーブルが含まれており、サービスへの影響を避けるために、スタックを削除して作り直すことはできません。削除されたキューはすでに使われておらず、同じ名前で作り直す予定もありません。チームは、スタックを再び更新できる状態に戻したいと考えています。最も適切な対応はどれですか。",
+  "o": [
+   "削除された SQS のキューをテンプレートに定義し直した変更セットを CreateChangeSet で作成し、ExecuteChangeSet で実行してキューを再作成させ、スタックを UPDATE_COMPLETE の状態にしてから、次の更新を行います。",
+   "スタックに対して RollbackStack を実行し、最後に安定していた状態までリソースを戻してスタックを UPDATE_ROLLBACK_COMPLETE の状態にしてから、テンプレートから SQS のキューの定義を取り除く更新を行います。",
+   "ContinueUpdateRollback を、スタックのサービスロールを RoleARN に指定して ResourcesToSkip は指定せずに実行し、ロールバックを最初からやり直させてスタックを UPDATE_ROLLBACK_COMPLETE の状態にしてから、次の更新を行います。",
+   "ContinueUpdateRollback を、ResourcesToSkip に SQS のキューの論理 ID を指定して実行し、スタックを UPDATE_ROLLBACK_COMPLETE の状態にしてから、テンプレートからキューの定義を取り除く更新を行います。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "UPDATE_ROLLBACK_FAILED のスタックは、ContinueUpdateRollback でロールバックを続行して UPDATE_ROLLBACK_COMPLETE に戻すと、再び更新できるようになります。失敗の原因を解消できない場合は、ResourcesToSkip に元へ戻せないリソースの論理 ID を指定すると、CloudFormation はそのリソースを UPDATE_COMPLETE とみなしてロールバックを完了させます。スキップしたリソースは実際の状態とテンプレートがずれるため、その後の更新でテンプレートからキューの定義を取り除いて整合させます。ResourcesToSkip を指定せずに続行しても、キューが存在しないという原因が残っているため、同じ箇所で再び失敗します。UPDATE_ROLLBACK_FAILED のスタックでは変更セットを実行できません。RollbackStack は、ロールバックを無効にした操作が失敗して CREATE_FAILED や UPDATE_FAILED になったスタックを戻すための API で、この状態のスタックには使えません。",
+  "why": {
+   "0": {
+    "why": "UPDATE_ROLLBACK_FAILED の状態のスタックでは更新の操作を受け付けないため、変更セットを実行してキューを再作成させることはできません。",
+    "mark": [
+     "ExecuteChangeSet で実行してキューを再作成させ"
+    ]
+   },
+   "1": {
+    "why": "RollbackStack は CREATE_FAILED や UPDATE_FAILED のスタックを安定した状態へ戻す API で、UPDATE_ROLLBACK_FAILED のスタックの回復には使えません。",
+    "mark": [
+     "スタックに対して RollbackStack を実行し"
+    ]
+   },
+   "2": {
+    "why": "キューが存在しないという失敗の原因が残ったままなので、スキップの指定なしで続行しても同じリソースで再び失敗し、UPDATE_ROLLBACK_FAILED に戻ります。",
+    "mark": [
+     "ResourcesToSkip は指定せずに実行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_RollbackStack.html"
+  ]
+ },
+ "DOP-C02-207": {
+  "q": "ある企業は、数千台の Amazon EC2 インスタンスで使っているミドルウェアの重大な脆弱性への緊急の対応として、設定ファイルの変更とサービスの再起動を、AWS Systems Manager で一斉に実行する必要があります。過去には、一斉の実行の手順の誤りで全台のサービスが同時に停止したことがあり、今回は誤りがあった場合の影響を限定し、少数の失敗が発生した時点で、未実行のインスタンスへの処理を自動的に止めたいと考えています。また、サービスの可用性を保つために、同時に再起動されるインスタンスは全体の 10% 以内にする必要があります。インスタンスには AppType のタグが付いており、多くは Auto Scaling グループに属していないため、インスタンスの置き換えは行えません。最も適切な方法はどれですか。",
+  "o": [
+   "Systems Manager Automation のランブックから aws:runCommand のステップで AWS-RunShellScript を呼び出し、ターゲットを tag:AppType で指定して、レート制御の MaxConcurrency を 100%、MaxErrors を 1 に設定して実行します。",
+   "Systems Manager Run Command で AWS-RunShellScript のドキュメントを選択し、ターゲットを tag:AppType で指定して、レート制御の MaxConcurrency を 10%、MaxErrors を 5 に設定して SendCommand の API を実行します。",
+   "Systems Manager Run Command で AWS-RunShellScript のドキュメントを選択し、ターゲットを tag:AppType で指定して、レート制御の MaxConcurrency を 10%、MaxErrors を 100% に設定して SendCommand を実行します。",
+   "Systems Manager Patch Manager のパッチベースラインを作成し、tag:AppType のパッチグループに対して AWS-RunPatchBaseline を Operation が Install、RebootOption が RebootIfNeeded の設定で、同時実行を 10% にして実行します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Run Command のレート制御では、MaxConcurrency で同時にコマンドを実行するターゲットの数を台数または割合で指定でき、MaxErrors で指定した数または割合の失敗に達した時点で、まだ送信していないターゲットへのコマンドの送信を止められます。タグでターゲットを指定し、MaxConcurrency を 10%、MaxErrors を 5 のような少ない台数にすれば、同時に再起動されるインスタンスを 10% 以内に抑えつつ、手順に誤りがあっても影響を少数のインスタンスに限定できます。MaxConcurrency を 100% にすると全台に同時に送信されるため、MaxErrors を 1 にしても止める対象が残りません。MaxErrors を 100% にすると、失敗がいくら増えても最後まで送信が続きます。AWS-RunPatchBaseline は OS のパッケージのパッチの適用とインスタンスの再起動を行うドキュメントで、ミドルウェアの設定ファイルの変更とサービスの再起動という今回の手順を実行できません。",
+  "why": {
+   "0": {
+    "why": "MaxConcurrency が 100% だとすべてのインスタンスで同時に実行が始まるため、同時の再起動を 10% 以内にできず、MaxErrors で止められる未実行のターゲットも残りません。",
+    "mark": [
+     "MaxConcurrency を 100%"
+    ]
+   },
+   "2": {
+    "why": "MaxErrors が 100% だと、失敗がどれだけ増えても残りのインスタンスへの送信が続き、少数の失敗で自動的に止めるという要件を満たせません。",
+    "mark": [
+     "MaxErrors を 100%"
+    ]
+   },
+   "3": {
+    "why": "AWS-RunPatchBaseline は OS のパッチの適用とインスタンスの再起動を行うもので、設定ファイルの変更とサービスの再起動という手順は実行できず、失敗の数で止める設定もありません。",
+    "mark": [
+     "AWS-RunPatchBaseline を Operation が Install"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-multiple.html"
+  ]
+ },
+ "DOP-C02-069": {
+  "q": "ある企業では、本番の Amazon Aurora のクラスターを含む AWS CloudFormation のスタックを、アプリケーション、データベース、ネットワークの複数のチームが頻繁に更新しています。以前、あるチームがクラスターのプロパティを変更した際に、その変更に置換が必要だったため、クラスターが作り直されて本番のデータが失われかけました。チームは、クラスターのパラメータグループの変更のような中断を伴わない更新や、ほかのリソースの通常の更新は止めずに、クラスターが更新によって置換・削除されることを防ぎたいと考えています。さらに、スタックポリシーを一時的に上書きして置換した場合や、テンプレートからクラスターを削除した場合でも、データを残せるようにしたいと考えています。必要な設定の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "スタックに対して UpdateTerminationProtection の API で EnableTerminationProtection を true に設定し、cloudformation:UpdateTerminationProtection の権限をデータベースのチームのロールだけに許可して、クラスターを保護します。",
+   "テンプレートの AWS::RDS::DBCluster のリソースに、DeletionPolicy と UpdateReplacePolicy の属性をどちらも Snapshot で設定し、削除される場合と置換で古いクラスターが削除される場合の両方で、スナップショットを残します。",
+   "SetStackPolicy の API で、すべてのリソースへの Update:* を許可したうえで、LogicalResourceId がクラスターのリソースに対する Update:Modify のアクションを Deny するスタックポリシーを設定し、クラスターを保護します。",
+   "SetStackPolicy の API で、すべてのリソースへの Update:* を許可したうえで、LogicalResourceId がクラスターのリソースに対する Update:Replace と Update:Delete のアクションを Deny するスタックポリシーを設定します。",
+   "テンプレートの AWS::RDS::DBCluster のリソースに、DeletionPolicy の属性だけを Snapshot で設定し、UpdateReplacePolicy の属性は指定せずに、スタックの更新で古いクラスターが削除される場合に備えます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "スタックポリシーは、スタックの更新の際に、リソースごとに Update:Modify（中断を伴わない、または一部中断を伴う変更）、Update:Replace（置換）、Update:Delete（削除）のどれを許可・拒否するかを定義します。クラスターに対する Update:Replace と Update:Delete だけを Deny すれば、パラメータグループの変更のような更新や、ほかのリソースの更新は通しつつ、置換と削除を伴う更新を失敗させられます。ただし、スタックポリシーは更新の際に一時的に上書きできるため、データを残す仕組みは別に必要です。DeletionPolicy はテンプレートからの削除やスタックの削除の際、UpdateReplacePolicy は置換で古い物理リソースが削除される際の扱いを決めるため、両方を Snapshot にします。終了保護が防ぐのは DeleteStack だけで、更新による置換は防げません。Update:Modify の Deny は通常の変更を止める一方で、置換は止めません。DeletionPolicy だけでは、置換の際に古いクラスターがスナップショットなしで削除されます。",
+  "why": {
+   "0": {
+    "why": "終了保護が拒否するのはスタックそのものの削除だけで、UpdateStack によるクラスターの置換や、テンプレートからの削除は防げず、データも残りません。",
+    "mark": [
+     "EnableTerminationProtection を true に設定し"
+    ]
+   },
+   "2": {
+    "why": "Update:Modify を拒否すると、止めたくない中断を伴わない変更が失敗する一方で、置換と削除は別のアクションのため拒否されません。",
+    "mark": [
+     "Update:Modify のアクションを Deny する"
+    ]
+   },
+   "4": {
+    "why": "DeletionPolicy は置換による古いリソースの削除には適用されないため、UpdateReplacePolicy がないと、置換の際にスナップショットが残りません。",
+    "mark": [
+     "UpdateReplacePolicy の属性は指定せずに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-updatereplacepolicy.html"
+  ]
+ },
+ "DOP-C02-173": {
+  "q": "ある企業では、Auto Scaling や頻繁な再デプロイによって、Amazon EC2 インスタンスや AWS Lambda の関数が日常的に入れ替わります。現在は、リソースごとに CloudWatch のアラームを作成しているため、新しいリソースのアラームの作成の漏れや、削除されたリソースのアラームが大量に残る問題が起きています。運用チームは、「Team=Payments のタグを持つ Lambda の関数のうち、エラーの数が最も多い関数のエラーの数がしきい値を超えたとき」のように、リソースの増減に自動で追従する 1 つのアラームで監視したいと考えています。同じアカウントには、ほかのチームの関数も多数あります。関数のコードの変更や、アラームを作成・削除する独自の仕組みの運用は避けたいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "CloudWatch のメトリクスの数式で SEARCH 関数を使い、AWS/Lambda の名前空間の FunctionName のディメンションを持つ Errors のメトリクスを検索して MAX 関数で最大値の時系列にまとめ、その数式に対して静的なしきい値のアラームを 1 つ作成して監視します。",
+   "CloudWatch Metrics Insights のクエリで、AWS/Lambda の名前空間の FunctionName ごとの Errors を、WHERE 句の tag.Team = 'Payments' で絞り込んで MAX で集計し、そのクエリに静的なしきい値のアラームを作成します。",
+   "CloudWatch Metrics Insights のクエリで、AWS/Lambda の名前空間の FunctionName ごとの Errors を、WHERE 句による絞り込みを行わずに SUM で集計し、そのクエリに静的なしきい値のアラームを作成して監視します。",
+   "Team=Payments のタグを持つ関数ごとに Errors のメトリクスアラームを AWS CloudFormation で作成し、それらを OR の条件で結合した複合アラームを 1 つ作成して、通知先の Amazon SNS のトピックを複合アラームに集約します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "CloudWatch Metrics Insights は、SQL に似たクエリで多数のメトリクスを集計できる機能で、クエリを基にしたアラームを作成できます。アラームの評価のたびに、その時点で条件に一致するメトリクスに対してクエリが実行されるため、関数が増減しても 1 つのアラームが自動で追従します。WHERE 句でリソースのタグ（tag.Team = 'Payments'）を指定し、FunctionName ごとの Errors を MAX で集計すれば、対象のチームの関数の中で最も多いエラーの数を評価できます。SEARCH 関数を使った数式は、ダッシュボードのグラフには使えますが、アラームは作成できません。WHERE 句なしの SUM は、ほかのチームの関数を含むアカウント全体の合計になり、最も多い関数の値を評価できません。複合アラームは通知を 1 つにまとめるだけで、関数ごとのアラームの作成と削除という課題が残ります。",
+  "why": {
+   "0": {
+    "why": "SEARCH 関数を含む数式にはアラームを作成できず、SEARCH 関数ではタグによる絞り込みもできません。",
+    "mark": [
+     "SEARCH 関数を使い"
+    ]
+   },
+   "2": {
+    "why": "絞り込みなしの SUM は、ほかのチームの関数を含むすべての関数の合計になり、Payments のチームの中で最も多い関数のエラーの数を評価できません。",
+    "mark": [
+     "WHERE 句による絞り込みを行わずに SUM で集計し"
+    ]
+   },
+   "3": {
+    "why": "複合アラームの基になる関数ごとのアラームを作成・削除し続ける必要があり、作成の漏れや不要なアラームが残る問題が解決しません。",
+    "mark": [
+     "関数ごとに Errors のメトリクスアラームを AWS CloudFormation で作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/query_with_cloudwatch-metrics-insights.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/using-search-expressions.html"
+  ]
+ },
+ "DOP-C02-218": {
+  "q": "ある企業のセキュリティの基準では、AWS Organizations のすべてのアカウントで、EC2 インスタンスのインスタンスメタデータサービスに IMDSv2 を必須とし、AMI の公開での共有を禁止する必要があります。現在は SCP で個々の API と条件キーを列挙して制限していますが、新しい API が追加されるたびにポリシーの保守が必要になり、さらにサービスにリンクされたロールによる操作は SCP で制限できないことが課題になっています。セキュリティチームは、サービスの設定そのものを組織全体で一元的に固定し、メンバーアカウントの管理者が変更できないようにしたいと考えています。新しく追加されるアカウントにも、追加の作業なしで同じ設定を適用する必要があります。最も適切な方法はどれですか。",
+  "o": [
+   "CloudFormation StackSets のサービスマネージドのアクセス許可で、各リージョンで ModifyInstanceMetadataDefaults と EnableImageBlockPublicAccess の API を呼び出すカスタムリソースを組織のルートに展開し、自動デプロイを有効にします。",
+   "組織のルートに適用する SCP に、ec2:MetadataHttpTokens の条件キーが required でない ec2:RunInstances と、ec2:ModifyInstanceMetadataOptions、ec2:ModifyImageAttribute を拒否するステートメントを追加します。",
+   "AWS Config の組織ルールとして ec2-imdsv2-check のマネージドルールをすべてのアカウントに展開し、非準拠のインスタンスに対して、Systems Manager Automation のランブックで HttpTokens を required に変更する自動修復を設定します。",
+   "Organizations で EC2 の宣言型ポリシーを有効にし、インスタンスメタデータのデフォルトで http_tokens を required に、イメージのブロックパブリックアクセスを block_new_sharing に設定したポリシーを、組織のルートにアタッチして、すべてのアカウントに継承させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Organizations の宣言型ポリシーは、AWS のサービスの望ましい設定を、組織、OU、アカウントの単位で宣言して維持するポリシーです。EC2 の宣言型ポリシーでは、インスタンスメタデータのデフォルト（IMDSv2 の必須化）や、AMI のブロックパブリックアクセスなどの属性を設定でき、サービスのコントロールプレーンで強制されます。そのため、新しい API が追加されても設定が維持され、IAM のプリンシパルの種類に関係なく、メンバーアカウントの管理者は設定を変更できません。ルートにアタッチすれば、新しいアカウントにも継承されます。StackSets でアカウントの設定を配っても、アカウントの管理者が同じ API で元に戻せます。SCP へのステートメントの追加は現在の方式の延長で、API の列挙の保守と、サービスにリンクされたロールに効かない課題が残ります。Config のルールと自動修復は、非準拠のインスタンスが作成された後の対応で、AMI の公開も対象になっていません。",
+  "why": {
+   "0": {
+    "why": "アカウントの単位の設定を配布するだけで固定はされないため、メンバーアカウントの管理者が同じ API を呼び出して設定を元に戻せます。",
+    "mark": [
+     "API を呼び出すカスタムリソースを組織のルートに展開し"
+    ]
+   },
+   "1": {
+    "why": "API と条件キーを列挙する現在の方式のままで、新しい API が追加されるたびの保守が続き、サービスにリンクされたロールの操作にも効きません。",
+    "mark": [
+     "拒否するステートメントを追加します"
+    ]
+   },
+   "2": {
+    "why": "非準拠のインスタンスが起動した後に検出して修復する事後の対応で、サービスの設定を固定できず、AMI の公開での共有も対象外です。",
+    "mark": [
+     "自動修復を設定します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html"
+  ]
+ },
+ "DOP-C02-060": {
+  "q": "ある企業では、本番の AWS CloudFormation のスタックのテンプレートで、Amazon RDS の DB インスタンスのあるプロパティを変更して更新したところ、そのプロパティの変更には置換が必要だったため、DB インスタンスが意図せず作り直される事故が発生しました。チームは、今後は本番のスタックの更新を適用する前に、どのリソースが追加・変更・置換・削除されるのかをレビューの担当者が確認し、承認された内容だけを適用したいと考えています。また、レビューから適用までの間に、テンプレートやパラメーター、スタックの状態が変わった場合には、レビューしていない内容が適用されないことも保証したいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "CreateChangeSet の API で変更セットを作成し、DescribeChangeSet の出力で各リソースの Action と Replacement の値をレビューして、承認された後に、同じテンプレートのファイルとパラメーターを指定して UpdateStack の API で更新します。",
+   "DetectStackDrift の API でスタックのドリフト検出を実行し、DescribeStackResourceDrifts の出力で各リソースの差異をレビューして、承認された後に、新しいテンプレートを指定して UpdateStack の API で更新します。",
+   "CreateChangeSet の API で変更セットを作成し、DescribeChangeSet の出力で各リソースの Action と Replacement の値をレビューして、承認された後に、その変更セットを ExecuteChangeSet の API で実行します。",
+   "SetStackPolicy の API で、DB インスタンスのリソースに対する Update:Replace と Update:Delete を Deny するスタックポリシーを設定し、新しいテンプレートを指定して UpdateStack の API で更新して、置換を伴う更新を失敗させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "変更セットは、新しいテンプレートやパラメーターを適用した場合に、どのリソースが追加（Add）、変更（Modify）、削除（Remove）されるのかと、変更されるリソースが置換されるのか（Replacement が True または Conditional）を、適用の前に示します。承認の後にその変更セットを ExecuteChangeSet で実行すれば、変更セットに記録されたテンプレートとパラメーターがそのまま適用されます。変更セットの作成後にスタックが別の更新で変わった場合、その変更セットは実行できなくなるため、レビューしていない内容が適用されることもありません。レビューの後に UpdateStack を別に呼び出す方法では、指定するテンプレートやパラメーターがレビューした内容と同じである保証がありません。ドリフト検出が示すのは、現在のテンプレートと実際のリソースの差異で、新しいテンプレートによる変更の内容ではありません。スタックポリシーは DB インスタンスの置換を止められますが、ほかのリソースの追加・変更・削除を事前に確認する手段にはなりません。",
+  "why": {
+   "0": {
+    "why": "変更セットを実行せずに UpdateStack を別に呼び出すため、その時点で指定したテンプレートやパラメーター、スタックの状態が、レビューした内容と一致する保証がありません。",
+    "mark": [
+     "UpdateStack の API で更新します"
+    ]
+   },
+   "1": {
+    "why": "ドリフト検出が示すのは現在のテンプレートと実際のリソースの差異で、新しいテンプレートでどのリソースが置換・削除されるのかはわかりません。",
+    "mark": [
+     "DetectStackDrift の API でスタックのドリフト検出を実行し"
+    ]
+   },
+   "3": {
+    "why": "DB インスタンスの置換と削除は失敗させられますが、ほかのリソースを含めて、追加・変更・置換・削除の内容を適用の前にレビューすることはできません。",
+    "mark": [
+     "スタックポリシーを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html"
+  ]
+ },
+ "DOP-C02-024": {
+  "q": "ある企業は、AWS CodePipeline でステージングの環境と本番の環境へのデプロイを自動化しています。先月、ステージングの環境で主要な API が 500 エラーを返す状態のまま、誰も気付かずに本番の環境へのデプロイが進み、障害が発生しました。チームは、ステージングの環境へのデプロイの後に、主要な API のスモークテストをパイプラインの中で自動で実行し、テストが失敗した場合には、後続の本番のステージに進ませないようにしたいと考えています。テストが成功した場合は、待ち時間なしで本番のステージに進む必要があります。スモークテストは数十秒で終わる数回の HTTP のリクエストで、ビルドの環境の起動を待つことは避け、実行の時間と費用を最小限にしたいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "ステージングのステージのデプロイのアクションの後に Lambda の呼び出しのアクションを追加し、関数の中でテストの結果を statusCode が 200 または 500 の戻り値として返し、CodePipeline がその戻り値でアクションとステージの成否を判定するようにします。",
+   "ステージングのステージのデプロイのアクションの後に CodeBuild のテストのアクションを追加し、buildspec の build フェーズで curl のコマンドを使って主要な API を呼び出して、コマンドの終了コードでアクションの成否を決めます。",
+   "ステージングのステージの実行の成功のイベントを EventBridge のルールで検知して Lambda の関数を呼び出し、関数の中でテストが失敗した場合に、StopPipelineExecution の API でパイプラインの実行を停止するようにします。",
+   "ステージングのステージのデプロイのアクションの後に Lambda の呼び出しのアクションを追加し、関数の中でテストの結果に応じて、イベントのジョブ ID を指定して PutJobSuccessResult または PutJobFailureResult の API を呼び出します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "CodePipeline の Lambda の呼び出しのアクションは、関数を非同期で呼び出し、関数がイベントの CodePipeline.job の id を使って PutJobSuccessResult または PutJobFailureResult の API を呼び出すことで、アクションの成否が決まります。失敗を返せばステージが失敗して本番のステージには進まず、成功を返せばすぐに次へ進みます。数十秒の HTTP のリクエストであれば、ビルドの環境の起動を待たずに実行できます。関数の戻り値は CodePipeline に伝わらないため、戻り値だけを返す関数では、テストが成功してもアクションがタイムアウトまで完了しません。CodeBuild のアクションでも成否の制御はできますが、ビルドの環境のプロビジョニングの時間と費用がかかり、優先したい条件で劣ります。ステージの成功のイベントを起点にする方法では、テストの実行と並行して本番のステージへの遷移が始まるため、停止が間に合う保証がありません。",
+  "why": {
+   "0": {
+    "why": "CodePipeline は関数の戻り値を見ないため、PutJobSuccessResult が呼ばれない限り、テストが成功してもアクションはタイムアウトまで完了せず、最後は失敗になります。",
+    "mark": [
+     "戻り値として返し"
+    ]
+   },
+   "1": {
+    "why": "アクションの成否は制御できますが、ビルドの環境のプロビジョニングを待つことになり、実行の時間と費用を最小限にするという条件で Lambda のアクションに劣ります。",
+    "mark": [
+     "CodeBuild のテストのアクションを追加し"
+    ]
+   },
+   "2": {
+    "why": "ステージが成功した時点で実行は本番のステージへ遷移し始めるため、非同期のテストが終わる前にデプロイが進む可能性があり、進ませない保証になりません。",
+    "mark": [
+     "ステージングのステージの実行の成功のイベントを EventBridge のルールで検知して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-invoke-lambda-function.html"
+  ]
+ },
+ "DOP-C02-172": {
+  "q": "ある企業は、AWS Organizations の 30 のワークロードのアカウントでアプリケーションを運用しています。運用チームは、監視用のアカウントから、すべてのワークロードのアカウントのメトリクスとログを横断的に参照し、アラームも監視用のアカウントで一元的に管理したいと考えています。新しいアカウントが組織に追加されたときも自動で監視の対象になる必要があり、各アカウントでの IAM ロールの作成などの手作業の設定は行いたくありません。また、メトリクスやログを監視用のアカウントに複製することによるストレージの重複の費用は避けたいと考えています。監視用のアカウントは運用チームだけが利用します。これらの要件を満たす構成の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "AWS::Oam::Link のリソースで監視用のアカウントのシンクの ARN を指定したテンプレートを、CloudFormation StackSets のサービスマネージドのアクセス許可で組織のルートに展開し、自動デプロイを有効にして、新しいアカウントにも適用します。",
+   "AWS::Oam::Link のリソースで監視用のアカウントのシンクの ARN を指定したテンプレートを、CloudFormation StackSets のセルフマネージドのアクセス許可で、現在の 30 のアカウントの ID を指定して展開し、メトリクスとログを共有します。",
+   "各アカウントで CloudWatch のメトリクスストリームとロググループのサブスクリプションフィルターを作成し、Amazon Data Firehose を経由して監視用のアカウントの S3 のバケットに配信して、Amazon Athena で横断的に検索します。",
+   "監視用のアカウントで CloudWatch のクロスアカウントオブザーバビリティのシンクを作成し、シンクのポリシーで、Principal に現在の 30 のアカウントの ID を列挙して、メトリクスとロググループのリンクの作成を許可します。",
+   "監視用のアカウントで CloudWatch のクロスアカウントオブザーバビリティのシンクを作成し、シンクのポリシーで、aws:PrincipalOrgID の条件キーに組織の ID を指定して、メトリクスとロググループのリンクの作成を許可します。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "CloudWatch のクロスアカウントオブザーバビリティでは、監視用のアカウントにシンクを作成し、各ソースアカウントにシンクへのリンクを作成すると、ソースアカウントのメトリクスやロググループを、複製せずに監視用のアカウントから参照でき、アラームも監視用のアカウントで作成できます。シンクのポリシーで aws:PrincipalOrgID の条件を使えば、組織に追加されるアカウントからのリンクも、ポリシーを変更せずに受け入れられます。リンクの側は、サービスマネージドのアクセス許可の StackSets で自動デプロイを有効にすると、新しいアカウントにも自動で作成されます。この 2 つがそろって、受け入れとリンクの作成の両方が自動になります。セルフマネージドのアクセス許可では、各アカウントに実行ロールを作成する必要があり、新しいアカウントへの自動の展開もありません。アカウントの ID を列挙したシンクのポリシーでは、新しいアカウントのリンクの作成が拒否されます。Firehose で S3 に配信する方法は、データを複製するためストレージの費用が重複し、アラームの一元管理にもなりません。",
+  "why": {
+   "1": {
+    "why": "セルフマネージドのアクセス許可では、各アカウントに実行ロールを手作業で用意する必要があり、組織に追加されたアカウントへの自動デプロイも行われません。",
+    "mark": [
+     "セルフマネージドのアクセス許可で、現在の 30 のアカウントの ID を指定して展開し"
+    ]
+   },
+   "2": {
+    "why": "メトリクスとログを監視用のアカウントの S3 に複製するためストレージの費用が重複し、監視用のアカウントの CloudWatch でアラームを一元管理することもできません。",
+    "mark": [
+     "監視用のアカウントの S3 のバケットに配信して"
+    ]
+   },
+   "3": {
+    "why": "ポリシーに列挙されていない新しいアカウントからのリンクの作成は許可されないため、アカウントが追加されるたびにポリシーの変更が必要になります。",
+    "mark": [
+     "Principal に現在の 30 のアカウントの ID を列挙して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account-Setup.html"
+  ]
+ },
+ "DOP-C02-250": {
+  "q": "ある企業は、セキュリティのアカウントを Amazon GuardDuty の委任管理者に指定し、東京リージョンでは組織のすべてのアカウントで GuardDuty が自動で有効になっています。ところが、普段は使っていない南米のリージョンで、攻撃者が漏えいした認証情報を使って EC2 インスタンスを不正に起動し、暗号通貨のマイニングを行っていたにもかかわらず、検出結果がまったく上がっていませんでした。調査の結果、そのリージョンでは委任管理者が指定されておらず、どのアカウントでも GuardDuty が有効になっていないことがわかりました。組織には 200 を超える既存のアカウントがあり、今後もアカウントが追加されます。使っていないリージョンも含めて、既存と新規のすべてのアカウントで漏れなく脅威を検出するために必要な対応の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "Organizations の管理アカウントから、アカウントで有効になっているすべてのリージョンで EnableOrganizationAdminAccount の API を呼び出し、同じセキュリティのアカウントを、リージョンごとに GuardDuty の委任管理者に指定します。",
+   "Organizations の管理アカウントから、us-east-1 のリージョンで EnableOrganizationAdminAccount の API を 1 回呼び出し、セキュリティのアカウントを、すべてのリージョンに共通の GuardDuty の委任管理者として指定します。",
+   "委任管理者のアカウントから、各リージョンで UpdateOrganizationConfiguration の API を呼び出し、AutoEnableOrganizationMembers を NEW に設定して、組織に追加されるメンバーアカウントで GuardDuty を自動で有効にします。",
+   "委任管理者のアカウントから、各リージョンで UpdateOrganizationConfiguration の API を呼び出し、AutoEnableOrganizationMembers を ALL に設定して、既存と新規のメンバーアカウントで GuardDuty を自動で有効にします。",
+   "委任管理者のアカウントで AWS Security Hub のクロスリージョン集約を設定し、東京リージョンを集約リージョンに、ほかのすべてのリージョンをリンクされたリージョンに指定して、GuardDuty の検出結果を東京リージョンに集めます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "GuardDuty はリージョンごとのサービスで、委任管理者の指定も、メンバーアカウントの自動有効化の設定も、リージョンごとに行う必要があります。まず、管理アカウントから、有効になっているすべてのリージョンで同じセキュリティのアカウントを委任管理者に指定します。次に、委任管理者が各リージョンで組織の自動有効化の設定を ALL にすると、既存のアカウントと新しく追加されるアカウントの両方で GuardDuty が有効になります。委任管理者の指定がなければ自動有効化の設定はできず、指定だけではメンバーアカウントで有効にならないため、両方が必要です。us-east-1 で 1 回指定しても、ほかのリージョンには適用されません。自動有効化を NEW にすると、200 を超える既存のアカウントが有効にならないまま残ります。Security Hub のクロスリージョン集約は、各リージョンで生成された検出結果を集めるだけで、GuardDuty が無効のリージョンでは検出結果そのものが生成されません。",
+  "why": {
+   "1": {
+    "why": "GuardDuty の委任管理者の指定はリージョンごとの設定で、us-east-1 での指定は南米などのほかのリージョンには適用されません。",
+    "mark": [
+     "us-east-1 のリージョンで EnableOrganizationAdminAccount の API を 1 回呼び出し"
+    ]
+   },
+   "2": {
+    "why": "NEW は組織に新しく追加されるアカウントだけが対象で、200 を超える既存のアカウントでは GuardDuty が有効にならないまま残ります。",
+    "mark": [
+     "AutoEnableOrganizationMembers を NEW に設定して"
+    ]
+   },
+   "4": {
+    "why": "集約は各リージョンで生成された検出結果を集めるだけで、GuardDuty が有効でないリージョンでは検出結果が生成されないため、検出の漏れは解消しません。",
+    "mark": [
+     "AWS Security Hub のクロスリージョン集約を設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html",
+   "https://docs.aws.amazon.com/guardduty/latest/APIReference/API_UpdateOrganizationConfiguration.html"
+  ]
  }
 }
