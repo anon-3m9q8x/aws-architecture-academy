@@ -128,7 +128,7 @@ function remove(id) {
   persist();
   window.dispatchEvent(new CustomEvent("memo-change", { detail: { id, removed: true } }));
 }
-const titleOf = (n) => n.title.trim() || n.body.trim().split("\n")[0].slice(0, 40) || "無題のメモ";
+const titleOf = (n) => n.title.trim() || n.body.trim().split("\n")[0].replace(/^[ \u3000]*・ ?/, "").slice(0, 40) || "無題のメモ";
 function when(t) {
   const d = new Date(t), now = new Date();
   const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -260,6 +260,71 @@ function editor(root, opt) {
     }
   });
   setPen(null);
+
+  /* 箇条書き: 行の頭に「・ 」を自動で付ける。Enter で次の行にも付け、中身のない行で Enter を押すと箇条書きを抜ける。
+   * 「・ 」の直後で Backspace を押すと、その行の「・ 」を消す。Tab / Shift+Tab で字下げ。ボタンで自動の箇条書きを切り替えられる(端末ごとに保存)。 */
+  const BUL = "・ ";
+  const bulletOn = () => uiGet().bullet !== false;
+  const bulBtn = el("button", "mp-bul", "・ 箇条書き");
+  bulBtn.type = "button";
+  bulBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  bulBtn.addEventListener("click", () => {
+    uiSet({ bullet: !bulletOn() });
+    paintBul();
+    body.focus();
+  });
+  const paintBul = () => {
+    const on = bulletOn();
+    bulBtn.classList.toggle("on", on);
+    bulBtn.setAttribute("aria-pressed", String(on));
+    bulBtn.title = on ? "自動の箇条書き：オン（押すとオフ）" : "自動の箇条書き：オフ（押すとオン）";
+  };
+  bar.prepend(bulBtn);
+  paintBul();
+  /** 本文の [a, b) を text に置き換え、カーソルを at に置いて、入力として保存する */
+  function edit(a, b, text, at) {
+    body.setRangeText(text, a, b, "end");
+    if (at != null) body.setSelectionRange(at, at);
+    body.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const lineStart = (pos) => body.value.lastIndexOf("\n", pos - 1) + 1;
+  body.addEventListener("focus", () => {
+    if (bulletOn() && body.value === "") {
+      body.value = BUL; // 書き始めたときに保存する(何も書かずに離れたら消す)
+      body.setSelectionRange(BUL.length, BUL.length);
+    }
+  });
+  body.addEventListener("blur", () => {
+    if (body.value === BUL && !find(opt.getId())?.body) body.value = "";
+  });
+  body.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // 日本語の変換中の Enter は確定に使う
+    const a = body.selectionStart, b = body.selectionEnd;
+    const ls = lineStart(a);
+    const line = body.value.slice(ls, a);
+    const m = line.match(/^([ \u3000]*)・ /);
+    if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!bulletOn() && !m) return;
+      e.preventDefault();
+      if (m && a === b && line === m[0] && body.value.slice(a, body.value.indexOf("\n", a) < 0 ? undefined : body.value.indexOf("\n", a)) === "") {
+        // 中身のない箇条書きの行: 字下げがあれば 1 段戻し、なければ箇条書きを抜ける
+        const ind = m[1];
+        return ind ? edit(ls, a, ind.slice(0, -1) + BUL, ls + ind.length - 1 + BUL.length) : edit(ls, a, "", ls);
+      }
+      const prefix = m ? m[0] : BUL;
+      return edit(a, b, "\n" + prefix, a + 1 + prefix.length);
+    }
+    if (e.key === "Backspace" && a === b && m && line === m[0]) {
+      e.preventDefault();
+      return edit(ls + m[1].length, a, "", ls + m[1].length); // 「・ 」だけを消す(字下げは残す)
+    }
+    if (e.key === "Tab" && m && a === b) {
+      e.preventDefault();
+      if (e.shiftKey) {
+        if (m[1]) edit(ls, ls + 1, "", a - 1);
+      } else edit(ls, ls, "\u3000", a + 1);
+    }
+  });
   if (typeof ResizeObserver === "function") new ResizeObserver(() => drawMarks()).observe(body);
   function ensure() {
     let id = opt.getId();
@@ -387,7 +452,7 @@ panel.hidden = true;
 panel.setAttribute("aria-label", "メモ");
 panel.innerHTML = `<div class="mp-ph" title="ドラッグで移動・ダブルクリックで元の位置と大きさへ"><span class="mp-grip" aria-hidden="true">⠿</span><b>✎ メモ</b><select class="mp-pick" aria-label="編集するメモを選ぶ"></select><button type="button" class="mp-pnew" title="新しいメモ">＋ 新規</button><button type="button" class="mp-size" title="大きさを切り替え（小→中→大→特大）">⤢</button><button type="button" class="mp-x" aria-label="メモを閉じる">×</button></div>
   <div class="mp-ped"></div>
-  <div class="mp-pf"><span class="mp-status" data-memo-status></span><a href="#memo" class="mp-all">メモ一覧を開く →</a></div>
+  <div class="mp-pf"><span class="mp-status" data-memo-status></span><button type="button" class="mp-pdel" title="このメモを削除">削除</button><a href="#memo" class="mp-all">メモ一覧を開く →</a></div>
   <span class="mp-resize" title="ドラッグで大きさを変更" aria-hidden="true"></span>`;
 document.body.append(fab, panel);
 let panelId = null;
@@ -402,6 +467,7 @@ function drawPick() {
     pick.append(o);
   }
   pick.value = find(panelId) ? panelId : "";
+  panel.querySelector(".mp-pdel").hidden = !find(panelId);
 }
 /* ---------- メモを画面内で移動する ----------
  * 「メモ」ボタンはそのままドラッグ、パネルは見出し部分をドラッグして動かせる。位置は端末ごとに保存し(aaa.memo.ui の fab / pos)、
@@ -572,6 +638,15 @@ document.addEventListener("pointerdown", (e) => {
 }, true);
 fab.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
 panel.querySelector(".mp-x").addEventListener("click", () => closePanel());
+const pdel = panel.querySelector(".mp-pdel");
+pdel.addEventListener("click", () => {
+  const n = find(panelId);
+  if (!n || !confirm(`「${titleOf(n)}」を削除しますか？\nこの操作は元に戻せません。`)) return;
+  remove(panelId);
+  panelId = null;
+  drawPick();
+  ped.load();
+});
 panel.querySelector(".mp-pnew").addEventListener("click", () => {
   panelId = null;
   drawPick();
