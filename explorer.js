@@ -1,5 +1,5 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
-import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261209dms";
+import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261209commands";
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";

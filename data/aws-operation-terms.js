@@ -1,11 +1,77 @@
 import { DMS_OPERATION_TERMS, DMS_SETTINGS_FOR_QUESTION } from "./dms-operation-terms.js";
+import { AWS_COMMAND_REFERENCE } from "./aws-command-reference.js";
 
 // Operations use AWS's exact identifiers. Word meanings are specific to the operation.
 const s3 = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/";
 const sqs = "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/";
+const backup = "https://docs.aws.amazon.com/aws-backup/latest/devguide/";
 
 export const AWS_OPERATION_TERMS = [
   ...DMS_OPERATION_TERMS,
+  ...AWS_COMMAND_REFERENCE,
+  {
+    term: "PutBackupVaultLockConfiguration",
+    aliases: ["aws backup put-backup-vault-lock-configuration"],
+    kind: "AWS Backup API 操作",
+    words: [["Put", "設定する"], ["Backup", "バックアップ"], ["Vault", "復旧ポイントの保管庫"], ["Lock", "削除・保持変更を制限するロック"], ["Configuration", "設定"]],
+    services: ["backup"],
+    short: "指定したバックアップボールトに Vault Lock を設定する",
+    body: "ChangeableForDays を指定するとコンプライアンスモードになります。猶予期間内は権限のある利用者が設定を変更・削除でき、ロック日以降はロックを変更・削除できません。指定を省くとガバナンスモードになり、権限がある利用者はロック設定を変更・削除できます。",
+    example: "CLIでの指定形式は aws backup put-backup-vault-lock-configuration --backup-vault-name EXAMPLE-VAULT --changeable-for-days 7 --min-retention-days 2557 です。例の日数は設問の値です。実運用では規制上の起算日と必要な暦年を確認し、バックアッププラン側にも適切な保持日数を設定します。",
+    exam: "7日の猶予期間はロック設定を変えられる期間で、7年以上という復旧ポイントの保持条件は MinRetentionDays が担当します。",
+    config: { BackupVaultName: "EXAMPLE-VAULT", ChangeableForDays: 7, MinRetentionDays: 2557 },
+    source: backup + "API_PutBackupVaultLockConfiguration.html",
+  },
+  {
+    term: "ChangeableForDays",
+    aliases: ["--changeable-for-days"],
+    kind: "AWS Backup Vault Lock の設定",
+    words: [["Changeable", "変更できる"], ["For", "〜の間"], ["Days", "日数"]],
+    services: ["backup"],
+    short: "コンプライアンスモードのロック設定を変更できる猶予日数",
+    body: "最短3日（72時間）です。権限のある利用者は猶予期間内にロックを確認・変更・解除できます。ロック日以降、管理者やルートユーザーもロック設定を変更・削除できません。",
+    source: backup + "API_PutBackupVaultLockConfiguration.html",
+  },
+  {
+    term: "MinRetentionDays",
+    aliases: ["--min-retention-days"],
+    kind: "AWS Backup Vault Lock の設定",
+    words: [["Min", "Minimum。最小"], ["Retention", "データの保持"], ["Days", "日数"]],
+    services: ["backup"],
+    short: "今後ボールトに入る復旧ポイントに求める最小保持日数",
+    body: "バックアップやコピーのジョブが指定した保持期間より短い場合に失敗します。Vault Lockの設定以前からボールトにある復旧ポイントの保持期間は、この下限の指定では変更されません。",
+    source: backup + "API_PutBackupVaultLockConfiguration.html",
+  },
+  {
+    term: "MaxRetentionDays",
+    aliases: ["--max-retention-days"],
+    kind: "AWS Backup Vault Lock の設定",
+    words: [["Max", "Maximum。最大"], ["Retention", "データの保持"], ["Days", "日数"]],
+    services: ["backup"],
+    short: "今後ボールトに入る復旧ポイントに許す最大保持日数",
+    body: "バックアップやコピーのジョブが指定した保持期間より長い場合に失敗します。この値を省くと Vault Lock による上限は設けられません。短すぎる保持を防ぐには MinRetentionDays を指定します。",
+    source: backup + "API_PutBackupVaultLockConfiguration.html",
+  },
+  {
+    term: "DeleteRecoveryPoint",
+    aliases: ["backup:DeleteRecoveryPoint"],
+    kind: "AWS Backup API 操作",
+    words: [["Delete", "削除する"], ["Recovery", "復旧"], ["Point", "復旧に使う時点"]],
+    services: ["backup"],
+    short: "ボールト内の指定した復旧ポイントの削除を要求する",
+    body: "復旧ポイントは、ある時点のデータを復元するためのバックアップです。このAPIをボールトのアクセスポリシーで拒否しても、変更権限のある管理者がポリシーを変更できる構成では、ポリシーだけで不変性を保証できません。",
+    source: backup + "API_DeleteRecoveryPoint.html",
+  },
+  {
+    term: "UpdateRecoveryPointLifecycle",
+    aliases: ["backup:UpdateRecoveryPointLifecycle"],
+    kind: "AWS Backup API 操作",
+    words: [["Update", "更新する"], ["Recovery Point", "復旧ポイント"], ["Lifecycle", "保管クラスの移行や期限切れのルール"]],
+    services: ["backup"],
+    short: "対応する復旧ポイントのライフサイクルの変更を要求する",
+    body: "サポート対象の復旧ポイントで保持期間やコールドストレージに移す日数を変更する操作です。Vault Lockで保護される復旧ポイントでは、ロックに反する保持期間の変更はできません。",
+    source: backup + "API_UpdateRecoveryPointLifecycle.html",
+  },
   {
     id: "aws-operation-zonal-autoshift",
     term: "ゾーンオートシフト",
@@ -125,6 +191,7 @@ export const AWS_OPERATION_TERMS = [
 
 const settingsForQuestion = new Map([
   ...DMS_SETTINGS_FOR_QUESTION,
+  ["SAP-C03-367", ["PutBackupVaultLockConfiguration", "ChangeableForDays", "MinRetentionDays", "MaxRetentionDays", "DeleteRecoveryPoint", "UpdateRecoveryPointLifecycle"]],
   ["SAA-C03-208", ["NoncurrentVersionExpiration"]],
   ["SAA-C03-209", ["AbortIncompleteMultipartUpload"]],
   ["SAP-C03-158", ["NoncurrentVersionExpiration", "AbortIncompleteMultipartUpload"]],

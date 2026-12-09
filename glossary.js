@@ -5,7 +5,7 @@
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
 import DATA from "./data/glossary-data.js?v=20261208g";
 import MARKS from "./data/glossary-marks.js?v=20261208g";
-import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261209dms";
+import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261209commands";
 import { byId as svcById } from "./services.js";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
@@ -22,7 +22,7 @@ for (const t of TERMS) for (const f of [t.term, ...(t.aliases || [])]) if (f && 
 forms.sort((a, b) => b[0].length - a[0].length);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const RE = forms.length ? new RegExp(forms.map(([f]) => esc(f)).join("|"), "gi") : null;
-const lookup = new Map(forms.map(([f, id]) => [f.toLowerCase(), id]));
+const lookup = new Map(forms.map(([f, id]) => [f.toLowerCase(), { form: f, id }]));
 const isAsciiWord = (c) => !!c && /[A-Za-z0-9]/.test(c);
 // カタカナの用語はカタカナ語の途中では一致させない(例:「コントロール」の中の「ロール」を IAM ロールにしない)
 const isKana = (c) => !!c && /[\u30A1-\u30FA\u30FC]/.test(c);
@@ -32,9 +32,12 @@ export function findTerms(text) {
   const out = [];
   if (!RE || !text) return out;
   for (const m of text.matchAll(RE)) {
-    const id = lookup.get(m[0].toLowerCase());
-    if (!id) continue;
+    const match = lookup.get(m[0].toLowerCase());
+    if (!match) continue;
+    const { form, id } = match;
     const s = m.index, e = s + m[0].length;
+    if (termById.get(id).caseSensitive &&
+        (form !== m[0] || /[A-Za-z0-9_-]/.test(text[s - 1] || "") || /[A-Za-z0-9_-]/.test(text[e] || ""))) continue;
     if (/^[A-Za-z0-9]/.test(m[0]) && isAsciiWord(text[s - 1])) continue;
     if (/[A-Za-z0-9]$/.test(m[0]) && isAsciiWord(text[e])) continue;
     if (isKana(m[0][0]) && isKana(text[s - 1])) continue;
@@ -190,6 +193,13 @@ export function openTerm(id, push = true) {
     dlg.append(section);
   }
   sec("試験のポイント", t.exam, "exam");
+  if (t.referenceText) {
+    const reference = el("div", "term-sec");
+    const excerpt = el("p", "", t.referenceText);
+    excerpt.lang = "en";
+    reference.append(el("h3", "", "AWS SDKの仕様（英語・抜粋）"), excerpt);
+    dlg.append(reference);
+  }
   if (t.source) {
     const source = el("a", "term-svc", "AWS 公式ドキュメント ↗");
     source.href = t.source;
