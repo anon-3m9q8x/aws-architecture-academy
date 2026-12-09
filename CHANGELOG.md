@@ -3,6 +3,11 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-09 選択肢の延長(第5期)と事実の修正
+- さらに 411 問の選択肢を、事実確認をしながら本番レベルの長さに延長(改良は合計約 2,170 問)。
+- 事実の誤りを修正: SAP-C03-129(Cost Categories の分割料金の配賦結果は CUR に反映されない)、Bedrock のプロビジョンドスループットの契約期間(1 年 → 6 か月。AIP-C01-204、SAP-C03-050、MLA-C02)、AIP-C01-116/101(提供終了した Nova Reel / Nova Canvas)、SAP-C03-054(Queries は AnalyzeDocument の機能)、DOP-C02-032(npm ci は node_modules を削除する)、DOP-C02-094(パッチポリシーは管理アカウントでのみ作成)、SAA-C03-049/248、SCS-C03-075/108、ANS-C01-085/242 など。
+- サービス名を現行の「AWS Quick」に統一。
+
 ## 2026-12-09 選択肢の延長(第4期)と指摘問題の修正
 - さらに 374 問の選択肢を、事実確認をしながら本番レベルの長さに延長(改良は合計 1,759 問)。
 - 現行仕様と合わなくなっていた問題を修正: SAP-C03-123(Transcribe のバッチ PII 秘匿化は日本語非対応のため Guardrails の ApplyGuardrail で秘匿化)、AIP-C01-179(画像の透かし検出から音声の透かしに作り直し)、DEA-C01-182(Firehose の失敗レコードは S3 に退避される仕様に合わせて作り直し)、SAP-C03-088(Security Hub CSPM の宣言型ポリシー)、AIP-C01-001(SharePoint/Confluence コネクタの新規作成終了)、AIP-C01-171(Macie にマイナンバーの管理識別子はない)、SAA-C03-161(Lambda の最大実行時間)。
