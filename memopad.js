@@ -359,6 +359,55 @@ function editor(root, opt) {
   return { load, focus: () => (title.value ? body : title).focus(), title, body };
 }
 
+/* ---------- メモをすぐ切り替えるタブ（新しく作った順で並びが動かない） ---------- */
+const tabOrder = () => [...state.notes].sort((a, b) => b.created - a.created);
+function tabStrip(host, getId, go) {
+  host.classList.add("mp-tabs");
+  host.setAttribute("role", "tablist");
+  host.setAttribute("aria-label", "メモを切り替え（Alt+1〜9 / Alt+PageUp・PageDown）");
+  host.addEventListener("click", (e) => {
+    const b = e.target.closest(".mp-tab");
+    if (b) go(b.dataset.id || null);
+  });
+  function draw() {
+    const cur = find(getId()) ? getId() : null;
+    const tabs = tabOrder().map((n, i) => {
+      const b = el("button", `mp-tab${n.id === cur ? " on" : ""}`, titleOf(n).slice(0, 18));
+      b.type = "button";
+      b.dataset.id = n.id;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(n.id === cur));
+      b.title = titleOf(n) + (i < 9 ? `（Alt+${i + 1}）` : "");
+      return b;
+    });
+    const add = el("button", `mp-tab mp-tab-new${cur ? "" : " on"}`, "＋");
+    add.type = "button";
+    add.dataset.id = "";
+    add.title = "新しいメモ";
+    add.setAttribute("aria-label", "新しいメモ");
+    host.replaceChildren(...tabs, add);
+    host.querySelector(".mp-tab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  return draw;
+}
+// Alt+数字で n 番目のメモへ、Alt+PageUp/PageDown で前後のメモへ
+function tabKey(e, getId, go) {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return false;
+  const list = tabOrder();
+  const m = /^Digit([1-9])$/.exec(e.code);
+  let target;
+  if (m) target = list[Number(m[1]) - 1];
+  else if (e.key === "PageDown" || e.key === "PageUp") {
+    if (!list.length) return false;
+    const i = list.findIndex((n) => n.id === getId());
+    const d = e.key === "PageDown" ? 1 : -1;
+    target = list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length];
+  } else return false;
+  e.preventDefault();
+  if (target) go(target.id);
+  return true;
+}
+
 /* ---------- ワークスペース「メモ」 ---------- */
 const page = $("memo");
 let pageId = uiGet().last || null;
@@ -375,12 +424,16 @@ if (page) {
       </aside>
       <section class="mp-main" id="mp-main" aria-label="メモの編集">
         <div class="mp-main-top"><button type="button" class="mp-btn mp-back" id="mp-back">← 一覧</button><span class="mp-status" data-memo-status></span><button type="button" class="mp-btn mp-del" id="mp-del">削除</button></div>
+        <div id="mp-tabs"></div>
         <div id="mp-ed" class="mp-ed"></div>
       </section>
     </div>
   </div>`;
   const ed = editor($("mp-ed"), { getId: () => pageId, setId: (id) => { pageId = id; uiSet({ last: id }); drawList(); }, ctx: () => null });
+  const drawTabs = tabStrip($("mp-tabs"), () => pageId, (id) => { open(id); ed.focus(); });
+  page.addEventListener("keydown", (e) => tabKey(e, () => pageId, (id) => { open(id); ed.focus(); }));
   function drawList() {
+    drawTabs();
     const list = $("mp-list");
     const q = query.trim().toLowerCase();
     const notes = sorted().filter((n) => !q || (n.title + "\n" + n.body).toLowerCase().includes(q));
@@ -451,6 +504,7 @@ const panel = el("aside", "mp-panel");
 panel.hidden = true;
 panel.setAttribute("aria-label", "メモ");
 panel.innerHTML = `<div class="mp-ph" title="ドラッグで移動・ダブルクリックで元の位置と大きさへ"><span class="mp-grip" aria-hidden="true">⠿</span><b>✎ メモ</b><select class="mp-pick" aria-label="編集するメモを選ぶ"></select><button type="button" class="mp-pnew" title="新しいメモ">＋ 新規</button><button type="button" class="mp-size" title="大きさを切り替え（小→中→大→特大）">⤢</button><button type="button" class="mp-x" aria-label="メモを閉じる">×</button></div>
+  <div class="mp-ptabs"></div>
   <div class="mp-ped"></div>
   <div class="mp-pf"><span class="mp-status" data-memo-status></span><button type="button" class="mp-pdel" title="このメモを削除">削除</button><a href="#memo" class="mp-all">メモ一覧を開く →</a></div>
   <span class="mp-resize" title="ドラッグで大きさを変更" aria-hidden="true"></span>`;
@@ -458,7 +512,17 @@ document.body.append(fab, panel);
 let panelId = null;
 const ped = editor(panel.querySelector(".mp-ped"), { getId: () => panelId, setId: (id) => { panelId = id; uiSet({ last: id }); drawPick(); }, ctx: ctxNow });
 const pick = panel.querySelector(".mp-pick");
+function goPanel(id) {
+  if (timer) persist();
+  panelId = find(id) ? id : null;
+  if (panelId) uiSet({ last: panelId });
+  drawPick();
+  ped.load();
+  ped.focus();
+}
+const drawPTabs = tabStrip(panel.querySelector(".mp-ptabs"), () => panelId, goPanel);
 function drawPick() {
+  drawPTabs();
   pick.replaceChildren(el("option", "", "＋ 新しいメモ"));
   pick.firstChild.value = "";
   for (const n of sorted()) {
@@ -653,11 +717,7 @@ panel.querySelector(".mp-pnew").addEventListener("click", () => {
   ped.load();
   ped.focus();
 });
-pick.addEventListener("change", () => {
-  panelId = pick.value || null;
-  if (panelId) uiSet({ last: panelId });
-  ped.load();
-});
+pick.addEventListener("change", () => goPanel(pick.value || null));
 panel.querySelector(".mp-all").addEventListener("click", () => {
   if (panelId) {
     pageId = panelId;
@@ -667,6 +727,7 @@ panel.querySelector(".mp-all").addEventListener("click", () => {
 });
 panel.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closePanel();
+  else tabKey(e, () => panelId, goPanel);
 });
 window.addEventListener("memo-change", () => {
   if (panel.hidden) return;
