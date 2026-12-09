@@ -4,7 +4,7 @@ import { store } from "./storage.js";
 
 const KEY = "aaa.memo.v1";
 const UI_KEY = "aaa.memo.ui"; // 最後に開いたメモ（端末ごとの表示の都合なので同期しない）
-const MAX = { notes: 500, title: 200, body: 50000, marks: 2000 };
+const MAX = { notes: 500, title: 200, body: 50000, marks: 2000, pins: 30 };
 /** マーカーの色: [キー, 名前] */
 const MARK_COLORS = [["y", "黄"], ["g", "緑"], ["p", "ピンク"], ["b", "青"]];
 const MARK_KEYS = new Set(MARK_COLORS.map(([k]) => k));
@@ -38,8 +38,21 @@ function paintRange(marks, a, b, c, len) {
   if (c) out.push([a, b, c]);
   return normMarks(out, len);
 }
+/** ピックアップ [開始, 終了] の並び: 本文の長さに収め、空の範囲と重複を除き、ピックアップした順のまま残す */
+function normPins(pins, len) {
+  const seen = new Set();
+  return (Array.isArray(pins) ? pins : [])
+    .filter((m) => Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]))
+    .map(([a, b]) => [Math.max(0, Math.min(a, len)), Math.max(0, Math.min(b, len))])
+    .filter(([a, b]) => a < b && !seen.has(a + ":" + b) && seen.add(a + ":" + b))
+    .slice(0, MAX.pins);
+}
+function shiftPins(pins, before, after) {
+  if (!pins.length || before === after) return pins;
+  return normPins(shiftMarks(pins.map(([a, b]) => [a, b, "y"]), before, after, true).map(([a, b]) => [a, b]), after.length);
+}
 /** 本文が書き換わったとき、マーカーの位置を追従させる(変わった部分の前は据え置き、後ろはずらす) */
-function shiftMarks(marks, before, after) {
+function shiftMarks(marks, before, after, raw) {
   if (!marks.length || before === after) return marks;
   let p = 0;
   const min = Math.min(before.length, after.length);
@@ -48,7 +61,8 @@ function shiftMarks(marks, before, after) {
   while (q < min - p && before[before.length - 1 - q] === after[after.length - 1 - q]) q++;
   const oldEnd = before.length - q, newEnd = after.length - q, d = newEnd - oldEnd;
   const map = (x, isEnd) => (x < p || (x === p && isEnd) ? x : x >= oldEnd ? x + d : isEnd ? newEnd : p);
-  return normMarks(marks.map(([s, e, c]) => [map(s, false), map(e, true), c]), after.length);
+  const out = marks.map(([s, e, c]) => [map(s, false), map(e, true), c]);
+  return raw ? out : normMarks(out, after.length);
 }
 const $ = (id) => document.getElementById(id);
 
@@ -65,6 +79,7 @@ function clean(raw) {
       title: String(n.title || "").slice(0, MAX.title),
       body: String(n.body || "").slice(0, MAX.body),
       marks: normMarks(n.marks, String(n.body || "").slice(0, MAX.body).length),
+      pins: normPins(n.pins, String(n.body || "").slice(0, MAX.body).length),
       created: Number(n.created) || Date.now(),
       updated: Number(n.updated) || Date.now(),
       ctx: n.ctx && typeof n.ctx === "object" ? { label: String(n.ctx.label || "").slice(0, 80), hash: String(n.ctx.hash || "").slice(0, 200) } : null,
@@ -106,7 +121,7 @@ function create(ctx) {
     return null;
   }
   const t = Date.now();
-  const n = { id: newId(), title: "", body: "", marks: [], created: t, updated: t, ctx: ctx || null };
+  const n = { id: newId(), title: "", body: "", marks: [], pins: [], created: t, updated: t, ctx: ctx || null };
   state.notes.push(n);
   return n;
 }
@@ -117,8 +132,10 @@ function update(id, patch) {
   if (patch.body != null) {
     const body = patch.body.slice(0, MAX.body);
     n.marks = patch.marks ? normMarks(patch.marks, body.length) : shiftMarks(n.marks || [], n.body, body);
+    n.pins = shiftPins(n.pins || [], n.body, body);
     n.body = body;
   } else if (patch.marks) n.marks = normMarks(patch.marks, n.body.length);
+  if (patch.pins) n.pins = normPins(patch.pins, n.body.length);
   n.updated = Date.now();
   schedule();
   window.dispatchEvent(new CustomEvent("memo-change", { detail: { id } }));
@@ -198,11 +215,109 @@ function editor(root, opt) {
     hint.textContent = k ? `${penName(k)}：文字をなぞると${k === "erase" ? "消えます" : "塗れます"}（同じボタンで終了）` : "色を選んでから、文字をなぞって塗ります";
     if (k) body.focus();
   }
+  /* ピックアップ: 本文の好きな文字を選んで「📌」を押すと、本文の上の帯にいつでも出しておける(LINE のアナウンスのように)。
+   * 帯を押すとその文字へ飛んで選択する。何も選ばずに押すと、カーソルのある行をピックアップする。 */
+  const pinBtn = el("button", "mp-pinbtn", "📌 ピックアップ");
+  pinBtn.type = "button";
+  pinBtn.title = "選んだ文字（選んでいなければカーソルの行）をピックアップして、上の帯からいつでも飛べるようにする";
+  pinBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  const pinbar = el("div", "mp-pins");
+  pinbar.hidden = true;
+  let pinsOpen = false, shownId;
+  const pinText = (n, [a, b]) => n.body.slice(a, b).replace(/^[ \u3000]*・ /gm, "").replace(/\s+/g, " ").trim() || "（空白）";
+  function drawPins() {
+    const n = find(opt.getId());
+    const pins = n?.pins || [];
+    pinbar.hidden = !pins.length;
+    if (!pins.length) return pinbar.replaceChildren();
+    const row = (pin, i, first) => {
+      const r = el("div", `mp-pin${first ? " mp-pin-top" : ""}`);
+      const go = el("button", "mp-pin-go");
+      go.type = "button";
+      go.title = "この文字へ移動";
+      go.append(el("span", "mp-pin-ic", "📌"), el("span", "mp-pin-t", pinText(n, pin)));
+      go.addEventListener("click", () => jump(pin));
+      r.append(go);
+      if (first && pins.length > 1) {
+        const more = el("button", "mp-pin-more", pinsOpen ? "▴ 閉じる" : `▾ 他${pins.length - 1}件`);
+        more.type = "button";
+        more.setAttribute("aria-expanded", String(pinsOpen));
+        more.addEventListener("click", () => { pinsOpen = !pinsOpen; drawPins(); });
+        r.append(more);
+      }
+      const x = el("button", "mp-pin-x", "×");
+      x.type = "button";
+      x.title = "ピックアップを外す（本文は消えません）";
+      x.setAttribute("aria-label", "ピックアップを外す");
+      x.addEventListener("click", () => {
+        const cur = find(opt.getId());
+        if (cur) update(cur.id, { pins: cur.pins.filter((_, j) => j !== i) });
+        drawPins();
+      });
+      r.append(x);
+      return r;
+    };
+    // 新しくピックアップしたものを一番上に出す
+    const order = pins.map((p, i) => [p, i]).reverse();
+    pinbar.replaceChildren(row(order[0][0], order[0][1], true), ...(pinsOpen ? order.slice(1).map(([p, i]) => row(p, i, false)) : []));
+  }
+  /** 本文の pos の位置が、テキストエリアの上から何 px にあるか(折り返しも含めて測る) */
+  function caretTop(pos) {
+    const cs = getComputedStyle(body);
+    const m = el("div");
+    for (const k of MIRROR) m.style[k] = cs[k];
+    Object.assign(m.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word", width: body.clientWidth + "px", borderStyle: "solid", borderColor: "transparent", top: "0", left: "-9999px" });
+    m.append(body.value.slice(0, pos));
+    const mk = el("span", "", "\u200b");
+    m.append(mk);
+    document.body.append(m);
+    const top = mk.offsetTop;
+    m.remove();
+    return top;
+  }
+  function jump([a, b]) {
+    body.focus({ preventScroll: true });
+    body.setSelectionRange(a, b);
+    body.scrollTop = Math.max(0, caretTop(a) - body.clientHeight / 3);
+    hl.scrollTop = body.scrollTop;
+    const r = body.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) body.scrollIntoView({ block: "nearest" });
+    wrap.classList.remove("mp-flash");
+    void wrap.offsetWidth;
+    wrap.classList.add("mp-flash");
+  }
+  pinBtn.addEventListener("click", () => {
+    let a = Math.min(body.selectionStart, body.selectionEnd), b = Math.max(body.selectionStart, body.selectionEnd);
+    if (a === b) {
+      // 選んでいなければカーソルのある行(行頭の「・ 」は除く)
+      a = body.value.lastIndexOf("\n", a - 1) + 1;
+      const e = body.value.indexOf("\n", b);
+      b = e < 0 ? body.value.length : e;
+      const m = body.value.slice(a, b).match(/^[ \u3000]*・ /);
+      if (m) a += m[0].length;
+    }
+    while (a < b && /\s/.test(body.value[a])) a++;
+    while (b > a && /\s/.test(body.value[b - 1])) b--;
+    if (a >= b) return alert("ピックアップしたい文字を選んでから押してください。");
+    const id = ensure();
+    if (!id) return;
+    const n = find(id);
+    if (n.body !== body.value) update(id, { title: title.value, body: body.value });
+    const pins = n.pins || [];
+    const same = pins.findIndex(([s, e]) => s === a && e === b);
+    if (same >= 0) update(id, { pins: pins.filter((_, j) => j !== same) }); // 同じ所をもう一度押すと外す
+    else {
+      if (pins.length >= MAX.pins) return alert(`ピックアップは1つのメモに${MAX.pins}件までです。`);
+      update(id, { pins: [...pins, [a, b]] });
+    }
+    drawPins();
+    body.focus();
+  });
   const wrap = el("div", "mp-bodywrap");
   const hl = el("div", "mp-hl");
   hl.setAttribute("aria-hidden", "true");
   wrap.append(body, hl);
-  root.append(title, meta, bar, wrap);
+  root.append(title, meta, bar, pinbar, wrap);
   const MIRROR = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "textIndent", "tabSize", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "wordSpacing", "textTransform"];
   function drawMarks() {
     const n = find(opt.getId());
@@ -280,6 +395,7 @@ function editor(root, opt) {
     bulBtn.title = on ? "自動の箇条書き：オン（押すとオフ）" : "自動の箇条書き：オフ（押すとオン）";
   };
   bar.prepend(bulBtn);
+  bulBtn.after(pinBtn);
   paintBul();
   /** 本文の [a, b) を text に置き換え、カーソルを at に置いて、入力として保存する */
   function edit(a, b, text, at) {
@@ -338,6 +454,7 @@ function editor(root, opt) {
     const id = ensure();
     if (id) update(id, { title: title.value, body: body.value });
     drawMarks();
+    drawPins();
   };
   title.addEventListener("input", onInput);
   body.addEventListener("input", onInput);
@@ -346,6 +463,9 @@ function editor(root, opt) {
     if (document.activeElement !== title) title.value = n ? n.title : "";
     if (document.activeElement !== body) body.value = n ? n.body : "";
     drawMarks();
+    if (shownId !== opt.getId()) pinsOpen = false;
+    shownId = opt.getId();
+    drawPins();
     meta.replaceChildren();
     if (n) {
       meta.append(el("span", "", `更新 ${when(n.updated)}`));
