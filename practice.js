@@ -1086,6 +1086,9 @@ $("preset-clear")?.addEventListener("click", () => {
 
 /* ---------- セッション ---------- */
 let sessionReadiness = null, deferredMock = false, finalizedMock = false;
+// 結果画面の「誤答を復習する」で開いたとき、前後の移動を今回間違えた問題だけに絞る
+let reviewWrong = null; // { s: 対象のセッション, ids: 間違えた問題の番号 }
+const wrongNav = () => (finished && reviewWrong && reviewWrong.s === session ? reviewWrong.ids : null);
 const privateReadiness = () => sessionReadiness?.type === "reserved" || isDedicated(sessionReadiness?.type);
 let session = [], // 問題
   states = [], // { sel:Set, submitted, correct, visited, order } sel は元の選択肢番号。order は表示順(表示位置 → 元の番号)
@@ -1374,10 +1377,13 @@ function syncButtons() {
   $("quiz-submit").hidden = !q.format || s.submitted || finished || deferredMock; // 新形式は明示的に確定
   $("quiz-submit").disabled = !complete(q,selections);
   $("quiz-next").hidden = !s.submitted && !finished;
-  const last = position === session.length - 1;
-  $("quiz-next").textContent = last ? "結果を見る →" : "次の問題へ →";
+  const wl = wrongNav();
+  const last = wl ? position >= wl[wl.length - 1] : position === session.length - 1;
+  $("quiz-next").textContent = last ? "結果を見る →" : wl ? "次の誤答へ →" : "次の問題へ →";
   const section=activeAssessmentSection();
-  $("quiz-prev").disabled = position === section.start;
+  $("quiz-prev").disabled = wl ? position <= wl[0] : position === section.start;
+  if (wl) $("quiz-prev").textContent = "← 前の誤答";
+  else $("quiz-prev").textContent = "← 前の問題";
   if(section.active&&position===section.end-1&&section.end<session.length)$("quiz-next").textContent="次の評価区分へ →";
   $("quiz-skip").hidden = s.submitted || last || finished;
   $("quiz-finish").hidden = finished;
@@ -1534,6 +1540,17 @@ function render() {
   syncButtons();
   renderMap();
   $("quiz-workspace").classList.toggle("reviewing", finished);
+}
+function step(d) {
+  const list = wrongNav();
+  if (!list) return goTo(position + d);
+  const k = list.indexOf(position);
+  const t = k >= 0 ? list[k + d] : d > 0 ? list.find((i) => i > position) : [...list].reverse().find((i) => i < position);
+  if (t === undefined) {
+    if (d > 0) showResult();
+    return;
+  }
+  goTo(t);
 }
 function goTo(i, focus = true) {
   if (i < 0 || i >= session.length) return;
@@ -2016,8 +2033,8 @@ $("quiz-exit").addEventListener("click", () => {
   renderLast();
   if (answered) window.dispatchEvent(new CustomEvent("toast", { detail: "演習を終了しました。診断結果は採点完了時のみ保存されます。" }));
 });
-$("quiz-prev").addEventListener("click", () => goTo(position - 1));
-$("quiz-skip").addEventListener("click", () => goTo(position + 1));
+$("quiz-prev").addEventListener("click", () => step(-1));
+$("quiz-skip").addEventListener("click", () => step(1));
 $("quiz-miss").addEventListener("click", jumpMissing);
 $("quiz-map").addEventListener("click", (e) => {
   const b = e.target.closest("[data-jump]");
@@ -2034,7 +2051,8 @@ function tryFinish() {
 }
 $("quiz-next").addEventListener("click", () => {
   if (finished) {
-    if (position < session.length - 1) goTo(position + 1);
+    if (wrongNav()) step(1);
+    else if (position < session.length - 1) goTo(position + 1);
     else showResult();
     return;
   }
@@ -2048,6 +2066,7 @@ $("quiz-next").addEventListener("click", () => {
 });
 function showResult() {
   finished = true;
+  reviewWrong = null;
   stopTimer();
   finalizeDeferred();
   if (sessionMode === "mock" && !privateReadiness()) saveMock();
@@ -2112,6 +2131,7 @@ function showResult() {
       el("span", "go", "見直す →"),
     );
     btn.addEventListener("click", () => {
+      reviewWrong = null;
       box.hidden = true;
       $("quiz-workspace").hidden = false;
       document.body.classList.add("in-quiz");
@@ -2134,12 +2154,17 @@ function showResult() {
     });
     actions.append(review);
   }
-  if (correct < session.length && !privateReadiness()) {
-    const review2 = el("button", "", "誤答を復習する");
+  // 誤答を復習する: 今回間違えた問題だけを、解説付きの見直し画面で 1 問目から順に開く
+  const wrongIdx = session.map((q, i) => (states[i].submitted && !states[i].correct ? i : -1)).filter((i) => i >= 0);
+  if (wrongIdx.length && !privateReadiness()) {
+    const review2 = el("button", "", `誤答を復習する（${wrongIdx.length}問）`);
     review2.addEventListener("click", () => {
-      settings();
-      $("quiz-mode").value = "wrong";
-      updatePool();
+      reviewWrong = { s: session, ids: wrongIdx };
+      box.hidden = true;
+      $("quiz-workspace").hidden = false;
+      document.body.classList.add("in-quiz");
+      goTo(wrongIdx[0]);
+      window.dispatchEvent(new CustomEvent("toast", { detail: `間違えた ${wrongIdx.length} 問だけを順に表示します。最後の問題の「次へ」で結果に戻ります。` }));
     });
     actions.append(review2);
   }
@@ -2261,10 +2286,10 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "ArrowRight" && tag !== "INPUT") {
     e.preventDefault();
-    goTo(position + 1);
+    step(1);
   } else if (e.key === "ArrowLeft" && tag !== "INPUT") {
     e.preventDefault();
-    goTo(position - 1);
+    step(-1);
   }
 });
 // リサイズ中は 1 フレームに 1 回だけ描き直す(連続した resize イベントで問題マップを作り直し続けない)
