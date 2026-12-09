@@ -3,7 +3,7 @@ test("all active item families inventoried; evidence hashes and option notes mat
  const {inventory,audit,isOfficial}=await import("../tools/review-all-content.mjs");
  const hashes=JSON.parse(fs.readFileSync(new URL("../data/technical-review-digests.json",require("node:url").pathToFileURL(__filename))));
  const items=await inventory(),r=audit(items,hashes);
- assert.equal(r.total,15681);assert.equal(r.stats.build.total,39);assert.equal(r.stats.command.total,80);
+ assert.equal(r.total,15701);assert.equal(r.stats.build.total,39);assert.equal(r.stats.command.total,80);
  assert.equal(r.stats.mock.total,1905);assert.equal(r.stats.mock.aiReviewed,11);assert.equal(r.stats.composite.total,7200);
  assert.equal(r.aiReviewed,66);assert.equal(r.pending,r.total-66);assert.equal(r.stats.reserved.aiReviewed,26);assert.equal(r.stats.reserved.pending,0);assert.equal(r.stats.service.aiReviewed,14);assert.equal(r.stats.qualification.aiReviewed,15);assert.equal(r.independentlyReviewed,0);
  assert.deepEqual(r.invalid,[]);assert.ok(Object.values(r.stats).every(s=>s.invalidAnswer===0));
