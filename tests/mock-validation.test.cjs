@@ -32,8 +32,8 @@ test("calibration suppresses rates without actual evidence and rejects invalid d
 });
 test("review packet covers every item and checks digest, evidence, two distinct reviewers",async()=>{
  const {packet,verify}=await import("../tools/review-mocks.mjs");
- const p=packet();assert.equal(p.items.length,1775);
- assert.equal(verify([]).counts.pending,1775);
+ const p=packet();assert.equal(p.items.length,1905);
+ assert.equal(verify([]).counts.pending,1905);
  const item=p.items[0],review={...item.reviewTemplate,reviewerId:"reader-one",independentOfAuthor:true,reviewedAt:"2026-12-08",decision:"approved",checks:Object.fromEntries(p.criteria.map(c=>[c,true])),evidence:[item.source],notes:"TEST fixture — not an actual review"};
  const one=verify([[review]]);assert.equal(one.counts["one-reviewer-approved"],1);
  const two=verify([[review,{...review,reviewerId:"reader-two"}]]);assert.equal(two.counts["two-reviewer-approved"],1);

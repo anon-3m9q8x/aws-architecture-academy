@@ -9,6 +9,8 @@ export function questionMetrics(qs){
 }
 // Official guide structure as checked 2026-12-08. Distribution of formats is NOT published.
 export const GUIDE_SPECS={
+ "DEA-C01":{total:65,minutes:130,scored:50,weights:[34,26,22,18],formats:["single","multi"]},
+ "MLA-C02":{total:65,minutes:130,scored:50,weights:[28,24,24,24],formats:["single","multi"]},
  "SAP-C03":{total:75,minutes:180,scored:65,weights:[25,25,15,15,20],formats:["single","multi"]},
  "DOP-C02":{total:75,minutes:180,scored:65,weights:[22,17,15,15,14,17],formats:["single","multi"]},
  "AIP-C01":{total:75,minutes:180,scored:65,weights:[31,26,20,12,11],formats:["single","multi"]},
