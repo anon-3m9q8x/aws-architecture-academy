@@ -195,7 +195,13 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await b.page.locator('.memo-text').fill('Bob only');
     await eventually(()=>rows.get(bob)?.data.records['aaa.notebook.v1']?.notes.ec2==='Bob only');
     assert.equal(rows.get(alice).data.records['aaa.notebook.v1'].notes.ec2,'オフラインの追記');
-    assert.equal(await b.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    // Measure after web fonts settle, and verify narrow phones as well as 390px.
+    for(const width of [390,375,320]){
+      await b.page.setViewportSize({width,height:844});
+      await b.page.evaluate(()=>document.fonts.ready);
+      const layout=await b.page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+      assert.equal(layout.document,layout.viewport,'EC2 detail overflow: '+JSON.stringify(layout));
+    }
     // A failed first cloud read blocks editing rather than writing an empty account.
     const c=await device();c.state.failRead=true;
     await (await acct(c.page,'login')).click();
