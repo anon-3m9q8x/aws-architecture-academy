@@ -1,4 +1,4 @@
-import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209review2";
+import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209exp";
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js?v=20261209review2";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v4";
