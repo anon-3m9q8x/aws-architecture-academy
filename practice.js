@@ -8,7 +8,7 @@ import { reservedQuestions } from "./data/readiness-cases.js?v=20261209review2";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
-import { expertQuestions } from "./data/expert-questions.js?v=20261209g";
+import { expertQuestions } from "./data/expert-questions.js?v=20261209h";
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
 import { BUILD } from "./data/build.js";
@@ -1140,9 +1140,12 @@ function renderMap() {
   const map = $("quiz-map");
   if (!map) return;
   const n = session.length;
-  const two = n > (matchMedia("(max-width:760px)").matches ? 10 : 20);
+  // 誤答の復習中は、間違えた問題の番号だけを並べる(正解した問題は出さない)
+  const wl = wrongNav();
+  const shown = wl ? wl.length : n;
+  const two = shown > (matchMedia("(max-width:760px)").matches ? 10 : 20);
   map.classList.toggle("two", two);
-  map.style.setProperty("--cols", two ? Math.ceil(n / 2) : n);
+  map.style.setProperty("--cols", two ? Math.ceil(shown / 2) : shown);
   // 問題数が同じなら番号ボタンを作り直さず、状態だけ更新する
   const reuse = map.childElementCount === n && map.dataset.session === String(sessionId);
   if (!reuse) {
@@ -1161,6 +1164,7 @@ function renderMap() {
   for (let i = 0; i < n; i++) {
     const st = statusOf(i);
     const b = buttons[i];
+    b.hidden = !!wl && !wl.includes(i);
     b.disabled=section.active&&(i<section.start||i>=section.end);
     const cls = `qm ${st}${i === position ? " current" : ""}`;
     if (b.className === cls) continue;
@@ -1170,6 +1174,11 @@ function renderMap() {
     b.title = `問${i + 1}：${label}`;
   }
   const c = counts();
+  if (wl) {
+    $("quiz-tally").replaceChildren(el("span", "t ng", `誤答 ${wl.length}問を復習中`));
+    $("quiz-miss").hidden = true;
+    return;
+  }
   $("quiz-tally").replaceChildren(
     ...(hideAnswers() ? [el("span", "t done", `回答済み ${c.ok}`)] : [el("span", "t ok", `正解 ${c.ok}`), el("span", "t ng", `不正解 ${c.ng}`)]),
     el("span", "t miss", `未回答 ${c.skip}`),
@@ -1460,9 +1469,17 @@ function render() {
   selections = new Set(s.sel);
   submitted = s.submitted;
   const section=activeAssessmentSection();
+  const wl = wrongNav();
+  if (wl) {
+    // 誤答の復習中は、間違えた問題の中で何問目かを出す
+    $("quiz-position").textContent = `誤答の復習 ${Math.max(1, wl.indexOf(position) + 1)} / ${wl.length}（問${position + 1}）`;
+    $("quiz-progress").max = wl.length;
+    $("quiz-progress").value = Math.max(1, wl.indexOf(position) + 1);
+  } else {
   $("quiz-position").textContent = `QUESTION ${String(position + 1).padStart(2, "0")} / ${session.length}`+(section.active?` · ${["独立ケース","重複判断なし","関連演習"][section.index]} ${position-section.start+1}/${section.end-section.start}`:"");
   $("quiz-progress").max = session.length;
   $("quiz-progress").value = states.filter((x) => x.submitted).length;
+  }
   const code = examFor(q);
   const ex = examByCode.get(code);
   const [d, tier] = q.exams[code] || [];
