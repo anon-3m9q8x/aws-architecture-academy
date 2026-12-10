@@ -3,6 +3,10 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-10 選択肢の延長(第6期・完了)
+- 残っていた 352 問の選択肢を延長し、目安より短い問題は査読済みで固定の SAP-C03 の 13 問を除いてなくなった(改良は合計約 2,520 問)。
+- 事実の修正: SAP-C03-018(VPN の高速化は Transit Gateway のみ)、AIP-C01-255(自動の評価ジョブに CORS は不要)、DEA-C01-157/037/209、DEA-C01-218(カタログの ARN)、DOP-C02-176(DynamoDB Streams は Firehose に直接送れない)、SOA-C03-088(RDS の FIS アクション)、SOA-C03-034、ANS-C01-124 など。
+
 ## 2026-12-09 選択肢の延長(第5期)と事実の修正
 - さらに 411 問の選択肢を、事実確認をしながら本番レベルの長さに延長(改良は合計約 2,170 問)。
 - 事実の誤りを修正: SAP-C03-129(Cost Categories の分割料金の配賦結果は CUR に反映されない)、Bedrock のプロビジョンドスループットの契約期間(1 年 → 6 か月。AIP-C01-204、SAP-C03-050、MLA-C02)、AIP-C01-116/101(提供終了した Nova Reel / Nova Canvas)、SAP-C03-054(Queries は AnalyzeDocument の機能)、DOP-C02-032(npm ci は node_modules を削除する)、DOP-C02-094(パッチポリシーは管理アカウントでのみ作成)、SAA-C03-049/248、SCS-C03-075/108、ANS-C01-085/242 など。
