@@ -5,7 +5,7 @@ import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261206a";
 import { diagramOn, scenarioDiagram, choiceDiagram } from "./qdiagram.js?v=20261209commands";
 
-const VER = "20261210detail";
+const VER = "20261210a";
 const cache = new Map();
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));

@@ -11,7 +11,7 @@ import { reservedQuestions } from "./data/readiness-cases.js?v=20261209review2";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
-import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261209i";
+import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261210a";
 const expertQuestions=[...existingExpertQuestions,...specialistQuestions];
 import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
@@ -108,7 +108,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a"
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
-import { fillQx } from "./qx.js?v=20261210detail";
+import { fillQx } from "./qx.js?v=20261210a";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -418,16 +418,31 @@ const fmtDate = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()}`;
 };
-/** 1 回でも間違えた問題すべて(誤答回数・回答回数・直近の結果つき) */
+/** 不正解だった問題を、最後に間違えたあと何回正解したら欄から消すか */
+const CLEAR_AFTER = 3;
+/** 最後に間違えたあとの正解の回数 */
+function okSinceMiss(id) {
+  const h = histMap.get(id) || [];
+  let n = 0;
+  for (let i = h.length - 1; i >= 0 && h[i][1]; i--) n++;
+  return n;
+}
+/** 学習計画に設定している資格(計画が無ければ "") */
+function planExam() {
+  const c = store.get("aaa.plan.v1", null)?.exam;
+  return typeof c === "string" && examByCode.has(c) ? c : "";
+}
+/** 不正解だった問題(誤答回数・回答回数・直近の結果つき)。学習計画の資格の問題だけにし、間違えたあと 3 回正解した問題は除く */
 function wrongAll() {
   const last = latest();
   const total = totalMap;
+  const plan = planExam();
   return [...wrongCounts()]
     .map(([id, n]) => {
       const l = last.get(id);
-      return { q: questionMap.get(id), n, total: total.get(id) || n, lastOk: !!l?.correct, at: l?.at || "" };
+      return { q: questionMap.get(id), n, total: total.get(id) || n, lastOk: !!l?.correct, at: l?.at || "", ok: okSinceMiss(id) };
     })
-    .filter((x) => x.q)
+    .filter((x) => x.q && x.ok < CLEAR_AFTER && (!plan || (!isSvc(x.q) && !!x.q.exams?.[plan])))
     .sort((a, b) => b.n - a.n || (a.lastOk === b.lastOk ? b.at.localeCompare(a.at) : a.lastOk ? 1 : -1));
 }
 function weakList() {
@@ -479,9 +494,11 @@ function renderWeak() {
   const head = el("div", "weak-head");
   const title = el("div");
   const wrongTotal = everything.reduce((s, x) => s + x.n, 0);
+  const plan = planExam();
   title.append(
     el("p", "eyebrow orange", "REVIEW · 間違えた問題"),
     el("h3", "", `不正解だった問題 · ${everything.length} 問(誤答 合計 ${wrongTotal} 回)`),
+    el("p", "muted weak-scope", `${plan ? `学習計画の資格(${plan})の問題だけを表示しています。` : "学習計画を作ると、計画の資格の問題だけを表示します。"}間違えたあと ${CLEAR_AFTER} 回正解すると、この欄から消えます。`),
   );
   head.append(title);
   box.append(head);
@@ -553,7 +570,7 @@ function renderWeak() {
   box.append(tools);
 
   const ul = el("ul", "weak-list");
-  list.slice(0, weakShown).forEach(({ q, n, total, lastOk, at }) => {
+  list.slice(0, weakShown).forEach(({ q, n, total, lastOk, at, ok }) => {
     const li = el("li", lastOk ? "is-ok" : "");
     const lab = el("label", "weak-pick");
     const cb = el("input");
@@ -576,7 +593,7 @@ function renderWeak() {
       cnt,
       el("span", "weak-meta", `${code} · ${q.topic}${date ? ` · 最終 ${date}` : ""}`),
       el("span", "weak-q", q.prompt),
-      el("span", `weak-last ${lastOk ? "ok" : "ng"}`, lastOk ? "直近は正解" : "直近も不正解"),
+      el("span", `weak-last ${lastOk ? "ok" : "ng"}`, lastOk ? `直近は正解 · あと ${CLEAR_AFTER - ok} 回正解で消えます` : "直近も不正解"),
     );
     const go = el("button", "weak-go", "この問題を解く");
     go.type = "button";
@@ -794,6 +811,7 @@ $("goal-card")?.addEventListener("click", (e) => {
   $("quiz-cert").value = a.dataset.goal;
   $("quiz-cert").dispatchEvent(new Event("change"));
 });
+window.addEventListener("plan-change", () => renderWeak());
 window.addEventListener("goal-change", () => {
   buildCert();
   $("quiz-cert").value = defaultCert();
