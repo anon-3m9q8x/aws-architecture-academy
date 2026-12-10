@@ -639,6 +639,68 @@ function summary(st) {
   return wrap;
 }
 
+/** 前日までに未達だった課題(新しい日から順。終わった課題は出さない) */
+const CARRY_DAYS = 7;
+function carryOver(st) {
+  const miss = missedDays(st).reverse();
+  if (!miss.length) return null;
+  const ex = st.ex;
+  const lackAll = miss.reduce((a, d) => a + shortfall(d, st).lack, 0);
+  const box = el("div", "plan-carry");
+  const h = el("p", "plan-carry-h");
+  h.append(el("b", "", "⏪ 前日までに未達だった学習"), el("small", "", `${miss.length} 日・合計 あと ${lackAll} 問`));
+  box.append(h, el("p", "plan-carry-s", "「取り戻す」で解いた問題は、その日の実施として記録されます（今日の課題には数えません）。"));
+  miss.slice(0, CARRY_DAYS).forEach((day) => {
+    const s = dayStat(st, day.d), log = plan.log[day.d] || {};
+    const sf = shortfall(day, st);
+    const g = el("div", "plan-carry-day");
+    const dh = el("button", "plan-carry-date", `${mdw(day.d)}（${sf.got} / ${sf.need} 問・あと ${sf.lack} 問）`);
+    dh.type = "button";
+    dh.title = "この日の記録を開く";
+    dh.addEventListener("click", () => {
+      selected = day.d;
+      render();
+      page.querySelector(".plan-day")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    g.append(dh);
+    const ul = el("ul", "plan-tasks");
+    day.tasks.forEach((tk) => {
+      const n = taskTarget(tk), done = taskDone(tk, s, log);
+      if (!n || done >= n) return;
+      const li = el("li", `plan-task k-${tk.k} is-short`);
+      const info = el("div", "plan-task-i");
+      info.append(el("b", "", taskLabel(tk, ex)));
+      if (tk.k === "final") {
+        const lab = el("label", "plan-check");
+        const cb = el("input");
+        cb.type = "checkbox";
+        cb.addEventListener("change", () => {
+          const l = (plan.log[day.d] ||= {});
+          l.chk = [...new Set([...(l.chk || []), "final"])];
+          save();
+          render();
+        });
+        lab.append(cb, el("span", "", "完了"));
+        info.append(lab);
+        li.append(info);
+      } else {
+        const bar = el("span", "plan-task-bar");
+        const fill = el("i");
+        fill.style.width = Math.min(100, Math.round((done / n) * 100)) + "%";
+        bar.append(fill);
+        info.append(bar, el("small", "", `${Math.min(done, n)} / ${n} 問 ✗ 未達（あと ${n - done} 問）`));
+        const go = el("button", "button primary plan-go", "取り戻す");
+        go.type = "button";
+        li.append(info, goBox(go, n - done, (k) => startTask(tk, st, k, day.d)));
+      }
+      ul.append(li);
+    });
+    g.append(ul);
+    box.append(g);
+  });
+  if (miss.length > CARRY_DAYS) box.append(el("small", "plan-carry-more", `直近 ${CARRY_DAYS} 日分を表示（ほかに ${miss.length - CARRY_DAYS} 日。上の「計画未達の日」から開けます）`));
+  return box;
+}
 function dayPanel(st) {
   const ex = st.ex, t = today();
   const day = plan.days.find((d) => d.d === selected) || { d: selected, ph: -1, tasks: [] };
@@ -706,6 +768,11 @@ function dayPanel(st) {
     list.append(li);
   });
   wrap.append(list);
+  // 前日までに未達だった学習: 今日のプランの中に、過ぎた日の終わっていない課題を並べ、その場で取り戻せるようにする
+  if (isToday) {
+    const back = carryOver(st);
+    if (back) wrap.append(back);
+  }
   // 今日の計画をすべて達成したら、追加の目標を出す
   if (isToday && day.ph >= 1 && day.ph <= 4 && (dayRate(day, st) ?? 0) >= 1) wrap.append(bonusPanel(st));
   // 記録
