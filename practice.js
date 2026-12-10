@@ -653,9 +653,136 @@ function pool() {
             : mode === "fav"
               ? favSet().has(q.id)
               : !last.has(q.id))) &&
-      (!presetIds || presetIds.has(q.id)),
+      (!presetIds || presetIds.has(q.id)) &&
+      (presetIds || matchSvc(q)),
   );
 }
+/* ---------- サービス名で関連問題を絞り込む(苦手克服) ---------- */
+const svcIdCache = new WeakMap();
+/** 問題に登場するサービス(問題文・選択肢・解説) */
+function svcIdsOf(q) {
+  let s = svcIdCache.get(q);
+  if (!s) {
+    s = new Set(servicesIn(q.prompt || "", ...(q.choices || []).map((c) => c.text || ""), q.explanation || ""));
+    if (q.service) s.add(q.service);
+    svcIdCache.set(q, s);
+  }
+  return s;
+}
+/** 絞り込みの条件: { id: 図鑑のサービス, text: 入力 } / id が無ければキーワードの部分一致 */
+let svcFilter = null;
+const normKey = (t) => String(t || "").toLowerCase().replace(/[\s・()（）]/g, "");
+const stripVendor = (t) => normKey(t).replace(/^(amazon|aws)/, "");
+function resolveSvc(text) {
+  const t = String(text || "").trim();
+  if (!t) return null;
+  const want = stripVendor(t);
+  for (const [id, s] of svcById) if (s?.name && stripVendor(s.name) === want) return { id, text: s.name };
+  const found = findServices(t);
+  const ids = [...new Set(found.map((f) => f.id))];
+  if (ids.length === 1 && found[0].end - found[0].start >= t.replace(/^(Amazon|AWS)\s*/i, "").length * 0.6) return { id: ids[0], text: t };
+  return { text: t };
+}
+function matchSvc(q) {
+  if (!svcFilter || kind === "service") return true;
+  if (svcFilter.id) return svcIdsOf(q).has(svcFilter.id);
+  const k = normKey(svcFilter.text);
+  return [q.prompt, q.concept, q.explanation, ...(q.choices || []).map((c) => c.text)].some((x) => normKey(x).includes(k));
+}
+const svcName = (id) => svcById.get(id)?.name || id;
+function setSvcFilter(f) {
+  svcFilter = f;
+  if ($("quiz-svc")) $("quiz-svc").value = f ? (f.id ? svcName(f.id) : f.text) : "";
+  updatePool();
+}
+/** 選択中の条件(サービス以外)で対象の問題・候補のサービス・苦手なサービスを表示 */
+function renderSvcFocus() {
+  const box = $("svc-focus");
+  if (!box) return;
+  box.hidden = kind === "service";
+  if (box.hidden) return;
+  const save = svcFilter;
+  svcFilter = null;
+  const base = presetIds ? [] : pool();
+  svcFilter = save;
+  const code = $("quiz-cert").value;
+  const scope = code === "all" ? "すべての資格" : code === "goal" ? "目標の資格" : code;
+  const count = new Map(), miss = new Map();
+  const last = latest(), wc = wrongCounts();
+  for (const q of base) {
+    const wrong = (wc.get(q.id) || 0) > 0 && !(last.get(q.id)?.correct && okSinceMiss(q.id) >= CLEAR_AFTER);
+    for (const id of svcIdsOf(q)) {
+      count.set(id, (count.get(id) || 0) + 1);
+      if (wrong) miss.set(id, (miss.get(id) || 0) + 1);
+    }
+  }
+  const list = $("quiz-svc-list");
+  list.replaceChildren(
+    ...[...count]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 200)
+      .map(([id, n]) => {
+        const o = el("option", "", `${n}問`);
+        o.value = svcName(id);
+        return o;
+      }),
+  );
+  $("quiz-svc-clear").hidden = !svcFilter;
+  const status = $("quiz-svc-status");
+  if (presetIds) status.textContent = "指定の問題を出題中のため、サービスの絞り込みは使われません。";
+  else if (svcFilter) {
+    const n = base.filter(matchSvc).length;
+    const label = svcFilter.id ? svcName(svcFilter.id) : `「${svcFilter.text}」`;
+    status.replaceChildren(
+      `${scope} の範囲で `,
+      el("b", "", label),
+      n ? ` が登場する問題: ${n}問` : " が登場する問題はありません。名前を変えるか、資格の選択を確認してください。",
+      !svcFilter.id && n ? "(キーワードの一致)" : "",
+    );
+  } else status.textContent = `${scope} の範囲で、入力したサービスが問題文・選択肢・解説に登場する問題を出題します。`;
+  const weak = $("quiz-svc-weak");
+  const top = [...miss].sort((a, b) => b[1] - a[1] || (count.get(b[0]) || 0) - (count.get(a[0]) || 0)).slice(0, 8);
+  weak.replaceChildren();
+  if (!presetIds && top.length) {
+    weak.append(el("span", "svc-focus-weak-title", "間違えた問題に多いサービス:"));
+    top.forEach(([id, n]) => {
+      const b = el("button", "note-chip svc-focus-chip", `${svcName(id)}`);
+      b.type = "button";
+      b.append(el("small", "", ` 誤答 ${n}・全 ${count.get(id)}問`));
+      b.setAttribute("aria-pressed", String(svcFilter?.id === id));
+      b.title = `${scope} の範囲で ${svcName(id)} の関連問題に絞り込む`;
+      b.addEventListener("click", () => setSvcFilter(svcFilter?.id === id ? null : { id, text: svcName(id) }));
+      weak.append(b);
+    });
+  }
+}
+/** 解説のサービスから: その資格の範囲で、そのサービスの関連問題の演習を準備する */
+function focusService(id, code) {
+  settings();
+  presetIds = null;
+  presetPlanDay = null;
+  const sel = $("quiz-cert");
+  if ([...sel.options].some((o) => o.value === code)) sel.value = code;
+  fillDomains();
+  ["quiz-domain", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].forEach((x) => $(x) && ($(x).value = "all"));
+  renderOverview();
+  setSvcFilter({ id, text: svcName(id) });
+  $("svc-focus")?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+let svcTimer = 0;
+$("quiz-svc")?.addEventListener("input", (e) => {
+  clearTimeout(svcTimer);
+  svcTimer = setTimeout(() => {
+    svcFilter = resolveSvc(e.target.value);
+    updatePool();
+  }, 250);
+});
+$("quiz-svc")?.addEventListener("change", (e) => {
+  clearTimeout(svcTimer);
+  svcFilter = resolveSvc(e.target.value);
+  updatePool();
+});
+$("quiz-svc-clear")?.addEventListener("click", () => setSvcFilter(null));
 let presetIds = null;
 // 学習計画の「取り戻す」(過去の日の課題)から始めた演習は、回答をその日の実施として数える(planDay = YYYY-MM-DD)
 let presetPlanDay = null, sessionPlanDay = null;
@@ -668,6 +795,7 @@ function updatePool() {
   $("quiz-start").disabled = !count;
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
+  renderSvcFocus();
 }
 /* ---------- 取得目標の資格 ---------- */
 /** 目標の資格のうち、問題がある試験（一覧の順） */
@@ -1099,6 +1227,8 @@ window.addEventListener("practice-preset", (e) => {
   const ids = e.detail?.ids || [];
   presetIds = ids.length ? new Set(ids) : null;
   presetPlanDay = presetIds && /^\d{4}-\d{2}-\d{2}$/.test(e.detail?.planDay || "") ? e.detail.planDay : null;
+  svcFilter = null;
+  if ($("quiz-svc")) $("quiz-svc").value = "";
   $("preset-label").textContent = e.detail?.label || "";
   ["quiz-cert", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].forEach((id) => $(id) && ($(id).value = "all"));
   if (!$("quiz-cert").value) $("quiz-cert").value = defaultCert(); // 目標に集中しているときは「すべて」が無い
@@ -1416,6 +1546,24 @@ function feedback(q) {
       a.dataset.svc = id;
       foot.append(a);
     });
+  }
+  // 苦手克服: 同じ資格の範囲で、登場したサービスの関連問題を解く
+  if (kind === "exam" && !isSvc(q) && rel.length && !sessionReadiness?.examOperation) {
+    const code = examFor(q);
+    const same = code ? examQs.get(code) || [] : [];
+    const row = el("div", "svc-drill");
+    row.append(el("span", "muted", `${code} の関連問題で演習:`));
+    rel.slice(0, 6).forEach((id) => {
+      const n = same.filter((x) => x.id !== q.id && svcIdsOf(x).has(id)).length;
+      if (!n) return;
+      const b = el("button", "note-chip svc-drill-btn", svcName(id));
+      b.type = "button";
+      b.append(el("small", "", ` ${n}問`));
+      b.title = `${code} の範囲で ${svcName(id)} が登場する問題に絞り込んで演習を準備します`;
+      b.addEventListener("click", () => focusService(id, code));
+      row.append(b);
+    });
+    if (row.children.length > 1) foot.append(row);
   }
   const docId = (q.service && svcById.get(q.service)?.doc && q.service) || servicesIn(...q.choices.filter((c) => c.correct).map((c) => c.text), q.explanation || "").find((id) => svcById.get(id)?.doc) || rel.find((id) => svcById.get(id)?.doc);
   const docUrl = q.source || (docId && svcById.get(docId).doc);
