@@ -5,7 +5,7 @@ import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261206a";
 import { diagramOn, scenarioDiagram, choiceDiagram } from "./qdiagram.js?v=20261209commands";
 
-const VER = "20261209i";
+const VER = "20261210detail";
 const cache = new Map();
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
@@ -68,11 +68,13 @@ function table(q, x, order, L, sel, role) {
   return wrap;
 }
 /** 補強データが無い問題: 決め手の記述と、まずい度の理由から作る表 */
-function autoTable(q, order, L, sel, rates) {
+function autoTable(q, order, L, sel, rates, role) {
   const wrap = el("div", "qx-table-wrap");
   const t = el("table", "qx-table qx-auto");
   const thead = el("thead"), hr = el("tr");
-  hr.append(el("th", "", "選択肢"), el("th", "", "決め手になる記述"), el("th", "", "判定の理由"));
+  hr.append(el("th", "", "選択肢"));
+  if (role) hr.append(el("th", "qx-role", role.head));
+  hr.append(el("th", "", "決め手になる記述"), el("th", "", "判定の理由"));
   thead.append(hr);
   const tb = el("tbody");
   order.forEach((i) => {
@@ -80,10 +82,15 @@ function autoTable(q, order, L, sel, rates) {
     const tr = el("tr", c.correct ? "is-correct" : sel.has(i) ? "is-chosen" : "");
     const short = c.text.length > 26 ? c.text.slice(0, 26) + "…" : c.text;
     tr.append(rowHead(q, i, short, L, sel));
+    if (role) tr.append(el("td", `qx-role ${c.correct ? "ok" : "na"}`, role.cells[i]));
     const mk = el("td", c.correct ? "ok" : "ng");
-    mk.textContent = c.correct ? "すべての要件を満たす" : c.marks?.length ? c.marks.map((m) => `「${m}」`).join(" ") : "—";
+    if (c.correct) {
+      mk.textContent = q.selectCount > 1 ? "正解の組み合わせの一部" : "すべての要件を満たす";
+    } else {
+      mk.textContent = c.marks?.length ? c.marks.map((m) => `「${m}」`).join(" ") : "—";
+    }
     const why = el("td", c.correct ? "ok" : "ng");
-    why.textContent = c.correct ? "○ 正解" : `× ${rates?.[i]?.[1] || "要件を満たさない"}`;
+    why.textContent = c.correct ? "○ 正解" : `× ${rates?.[i]?.[1] || c.explanation || "要件を満たさない"}`;
     tr.append(mk, why);
     tb.append(tr);
   });
@@ -180,10 +187,11 @@ export function svgDiagram(c, correct) {
 export function fillQx(q, { top, slots, end, order, labels, sel }) {
   Promise.all([loadQx(q.id), rateData(q.id)]).then(([[x, e], rates]) => {
     if (e) slots.forEach(([i, , why]) => why && fillExp(q, e, i, why));
+    const role = e?.role?.cells?.length === q.choices.length ? e.role : null;
     if (x && Array.isArray(x.choices) && x.choices.length === q.choices.length) {
       const ax = el("p", "qx-axis");
       ax.append(el("b", "", "判断軸"), document.createTextNode(x.axis));
-      top.append(ax, table(q, x, order, labels, sel, e?.role?.cells?.length === q.choices.length ? e.role : null));
+      top.append(ax, table(q, x, order, labels, sel, role));
       if (diagramOn()) slots.forEach(([i, slot]) => slot.append(svgDiagram(x.choices[i], q.choices[i].correct)));
       if (x.review?.length) {
         const rv = el("div", "qx-review");
@@ -195,7 +203,7 @@ export function fillQx(q, { top, slots, end, order, labels, sel }) {
       }
       return;
     }
-    top.append(autoTable(q, order, labels, sel, rates));
+    top.append(autoTable(q, order, labels, sel, rates, role));
     if (!diagramOn()) return;
     const fig = scenarioDiagram(q);
     if (fig) top.append(fig);
@@ -211,7 +219,7 @@ export function fillQx(q, { top, slots, end, order, labels, sel }) {
   });
 }
 
-/* ---------- 不正解解説の 4 段落型(何をする → 本来の使いどころ → しかし → それと比べると) ---------- */
+/* ---------- 不正解解説の 4 段落型 ---------- */
 const PARA = ["何をする構成か", "本来の使いどころ", "本問で合わない点", "正解との差"];
 function fillExp(q, e, i, why) {
   const c = q.choices[i];
