@@ -3,6 +3,11 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-10 AWS の仕様変更への追従
+- Lambda のタイムアウトの上限(現行 30 分 / 1,800 秒)に合わせ、「最大 15 分」を前提にした 21 問を修正(AIP-C01-105 と SAP-C03-142 は処理時間を変えて正誤を維持)。
+- SageMaker A2I と SageMaker Clarify の新規顧客の受付終了について、関係する 39 問の解説に注記(試験の知識としては有効なため正解は変更なし)。
+- Systems Manager Change Manager / Incident Manager の受付終了の注記と出典を 5 問に追加。
+
 ## 2026-12-10 出典のない改良問題の事実確認
 - 出典が空だった改良問題 383 問を公式ドキュメントと照合し、すべてに出典を追加。
 - 修正の例: MLA-C02-122(Bedrock の要約の指標は BERTScore)、SOA-C03-006(高解像度アラームの期間)、SOA-C03-055(gp2 の容量の境目)、SAP-C03-171/250(存在しない設定の誤答)、DOP-C02-023(途切れた正解の文)、CLF-C02-241/250(AWS Unified Operations)、DVA-C03-201・DOP-C02-001・MLA-C02-048・AIP-C01-103(Lambda のタイムアウトの上限は 30 分)、Terraform の DynamoDB ロックの非推奨の注記など。

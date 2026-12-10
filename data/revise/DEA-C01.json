@@ -2115,7 +2115,7 @@
   "o": [
    "Lambda の関数の予約済みの同時実行数を 0 にしてイベントソースマッピングからの呼び出しを止め、不正なレコードがストリームの保持期間の 24 時間を過ぎて消えるのを待ってから処理を再開します。",
    "イベントソースマッピングで BisectBatchOnFunctionError と MaximumRetryAttempts を設定し、OnFailure の送信先に SQS のキューを指定して、失敗したバッチの情報を後で調査します。",
-   "Lambda の関数のタイムアウトを最大の 15 分に延ばして、関数の中で例外の内容とレコードのシーケンス番号を CloudWatch Logs に出力してから、例外を再スローしてバッチを失敗させます。",
+   "Lambda の関数のタイムアウトを最大の 30 分（1,800 秒）に延ばして、関数の中で例外の内容とレコードのシーケンス番号を CloudWatch Logs に出力してから、例外を再スローしてバッチを失敗させます。",
    "ストリームのシャード数を UpdateShardCount で 2 倍に増やし、イベントソースマッピングの ParallelizationFactor も 10 に設定して、シャードあたりの並列度を上げ、溜まった処理の遅延を取り戻します。"
   ],
   "a": [
@@ -2132,7 +2132,7 @@
    "2": {
     "why": "タイムアウトを延ばして例外を再スローしても、不正なレコードを含むバッチの再試行が続き、処理は止まったままです。",
     "mark": [
-     "Lambda の関数のタイムアウトを最大の 15 分に延ばして"
+     "Lambda の関数のタイムアウトを最大の 30 分（1,800 秒）に延ばして"
     ]
    },
    "3": {
@@ -2143,7 +2143,8 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html"
+   "https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html"
   ]
  },
  "DEA-C01-052": {
@@ -2706,7 +2707,7 @@
   "a": [
    0
   ],
-  "e": "AWS Batch は、ジョブのキューイング、スケジューリング、必要な計算のリソースのプロビジョニングを管理するサービスで、コンピューティング環境に AWS Fargate を使うと、EC2 のインスタンスの管理なしに、既存のコンテナのイメージのジョブを並列に実行できます。ジョブの定義の再試行の戦略（retryStrategy の attempts）で、失敗したジョブを自動で再試行できます。Step Functions の Express ワークフローは最大の実行時間が 5 分で、2〜3 時間の処理には使えません。ECS の EC2 のキャパシティプロバイダーは、インスタンスの管理が必要で、ジョブのキューイングと再試行も自分で作り込む必要があります。Lambda の関数は最大の実行時間が 15 分で、2〜3 時間の処理を実行できません。",
+  "e": "AWS Batch は、ジョブのキューイング、スケジューリング、必要な計算のリソースのプロビジョニングを管理するサービスで、コンピューティング環境に AWS Fargate を使うと、EC2 のインスタンスの管理なしに、既存のコンテナのイメージのジョブを並列に実行できます。ジョブの定義の再試行の戦略（retryStrategy の attempts）で、失敗したジョブを自動で再試行できます。Step Functions の Express ワークフローは最大の実行時間が 5 分で、2〜3 時間の処理には使えません。ECS の EC2 のキャパシティプロバイダーは、インスタンスの管理が必要で、ジョブのキューイングと再試行も自分で作り込む必要があります。Lambda の関数は最大の実行時間が 30 分（1,800 秒）で、2〜3 時間の処理を実行できません。",
   "why": {
    "1": {
     "why": "Express ワークフローは最大の実行時間が 5 分のため、2〜3 時間かかるジョブの完了まで実行できません。",
@@ -2721,7 +2722,7 @@
     ]
    },
    "3": {
-    "why": "Lambda の最大の実行時間は 15 分で、コンテナのイメージを使っても 2〜3 時間の処理は実行できません。",
+    "why": "Lambda の最大の実行時間は 30 分（1,800 秒）で、コンテナのイメージを使っても 2〜3 時間の処理は実行できません。",
     "mark": [
      "コンテナのイメージから関数を作成して"
     ]
@@ -2729,7 +2730,8 @@
   },
   "src": [
    "https://docs.aws.amazon.com/batch/latest/userguide/fargate.html",
-   "https://docs.aws.amazon.com/batch/latest/userguide/job_retries.html"
+   "https://docs.aws.amazon.com/batch/latest/userguide/job_retries.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html"
   ]
  },
  "DEA-C01-073": {
@@ -3503,7 +3505,7 @@
    "RDS のインスタンスのサイズを最大にして、カスタムのパラメータグループで max_connections の値も引き上げ、急増する Lambda の関数からの接続をデータベースの側ですべて受け入れます。",
    "API Gateway からイベントを SQS の標準キューに送り、Lambda のイベントソースマッピングで最大同時実行数（MaximumConcurrency）を設定して、キューから一定のペースで書き込みます。",
    "Lambda の関数の同時実行の数の制限を外して、予約済みの同時実行もプロビジョニングされた同時実行も設定せずに、届いたイベントをすぐに並列で RDS に書き込み、処理の待ち時間をなくします。",
-   "関数の中に、接続のエラーのときのエクスポネンシャルバックオフ付きの再試行の処理を追加して、Lambda の関数のタイムアウトも最大の 15 分まで延ばし、データベースの接続が空くまで書き込みを待たせます。"
+   "関数の中に、接続のエラーのときのエクスポネンシャルバックオフ付きの再試行の処理を追加して、Lambda の関数のタイムアウトも最大の 30 分（1,800 秒）まで延ばし、データベースの接続が空くまで書き込みを待たせます。"
   ],
   "a": [
    1
@@ -3530,7 +3532,8 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html"
+   "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html"
   ]
  },
  "DEA-C01-101": {
@@ -4054,7 +4057,7 @@
   "a": [
    0
   ],
-  "e": "S3 のイベントの通知（s3:ObjectCreated:*、または EventBridge の Object Created のイベント）で Lambda の関数を起動すれば、ファイルがアップロードされるたびに自動で変換の処理を実行できます。Lambda はサーバーレスで、実行した時間だけ料金がかかり、数秒で終わる軽量な処理（最大 15 分、メモリは最大 10 GB）に適しています（出力先を入力と同じバケットにすると、再帰的な呼び出しが発生するため、別のバケットや別のプレフィックスにします）。Glue のストリーミングのジョブの常時実行は、不定期の少量のファイルに対してコストと運用の負荷が大きくなります。EC2 での cron のスクリプトは、サーバーの管理が必要です。EMR Serverless は大規模な Spark の処理に適しており、ファイルごとの起動は、起動のオーバーヘッドが大きく、数秒の簡単な処理には過剰です。",
+  "e": "S3 のイベントの通知（s3:ObjectCreated:*、または EventBridge の Object Created のイベント）で Lambda の関数を起動すれば、ファイルがアップロードされるたびに自動で変換の処理を実行できます。Lambda はサーバーレスで、実行した時間だけ料金がかかり、数秒で終わる軽量な処理（最大 30 分（1,800 秒）、メモリは最大 10 GB）に適しています（出力先を入力と同じバケットにすると、再帰的な呼び出しが発生するため、別のバケットや別のプレフィックスにします）。Glue のストリーミングのジョブの常時実行は、不定期の少量のファイルに対してコストと運用の負荷が大きくなります。EC2 での cron のスクリプトは、サーバーの管理が必要です。EMR Serverless は大規模な Spark の処理に適しており、ファイルごとの起動は、起動のオーバーヘッドが大きく、数秒の簡単な処理には過剰です。",
   "why": {
    "1": {
     "why": "Glue のストリーミングのジョブの常時実行は、不定期の少量のファイルの処理には、コストと運用の負荷が大きすぎます。",
@@ -4076,7 +4079,8 @@
    }
   },
   "src": [
-   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html"
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html"
   ]
  },
  "DEA-C01-064": {
