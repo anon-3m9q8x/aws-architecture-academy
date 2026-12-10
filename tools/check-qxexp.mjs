@@ -22,11 +22,11 @@ for (const f of process.argv.slice(2)) {
     if (keys.join() !== wrongIdx.join()) E(`wrong のキーは不正解の選択肢番号 [${wrongIdx}] と一致させる(現在 [${keys}])`);
     for (const [k, p] of Object.entries(x.wrong)) {
       const W = (m) => E(`wrong[${k}] ${m}`);
-      if (!Array.isArray(p) || p.length !== 4) { W("4 段落の配列 [何をする, 本来の使いどころ, しかし, それと比べると]"); continue; }
+      if (!Array.isArray(p) || p.length !== 4) { W("4 段落の配列 [何をする構成か, 本来の使いどころ, 本問で合わない点, 正解との差]"); continue; }
       if (!range(p[0], 25, 110)) W(`1 段落目は 25〜110 字(${len(p[0] || "")})`);
       if (!range(p[1], 25, 130)) W(`2 段落目は 25〜130 字(${len(p[1] || "")})`);
-      if (!range(p[2], 35, 180) || !p[2].startsWith("しかし、")) W(`3 段落目は「しかし、」ではじまる 35〜180 字(${len(p[2] || "")})`);
-      if (!range(p[3], 25, 140) || !p[3].startsWith("それと比べると、")) W(`4 段落目は「それと比べると、」ではじまる 25〜140 字(${len(p[3] || "")})`);
+      if (!range(p[2], 35, 180)) W(`3 段落目は 35〜180 字(${len(p[2] || "")})`);
+      if (!range(p[3], 25, 140)) W(`4 段落目は 25〜140 字(${len(p[3] || "")})`);
       if (p.some((t) => /選択肢\s*[0-9０-９A-Fa-f]/.test(t))) W("選択肢を番号で呼ばない(表示順は毎回変わる)。短い呼び名で書く");
     }
     if (q.selectCount > 1) {
