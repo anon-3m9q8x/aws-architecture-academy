@@ -374,6 +374,1099 @@
   },
   "date": "2026-12-11"
  },
+ "SAA-C03-X002": {
+  "d": 1,
+  "t": "データセキュリティ管理",
+  "c": "Secrets Manager のクロスアカウント参照と AWS マネージドキー",
+  "q": "ある企業は、共有サービスアカウントの AWS Secrets Manager に外部 API の認証情報を保存し、自動ローテーションを設定しています。シークレットは既定の AWS マネージドキー aws/secretsmanager で暗号化されています。分析アカウントの AWS Lambda 関数から GetSecretValue を呼び出せるよう、関数の実行ロールに IAM ポリシーを付けましたが、AccessDenied になります。関数は VPC に接続しておらず、ほかのアカウントの AWS サービスの呼び出しは同じ経路で成功しています。シークレットは共有サービスアカウントに 1 つだけ置き、ローテーションも 1 か所で続ける必要があります。また、セキュリティ部門は、値を読める主体を分析アカウントのこの実行ロールだけに限ることを求めています。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "カスタマーマネージドキーを作成してキーポリシーで分析アカウントの実行ロールに kms:Decrypt を許可し、シークレットの暗号化キーをそのキーに変更します。",
+   "シークレットにリソースベースのポリシーを追加し、分析アカウントの Lambda 実行ロールの ARN を指定して secretsmanager:GetSecretValue を許可します。",
+   "分析アカウントの実行ロールの IAM ポリシーに、共有サービスアカウントの aws/secretsmanager キーの ARN を指定して kms:Decrypt を許可します。",
+   "シークレットのレプリケーションを設定して分析アカウントにレプリカを作成し、Lambda 関数からはそのレプリカシークレットを参照するように変更します。",
+   "分析アカウントに Secrets Manager のインターフェイス VPC エンドポイントを作成し、Lambda 関数をその VPC に接続してエンドポイント経由で呼び出します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "別アカウントからシークレットを読むには、シークレット側のリソースベースのポリシーと、暗号化に使う KMS キー側の許可の両方が必要です。AWS マネージドキーのキーポリシーは利用者が変更できず、別アカウントに復号を許可できないため、カスタマーマネージドキーに切り替えてキーポリシーで実行ロールだけに kms:Decrypt を与えます。リソースベースのポリシーでも実行ロールの ARN だけを指定すれば、読める主体をこのロールに限れます。シークレットは共有サービスアカウントに 1 つのまま残るので、ローテーションも 1 か所で続けられます。IAM ポリシー側だけで aws/secretsmanager の復号を許可する案は、キーポリシーが別アカウントを許可しないため効果がありません。",
+  "why": {
+   "2": {
+    "why": "AWS マネージドキーのキーポリシーは変更できず別アカウントを許可しないため、IAM ポリシー側だけでは復号できません。",
+    "mark": [
+     "aws/secretsmanager キーの ARN を指定して kms:Decrypt を許可します"
+    ]
+   },
+   "3": {
+    "why": "シークレットのレプリケーションは同じアカウント内の別リージョンへの複製で、別アカウントにはレプリカを作れません。",
+    "mark": [
+     "分析アカウントにレプリカを作成し"
+    ]
+   },
+   "4": {
+    "why": "通信経路を変えるだけで、リソースポリシーとキーの許可が不足しているという拒否の原因は解消しません。",
+    "mark": [
+     "インターフェイス VPC エンドポイントを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/security-encryption.html"
+  ],
+  "x": {
+   "axis": "別アカウントからシークレットを読むのに必要な 2 つの許可",
+   "reqs": [
+    "読み取りの許可",
+    "復号の許可",
+    "1 か所で管理"
+   ],
+   "choices": [
+    {
+     "label": "カスタマー管理キー",
+     "cells": [
+      "該当なし",
+      "キーポリシーで許可",
+      "1 か所のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分析の関数"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "sec",
+       "label": "値を取得",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "key",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "キーポリシーで許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リソースポリシー",
+     "cells": [
+      "ロール ARN を許可",
+      "該当なし",
+      "1 か所のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分析の関数"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "暗号化キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "sec",
+       "label": "値を取得",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "key",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ok",
+       "text": "実行ロールだけ許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM で既定キー許可",
+     "cells": [
+      "不足",
+      "既定キーは不可",
+      "1 か所のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分析の関数"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/secrets"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "sec",
+       "label": "値を取得",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "key",
+       "label": "復号",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "キーポリシー変更不可"
+      }
+     ],
+     "cross": [
+      "sec>key"
+     ]
+    },
+    {
+     "label": "レプリカを作成",
+     "cells": [
+      "不足",
+      "不足",
+      "複製できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分析の関数"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "rep",
+       "svc": "secrets",
+       "label": "レプリカ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "rep",
+       "label": "別アカウント",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "rep",
+       "label": "参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rep",
+       "tone": "ng",
+       "text": "別アカウント不可"
+      }
+     ],
+     "cross": [
+      "rep"
+     ]
+    },
+    {
+     "label": "VPC エンドポイント",
+     "cells": [
+      "不足",
+      "不足",
+      "1 か所のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分析の関数"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "vpce",
+       "label": "経路変更",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "拒否のまま",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "経路は原因でない"
+      }
+     ],
+     "cross": [
+      "vpce>sec"
+     ]
+    }
+   ],
+   "review": [
+    "AWS マネージドキーのキーポリシーは変更できるか?",
+    "別アカウントの読み取りにはどちら側の許可が要るか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "分析アカウント側の IAM ポリシーに、共有サービスアカウントの aws/secretsmanager キーに対する kms:Decrypt を加える構成です。",
+     "IAM ポリシーでの KMS の許可は、キーポリシーがそのアカウントに委任しているカスタマーマネージドキーを使う場合に役立ちます。",
+     "AWS マネージドキーのキーポリシーは利用者が変更できず、別アカウントの主体に復号を許可していません。呼び出し側の IAM ポリシーだけでは許可がそろわず、AccessDenied は続きます。",
+     "正解はカスタマーマネージドキーに切り替え、キーポリシーで実行ロールに kms:Decrypt を与えるため、キー側の許可がそろいます。"
+    ],
+    "3": [
+     "シークレットのレプリケーションで分析アカウントにレプリカを作り、関数からそのレプリカを読ませようとする構成です。",
+     "シークレットのレプリケーションは、同じアカウントの別リージョンでシークレットを使うマルチリージョン構成に使います。",
+     "レプリカは同じアカウントの別リージョンにしか作れず、分析アカウントには置けません。仮に置けたとしても、シークレットを 1 か所に限る要件に反します。",
+     "正解はシークレットを共有サービスアカウントに 1 つのまま残し、リソースポリシーとキーポリシーで実行ロールに読み取りを許可します。"
+    ],
+    "4": [
+     "分析アカウントに Secrets Manager のインターフェイス VPC エンドポイントを作り、関数を VPC に接続してエンドポイント経由で呼び出す構成です。",
+     "インターフェイス VPC エンドポイントは、インターネットに出られないプライベートサブネットから AWS サービスを呼び出したい場合に使います。",
+     "拒否の原因は通信経路ではなく、シークレットのリソースポリシーとキーの許可の不足です。経路を変えても許可は増えず、AccessDenied は解消しません。",
+     "正解はシークレット側とキー側の両方で実行ロールに許可を与えるため、今の経路のまま値を読めます。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独ではキーの復号は許可されますが、シークレットの読み取りの許可が不足し、「リソースポリシー」が補います。",
+    "1": "この選択肢単独では読み取りは許可されますが、既定キーで復号できず、「カスタマー管理キー」が補います。"
+   },
+   "role": {
+    "head": "担う許可",
+    "cells": [
+     "キーの復号",
+     "読み取り",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X003": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "SQS と Lambda：部分的なバッチ失敗と可視性タイムアウト",
+  "q": "ある企業は、Amazon SQS 標準キューに入る受注イベントを、バッチサイズ 10 の AWS Lambda 関数で処理しています。不正な形式のメッセージが 1 件混じるとバッチ全体が再処理され、正常な 9 件も重複して下流に送られています。また、関数のタイムアウトとキューの可視性タイムアウトがどちらも 5 分で、処理が長引いたメッセージが別の呼び出しでも処理されています。下流の基幹システムは冪等ではなく、重複した受注をそのまま別の注文として登録してしまいます。スループットのためにバッチサイズは変えず、3 回失敗したメッセージだけを隔離して、後から原因を調べられるようにする必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "イベントソースマッピングで ReportBatchItemFailures を有効にし、失敗したメッセージの ID だけを関数から返して、成功分はキューから削除されるようにします。",
+   "可視性タイムアウトを関数のタイムアウトの 6 倍に延ばし、maxReceiveCount が 3 のリドライブポリシーでデッドレターキューを設定します。",
+   "関数の非同期呼び出しの設定で失敗時の送信先に別の SQS キューを指定し、イベントソースマッピングの最大再試行回数を 3 回にして失敗分を隔離します。",
+   "イベントソースマッピングのバッチサイズを 1 に変更し、不正な形式のメッセージが同じバッチの他のメッセージの再処理を引き起こさないように分離します。",
+   "キューを SQS FIFO キューに作り直してコンテンツベースの重複排除を有効にし、同じメッセージが下流に 2 回送られないように処理を変更します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "SQS をイベントソースにした Lambda は、既定ではバッチ内の 1 件が失敗するとバッチ全体をキューに戻します。ReportBatchItemFailures を有効にして失敗した ID だけを返すと、成功したメッセージは削除され、失敗分だけが再び見えるようになります。可視性タイムアウトは関数のタイムアウトの 6 倍以上が推奨で、短いと処理中のメッセージが再び見えて別の呼び出しで重複処理されます。隔離はキュー側のリドライブポリシーで行い、maxReceiveCount で受信回数の上限を決めると、デッドレターキューに残ったメッセージを後から調べられます。非同期呼び出しの失敗時の送信先はイベントソースマッピング経由の SQS の呼び出しには使われません。",
+  "why": {
+   "2": {
+    "why": "SQS のイベントソースマッピングは同期呼び出しのため非同期の送信先は使われず、最大再試行回数も SQS にはない設定です。",
+    "mark": [
+     "非同期呼び出しの設定で失敗時の送信先に"
+    ]
+   },
+   "3": {
+    "why": "スループットのためにバッチサイズを変えないという要件に反し、可視性タイムアウトによる重複も残ります。",
+    "mark": [
+     "バッチサイズを 1 に変更し"
+    ]
+   },
+   "4": {
+    "why": "重複排除は 5 分間の送信時の重複を防ぐ機能で、処理中に可視性タイムアウトが切れる重複やバッチ全体の再処理は解消しません。",
+    "mark": [
+     "コンテンツベースの重複排除を有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
+  ],
+  "x": {
+   "axis": "バッチの重複と失敗の隔離をどこで制御するか",
+   "reqs": [
+    "成功分を再送しない",
+    "処理中の重複防止",
+    "3 回で隔離"
+   ],
+   "choices": [
+    {
+     "label": "部分的なバッチ失敗",
+     "cells": [
+      "失敗 ID だけ戻す",
+      "該当なし",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "受注キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "down",
+       "svc": null,
+       "label": "下流システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "10 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "label": "失敗 ID",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "down",
+       "label": "成功分のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "成功分は削除される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "可視性 6 倍と DLQ",
+     "cells": [
+      "該当なし",
+      "可視性を延長",
+      "受信 3 回で移動"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "受注キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "DLQ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "10 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "dlq",
+       "label": "3 回失敗",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ok",
+       "text": "失敗分を保管"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "非同期の送信先",
+     "cells": [
+      "不足",
+      "不足",
+      "使われない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "受注キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "送信先キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "dlq",
+       "label": "失敗時",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ng",
+       "text": "同期呼び出しは対象外"
+      }
+     ],
+     "cross": [
+      "fn>dlq"
+     ]
+    },
+    {
+     "label": "バッチサイズを 1",
+     "cells": [
+      "1 件ずつ処理",
+      "重複が残る",
+      "不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "受注キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "down",
+       "svc": null,
+       "label": "下流システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "1 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "down",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "スループットが下がる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FIFO で重複排除",
+     "cells": [
+      "再処理は残る",
+      "重複が残る",
+      "不足"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "down",
+       "svc": null,
+       "label": "下流システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "10 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "down",
+       "label": "重複送信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "送信時の重複のみ排除"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既定ではバッチ内の 1 件の失敗で何が起きるか?",
+    "可視性タイムアウトは関数のタイムアウトの何倍が推奨か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "関数の非同期呼び出しの設定で失敗時の送信先に SQS キューを指定し、最大再試行回数で失敗分を隔離しようとする構成です。",
+     "失敗時の送信先は、Amazon S3 や Amazon SNS から非同期で呼び出される関数の失敗したイベントを残したい場合に使います。",
+     "SQS のイベントソースマッピングは関数を同期で呼び出すため、非同期の送信先は使われず、最大再試行回数も SQS のマッピングにはありません。成功分の再処理と処理中の重複も残ります。",
+     "正解はキュー側のリドライブポリシーで受信 3 回のメッセージをデッドレターキューに移し、可視性タイムアウトを延ばして重複を防ぎます。"
+    ],
+    "3": [
+     "バッチサイズを 1 にして、1 回の呼び出しで 1 件だけを処理し、不正なメッセージが他を巻き込まないようにする構成です。",
+     "バッチサイズを小さくするのは、1 件の処理が重く、まとめて処理する利点が小さい場合に使います。",
+     "スループットのためにバッチサイズを変えないという要件に反します。また可視性タイムアウトが関数と同じ 5 分のままなので、処理が長引いたメッセージの重複は残ります。",
+     "正解はバッチサイズ 10 のまま部分的なバッチ失敗を返し、可視性タイムアウトを延ばして重複を防ぎます。"
+    ],
+    "4": [
+     "キューを FIFO キューに作り直し、コンテンツベースの重複排除で同じメッセージの重複を防ごうとする構成です。",
+     "FIFO キューの重複排除は、送信側が同じメッセージを短い間に何度も送ってしまう場合の重複を防ぐために使います。",
+     "重複排除は送信時から 5 分間の重複だけを防ぐ機能で、バッチ全体の再処理や可視性タイムアウト切れによる処理の重複は防げません。冪等でない下流には重複が届きます。",
+     "正解は失敗したメッセージだけを戻し、可視性タイムアウトを関数の 6 倍にして、処理の重複そのものを起こさないようにします。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では成功分の再処理は止まりますが、処理中の重複と 3 回での隔離が不足し、「可視性 6 倍と DLQ」が補います。",
+    "1": "この選択肢単独では隔離と処理中の重複は防げますが、成功分の再処理が不足し、「部分的なバッチ失敗」が補います。"
+   },
+   "role": {
+    "head": "担う対策",
+    "cells": [
+     "成功分の保護",
+     "重複と隔離",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X004": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "EventBridge のグローバルエンドポイントとイベントの複製",
+  "q": "ある企業は、東京リージョンの Amazon EventBridge のカスタムイベントバスに、数十の社内システムから PutEvents でイベントを送っています。過去にリージョンの部分的な障害でイベントバスに送れない時間があり、その間のイベントが失われました。送信側の変更は SDK の呼び出しにエンドポイント ID を加える程度に限られ、切り替えは人手を介さず行う必要があります。さらに、障害の直前に東京で受け付けて未処理だったイベントも失わずに処理したいと考えています。運用チームは少人数で、両リージョンに独自の受付用の API を構築して保守することは避けたいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "大阪リージョンに同名のイベントバスとルールを作成し、Route 53 ヘルスチェックを指定したグローバルエンドポイントでイベントの複製を有効にして、送信先を切り替えます。",
+   "大阪リージョンに同名のイベントバスとルールを作成し、Route 53 ヘルスチェックを指定したグローバルエンドポイントでアーカイブを有効にして、送信先を切り替えます。",
+   "東京のイベントバスに大阪のイベントバスを宛先とするルールを追加してすべてのイベントを転送し、大阪側でも同じ処理を受け付けられるようにしておきます。",
+   "両リージョンに Amazon API Gateway と EventBridge のイベントバスを作成し、Route 53 のフェイルオーバーレコードで送信先の API を自動で切り替えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "EventBridge のグローバルエンドポイントは、Route 53 のヘルスチェックの状態に応じて、プライマリとセカンダリのリージョンにある同名のイベントバスへの送信先を自動で切り替えます。送信側は PutEvents にエンドポイント ID を指定するだけで済み、独自の API を作る必要もありません。イベントの複製を有効にすると、プライマリで受け付けたイベントがセカンダリにも非同期で送られるため、障害の直前に受け付けたイベントも取りこぼさずに処理できます。アーカイブを有効にする案はほぼ同じ構成ですが、アーカイブはイベントを受け付けたリージョンに保存されるもので、障害中にセカンダリで処理する仕組みではありません。",
+  "why": {
+   "1": {
+    "why": "アーカイブは障害が起きたリージョン側に保存されるため、障害の直前に受け付けたイベントを大阪で処理する仕組みになりません。",
+    "mark": [
+     "アーカイブを有効にして"
+    ]
+   },
+   "2": {
+    "why": "東京のルールで転送する方式は、東京のイベントバス自体に送れない障害時には転送も止まり、送信先も切り替わりません。",
+    "mark": [
+     "大阪のイベントバスを宛先とするルールを追加して"
+    ]
+   },
+   "3": {
+    "why": "切り替えは自動化できますが、両リージョンに受付用の API を構築して保守する必要があり、避けたい運用負担に当たります。",
+    "mark": [
+     "Amazon API Gateway と EventBridge のイベントバスを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-global-endpoints.html"
+  ],
+  "x": {
+   "axis": "イベントの送信先の自動切り替えと取りこぼし防止",
+   "reqs": [
+    "自動で切り替え",
+    "直前分も処理",
+    "独自 API なし"
+   ],
+   "choices": [
+    {
+     "label": "複製ありの GE",
+     "cells": [
+      "ヘルスチェック連動",
+      "大阪に複製済み",
+      "エンドポイント ID"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "社内システム"
+      },
+      {
+       "id": "ge",
+       "svc": "eventbridge",
+       "label": "グローバル EP"
+      },
+      {
+       "id": "tky",
+       "svc": "eventbridge",
+       "label": "東京のバス"
+      },
+      {
+       "id": "osk",
+       "svc": "eventbridge",
+       "label": "大阪のバス"
+      },
+      {
+       "id": "hc",
+       "svc": "route53",
+       "label": "ヘルスチェック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "ge",
+       "label": "PutEvents",
+       "style": "solid"
+      },
+      {
+       "from": "ge",
+       "to": "tky",
+       "label": "平常時",
+       "style": "solid"
+      },
+      {
+       "from": "ge",
+       "to": "osk",
+       "label": "障害時",
+       "style": "solid"
+      },
+      {
+       "from": "tky",
+       "to": "osk",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "hc",
+       "to": "ge",
+       "label": "状態",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "osk",
+       "tone": "ok",
+       "text": "直前分も大阪にある"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アーカイブありの GE",
+     "cells": [
+      "ヘルスチェック連動",
+      "東京に残る",
+      "エンドポイント ID"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "社内システム"
+      },
+      {
+       "id": "ge",
+       "svc": "eventbridge",
+       "label": "グローバル EP"
+      },
+      {
+       "id": "tky",
+       "svc": "eventbridge",
+       "label": "東京のバス"
+      },
+      {
+       "id": "osk",
+       "svc": "eventbridge",
+       "label": "大阪のバス"
+      },
+      {
+       "id": "hc",
+       "svc": "route53",
+       "label": "ヘルスチェック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "ge",
+       "label": "PutEvents",
+       "style": "solid"
+      },
+      {
+       "from": "ge",
+       "to": "tky",
+       "label": "平常時",
+       "style": "solid"
+      },
+      {
+       "from": "ge",
+       "to": "osk",
+       "label": "障害時",
+       "style": "solid"
+      },
+      {
+       "from": "hc",
+       "to": "ge",
+       "label": "状態",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tky",
+       "tone": "ng",
+       "text": "直前分は東京に残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ルールで転送",
+     "cells": [
+      "切り替わらない",
+      "東京停止で途絶",
+      "追加開発なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "社内システム"
+      },
+      {
+       "id": "tky",
+       "svc": "eventbridge",
+       "label": "東京のバス"
+      },
+      {
+       "id": "osk",
+       "svc": "eventbridge",
+       "label": "大阪のバス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "tky",
+       "label": "PutEvents",
+       "style": "dashed"
+      },
+      {
+       "from": "tky",
+       "to": "osk",
+       "label": "ルールで転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tky",
+       "tone": "ng",
+       "text": "東京に送れず止まる"
+      }
+     ],
+     "cross": [
+      "src>tky"
+     ]
+    },
+    {
+     "label": "API とフェイルオーバー",
+     "cells": [
+      "DNS で切り替え",
+      "別途の仕組み",
+      "API を保守"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "社内システム"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "フェイルオーバー"
+      },
+      {
+       "id": "api1",
+       "svc": "apigw",
+       "label": "東京の API"
+      },
+      {
+       "id": "api2",
+       "svc": "apigw",
+       "label": "大阪の API"
+      },
+      {
+       "id": "tky",
+       "svc": "eventbridge",
+       "label": "東京のバス"
+      },
+      {
+       "id": "osk",
+       "svc": "eventbridge",
+       "label": "大阪のバス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "r53",
+       "label": "名前解決",
+       "style": "solid"
+      },
+      {
+       "from": "r53",
+       "to": "api1",
+       "label": "平常時",
+       "style": "solid"
+      },
+      {
+       "from": "r53",
+       "to": "api2",
+       "label": "障害時",
+       "style": "solid"
+      },
+      {
+       "from": "api1",
+       "to": "tky",
+       "style": "solid"
+      },
+      {
+       "from": "api2",
+       "to": "osk",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api2",
+       "tone": "ng",
+       "text": "両リージョンの API 保守"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "グローバルエンドポイントは何を見て送信先を切り替えるか?",
+    "イベントの複製は障害の直前の取りこぼしにどう効くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "グローバルエンドポイントで東京と大阪のイベントバスを切り替え、イベントの複製ではなくアーカイブを有効にする構成です。",
+     "アーカイブは、受け付けたイベントを保存しておき、ルールの不具合を直した後などに同じリージョンで再生したい場合に使います。",
+     "アーカイブはイベントを受け付けた東京に保存されるため、東京の障害中は直前に受け付けたイベントを大阪で処理できません。取りこぼしを防ぐ条件を満たせません。",
+     "正解はイベントの複製で東京が受け付けたイベントを大阪にも送っておくため、切り替え後も直前のイベントを大阪で処理できます。"
+    ],
+    "2": [
+     "東京のイベントバスに大阪のイベントバスを宛先とするルールを置き、すべてのイベントを大阪にも転送する構成です。",
+     "リージョン間のルール転送は、別リージョンで集約や分析をするため、イベントの写しを常に送りたい場合に使います。",
+     "送信側は東京にしか送らないため、東京のイベントバスに送れない障害時は転送も止まり、送信先も自動で切り替わりません。障害中のイベントは失われたままです。",
+     "正解はグローバルエンドポイントがヘルスチェックに応じて送信先を大阪に切り替えるため、障害中のイベントも大阪で受け付けられます。"
+    ],
+    "3": [
+     "両リージョンに API Gateway とイベントバスを置き、Route 53 のフェイルオーバーレコードで送信先の API を切り替える構成です。",
+     "独自の受付 API は、送信元が AWS の SDK を使えず HTTP で送る必要がある場合や、受付時に独自の検証が要る場合に使います。",
+     "切り替えは自動にできますが、両リージョンの API を構築して保守する必要があり、少人数のチームが避けたい運用負担になります。直前のイベントの取りこぼしも別に対策が必要です。",
+     "正解は EventBridge のグローバルエンドポイントとイベントの複製だけで切り替えと取りこぼし防止を実現し、独自の API が要りません。"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
  "SAA-C03-X005": {
   "d": 3,
   "t": "伸縮性のあるコンピューティング",
@@ -1495,6 +2588,346 @@
   },
   "date": "2026-12-11"
  },
+ "SAA-C03-X008": {
+  "d": 3,
+  "t": "スケーラブルなネットワーク",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Transit Gateway のリージョン間ピアリングは静的ルートで経路を設定",
+  "q": "ある企業は、東京リージョンと大阪リージョンにそれぞれ AWS Transit Gateway を置き、各リージョンの 20 個の VPC をアタッチしてルートの伝播で経路を学習させています。2 つの Transit Gateway の間にピアリングアタッチメントを作成して承諾し、各 VPC のルートテーブルには相手リージョンの CIDR を Transit Gateway に向けるルートを追加しました。しかし、リージョン間の通信が届きません。VPC の CIDR は重複しておらず、リージョンごとに 1 つの集約したアドレス範囲に収まっています。今後追加する VPC にも、その集約した範囲の中から CIDR を割り当てる運用です。VPC を追加するたびにリージョン間の経路を書き足す作業は避け、リージョン間で通信できるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各 Transit Gateway のルートテーブルに、相手リージョンの集約したアドレス範囲をピアリングアタッチメントに向ける静的ルートを追加します。",
+   "各 Transit Gateway のルートテーブルで、ピアリングアタッチメントのルートの伝播を有効にし、相手リージョンの経路を自動で学習させます。",
+   "東京と大阪の VPC の間に VPC ピアリング接続を作成し、各 VPC のルートテーブルに相手の CIDR をピアリング接続に向けるルートを追加します。",
+   "Direct Connect ゲートウェイを作成して両方の Transit Gateway を関連付け、Direct Connect ゲートウェイ経由でリージョン間の経路を交換させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Transit Gateway のリージョン間ピアリングでは、相手側の経路は伝播されないため、Transit Gateway のルートテーブルに静的ルートを追加して、相手の CIDR をピアリングアタッチメントに向ける必要があります。各リージョンのアドレス範囲が 1 つに集約できるので、両側にそれぞれ 1 本の静的ルートを追加するだけで済みます。VPC のルートテーブルのルートだけでは、Transit Gateway の中で行き先が決まらず通信が届きません。ピアリングアタッチメントでルートの伝播を有効にする案は、ピアリングがその方式に対応していないため実現できません。",
+  "why": {
+   "1": {
+    "why": "リージョン間のピアリングアタッチメントは経路の伝播に対応しておらず、静的ルートで設定する必要があります。",
+    "mark": [
+     "ピアリングアタッチメントのルートの伝播を有効にし"
+    ]
+   },
+   "2": {
+    "why": "40 個の VPC の間で多数のピアリング接続を管理することになり、Transit Gateway による集約の利点を失います。",
+    "mark": [
+     "VPC ピアリング接続を作成し"
+    ]
+   },
+   "3": {
+    "why": "Direct Connect ゲートウェイはオンプレミスとの接続に使うもので、関連付けた Transit Gateway の間の通信を中継しません。",
+    "mark": [
+     "Direct Connect ゲートウェイを作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-peering.html",
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html"
+  ],
+  "x": {
+   "axis": "リージョン間ピアリングの経路をどう設定するか",
+   "reqs": [
+    "通信が届く",
+    "追加時の作業",
+    "集約を保つ"
+   ],
+   "choices": [
+    {
+     "label": "集約範囲の静的ルート",
+     "cells": [
+      "TGW で行き先決定",
+      "範囲内なら不要",
+      "TGW で集約"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vt",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tt",
+       "svc": "tgw",
+       "label": "東京 TGW"
+      },
+      {
+       "id": "to",
+       "svc": "tgw",
+       "label": "大阪 TGW"
+      },
+      {
+       "id": "vo",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vt",
+       "to": "tt",
+       "label": "相手 CIDR",
+       "style": "solid"
+      },
+      {
+       "from": "tt",
+       "to": "to",
+       "label": "静的ルート",
+       "style": "solid"
+      },
+      {
+       "from": "to",
+       "to": "vo",
+       "label": "伝播の経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tt",
+       "tone": "ok",
+       "text": "集約範囲を 1 本で"
+      },
+      {
+       "at": "to",
+       "tone": "ok",
+       "text": "相手側にも 1 本"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ピアリングで伝播",
+     "cells": [
+      "伝播に非対応",
+      "自動のつもり",
+      "TGW で集約"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vt",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tt",
+       "svc": "tgw",
+       "label": "東京 TGW"
+      },
+      {
+       "id": "to",
+       "svc": "tgw",
+       "label": "大阪 TGW"
+      },
+      {
+       "id": "vo",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vt",
+       "to": "tt",
+       "label": "相手 CIDR",
+       "style": "solid"
+      },
+      {
+       "from": "tt",
+       "to": "to",
+       "label": "伝播できない",
+       "style": "dashed"
+      },
+      {
+       "from": "to",
+       "to": "vo",
+       "label": "伝播の経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tt",
+       "tone": "ng",
+       "text": "ピアリングは静的のみ"
+      }
+     ],
+     "cross": [
+      "tt>to"
+     ]
+    },
+    {
+     "label": "VPC ピアリング",
+     "cells": [
+      "個別には届く",
+      "接続を毎回追加",
+      "集約が崩れる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vt",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "pc",
+       "svc": "vpcpeer",
+       "label": "多数のピアリング"
+      },
+      {
+       "id": "vo",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      },
+      {
+       "id": "tt",
+       "svc": "tgw",
+       "label": "東京 TGW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vt",
+       "to": "pc",
+       "label": "個別の接続",
+       "style": "solid"
+      },
+      {
+       "from": "pc",
+       "to": "vo",
+       "label": "VPC ごと",
+       "style": "solid"
+      },
+      {
+       "from": "vt",
+       "to": "tt",
+       "label": "既存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pc",
+       "tone": "ng",
+       "text": "VPC ごとに接続"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DX ゲートウェイで交換",
+     "cells": [
+      "中継しない",
+      "設定は少ない",
+      "TGW で集約"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tt",
+       "svc": "tgw",
+       "label": "東京 TGW"
+      },
+      {
+       "id": "dxg",
+       "svc": "dx",
+       "label": "DX ゲートウェイ"
+      },
+      {
+       "id": "to",
+       "svc": "tgw",
+       "label": "大阪 TGW"
+      },
+      {
+       "id": "vt",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vt",
+       "to": "tt",
+       "label": "相手 CIDR",
+       "style": "solid"
+      },
+      {
+       "from": "tt",
+       "to": "dxg",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "dxg",
+       "to": "to",
+       "label": "中継しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dxg",
+       "tone": "ng",
+       "text": "TGW 間を中継しない"
+      }
+     ],
+     "cross": [
+      "dxg>to"
+     ]
+    }
+   ],
+   "review": [
+    "リージョン間ピアリングのアタッチメントは経路の伝播に対応しているか?",
+    "VPC のルートと Transit Gateway のルートはそれぞれ何を決めるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "各 Transit Gateway のルートテーブルでピアリングアタッチメントからのルートの伝播を有効にし、相手リージョンの VPC の経路を自動で学習させようとする構成です。",
+     "ルートの伝播は、VPC や VPN、Direct Connect ゲートウェイのアタッチメントから経路を自動で学習させたい場合に使います。",
+     "リージョン間のピアリングアタッチメントはルートの伝播に対応しておらず、相手側の経路を学習できません。Transit Gateway の中で行き先が決まらないため、通信は届かないままです。",
+     "正解は集約したアドレス範囲を静的ルートで 1 本ずつ追加するため、今後の VPC も範囲内に収まる限り経路を書き足さずに通信できます。"
+    ],
+    "2": [
+     "東京と大阪の VPC の間に VPC ピアリング接続を作成し、各 VPC のルートテーブルに相手の CIDR をピアリング接続に向けるルートを追加する構成です。",
+     "VPC ピアリングは、少数の VPC どうしを Transit Gateway を介さずに直接つなぎたい場合に使います。",
+     "20 個ずつの VPC を結ぶには多数の接続が必要で、VPC を追加するたびに接続とルートを作る作業が発生します。VPC の追加で経路を書き足す作業を避けるという要件に反します。",
+     "正解は Transit Gateway のルートテーブルに集約した静的ルートを置くため、VPC が増えても範囲内であれば新しい接続も経路も要りません。"
+    ],
+    "3": [
+     "Direct Connect ゲートウェイを作成して東京と大阪の Transit Gateway を関連付け、そのゲートウェイを経由してリージョン間の経路を交換させる構成です。",
+     "Direct Connect ゲートウェイは、オンプレミスから複数のリージョンの Transit Gateway へ Direct Connect でつなぎたい場合に使います。",
+     "Direct Connect ゲートウェイは、関連付けた Transit Gateway どうしの間の通信を中継しません。リージョン間で VPC の通信を届けるという要件を満たせません。",
+     "正解は既にあるピアリングアタッチメントを行き先とする静的ルートを Transit Gateway に追加し、リージョン間の通信を直接届けます。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
  "SAA-C03-X009": {
   "d": 3,
   "t": "高パフォーマンスなデータベース",
@@ -1828,6 +3261,2720 @@
     ]
    }
   },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X010": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "FSx for NetApp ONTAP：SMB と NFS の同時利用と SnapMirror",
+  "q": "ある企業は、オンプレミスの NetApp ストレージで、Windows のデザイナー端末(SMB)と Linux のレンダリングサーバー(NFS)から同じプロジェクトファイルを共有しています。データセンターの閉鎖に伴い、200 TB のデータを AWS に移行します。両方のプロトコルから同じデータに同時にアクセスできる必要があり、データを 2 か所に複製して同期させる運用は避けたいと考えています。また、1 つのアベイラビリティーゾーンの障害でもファイル共有を継続する必要があります。移行期間中もオンプレミスで制作を続け、切り替え時の停止は差分を反映する数時間に収めたいため、既存の SnapMirror で増分を繰り返し転送する方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "マルチ AZ の Amazon FSx for NetApp ONTAP を作成して Active Directory に参加させ、SnapMirror でデータを移行して SMB と NFS の両方で共有します。",
+   "マルチ AZ の Amazon FSx for Windows File Server を作成して Active Directory に参加させ、SnapMirror でデータを移行して SMB と NFS の両方で共有します。",
+   "マルチ AZ の Amazon FSx for OpenZFS を作成して Active Directory に参加させ、DataSync でデータを移行して SMB と NFS の両方で共有します。",
+   "Amazon EFS と Amazon FSx for Windows File Server を作成し、AWS DataSync のタスクで 2 つのファイルシステムの内容を定期的に同期させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Amazon FSx for NetApp ONTAP は、同じボリュームを SMB と NFS の両方で同時に提供できるマルチプロトコル対応のファイルシステムです。Active Directory に参加させれば Windows 端末の認証にも対応でき、マルチ AZ の構成で 1 つのアベイラビリティーゾーンの障害にも耐えられます。ONTAP であるため、オンプレミスの NetApp から SnapMirror で初回の転送のあとに増分だけを繰り返し送れ、切り替え時は最後の差分を反映するだけで済みます。FSx for Windows File Server を使う案は構成が似ていますが、SMB だけに対応し、NFS での共有と SnapMirror による移行ができません。",
+  "why": {
+   "1": {
+    "why": "FSx for Windows File Server は SMB だけに対応し、NFS での共有や SnapMirror による移行はできません。",
+    "mark": [
+     "Amazon FSx for Windows File Server を作成して"
+    ]
+   },
+   "2": {
+    "why": "FSx for OpenZFS は NFS で共有するファイルシステムで、SMB での共有や既存の SnapMirror による移行には対応しません。",
+    "mark": [
+     "Amazon FSx for OpenZFS を作成して"
+    ]
+   },
+   "3": {
+    "why": "2 つのファイルシステムにデータを複製して同期させる運用になり、要件で避けたい構成そのものです。",
+    "mark": [
+     "2 つのファイルシステムの内容を定期的に同期させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/what-is-fsx-ontap.html",
+   "https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/migrating-fsx-ontap-snapmirror.html"
+  ],
+  "x": {
+   "axis": "SMB と NFS を 1 つのデータで提供し SnapMirror で移す",
+   "reqs": [
+    "両方で同時",
+    "複製しない",
+    "AZ 障害に耐える",
+    "SnapMirror"
+   ],
+   "choices": [
+    {
+     "label": "FSx for ONTAP",
+     "cells": [
+      "同じボリューム",
+      "1 か所のみ",
+      "マルチ AZ",
+      "増分を転送"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "onp",
+       "svc": "onprem",
+       "label": "NetApp"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx ONTAP"
+      },
+      {
+       "id": "win",
+       "svc": "user",
+       "label": "Windows 端末"
+      },
+      {
+       "id": "lnx",
+       "svc": "ec2",
+       "label": "レンダリング"
+      }
+     ],
+     "edges": [
+      {
+       "from": "onp",
+       "to": "fsx",
+       "label": "SnapMirror",
+       "style": "solid"
+      },
+      {
+       "from": "win",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "solid"
+      },
+      {
+       "from": "lnx",
+       "to": "fsx",
+       "label": "NFS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ok",
+       "text": "両プロトコルで共有"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FSx for Windows",
+     "cells": [
+      "SMB のみ",
+      "1 か所のみ",
+      "マルチ AZ",
+      "対応しない"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "onp",
+       "svc": "onprem",
+       "label": "NetApp"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx Windows"
+      },
+      {
+       "id": "win",
+       "svc": "user",
+       "label": "Windows 端末"
+      },
+      {
+       "id": "lnx",
+       "svc": "ec2",
+       "label": "レンダリング"
+      }
+     ],
+     "edges": [
+      {
+       "from": "onp",
+       "to": "fsx",
+       "label": "SnapMirror",
+       "style": "dashed"
+      },
+      {
+       "from": "win",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "solid"
+      },
+      {
+       "from": "lnx",
+       "to": "fsx",
+       "label": "NFS",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ng",
+       "text": "NFS で共有できない"
+      }
+     ],
+     "cross": [
+      "lnx>fsx"
+     ]
+    },
+    {
+     "label": "FSx for OpenZFS",
+     "cells": [
+      "NFS のみ",
+      "1 か所のみ",
+      "マルチ AZ",
+      "対応しない"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "onp",
+       "svc": "onprem",
+       "label": "NetApp"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx OpenZFS"
+      },
+      {
+       "id": "win",
+       "svc": "user",
+       "label": "Windows 端末"
+      },
+      {
+       "id": "lnx",
+       "svc": "ec2",
+       "label": "レンダリング"
+      }
+     ],
+     "edges": [
+      {
+       "from": "onp",
+       "to": "fsx",
+       "label": "DataSync",
+       "style": "solid"
+      },
+      {
+       "from": "win",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "dashed"
+      },
+      {
+       "from": "lnx",
+       "to": "fsx",
+       "label": "NFS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ng",
+       "text": "SMB で共有できない"
+      }
+     ],
+     "cross": [
+      "win>fsx"
+     ]
+    },
+    {
+     "label": "EFS と FSx を同期",
+     "cells": [
+      "別々に提供",
+      "2 か所に複製",
+      "構成次第",
+      "対応しない"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx Windows"
+      },
+      {
+       "id": "ds",
+       "svc": "datasync",
+       "label": "DataSync"
+      },
+      {
+       "id": "win",
+       "svc": "user",
+       "label": "Windows 端末"
+      },
+      {
+       "id": "lnx",
+       "svc": "ec2",
+       "label": "レンダリング"
+      }
+     ],
+     "edges": [
+      {
+       "from": "win",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "solid"
+      },
+      {
+       "from": "lnx",
+       "to": "efs",
+       "label": "NFS",
+       "style": "solid"
+      },
+      {
+       "from": "ds",
+       "to": "efs",
+       "label": "定期同期",
+       "style": "solid"
+      },
+      {
+       "from": "ds",
+       "to": "fsx",
+       "label": "定期同期",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ds",
+       "tone": "ng",
+       "text": "2 か所の同期が必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じボリュームを SMB と NFS で同時に提供できる FSx はどれか?",
+    "SnapMirror の増分転送は切り替え時の停止にどう効くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "マルチ AZ の FSx for Windows File Server を Active Directory に参加させ、SMB と NFS で共有しようとする構成です。",
+     "FSx for Windows File Server は、Windows の端末やアプリケーションだけが SMB でファイルを共有する場合に使います。",
+     "FSx for Windows File Server は SMB だけに対応し、Linux のレンダリングサーバーから NFS で使えません。ONTAP ではないため、既存の SnapMirror で増分を転送する移行もできません。",
+     "正解の FSx for NetApp ONTAP は同じボリュームを SMB と NFS で同時に提供し、オンプレミスの NetApp から SnapMirror で移行できます。"
+    ],
+    "2": [
+     "マルチ AZ の FSx for OpenZFS を作り、DataSync でデータを移して SMB と NFS で共有しようとする構成です。",
+     "FSx for OpenZFS は、Linux のサーバーから NFS で低レイテンシーにファイルを読み書きしたい場合に使います。",
+     "FSx for OpenZFS は NFS で共有するファイルシステムで、Windows のデザイナー端末に SMB で提供できません。既存の SnapMirror で増分を繰り返し転送する移行方針にも合いません。",
+     "正解の FSx for NetApp ONTAP は SMB と NFS の両方に対応し、SnapMirror の増分転送で切り替え時の停止を短くできます。"
+    ],
+    "3": [
+     "NFS 用の EFS と SMB 用の FSx for Windows File Server を別々に作り、DataSync で 2 つの内容を定期的に同期する構成です。",
+     "DataSync の定期的な同期は、用途の違うストレージの間でデータの写しを一定間隔でそろえたい場合に使います。",
+     "同じデータを 2 つのファイルシステムに持ち、同期させ続ける運用になり、要件で避けたい構成そのものです。同期の間隔の分だけ両者の内容がずれ、SnapMirror も使えません。",
+     "正解は 1 つの FSx for NetApp ONTAP のボリュームを両プロトコルで共有するため、複製と同期が要りません。"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X011": {
+  "d": 4,
+  "t": "コスト最適化ストレージ",
+  "c": "小さなオブジェクトの階層移行：128 KB の下限と集約",
+  "q": "ある企業は、IoT 機器の状態ログを 1 件ずつ約 40 KB のオブジェクトとして Amazon S3 Standard に保存しており、毎月数億件が増えています。保存期間は 1 年で、30 日を過ぎたログは監査時にまれに読むだけです。30 日後に S3 Glacier Instant Retrieval へ移行するライフサイクルルールを設定しましたが、ストレージ料金はほとんど下がっていません。ログの送信先を変えることは許容されますが、読み出し時はミリ秒単位で取得する必要があります。監査では Amazon Athena で日付を指定して検索するため、日付ごとのプレフィックスに分かれた形は保つ必要があります。これらの要件を最もコスト効率よく満たすソリューションを選択してください。",
+  "o": [
+   "ログを Amazon Data Firehose で圧縮して大きなオブジェクトにまとめ、S3 の日付ごとのプレフィックスに書き込み、30 日後に Glacier Instant Retrieval へ移行します。",
+   "ライフサイクルルールに ObjectSizeGreaterThan のフィルターを追加して 128 KB 未満のオブジェクトも対象にし、30 日後に Glacier Instant Retrieval へ移行します。",
+   "ライフサイクルルールを削除してオブジェクトを S3 Intelligent-Tiering に移し、アクセスのないオブジェクトを低頻度アクセス階層へ自動で移動させます。",
+   "ライフサイクルルールの移行先を S3 Standard-IA に変更し、128 KB 未満のオブジェクトも対象に含めるフィルターを設定して 30 日後に移行させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "S3 のライフサイクルは既定で 128 KB 未満のオブジェクトを移行せず、仮に移行させても Glacier Instant Retrieval や Standard-IA は 128 KB 未満のオブジェクトを 128 KB として課金します。さらに移行はオブジェクトごとにリクエスト料金がかかるため、40 KB のオブジェクトが数億件ある状態では節約になりません。Amazon Data Firehose でまとめて圧縮した大きなオブジェクトにすれば、件数も容量も減り、既定で日時のプレフィックスに書き込まれるので Athena の日付指定の検索も続けられます。Glacier Instant Retrieval のミリ秒単位の取得も保てます。Intelligent-Tiering も 128 KB 未満のオブジェクトは自動での階層移動の対象外で、高頻度アクセス階層の料金のままです。",
+  "why": {
+   "1": {
+    "why": "移行はできても 128 KB 未満は 128 KB として課金され、件数分の移行リクエスト料金もかかるため費用が下がりません。",
+    "mark": [
+     "128 KB 未満のオブジェクトも対象にし"
+    ]
+   },
+   "2": {
+    "why": "128 KB 未満のオブジェクトは自動での階層移動の対象外で、高頻度アクセス階層の料金のままになります。",
+    "mark": [
+     "S3 Intelligent-Tiering に移し"
+    ]
+   },
+   "3": {
+    "why": "Standard-IA も 128 KB 未満を 128 KB として課金するため、小さなオブジェクトでは料金が下がりません。",
+    "mark": [
+     "移行先を S3 Standard-IA に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering-overview.html"
+  ],
+  "x": {
+   "axis": "小さなオブジェクトは階層を移しても安くならない",
+   "reqs": [
+    "料金が下がる",
+    "ミリ秒で取得",
+    "日付で検索"
+   ],
+   "choices": [
+    {
+     "label": "Firehose で集約",
+     "cells": [
+      "件数と容量が減る",
+      "Instant のまま",
+      "日付プレフィックス"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iot",
+       "svc": "iotcore",
+       "label": "IoT 機器"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "gir",
+       "svc": "glacier",
+       "label": "Instant"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iot",
+       "to": "fh",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "s3",
+       "label": "まとめて圧縮",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "gir",
+       "label": "30 日後",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "日付で検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fh",
+       "tone": "ok",
+       "text": "大きなオブジェクト化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "128 KB 未満も移行",
+     "cells": [
+      "128 KB で課金",
+      "Instant のまま",
+      "日付プレフィックス"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iot",
+       "svc": "iotcore",
+       "label": "IoT 機器"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "gir",
+       "svc": "glacier",
+       "label": "Instant"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iot",
+       "to": "s3",
+       "label": "40 KB ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "gir",
+       "label": "数億件を移行",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "日付で検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gir",
+       "tone": "ng",
+       "text": "最小課金と移行料金"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Intelligent-Tiering",
+     "cells": [
+      "高頻度のまま",
+      "ミリ秒で取得",
+      "日付プレフィックス"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iot",
+       "svc": "iotcore",
+       "label": "IoT 機器"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "it",
+       "svc": "s3",
+       "label": "Int-Tiering"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iot",
+       "to": "s3",
+       "label": "40 KB ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "it",
+       "label": "移す",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "日付で検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "it",
+       "tone": "ng",
+       "text": "自動の階層移動対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Standard-IA に移行",
+     "cells": [
+      "128 KB で課金",
+      "ミリ秒で取得",
+      "日付プレフィックス"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iot",
+       "svc": "iotcore",
+       "label": "IoT 機器"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ia",
+       "svc": "s3",
+       "label": "Standard-IA"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iot",
+       "to": "s3",
+       "label": "40 KB ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ia",
+       "label": "数億件を移行",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "日付で検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ia",
+       "tone": "ng",
+       "text": "128 KB として課金"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "128 KB 未満のオブジェクトは低頻度の階層でどう課金されるか?",
+    "移行のリクエスト料金は件数とどう関係するか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ライフサイクルルールのサイズのフィルターを変えて、既定では移行しない 128 KB 未満のログも Glacier Instant Retrieval に移す構成です。",
+     "サイズのフィルターは、一定より大きなオブジェクトだけを移したい場合や、既定の下限を意図して変えたい場合に使います。",
+     "Glacier Instant Retrieval は 128 KB 未満のオブジェクトを 128 KB として課金するため、40 KB のログでは容量あたりの料金が上がります。数億件分の移行リクエスト料金もかかり、費用は下がりません。",
+     "正解は Firehose でログを大きなオブジェクトにまとめてから移すため、最小課金の影響も移行の件数も小さくなります。"
+    ],
+    "2": [
+     "ライフサイクルルールをやめてログを Intelligent-Tiering に移し、アクセスのないオブジェクトを自動で低頻度の階層に動かす構成です。",
+     "Intelligent-Tiering は、アクセスの傾向が読めない十分に大きなオブジェクトの料金を、自動で最適化したい場合に使います。",
+     "128 KB 未満のオブジェクトは自動での階層移動の対象外で、高頻度アクセス階層の料金のままです。40 KB のログでは低頻度の階層に移らず、料金はほとんど下がりません。",
+     "正解はログを大きなオブジェクトにまとめてから 30 日後に Glacier Instant Retrieval に移すため、確実に料金を下げられます。"
+    ],
+    "3": [
+     "ライフサイクルルールの移行先を Standard-IA にし、128 KB 未満のログも対象に含めて 30 日後に移す構成です。",
+     "Standard-IA は、月に数回程度は読み出す大きなオブジェクトを、すぐに取り出せる状態で安く保存したい場合に使います。",
+     "Standard-IA も 128 KB 未満のオブジェクトを 128 KB として課金し、件数分の移行リクエスト料金もかかります。まれにしか読まないログに対しては Glacier Instant Retrieval より割高です。",
+     "正解はログを集約して最小課金の影響をなくし、まれに読むログを Glacier Instant Retrieval に置くため最も安くなります。"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X012": {
+  "d": 4,
+  "t": "コスト最適化データベース",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Aurora I/O-Optimized：I/O 料金が大きい書き込み中心の負荷",
+  "q": "ある企業は、決済処理の Amazon Aurora PostgreSQL 互換クラスターを Aurora Standard のストレージ設定で運用しています。書き込みが多い処理のため、月々の Aurora の請求のうち約 60% を I/O の料金が占め、月ごとの変動も大きくなっています。アプリケーションのコードや接続先は変えられず、移行のための停止時間も取れません。同じアカウントには I/O の料金が 5% 程度の読み取り中心の分析用クラスターもあり、こちらは今の料金体系のまま変えたくないと考えています。決済処理のクラスターの費用を下げるとともに、毎月の請求額を予測しやすくする必要があります。これらの要件を最もコスト効率よく満たすソリューションを選択してください。",
+  "o": [
+   "決済処理のクラスターのストレージ設定を Aurora I/O-Optimized に変更して I/O の料金がかからない料金体系に切り替え、必要に応じてリザーブドインスタンスも購入します。",
+   "決済処理のクラスターのストレージ設定は Aurora Standard のままにし、DB インスタンスにリザーブドインスタンスを購入して、インスタンスの時間料金を割り引いて固定します。",
+   "決済処理のクラスターの DB インスタンスを Aurora Serverless v2 に変更し、負荷に応じて容量を伸縮させて、書き込みの少ない時間帯のインスタンス料金を減らします。",
+   "Amazon ElastiCache のクラスターを作成して決済処理の DB の前段に置き、読み書きの結果をキャッシュして Aurora のストレージへの I/O の回数を減らします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Aurora I/O-Optimized は、インスタンスとストレージの単価が上がる代わりに、読み書きの I/O に料金がかからないストレージ設定です。I/O の料金が Aurora の費用の 25% を超えるような負荷では総額が下がりやすく、I/O 量に左右されないため請求額も予測しやすくなります。ストレージ設定はクラスターごとに選べ、変更はクラスターの変更操作で行えるため、アプリケーションの変更や移行のための停止は要らず、分析用のクラスターは Aurora Standard のまま残せます。リザーブドインスタンスだけを買う案はインスタンス料金を下げますが、請求の 60% を占める I/O の料金とその変動は残ります。",
+  "why": {
+   "1": {
+    "why": "インスタンス料金は下がりますが、請求の 60% を占める I/O の料金とその変動は残ります。",
+    "mark": [
+     "Aurora Standard のままにし"
+    ]
+   },
+   "2": {
+    "why": "Serverless v2 でも Aurora Standard では I/O の料金がかかり続け、書き込み中心の負荷では費用の大半が残ります。",
+    "mark": [
+     "Aurora Serverless v2 に変更し"
+    ]
+   },
+   "3": {
+    "why": "キャッシュを使う処理をアプリケーションに追加する必要があり、コードを変えられないという制約に反します。",
+    "mark": [
+     "Amazon ElastiCache のクラスターを作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html",
+   "https://aws.amazon.com/rds/aurora/pricing/"
+  ],
+  "x": {
+   "axis": "I/O 料金が大半を占める負荷で費用と変動を抑えるのはどれか",
+   "reqs": [
+    "総額を下げる",
+    "請求を予測可能に",
+    "停止とコード変更"
+   ],
+   "choices": [
+    {
+     "label": "I/O-Optimized に変更",
+     "cells": [
+      "I/O 料金がなくなる",
+      "I/O で変動しない",
+      "変更操作のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "決済アプリ"
+      },
+      {
+       "id": "pay",
+       "svc": "aurora",
+       "label": "決済クラスター"
+      },
+      {
+       "id": "ana",
+       "svc": "aurora",
+       "label": "分析クラスター"
+      },
+      {
+       "id": "ri",
+       "svc": "billing",
+       "label": "RI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pay",
+       "label": "接続先は同じ",
+       "style": "solid"
+      },
+      {
+       "from": "ri",
+       "to": "pay",
+       "label": "割引",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pay",
+       "tone": "ok",
+       "text": "I/O の課金なし"
+      },
+      {
+       "at": "ana",
+       "tone": "ok",
+       "text": "Standard のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Standard で RI のみ",
+     "cells": [
+      "I/O は残る",
+      "I/O で変動",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "決済アプリ"
+      },
+      {
+       "id": "pay",
+       "svc": "aurora",
+       "label": "決済クラスター"
+      },
+      {
+       "id": "ana",
+       "svc": "aurora",
+       "label": "分析クラスター"
+      },
+      {
+       "id": "ri",
+       "svc": "billing",
+       "label": "RI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pay",
+       "label": "接続先は同じ",
+       "style": "solid"
+      },
+      {
+       "from": "ri",
+       "to": "pay",
+       "label": "時間料金を割引",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pay",
+       "tone": "ng",
+       "text": "請求の 60% が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Serverless v2 に変更",
+     "cells": [
+      "I/O は残る",
+      "容量と I/O で変動",
+      "変更操作のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "決済アプリ"
+      },
+      {
+       "id": "pay",
+       "svc": "aurora",
+       "label": "サーバーレス v2"
+      },
+      {
+       "id": "ana",
+       "svc": "aurora",
+       "label": "分析クラスター"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pay",
+       "label": "接続先は同じ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pay",
+       "tone": "ng",
+       "text": "I/O の課金が続く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ElastiCache を前段に",
+     "cells": [
+      "一部だけ減る",
+      "I/O で変動",
+      "コード変更が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "決済アプリ"
+      },
+      {
+       "id": "cache",
+       "svc": "elasticache",
+       "label": "キャッシュ"
+      },
+      {
+       "id": "pay",
+       "svc": "aurora",
+       "label": "決済クラスター"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cache",
+       "label": "自作の処理",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "pay",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "コードを変更できない"
+      }
+     ],
+     "cross": [
+      "app>cache"
+     ]
+    }
+   ],
+   "review": [
+    "I/O の料金が費用の何割を超えると料金体系の見直しが効くか?",
+    "ストレージ設定はアカウント単位とクラスター単位のどちらで選ぶか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ストレージ設定は Aurora Standard のまま、DB インスタンスにリザーブドインスタンスを購入して、インスタンスの時間料金を割り引いて固定する構成です。",
+     "リザーブドインスタンスは、インスタンスの構成を長く使い続けることが決まっていて、インスタンス料金が費用の中心である場合に使います。",
+     "インスタンスの料金は下がりますが、請求の約 60% を占める I/O の料金は残り、月ごとの変動も解消しません。費用を大きく下げて請求額を予測しやすくするという要件を満たせません。",
+     "正解は I/O の料金そのものをなくす I/O-Optimized に切り替えるため、費用の大半を占める部分と変動の原因をまとめて取り除けます。"
+    ],
+    "2": [
+     "決済処理のクラスターの DB インスタンスを Aurora Serverless v2 に変え、負荷に合わせて容量を伸縮させてインスタンスの料金を減らす構成です。",
+     "Serverless v2 は、負荷の波が大きく、使わない時間帯のインスタンス料金を減らしたい場合に使います。",
+     "Aurora Standard のままでは Serverless v2 でも I/O の料金がかかり続け、書き込み中心の負荷では費用の大半が残ります。容量の伸縮で請求額の変動はむしろ大きくなります。",
+     "正解は I/O の料金がかからない料金体系にするため、書き込みの量にかかわらず請求額が安定し、総額も下がります。"
+    ],
+    "3": [
+     "Amazon ElastiCache のクラスターを DB の前段に置き、読み書きの結果をキャッシュしてストレージへの I/O の回数を減らそうとする構成です。",
+     "ElastiCache は、同じデータを何度も読む負荷で、DB への読み込みを減らして応答を速くしたい場合に使います。",
+     "キャッシュを使う処理をアプリケーションに加える必要があり、コードを変えられないという制約に反します。書き込みの I/O はキャッシュでは減らず、費用の変動も残ります。",
+     "正解はクラスターのストレージ設定を変えるだけで I/O の料金をなくすため、コードにも接続先にも手を入れずに済みます。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X013": {
+  "d": 4,
+  "t": "コスト最適化コンピューティング",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Fargate のキャパシティプロバイダー戦略：base と Fargate Spot",
+  "q": "ある企業は、Amazon ECS on AWS Fargate で注文受付の API サービスを常時 4〜20 タスクで運用しています。費用を下げるため中断を許容できる部分には割安な容量を使いたい一方で、どのような状況でも最低 4 タスクは中断されずに動き続ける必要があります。運用チームは少人数のため、EC2 インスタンスやクラスターの容量の管理をしない方針です。増えた分のタスクは中断されても、ほかのタスクで処理を引き継げ、2 分前の中断の通知を受けて処理中の要求を終える仕組みも既にあります。増えた分のうち 4 分の 3 程度を割安な容量に置くことを目安にしたいと考えています。これらの要件を最もコスト効率よく満たすソリューションを選択してください。",
+  "o": [
+   "キャパシティプロバイダー戦略で FARGATE に base を 4、weight を 1 と設定し、FARGATE_SPOT に weight を 3 と設定してサービスを更新します。",
+   "キャパシティプロバイダー戦略で FARGATE_SPOT に base を 4、weight を 3 と設定し、FARGATE に weight を 1 と設定してサービスを更新します。",
+   "キャパシティプロバイダー戦略で FARGATE_SPOT だけを weight 1 で設定し、サービスの最小タスク数を 4 から 8 に引き上げて、中断が起きた場合に備えます。",
+   "スポットインスタンスの Auto Scaling グループをキャパシティプロバイダーとして追加し、増えた分のタスクを EC2 起動タイプで配置して実行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ECS のキャパシティプロバイダー戦略では、base で最初に配置する最小タスク数を 1 つのプロバイダーにだけ指定でき、それを超えた分を weight の比率で振り分けます。FARGATE に base 4 を指定すれば最初の 4 タスクは中断されないオンデマンドの容量で動き、増えた分は 1 対 3 の比率で 4 分の 3 が割安な Fargate Spot に配置されます。Fargate Spot は容量の回収時に 2 分前の通知を送るため、既にある終了処理で要求を終えられます。base を FARGATE_SPOT 側に指定する案は、最低限の 4 タスクがすべて中断され得る容量に置かれるため、要件を満たしません。",
+  "why": {
+   "1": {
+    "why": "最低限の 4 タスクが Fargate Spot に配置され、容量の回収時にまとめて中断される可能性があります。",
+    "mark": [
+     "FARGATE_SPOT に base を 4"
+    ]
+   },
+   "2": {
+    "why": "タスク数を増やしてもすべて中断され得る容量のため、最低 4 タスクが動き続けることを保証できません。",
+    "mark": [
+     "FARGATE_SPOT だけを weight 1 で設定し"
+    ]
+   },
+   "3": {
+    "why": "EC2 インスタンスの Auto Scaling グループを管理することになり、インスタンスを管理しない方針に反します。",
+    "mark": [
+     "スポットインスタンスの Auto Scaling グループを"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html",
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/capacity-providers-concepts.html"
+  ],
+  "x": {
+   "axis": "base と weight をどのプロバイダーにどう割り当てるか",
+   "reqs": [
+    "4 タスクは中断なし",
+    "増分は Spot",
+    "EC2 を管理しない"
+   ],
+   "choices": [
+    {
+     "label": "FARGATE に base 4",
+     "cells": [
+      "オンデマンドに配置",
+      "1 対 3 で配分",
+      "Fargate のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "API サービス"
+      },
+      {
+       "id": "od",
+       "svc": "fargate",
+       "label": "FARGATE"
+      },
+      {
+       "id": "spot",
+       "svc": "fargate",
+       "label": "FARGATE_SPOT"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "od",
+       "label": "base 4 + 1",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "spot",
+       "label": "weight 3",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "od",
+       "tone": "ok",
+       "text": "最低 4 タスクを保護"
+      },
+      {
+       "at": "spot",
+       "tone": "ok",
+       "text": "増分の 3/4 が割安"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SPOT に base 4",
+     "cells": [
+      "中断され得る",
+      "比率は逆転しない",
+      "Fargate のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "API サービス"
+      },
+      {
+       "id": "od",
+       "svc": "fargate",
+       "label": "FARGATE"
+      },
+      {
+       "id": "spot",
+       "svc": "fargate",
+       "label": "FARGATE_SPOT"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "spot",
+       "label": "base 4 + 3",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "od",
+       "label": "weight 1",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "spot",
+       "tone": "ng",
+       "text": "最低限が回収対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SPOT のみで 8 タスク",
+     "cells": [
+      "すべて中断され得る",
+      "すべて Spot",
+      "Fargate のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "API サービス"
+      },
+      {
+       "id": "spot",
+       "svc": "fargate",
+       "label": "FARGATE_SPOT"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "spot",
+       "label": "8〜20 タスク",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "spot",
+       "tone": "ng",
+       "text": "一斉回収で全停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Spot の ASG を追加",
+     "cells": [
+      "増分のみ Spot",
+      "EC2 で配置",
+      "ASG の管理"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "API サービス"
+      },
+      {
+       "id": "od",
+       "svc": "fargate",
+       "label": "FARGATE"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "Spot の ASG"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "od",
+       "label": "最低限",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "asg",
+       "label": "増分",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "ec2",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "EC2 を管理する"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "base を指定できるのは戦略の中でいくつのプロバイダーか?",
+    "weight の比率は base を超えた分にどう効くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "キャパシティプロバイダー戦略で FARGATE_SPOT に base 4 と weight 3、FARGATE に weight 1 を指定し、最初の 4 タスクを Fargate Spot に配置する構成です。",
+     "base を FARGATE_SPOT に置く設定は、最低限のタスクも含めて中断を許容でき、とにかく費用を下げたい場合に使います。",
+     "最低限の 4 タスクが中断され得る Fargate Spot に置かれ、容量の回収時にまとめて止まるおそれがあります。最低 4 タスクは中断されずに動き続けるという要件を満たせません。",
+     "正解は base 4 を中断されない FARGATE に指定するため、最初の 4 タスクは常にオンデマンドの容量で動き、増えた分だけが Spot に回ります。"
+    ],
+    "2": [
+     "FARGATE_SPOT だけをキャパシティプロバイダー戦略に指定し、最小タスク数を 8 に増やして、一部が中断されても残りで処理を続けようとする構成です。",
+     "Fargate Spot だけの構成は、バッチ処理のように全体が中断されても後から再実行できる負荷で使います。",
+     "タスクを増やしてもすべてが中断され得る容量にあり、容量の回収が重なれば最低 4 タスクが動き続ける保証はありません。増やした分の料金もかかります。",
+     "正解はオンデマンドの FARGATE に base 4 を置き、中断されないタスクを確保したうえで、増えた分だけを割安な容量に回します。"
+    ],
+    "3": [
+     "スポットインスタンスの Auto Scaling グループをキャパシティプロバイダーとして追加し、増えた分のタスクを EC2 起動タイプでインスタンスに配置する構成です。",
+     "EC2 のキャパシティプロバイダーは、インスタンスの種類やエージェントを自分で選んで管理したい場合に使います。",
+     "Auto Scaling グループとスポットインスタンスを自分で管理することになり、EC2 インスタンスの管理をしない方針に反します。",
+     "正解は Fargate と Fargate Spot の 2 つのキャパシティプロバイダーだけを使うため、インスタンスを管理せずに割安な容量を使えます。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X014": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "S3 マルチリージョンアクセスポイントのフェイルオーバーコントロール",
+  "q": "ある企業は、東京リージョンの Amazon S3 バケットに設計データを保存し、東京と大阪の両リージョンのアプリケーションから読み書きしています。書き込みの競合を避けるため、平常時の読み書きは東京のバケットだけで受け付ける必要があります。リージョン障害時は数分以内に大阪のバケットへ切り替え、アプリケーションの設定にあるエンドポイントは変えずに済ませたいと考えています。ヘルスチェックの誤検知による不要な切り替えを避けるため、リージョンの切り替えはヘルスチェックによる自動ではなく、運用責任者の判断で行う方針です。切り替え後に大阪で書かれたデータも、復旧後の東京に反映される必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "両バケットを含む S3 マルチリージョンアクセスポイントを作成して東京をアクティブ、大阪をパッシブに設定し、障害時はフェイルオーバーコントロールで切り替えます。",
+   "両バケットの間に双方向の S3 レプリケーションルールを作成し、レプリカの変更の同期を有効にして、どちらのバケットに書いた内容も相手に複製させます。",
+   "両バケットを含む S3 マルチリージョンアクセスポイントを作成して両リージョンをアクティブに設定し、レイテンシーの近いバケットへ自動で振り分けます。",
+   "Route 53 のフェイルオーバールーティングで両バケットのエンドポイントを指す CNAME レコードを作成し、ヘルスチェックに応じて自動で切り替えます。",
+   "Amazon CloudFront のオリジングループに両バケットを登録してフェイルオーバーの条件を設定し、アプリケーションの読み書きを CloudFront 経由に変更します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "S3 マルチリージョンアクセスポイントは、複数リージョンのバケットに 1 つのグローバルなエンドポイントを提供し、アクティブとパッシブを指定したフェイルオーバーコントロールで数分以内に要求の向き先を切り替えられます。切り替えは運用者が操作して行うため、誤検知による自動の切り替えも起きません。アプリケーションはアクセスポイントのエンドポイントを使い続けるため、設定を変える必要がありません。切り替え後に大阪で書かれたデータを東京に戻すには、双方向のレプリケーションルールとレプリカの変更の同期を組み合わせます。両リージョンをアクティブにする案は、平常時から大阪にも書き込みが振り分けられ、東京だけで受け付けるという要件に反します。",
+  "why": {
+   "2": {
+    "why": "平常時から大阪のバケットにも書き込みが振り分けられ、東京だけで受け付けるという要件に反します。",
+    "mark": [
+     "両リージョンをアクティブに設定し"
+    ]
+   },
+   "3": {
+    "why": "S3 は要求のホスト名でバケットを判定するため、名前の異なる 2 つのバケットを 1 つの CNAME で切り替えることはできません。",
+    "mark": [
+     "CNAME レコードを作成し"
+    ]
+   },
+   "4": {
+    "why": "オリジングループのフェイルオーバーは読み込みの要求だけが対象で、書き込みの切り替えには使えません。",
+    "mark": [
+     "CloudFront のオリジングループに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/MultiRegionAccessPointRequestRouting.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-for-metadata-changes.html"
+  ],
+  "x": {
+   "axis": "1 つのエンドポイントのまま手動で S3 を切り替える",
+   "reqs": [
+    "平常時は東京",
+    "手動で切り替え",
+    "書き戻し"
+   ],
+   "choices": [
+    {
+     "label": "アクティブ/パッシブ",
+     "cells": [
+      "東京だけ受付",
+      "操作で切り替え",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "mrap",
+       "svc": "s3",
+       "label": "MRAP"
+      },
+      {
+       "id": "tky",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "osk",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "mrap",
+       "label": "同じ EP",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "tky",
+       "label": "アクティブ",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "osk",
+       "label": "パッシブ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mrap",
+       "tone": "ok",
+       "text": "フェイルオーバー操作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "双方向レプリケーション",
+     "cells": [
+      "該当なし",
+      "該当なし",
+      "大阪から東京へ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tky",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "osk",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tky",
+       "to": "osk",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "osk",
+       "to": "tky",
+       "label": "複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "osk",
+       "tone": "ok",
+       "text": "変更も同期"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両方アクティブ",
+     "cells": [
+      "大阪にも書く",
+      "自動で振り分け",
+      "不足"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "mrap",
+       "svc": "s3",
+       "label": "MRAP"
+      },
+      {
+       "id": "tky",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "osk",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "mrap",
+       "label": "同じ EP",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "tky",
+       "label": "近い方",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "osk",
+       "label": "近い方",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "osk",
+       "tone": "ng",
+       "text": "平常時も書き込まれる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Route 53 の CNAME",
+     "cells": [
+      "東京だけ受付",
+      "自動で切り替え",
+      "不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "CNAME"
+      },
+      {
+       "id": "tky",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "osk",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "r53",
+       "label": "名前解決",
+       "style": "solid"
+      },
+      {
+       "from": "r53",
+       "to": "tky",
+       "label": "平常時",
+       "style": "solid"
+      },
+      {
+       "from": "r53",
+       "to": "osk",
+       "label": "障害時",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "osk",
+       "tone": "ng",
+       "text": "ホスト名が一致しない"
+      }
+     ],
+     "cross": [
+      "r53>osk"
+     ]
+    },
+    {
+     "label": "CloudFront の切り替え",
+     "cells": [
+      "東京だけ受付",
+      "読み込みのみ",
+      "不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "オリジングループ"
+      },
+      {
+       "id": "tky",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "osk",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cf",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "tky",
+       "label": "プライマリ",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "osk",
+       "label": "書き込み",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "書き込みは切り替え外"
+      }
+     ],
+     "cross": [
+      "cf>osk"
+     ]
+    }
+   ],
+   "review": [
+    "フェイルオーバーコントロールで切り替えるのは誰か?",
+    "切り替え後に大阪で書いたデータはどう東京に戻るか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "マルチリージョンアクセスポイントで両リージョンをアクティブにし、要求をレイテンシーの近いバケットへ自動で振り分ける構成です。",
+     "両方アクティブの構成は、書き込みの競合を気にせず、各リージョンの利用者に近いバケットで読み書きさせたい場合に使います。",
+     "平常時から大阪のバケットにも読み書きが振り分けられ、書き込みの競合を避けるために東京だけで受け付けるという要件に反します。運用責任者の判断で切り替えるという方針にも合いません。",
+     "正解は東京をアクティブ、大阪をパッシブにして、障害時に運用責任者がフェイルオーバーコントロールで向き先を切り替えます。"
+    ],
+    "3": [
+     "Route 53 のフェイルオーバールーティングで、両バケットのエンドポイントを指す CNAME を作り、ヘルスチェックで自動で切り替える構成です。",
+     "Route 53 のフェイルオーバールーティングは、ロードバランサーや静的ウェブサイトなど、同じ名前で応答できる宛先を切り替えたい場合に使います。",
+     "S3 は要求のホスト名でバケットを判定するため、名前の異なる 2 つのバケットを 1 つの CNAME で切り替えられません。ヘルスチェックによる自動の切り替えも、運用責任者の判断で切り替える方針に反します。",
+     "正解はマルチリージョンアクセスポイントの 1 つのエンドポイントのまま、フェイルオーバーコントロールで向き先を手動で変えられます。"
+    ],
+    "4": [
+     "CloudFront のオリジングループに両バケットを登録し、障害の条件に応じてオリジンを切り替え、読み書きを CloudFront 経由にする構成です。",
+     "オリジングループのフェイルオーバーは、静的コンテンツの配信で、プライマリのオリジンが応答しないときに読み込みを別のオリジンに回したい場合に使います。",
+     "オリジングループのフェイルオーバーは GET などの読み込みの要求だけが対象で、書き込みは大阪に切り替わりません。アプリケーションの接続先も CloudFront に変える必要があります。",
+     "正解のマルチリージョンアクセスポイントは読み込みと書き込みの両方の向き先を切り替え、アプリケーションの接続先も変わりません。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では切り替えはできますが、大阪で書いたデータを東京に戻す仕組みが不足し、「双方向レプリケーション」が補います。",
+    "1": "この選択肢単独ではデータは両方向に複製されますが、同じエンドポイントでの切り替えが不足し、「アクティブ/パッシブ」が補います。"
+   },
+   "role": {
+    "head": "担う部分",
+    "cells": [
+     "向き先の切り替え",
+     "書き戻し",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X015": {
+  "d": 3,
+  "t": "データ取り込みと変換",
+  "c": "Glue のジョブブックマーク：遅れて届くファイルの増分処理",
+  "q": "ある企業は、各店舗から Amazon S3 の日付ごとのプレフィックスに届く売上ファイルを、AWS Glue の ETL ジョブで毎晩 Parquet に変換しています。現在は毎回すべてのプレフィックスを読み直しているため、処理時間が日ごとに延び、出力にも重複が生じています。店舗によっては数日遅れて過去の日付のプレフィックスにファイルを置くことがあり、それらも翌晩の変換に含める必要があります。処理済みかどうかを記録する仕組みは自作せず、未処理のファイルだけを確実に処理する必要があります。また、変換の処理は既存の Glue のジョブとスケジュールのまま続け、新たなサービスを組み合わせない方針です。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ETL ジョブのジョブブックマークを有効にし、スクリプトの読み込みと書き込みに transformation_ctx を指定して、前回までに処理したファイルを除外させます。",
+   "ETL ジョブにプッシュダウン述語を追加し、実行日の前日の日付のプレフィックスだけを読み込むようにして、処理するファイルの範囲を絞り込みます。",
+   "AWS Glue クローラーで増分クロールを有効にし、新しく追加されたパーティションだけをデータカタログに登録させてから ETL ジョブを実行します。",
+   "S3 のイベント通知で AWS Lambda 関数を起動し、処理済みのファイル名を DynamoDB に記録してから、未処理のファイルだけを ETL ジョブに渡します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS Glue のジョブブックマークは、ジョブの実行ごとに処理済みのデータの状態を保存し、次回の実行では新しいファイルだけを読み込む機能です。S3 のソースではオブジェクトの最終更新時刻をもとに判定するため、過去の日付のプレフィックスに遅れて置かれたファイルも未処理として拾えます。スクリプトの読み込みと書き込みに transformation_ctx を指定し、ジョブのオプションで有効にするだけで、状態管理を自作する必要も新たなサービスも要りません。プッシュダウン述語で前日分に絞る案は処理量を減らせますが、遅れて過去の日付に届いたファイルを取りこぼします。",
+  "why": {
+   "1": {
+    "why": "前日分に絞るため、数日遅れて過去の日付のプレフィックスに届いたファイルを取りこぼします。",
+    "mark": [
+     "実行日の前日の日付のプレフィックスだけを読み込む"
+    ]
+   },
+   "2": {
+    "why": "クローラーはデータカタログを更新するだけで、ETL ジョブがどのファイルを処理済みかは管理しません。",
+    "mark": [
+     "増分クロールを有効にし"
+    ]
+   },
+   "3": {
+    "why": "処理済みのファイルを記録する仕組みを自作することになり、新たなサービスを組み合わせない方針にも反します。",
+    "mark": [
+     "処理済みのファイル名を DynamoDB に記録して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/glue/latest/dg/monitor-continuations.html",
+   "https://docs.aws.amazon.com/glue/latest/dg/programming-etl-connect-bookmarks.html"
+  ],
+  "x": {
+   "axis": "処理済みのファイルを Glue に覚えさせる方法",
+   "reqs": [
+    "遅着分も処理",
+    "重複しない",
+    "自作しない"
+   ],
+   "choices": [
+    {
+     "label": "ジョブブックマーク",
+     "cells": [
+      "更新時刻で判定",
+      "処理済みを除外",
+      "オプションのみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3in",
+       "svc": "s3",
+       "label": "売上ファイル"
+      },
+      {
+       "id": "job",
+       "svc": "glue",
+       "label": "ETL ジョブ"
+      },
+      {
+       "id": "s3out",
+       "svc": "s3",
+       "label": "Parquet"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3in",
+       "to": "job",
+       "label": "未処理のみ",
+       "style": "solid"
+      },
+      {
+       "from": "job",
+       "to": "s3out",
+       "label": "変換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "job",
+       "tone": "ok",
+       "text": "処理済みの状態を保存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プッシュダウン述語",
+     "cells": [
+      "前日分のみ",
+      "前日分は一度",
+      "述語の追加のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3in",
+       "svc": "s3",
+       "label": "売上ファイル"
+      },
+      {
+       "id": "job",
+       "svc": "glue",
+       "label": "ETL ジョブ"
+      },
+      {
+       "id": "s3out",
+       "svc": "s3",
+       "label": "Parquet"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3in",
+       "to": "job",
+       "label": "前日分のみ",
+       "style": "solid"
+      },
+      {
+       "from": "job",
+       "to": "s3out",
+       "label": "変換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3in",
+       "tone": "ng",
+       "text": "遅れたファイルが漏れる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "増分クロール",
+     "cells": [
+      "新パーティション",
+      "読み直しは続く",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "crw",
+       "svc": "glue",
+       "label": "クローラー"
+      },
+      {
+       "id": "s3in",
+       "svc": "s3",
+       "label": "売上ファイル"
+      },
+      {
+       "id": "job",
+       "svc": "glue",
+       "label": "ETL ジョブ"
+      },
+      {
+       "id": "s3out",
+       "svc": "s3",
+       "label": "Parquet"
+      }
+     ],
+     "edges": [
+      {
+       "from": "crw",
+       "to": "s3in",
+       "label": "カタログ更新",
+       "style": "solid"
+      },
+      {
+       "from": "s3in",
+       "to": "job",
+       "label": "全件を読む",
+       "style": "solid"
+      },
+      {
+       "from": "job",
+       "to": "s3out",
+       "label": "変換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "crw",
+       "tone": "ng",
+       "text": "処理済みは管理しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda と DynamoDB",
+     "cells": [
+      "通知で拾う",
+      "記録で除外",
+      "仕組みを自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3in",
+       "svc": "s3",
+       "label": "売上ファイル"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録の関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "処理済み表"
+      },
+      {
+       "id": "job",
+       "svc": "glue",
+       "label": "ETL ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3in",
+       "to": "fn",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "job",
+       "label": "未処理を渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddb",
+       "tone": "ng",
+       "text": "状態管理を自作"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 のソースでジョブブックマークは何で処理済みを判定するか?",
+    "クローラーの増分クロールが管理するのは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ETL ジョブにプッシュダウン述語を足し、実行日の前日のプレフィックスだけを読み込んで処理量を減らす構成です。",
+     "プッシュダウン述語は、パーティションに分かれたデータから必要な範囲だけを読み込み、読み込みの量と時間を減らしたい場合に使います。",
+     "前日のプレフィックスしか読まないため、数日遅れて過去の日付のプレフィックスに置かれたファイルを取りこぼします。遅れて届いた分も翌晩に含める要件を満たせません。",
+     "正解のジョブブックマークは日付ではなくファイルの更新時刻で未処理を判定するため、遅れて届いたファイルも拾えます。"
+    ],
+    "2": [
+     "クローラーの増分クロールで、新しく増えたパーティションだけをデータカタログに登録してから ETL ジョブを動かす構成です。",
+     "増分クロールは、パーティションが増え続けるデータセットで、カタログの更新にかかる時間を短くしたい場合に使います。",
+     "クローラーはデータカタログのテーブル定義を更新するだけで、ETL ジョブがどのファイルを処理済みかは記録しません。ジョブは毎回すべてを読み直し、重複も解消しません。",
+     "正解のジョブブックマークは ETL ジョブ自体が処理済みの状態を保存するため、次回は未処理のファイルだけを読み込みます。"
+    ],
+    "3": [
+     "S3 のイベント通知で Lambda 関数を動かし、処理済みのファイル名を DynamoDB に記録して、未処理分だけをジョブに渡す構成です。",
+     "イベント駆動の記録は、ファイルの到着ごとに独自の判定や通知をしたい場合や、Glue 以外の処理と組み合わせたい場合に使います。",
+     "処理済みかどうかを記録する仕組みを自作することになり、Lambda と DynamoDB という新たなサービスも組み合わせます。自作しない方針にも、既存のジョブのまま続ける方針にも反します。",
+     "正解はジョブのオプションでジョブブックマークを有効にするだけで、Glue が処理済みの状態を管理します。"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X016": {
+  "d": 1,
+  "t": "データセキュリティ管理",
+  "c": "KMS マルチリージョンキー：DR リージョン単独での復号",
+  "q": "ある企業は、新しい医療記録システムで、アプリケーションが AWS Encryption SDK によるクライアント側の暗号化を行ってから、データを東京リージョンの Amazon DynamoDB グローバルテーブルに書き込む設計を検討しています。テーブルは大阪リージョンにも複製されます。東京リージョン全体が使えない状況でも、大阪のアプリケーションが東京の AWS KMS を呼び出さずに復号できる必要があります。暗号文を DR 用に再暗号化する処理は持ちたくありません。また、キーマテリアルは AWS が生成し、年 1 回の自動ローテーションを有効にしたうえで、両リージョンのキーが常に同じキーマテリアルを使う状態を保つ必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "東京リージョンに KMS のマルチリージョンキーを作成して大阪リージョンにレプリカキーを作成し、各リージョンのアプリケーションが自リージョンのキーで復号します。",
+   "東京リージョンと大阪リージョンにそれぞれ KMS の単一リージョンキーを作成し、同じキーマテリアルをインポートして、各リージョンのキーで復号します。",
+   "東京リージョンに KMS の単一リージョンキーを作成し、大阪のアプリケーションの IAM ロールに東京のキーの kms:Decrypt を許可して復号させます。",
+   "東京リージョンと大阪リージョンにそれぞれ KMS の単一リージョンキーを作成し、DynamoDB Streams と Lambda で複製時に大阪のキーで再暗号化します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "KMS のマルチリージョンキーは、同じキー ID とキーマテリアルを持つ関連キーを複数のリージョンに置ける仕組みで、あるリージョンで暗号化したデータを別のリージョンのレプリカキーで復号できます。大阪のアプリケーションは大阪の KMS だけを呼び出すため、東京リージョンが使えなくても復号でき、再暗号化の処理も不要です。プライマリキーで自動ローテーションを有効にすると、新しいキーマテリアルがレプリカキーにも共有されるため、両リージョンのキーマテリアルは常にそろいます。単一リージョンキーに同じキーマテリアルをインポートする案は似ていますが、暗号文には暗号化に使ったキーの情報が含まれるため、別のキーでは復号できません。",
+  "why": {
+   "1": {
+    "why": "暗号文は暗号化に使ったキーでしか復号できず、同じキーマテリアルをインポートした別のキーでは復号できません。",
+    "mark": [
+     "同じキーマテリアルをインポートして"
+    ]
+   },
+   "2": {
+    "why": "復号のたびに東京の KMS を呼び出すため、東京リージョン全体が使えない状況では復号できません。",
+    "mark": [
+     "東京のキーの kms:Decrypt を許可して"
+    ]
+   },
+   "3": {
+    "why": "複製のたびに再暗号化する処理を持つことになり、再暗号化の処理を避けたいという要件に反します。",
+    "mark": [
+     "大阪のキーで再暗号化します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html"
+  ],
+  "x": {
+   "axis": "東京なしで大阪だけで復号できるキーの持ち方",
+   "reqs": [
+    "大阪だけで復号",
+    "再暗号化なし",
+    "自動ローテ"
+   ],
+   "choices": [
+    {
+     "label": "マルチリージョンキー",
+     "cells": [
+      "レプリカで復号",
+      "不要",
+      "レプリカに共有"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "大阪のアプリ"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "グローバル表"
+      },
+      {
+       "id": "ktk",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "kos",
+       "svc": "kms",
+       "label": "大阪のキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ktk",
+       "to": "kos",
+       "label": "同じ素材",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ddb",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kos",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kos",
+       "tone": "ok",
+       "text": "東京なしで復号"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "素材をインポート",
+     "cells": [
+      "別キーで不可",
+      "不要",
+      "手動で更新"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "大阪のアプリ"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "グローバル表"
+      },
+      {
+       "id": "ktk",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "kos",
+       "svc": "kms",
+       "label": "大阪のキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ddb",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kos",
+       "label": "復号",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kos",
+       "tone": "ng",
+       "text": "別のキーでは復号不可"
+      }
+     ],
+     "cross": [
+      "app>kos"
+     ]
+    },
+    {
+     "label": "東京のキーを許可",
+     "cells": [
+      "東京が必要",
+      "不要",
+      "自動で可能"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "大阪のアプリ"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "グローバル表"
+      },
+      {
+       "id": "ktk",
+       "svc": "kms",
+       "label": "東京のキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ddb",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ktk",
+       "label": "復号",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ktk",
+       "tone": "ng",
+       "text": "東京停止で復号不可"
+      }
+     ],
+     "cross": [
+      "app>ktk"
+     ]
+    },
+    {
+     "label": "複製時に再暗号化",
+     "cells": [
+      "大阪のキー",
+      "処理が必要",
+      "自動で可能"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "グローバル表"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "再暗号化"
+      },
+      {
+       "id": "ktk",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "kos",
+       "svc": "kms",
+       "label": "大阪のキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "fn",
+       "label": "Streams",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ktk",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "kos",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "再暗号化の処理が要る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "暗号文はどのキーで復号できるか?",
+    "マルチリージョンキーのローテーションはレプリカにどう伝わるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "東京と大阪に単一リージョンキーを作り、両方に同じキーマテリアルをインポートして、それぞれのリージョンで復号する構成です。",
+     "キーマテリアルのインポートは、規制などで鍵の生成を自社で管理し、その鍵の写しを自社でも保管したい場合に使います。",
+     "暗号文には暗号化に使ったキーの情報が含まれ、同じキーマテリアルでも別のキーでは復号できません。インポートした素材は AWS が生成したものでもなく、自動ローテーションでそろえる要件も満たせません。",
+     "正解のマルチリージョンキーは関連キーどうしで同じキー ID とキーマテリアルを共有し、ローテーションもレプリカに伝わります。"
+    ],
+    "2": [
+     "東京に単一リージョンキーを 1 つだけ作り、大阪のアプリケーションの IAM ロールに東京のキーでの復号を許可する構成です。",
+     "別リージョンのキーを直接呼び出す方式は、復号の頻度が低く、キーのリージョンが止まった場合の影響を許容できる場合に使います。",
+     "復号のたびに東京の KMS を呼び出すため、東京リージョン全体が使えない状況では大阪のアプリケーションも復号できません。DR の要件の中心を満たせません。",
+     "正解は大阪にレプリカキーを置くため、大阪のアプリケーションは大阪の KMS だけを呼び出して復号できます。"
+    ],
+    "3": [
+     "両リージョンに別々の単一リージョンキーを置き、DynamoDB Streams と Lambda で複製のたびに大阪のキーで暗号化し直す構成です。",
+     "複製時の再暗号化は、リージョンごとに異なるキーで暗号化することが規制で求められる場合に使います。",
+     "複製のたびに再暗号化する処理を持つことになり、再暗号化の処理を避けたいという要件に反します。暗号化し直した値と複製された値がずれるおそれもあります。",
+     "正解のマルチリージョンキーは東京で暗号化したデータをそのまま大阪のレプリカキーで復号でき、再暗号化が要りません。"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X017": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "Network Firewall のドメインリスト：送信先 FQDN の許可リスト",
+  "q": "ある企業は、30 個の VPC のプライベートサブネットにある Amazon EC2 インスタンスから、AWS Transit Gateway と共有の出口 VPC の NAT ゲートウェイを経由してインターネットに出ています。セキュリティ方針で、外部への HTTPS 通信を許可した数個の SaaS のドメインだけに限ることになりました。SaaS 側の IP アドレスは頻繁に変わり、インスタンスが名前解決をせず IP アドレスを直接指定した接続も防ぐ必要があります。証明書の配布と管理を増やさないため、TLS 通信の復号は行わない方針です。設定は 1 か所で集中管理したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "出口 VPC に AWS Network Firewall を配置し、TLS の SNI を検査するドメインリストのルールグループで許可したドメインへの通信だけを通します。",
+   "Route 53 Resolver DNS Firewall のルールグループで許可したドメインだけを名前解決させ、Firewall Manager で 30 個の VPC に関連付けて集中管理します。",
+   "各 VPC のセキュリティグループのアウトバウンドルールで、SaaS の IP アドレスを登録したカスタマーマネージドプレフィックスリストを参照して許可します。",
+   "出口 VPC のサブネットのネットワーク ACL で、SaaS の IP アドレス範囲への TCP 443 番だけを許可し、それ以外への送信をすべて拒否するルールを追加します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS Network Firewall のステートフルなドメインリストのルールグループは、HTTPS の通信では TLS の SNI、HTTP では Host ヘッダーを見て、許可したドメインへの通信だけを通します。SNI は暗号化前のハンドシェイクで送られるため、TLS を復号せずに判定でき、証明書の管理も増えません。名前解決とは関係なく通信そのものを検査するので、IP アドレスを直接指定した接続も、許可したドメインでなければ止められます。出口 VPC に置いて Transit Gateway のルートで通せば、30 個の VPC の通信を 1 か所のポリシーで管理できます。DNS Firewall は名前解決を止めるだけなので、IP アドレスを直接指定した接続は防げません。",
+  "why": {
+   "1": {
+    "why": "名前解決の段階で止めるだけで、IP アドレスを直接指定した接続は DNS を通らないため防げません。",
+    "mark": [
+     "Route 53 Resolver DNS Firewall"
+    ]
+   },
+   "2": {
+    "why": "IP アドレスで判定するため、SaaS の IP アドレスが変わるたびにリストを更新する必要があります。",
+    "mark": [
+     "SaaS の IP アドレスを登録した"
+    ]
+   },
+   "3": {
+    "why": "ドメインではなく IP アドレス範囲で判定し、ステートレスなため戻りの通信の許可も別に必要になります。",
+    "mark": [
+     "SaaS の IP アドレス範囲への TCP 443 番だけを許可し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/network-firewall/latest/developerguide/stateful-rule-groups-domain-names.html"
+  ],
+  "x": {
+   "axis": "IP 直指定も含めて送信先をドメインで絞る場所",
+   "reqs": [
+    "ドメインで判定",
+    "IP 直指定を防ぐ",
+    "復号しない",
+    "1 か所で管理"
+   ],
+   "choices": [
+    {
+     "label": "Network Firewall",
+     "cells": [
+      "SNI で判定",
+      "通信を検査",
+      "SNI は平文",
+      "出口 VPC"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "fw",
+       "svc": "networkfirewall",
+       "label": "Network FW"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "fw",
+       "label": "全通信",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "nat",
+       "label": "許可のみ",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "saas",
+       "label": "HTTPS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fw",
+       "tone": "ok",
+       "text": "SNI のドメインで許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DNS Firewall",
+     "cells": [
+      "名前解決で判定",
+      "IP 直指定は通る",
+      "復号なし",
+      "FW Manager"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "dnsfw",
+       "svc": "r53resolver",
+       "label": "DNS Firewall"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "任意の宛先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "dnsfw",
+       "label": "名前解決",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "tgw",
+       "label": "IP 直指定",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "nat",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "saas",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "IP 直指定を止めない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プレフィックスリスト",
+     "cells": [
+      "IP で判定",
+      "IP 一覧で制限",
+      "復号なし",
+      "各 VPC の SG"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "tgw",
+       "label": "SG で制限",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "tgw",
+       "label": "SG で制限",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "nat",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "saas",
+       "label": "古い IP",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "saas",
+       "tone": "ng",
+       "text": "IP の変化に追従不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ネットワーク ACL",
+     "cells": [
+      "IP 範囲で判定",
+      "IP 範囲で制限",
+      "復号なし",
+      "出口 VPC"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "NACL"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "nacl",
+       "style": "solid"
+      },
+      {
+       "from": "nacl",
+       "to": "nat",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "saas",
+       "label": "古い IP",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "IP 範囲の更新が続く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SNI は TLS のどの段階で送られるか?",
+    "DNS Firewall は名前解決をしない接続をどう扱うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "DNS Firewall のルールグループで許可したドメインだけを名前解決させ、Firewall Manager で 30 個の VPC にまとめて関連付ける構成です。",
+     "DNS Firewall は、マルウェアの通信先などへの名前解決を止め、DNS を使った情報の持ち出しを防ぎたい場合に使います。",
+     "名前解決の段階で止めるだけなので、インスタンスが IP アドレスを直接指定した接続は DNS を通らず、そのまま外に出られます。IP 直指定の接続を防ぐ要件を満たせません。",
+     "正解の Network Firewall は通信そのものの SNI を検査するため、名前解決の有無に関係なく許可したドメイン以外を止めます。"
+    ],
+    "2": [
+     "各 VPC のセキュリティグループで、SaaS の IP アドレスを登録したプレフィックスリストへの送信だけを許可する構成です。",
+     "プレフィックスリストは、送信先の IP アドレス範囲が安定していて、複数のセキュリティグループで同じ範囲を使い回したい場合に使います。",
+     "IP アドレスで判定するため、頻繁に変わる SaaS の IP アドレスに合わせてリストを更新し続ける必要があります。30 個の VPC のセキュリティグループに分かれ、1 か所の管理にもなりません。",
+     "正解は出口 VPC の Network Firewall でドメインを基準に判定するため、IP アドレスが変わっても設定を変える必要がありません。"
+    ],
+    "3": [
+     "出口 VPC のサブネットのネットワーク ACL で、SaaS の IP アドレス範囲への TCP 443 番だけを許可する構成です。",
+     "ネットワーク ACL は、特定の IP アドレス範囲との通信をサブネットの単位で粗く許可または拒否したい場合に使います。",
+     "ドメインではなく IP アドレス範囲で判定するため、SaaS の IP アドレスが変わるたびにルールを直す必要があります。ステートレスなため戻りの通信の許可も別に要ります。",
+     "正解の Network Firewall はステートフルにドメインで判定し、IP アドレスの変化に左右されずに許可したドメインだけを通します。"
+    ]
+   }
+  },
+  "lv": 4,
+  "tier": "expert",
   "date": "2026-12-11"
  },
  "SAA-C03-X023": {
@@ -2979,6 +7126,2105 @@
      "セキュリティグループの送信ルールは、インスタンスから外部の宛先への通信を制御したい場合に使います。",
      "失敗の原因は PUT の応答の IP パケットのホップ数の上限で、送信ルールを足してもホストで応答が破棄される状態は変わらず、コンテナはトークンを取得できません。",
      "正解はホップ数の上限を 2 に上げるため、ホストを経由するコンテナにもトークンの応答が届きます。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X026": {
+  "d": 1,
+  "t": "データセキュリティ管理",
+  "c": "SSE-KMS の S3 オリジン：OAI から OAC に移しキーポリシーで許可",
+  "q": "ある企業は、製品マニュアルの PDF を Amazon S3 バケットに保存し、Amazon CloudFront のディストリビューションから配信しています。バケットは非公開で、バケットポリシーでは CloudFront のオリジンアクセスアイデンティティ (OAI) からの読み取りだけを許可しています。セキュリティ監査の指摘を受けて、バケットの既定の暗号化を AWS KMS のカスタマーマネージドキーによる SSE-KMS に切り替えたところ、切り替え後にアップロードした PDF だけが CloudFront 経由で 403 エラーになりました。暗号化はカスタマーマネージドキーのまま維持する必要があり、バケットへの直接アクセスは引き続き禁止し、キーを使える主体はこのディストリビューションに限定しなければなりません。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "オリジンアクセスコントロール (OAC) を作成してオリジンに設定し、バケットポリシーで cloudfront.amazonaws.com に読み取りを許可して、キーポリシーで同じプリンシパルに kms:Decrypt を AWS:SourceArn 条件付きで許可します。",
+   "既存の OAI をそのまま使い、キーポリシーで OAI のプリンシパルに kms:Decrypt を許可して、バケットポリシーの読み取りの許可と合わせて OAI が SSE-KMS で暗号化した新しいオブジェクトを復号できるようにします。",
+   "オリジンアクセスコントロール (OAC) を作成してオリジンに設定し、バケットポリシーで cloudfront.amazonaws.com に読み取りと kms:Decrypt を AWS:SourceArn 条件付きで許可して、キーポリシーは既定のまま変更しません。",
+   "バケットの既定の暗号化を SSE-S3 に戻して新しい PDF を上書きで再アップロードし、既存の OAI とバケットポリシーをそのまま使って CloudFront から追加の権限なしで読み取れるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "SSE-KMS で暗号化されたオブジェクトを CloudFront から読むには、S3 の読み取り権限に加えて KMS キーでの復号権限が必要です。OAC は SSE-KMS に対応しており、キーポリシーで cloudfront.amazonaws.com に kms:Decrypt を許可し、AWS:SourceArn 条件でこのディストリビューションに限定できます。OAI は SSE-KMS のオブジェクトの読み取りに対応していないため、キーポリシーに OAI を書いても解決しません。KMS キーの権限はキーポリシーで与える必要があり、バケットポリシーに kms:Decrypt を書いてもキーの使用は許可されません。SSE-S3 に戻すと、カスタマーマネージドキーを維持する要件に反します。",
+  "why": {
+   "1": {
+    "why": "OAI は SSE-KMS で暗号化されたオブジェクトの読み取りに対応しておらず、キーポリシーに追加しても 403 は解消しません。",
+    "mark": [
+     "既存の OAI をそのまま使い"
+    ]
+   },
+   "2": {
+    "why": "KMS キーの使用はキーポリシーで許可する必要があり、バケットポリシーの kms:Decrypt ではキーを使えません。",
+    "mark": [
+     "キーポリシーは既定のまま変更しません"
+    ]
+   },
+   "3": {
+    "why": "カスタマーマネージドキーによる暗号化を維持するという要件に反します。",
+    "mark": [
+     "SSE-S3 に戻して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html"
+  ],
+  "x": {
+   "axis": "SSE-KMS のオブジェクトを CloudFront だけが復号できるか",
+   "reqs": [
+    "CMK を維持",
+    "403 の解消",
+    "主体の限定"
+   ],
+   "choices": [
+    {
+     "label": "OAC とキーポリシー",
+     "cells": [
+      "SSE-KMS のまま",
+      "復号できる",
+      "SourceArn で限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "OAC で署名",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "配信元だけ復号可"
+      },
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "SSE-KMS に対応"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OAI をキーに追加",
+     "cells": [
+      "SSE-KMS のまま",
+      "403 が続く",
+      "OAI を指定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "OAI",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "復号できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "OAI は SSE-KMS 非対応"
+      }
+     ],
+     "cross": [
+      "s3>kms"
+     ]
+    },
+    {
+     "label": "バケットポリシーで復号",
+     "cells": [
+      "SSE-KMS のまま",
+      "403 が続く",
+      "SourceArn で限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "OAC で署名",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "キー権限なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "キーポリシーが未許可"
+      }
+     ],
+     "cross": [
+      "s3>kms"
+     ]
+    },
+    {
+     "label": "SSE-S3 に戻す",
+     "cells": [
+      "CMK をやめる",
+      "読み取れる",
+      "OAI のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "OAI",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "CMK の要件に反する"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "OAI と OAC のうち SSE-KMS のオブジェクトを読めるのはどちらか？",
+    "KMS キーを使う権限はどのポリシーで与えるか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "既存の OAI を使い続け、キーポリシーに OAI のプリンシパルを追加して復号を許可しようとする構成です。",
+     "OAI は、OAC が登場する前に S3 オリジンへのアクセスを CloudFront に限定するために使われてきた仕組みです。",
+     "OAI は SSE-KMS で暗号化されたオブジェクトの読み取りに対応していないため、キーポリシーに書き加えても新しい PDF の 403 エラーは解消しません。",
+     "正解は SSE-KMS に対応した OAC に移し、キーポリシーで CloudFront のサービスプリンシパルに復号を許可します。"
+    ],
+    "2": [
+     "OAC に移したうえで、復号の許可をキーポリシーではなくバケットポリシーに書く構成です。",
+     "バケットポリシーは、S3 のオブジェクトへの読み取りなど S3 の操作を誰に許可するかを決めるために使います。",
+     "KMS キーを使う権限はキーポリシーで与える必要があり、バケットポリシーに kms:Decrypt を書いてもキーは使えないため、403 エラーが続きます。",
+     "正解はキーポリシーで cloudfront.amazonaws.com に kms:Decrypt を許可し、AWS:SourceArn 条件でこのディストリビューションに限定します。"
+    ],
+    "3": [
+     "既定の暗号化を SSE-S3 に戻して PDF を再アップロードし、OAI のまま読み取れるようにする構成です。",
+     "SSE-S3 は、鍵の管理を S3 に任せて追加の権限設定なしに保存時の暗号化を行いたい場合に使います。",
+     "カスタマーマネージドキーによる暗号化を維持するという監査対応の要件に反するため、採用できません。",
+     "正解は SSE-KMS とカスタマーマネージドキーを維持したまま、OAC とキーポリシーで CloudFront だけが復号できるようにします。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X027": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "インターネット経路のない VPC での Secrets Manager ローテーション",
+  "q": "ある企業は、プライベートサブネットだけで構成した VPC で Amazon RDS for PostgreSQL を運用し、データベースの認証情報を AWS Secrets Manager に保存しています。社内規程で 30 日ごとのパスワード変更が義務付けられたため、Secrets Manager のローテーションを有効にし、テンプレートから作成したローテーション用の AWS Lambda 関数を同じ VPC のプライベートサブネットに配置しました。ところがローテーションは毎回失敗し、関数のログには Secrets Manager のエンドポイントへの接続がタイムアウトしたと記録されています。この VPC にはインターネットへの経路を作らないことが規程で定められており、データベースもインターネットから到達できない状態を保つ必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "Secrets Manager のインターフェイス VPC エンドポイントをプライベートサブネットに作成してプライベート DNS を有効にし、関数のセキュリティグループからエンドポイントへの HTTPS を許可します。",
+   "Secrets Manager のゲートウェイ VPC エンドポイントを作成してプライベートサブネットのルートテーブルに関連付け、関数のセキュリティグループからエンドポイントへの HTTPS を許可します。",
+   "パブリックサブネットに NAT ゲートウェイを作成し、プライベートサブネットのルートテーブルで 0.0.0.0/0 を NAT ゲートウェイに向けて、関数から Secrets Manager の公開エンドポイントに接続させます。",
+   "ローテーション用の関数を VPC から外して Lambda の既定のネットワークで実行し、関数のタイムアウトを最大の 15 分に延ばして Secrets Manager とデータベースに接続させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ローテーション用の Lambda 関数は、データベースのパスワードを変えるだけでなく、Secrets Manager の API を呼んで新しいシークレットの値を作成・保存します。インターネットへの経路がない VPC では、Secrets Manager のインターフェイス VPC エンドポイントを作成してプライベート DNS を有効にすれば、関数は既定のエンドポイント名のまま VPC 内から API を呼べます。ゲートウェイエンドポイントは Amazon S3 と DynamoDB 用で、Secrets Manager には使えません。NAT ゲートウェイはインターネットへの経路を作るため規程に反し、関数を VPC から外すとプライベートなデータベースに接続できなくなります。",
+  "why": {
+   "1": {
+    "why": "ゲートウェイ VPC エンドポイントは Amazon S3 と DynamoDB 用で、Secrets Manager には作成できません。",
+    "mark": [
+     "ゲートウェイ VPC エンドポイント"
+    ]
+   },
+   "2": {
+    "why": "NAT ゲートウェイ経由の 0.0.0.0/0 はインターネットへの経路であり、規程に反します。",
+    "mark": [
+     "NAT ゲートウェイを作成し"
+    ]
+   },
+   "3": {
+    "why": "VPC の外の関数はプライベートサブネットのデータベースに到達できず、パスワードを変更できません。",
+    "mark": [
+     "VPC から外して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/vpc-endpoint-overview.html",
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html"
+  ],
+  "x": {
+   "axis": "経路を作らずに関数から Secrets Manager の API を呼べるか",
+   "reqs": [
+    "API に到達",
+    "経路を作らない",
+    "DB に到達"
+   ],
+   "choices": [
+    {
+     "label": "インターフェイス EP",
+     "cells": [
+      "VPC 内で到達",
+      "経路なし",
+      "VPC 内で到達"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ローテーション"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "IF エンドポイント"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット管理"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "sm",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "パスワード変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ok",
+       "text": "プライベート DNS で到達"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ゲートウェイ EP",
+     "cells": [
+      "作成できない",
+      "経路なし",
+      "VPC 内で到達"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ローテーション"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット管理"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "HTTPS",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "sm",
+       "label": "非対応",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "パスワード変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "S3 と DynamoDB 専用"
+      }
+     ],
+     "cross": [
+      "ep>sm"
+     ]
+    },
+    {
+     "label": "NAT ゲートウェイ",
+     "cells": [
+      "公開 EP に到達",
+      "外向き経路を作成",
+      "VPC 内で到達"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ローテーション"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT ゲートウェイ"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット管理"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "nat",
+       "label": "0.0.0.0/0",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "sm",
+       "label": "公開 EP",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "パスワード変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "インターネット経路"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関数を VPC 外へ",
+     "cells": [
+      "公開 EP に到達",
+      "VPC は変えない",
+      "到達できない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ローテーション"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット管理"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "sm",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "到達不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "プライベート DB に届かない"
+      }
+     ],
+     "cross": [
+      "fn>db"
+     ]
+    }
+   ],
+   "review": [
+    "ローテーション関数はどのサービスの API を呼ぶか？",
+    "ゲートウェイエンドポイントに対応するサービスはどれか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Secrets Manager 用のゲートウェイ VPC エンドポイントをルートテーブルに関連付けて API に到達させようとする構成です。",
+     "ゲートウェイ VPC エンドポイントは、Amazon S3 と DynamoDB への通信をルートテーブル経由で VPC 内に閉じたい場合に使います。",
+     "ゲートウェイエンドポイントは Secrets Manager に対応しておらず作成できないため、関数から Secrets Manager の API に到達するという条件を満たせません。",
+     "正解は Secrets Manager のインターフェイス VPC エンドポイントを作り、プライベート DNS で既定のエンドポイント名のまま VPC 内から到達させます。"
+    ],
+    "2": [
+     "NAT ゲートウェイを作成し、プライベートサブネットから Secrets Manager の公開エンドポイントへ接続させる構成です。",
+     "NAT ゲートウェイは、プライベートサブネットのリソースからインターネット上の宛先へ外向きに通信したい場合に使います。",
+     "0.0.0.0/0 を NAT ゲートウェイに向けるとインターネットへの経路ができ、VPC にインターネットへの経路を作らないという規程に反します。",
+     "正解はインターフェイス VPC エンドポイントで、インターネットへの経路を作らずに AWS のネットワーク内で API を呼べます。"
+    ],
+    "3": [
+     "ローテーション用の関数を VPC から外し、タイムアウトを延ばして Secrets Manager とデータベースに接続させる構成です。",
+     "VPC に接続しない Lambda 関数は、AWS の公開エンドポイントだけを呼ぶ処理を手軽に動かしたい場合に使います。",
+     "VPC の外の関数はプライベートサブネットにある RDS に到達できないため、データベースのパスワードを変更できず、タイムアウトを延ばしても解決しません。",
+     "正解は関数を VPC 内に置いたまま、インターフェイス VPC エンドポイントで Secrets Manager にも到達させます。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X028": {
+  "d": 1,
+  "t": "セキュアなアクセス設計",
+  "c": "外部 SaaS へのロール委任：外部 ID で混乱した代理を防ぐ",
+  "q": "ある企業は、外部の SaaS 事業者が提供するコスト分析サービスを導入し、自社の AWS アカウントの請求データと Amazon S3 のレポートを読み取らせることにしました。事業者は自社の AWS アカウントで動くサービスから、顧客ごとに作成された IAM ロールを引き受けて処理します。この事業者は同じ仕組みで多数の顧客を扱っているため、別の顧客が自社のロールの ARN を事業者の画面に登録し、事業者のサービスを経由して自社のデータを読み取る、混乱した代理の問題を防ぐ必要があります。アクセスキーを事業者に渡すことは禁止されており、事業者側の仕組みは変更せずに使える方法にしなければなりません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "事業者のアカウントを信頼する IAM ロールを作成し、信頼ポリシーで事業者が自社用に発行した一意の値を sts:ExternalId 条件に指定して、読み取りに必要な権限だけを付与します。",
+   "事業者のアカウントを信頼する IAM ロールを作成し、信頼ポリシーで事業者の組織の ID を aws:PrincipalOrgID 条件に指定して、読み取りに必要な権限だけを付与します。",
+   "自社のアカウントに事業者専用の IAM ユーザーを作成し、読み取りに必要な権限だけを付けたアクセスキーを発行して、90 日ごとに事業者の画面でキーを更新します。",
+   "事業者のアカウントを信頼する IAM ロールを作成し、信頼ポリシーで事業者のサービスの送信元の IP アドレス範囲を aws:SourceIp 条件に指定して、読み取りに必要な権限だけを付与します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "混乱した代理の問題では、事業者のサービスという同じ主体が、別の顧客の指示で自社のロールを引き受けてしまうことが危険です。外部 ID は事業者が顧客ごとに発行する一意の値で、信頼ポリシーの sts:ExternalId 条件に指定すると、自社に対応する値を付けた AssumeRole だけが成功します。別の顧客が自社のロールの ARN を登録しても、事業者はその顧客の外部 ID を付けて呼ぶため引き受けは失敗します。組織の ID や送信元 IP は事業者のサービスであることは確かめられても、どの顧客のための呼び出しかを区別できず、アクセスキーの発行は禁止されています。",
+  "why": {
+   "1": {
+    "why": "どの顧客のための呼び出しでも主体は同じ事業者の組織にあるため、混乱した代理を区別できません。",
+    "mark": [
+     "aws:PrincipalOrgID 条件"
+    ]
+   },
+   "2": {
+    "why": "長期のアクセスキーを事業者に渡すことになり、禁止されている方法です。",
+    "mark": [
+     "アクセスキーを発行して"
+    ]
+   },
+   "3": {
+    "why": "どの顧客のための呼び出しでも送信元は事業者の同じ IP 範囲で、混乱した代理を区別できません。",
+    "mark": [
+     "aws:SourceIp 条件"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-user_externalid.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"
+  ],
+  "x": {
+   "axis": "どの顧客のための引き受けかをロール側で区別できるか",
+   "reqs": [
+    "顧客の区別",
+    "キーを渡さない",
+    "事業者は無変更"
+   ],
+   "choices": [
+    {
+     "label": "外部 ID の条件",
+     "cells": [
+      "値で区別",
+      "ロールで委任",
+      "標準の仕組み"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "aws-account",
+       "label": "事業者"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "分析用ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ven",
+       "to": "sts",
+       "label": "外部 ID 付き",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "一致した値だけ許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "組織 ID の条件",
+     "cells": [
+      "区別できない",
+      "ロールで委任",
+      "標準の仕組み"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "aws-account",
+       "label": "事業者"
+      },
+      {
+       "id": "oth",
+       "svc": "user",
+       "label": "別の顧客"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "分析用ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "oth",
+       "to": "ven",
+       "label": "ARN を登録",
+       "style": "solid"
+      },
+      {
+       "from": "ven",
+       "to": "sts",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "role",
+       "label": "許可される",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "同じ組織からの呼び出し"
+      }
+     ],
+     "cross": [
+      "sts>role"
+     ]
+    },
+    {
+     "label": "IAM ユーザーのキー",
+     "cells": [
+      "キーで識別",
+      "キーを渡す",
+      "キーの更新が必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "aws-account",
+       "label": "事業者"
+      },
+      {
+       "id": "usr",
+       "svc": "iam",
+       "label": "専用ユーザー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ven",
+       "to": "usr",
+       "label": "アクセスキー",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "usr",
+       "tone": "ng",
+       "text": "長期キーを渡す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "送信元 IP の条件",
+     "cells": [
+      "区別できない",
+      "ロールで委任",
+      "標準の仕組み"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "aws-account",
+       "label": "事業者"
+      },
+      {
+       "id": "oth",
+       "svc": "user",
+       "label": "別の顧客"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "分析用ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "oth",
+       "to": "ven",
+       "label": "ARN を登録",
+       "style": "solid"
+      },
+      {
+       "from": "ven",
+       "to": "sts",
+       "label": "同じ IP",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "role",
+       "label": "許可される",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "同じ IP からの呼び出し"
+      }
+     ],
+     "cross": [
+      "sts>role"
+     ]
+    }
+   ],
+   "review": [
+    "同じ事業者の呼び出しを顧客ごとに見分ける値は何か？",
+    "組織 ID や送信元 IP で確かめられるのは何か？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "事業者のアカウントを信頼するロールに、事業者の組織の ID を aws:PrincipalOrgID 条件で指定する構成です。",
+     "aws:PrincipalOrgID は、リソースへのアクセスを特定の AWS Organizations の組織に属する主体に限定したい場合に使います。",
+     "別の顧客のための呼び出しも主体は同じ事業者の組織にあるため条件を満たしてしまい、混乱した代理の問題を防ぐという要件を満たせません。",
+     "正解は事業者が自社用に発行した外部 ID を sts:ExternalId 条件に指定し、自社のための呼び出しだけを許可します。"
+    ],
+    "2": [
+     "自社のアカウントに事業者専用の IAM ユーザーを作り、アクセスキーを発行して事業者に渡す構成です。",
+     "IAM ユーザーのアクセスキーは、ロールを引き受けられない外部のツールに長期の認証情報を持たせる場合に使われてきました。",
+     "アクセスキーを事業者に渡すことは禁止されているうえ、キーの更新を顧客側で定期的に行う必要があり、事業者側の仕組みも変わります。",
+     "正解はロールの委任と外部 ID を使うため、長期の認証情報を事業者に渡さずに済みます。"
+    ],
+    "3": [
+     "事業者のアカウントを信頼するロールに、事業者のサービスの送信元 IP 範囲を aws:SourceIp 条件で指定する構成です。",
+     "aws:SourceIp は、特定のネットワークから来たリクエストだけを許可したい場合に使います。",
+     "別の顧客のための呼び出しも同じ事業者のサービスから同じ IP 範囲で届くため、どの顧客のための引き受けかを区別できず、混乱した代理を防げません。",
+     "正解は顧客ごとに一意の外部 ID を信頼ポリシーの条件にするため、別の顧客の指示による引き受けは失敗します。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X029": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "Kinesis と Lambda：壊れたレコードでシャードが止まるのを防ぐ",
+  "q": "ある企業は、物流倉庫の数千台のセンサーから届く測定値を Amazon Kinesis Data Streams のストリーム(シャード 8 個)に書き込み、AWS Lambda 関数でバッチごとに処理して Amazon DynamoDB に保存しています。ある日、形式の壊れたレコードが 1 件混入したことで関数が例外を出し続け、そのシャードだけ処理が数時間止まりました。その間は同じバッチの再試行が繰り返され、後続のレコードの遅延が拡大していました。壊れたレコードがあっても同じシャードの正常なレコードの処理を続け、処理を諦めたレコードの位置は後から調査できるよう記録に残す必要があります。関数のコードは変更しない方針です。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "イベントソースマッピングで関数のエラー時にバッチを二分割する設定を有効にし、壊れたレコードを含む範囲を絞り込みながら、同じバッチの正常なレコードを処理させます。",
+   "イベントソースマッピングで最大再試行回数とレコードの最大有効期間を設定し、失敗時の送信先に Amazon SQS キューを指定して、諦めたバッチの位置の情報を残します。",
+   "イベントソースマッピングでバッチ項目の失敗の報告を有効にし、関数が失敗したレコードのシーケンス番号を応答で返して、そのレコードから再試行させます。",
+   "ストリームのシャードを 16 個に分割し、イベントソースマッピングの並列化係数を 10 に上げて、1 つのシャードで止まっても他のレコードの処理を進めます。",
+   "ストリームのデータ保持期間を 7 日に延ばし、壊れたレコードを含むバッチが期限切れになる前に、運用担当者が関数を修正して再処理します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "Kinesis をイベントソースにした Lambda は、バッチが失敗すると既定ではレコードの期限が切れるまで同じバッチを再試行し、そのシャードの後続の処理が止まります。エラー時にバッチを二分割する設定を有効にすると、失敗したバッチを半分ずつに分けて再試行し、正常なレコードを含む側は処理されていきます。ただし分割だけでは壊れたレコード自体の再試行が続くため、最大再試行回数やレコードの最大有効期間で諦める条件を決め、失敗時の送信先にシャードとシーケンス番号の範囲を記録します。バッチ項目の失敗の報告は関数が失敗したレコードを応答で返す必要があり、コードを変更しない方針に反します。",
+  "why": {
+   "2": {
+    "why": "関数が失敗したレコードを応答で返すようにコードを変更する必要があり、方針に反します。",
+    "mark": [
+     "関数が失敗したレコードのシーケンス番号を応答で返して"
+    ]
+   },
+   "3": {
+    "why": "壊れたレコードを含むバッチは並列化しても再試行され続け、そのパーティションキーの処理は止まったままです。",
+    "mark": [
+     "並列化係数を 10 に上げて"
+    ]
+   },
+   "4": {
+    "why": "運用担当者の手作業に頼り、修正までの間は同じシャードの処理が止まり続けます。",
+    "mark": [
+     "運用担当者が関数を修正して再処理します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/with-kinesis.html"
+  ],
+  "x": {
+   "axis": "壊れたレコードを切り離して後続を流し記録を残せるか",
+   "reqs": [
+    "後続を処理",
+    "位置を記録",
+    "コード無変更"
+   ],
+   "choices": [
+    {
+     "label": "バッチを二分割",
+     "cells": [
+      "正常分を処理",
+      "別途必要",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "str",
+       "svc": "kinesis",
+       "label": "センサーデータ"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "取り込み設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "測定値"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "失敗の記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "str",
+       "to": "esm",
+       "label": "バッチ",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "半分ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "esm",
+       "tone": "ok",
+       "text": "正常な側を先に処理"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "再試行上限と送信先",
+     "cells": [
+      "諦めて先へ",
+      "SQS に記録",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "str",
+       "svc": "kinesis",
+       "label": "センサーデータ"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "取り込み設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "測定値"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "失敗の記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "str",
+       "to": "esm",
+       "label": "バッチ",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "上限まで",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "dlq",
+       "label": "位置を記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ok",
+       "text": "シーケンス番号を残す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "失敗項目の報告",
+     "cells": [
+      "失敗分から再開",
+      "別途必要",
+      "応答の変更"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "str",
+       "svc": "kinesis",
+       "label": "センサーデータ"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "取り込み設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "測定値"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "失敗の記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "str",
+       "to": "esm",
+       "label": "バッチ",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "esm",
+       "label": "失敗の番号",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コード変更が必要"
+      }
+     ],
+     "cross": [
+      "fn>esm"
+     ]
+    },
+    {
+     "label": "シャード分割と並列化",
+     "cells": [
+      "止まったまま",
+      "記録なし",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "str",
+       "svc": "kinesis",
+       "label": "センサーデータ"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "取り込み設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "測定値"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "失敗の記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "str",
+       "to": "esm",
+       "label": "16 シャード",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "並列 10",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "同じキーは停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "esm",
+       "tone": "ng",
+       "text": "壊れたバッチは再試行"
+      }
+     ],
+     "cross": [
+      "fn>ddb"
+     ]
+    },
+    {
+     "label": "保持延長と手動修正",
+     "cells": [
+      "修正まで停止",
+      "手作業",
+      "修正が前提"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "str",
+       "svc": "kinesis",
+       "label": "センサーデータ"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "取り込み設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "処理関数"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "str",
+       "to": "esm",
+       "label": "7 日保持",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "再試行の連続",
+       "style": "dashed"
+      },
+      {
+       "from": "ops",
+       "to": "fn",
+       "label": "手動で修正",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "手作業で遅延が続く"
+      }
+     ],
+     "cross": [
+      "esm>fn"
+     ]
+    }
+   ],
+   "review": [
+    "Kinesis のバッチが失敗し続けると既定ではいつまで再試行されるか？",
+    "関数のコードを変えずに使える設定はどれか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "イベントソースマッピングでバッチ項目の失敗の報告を有効にし、関数が返したシーケンス番号から再試行させる構成です。",
+     "バッチ項目の失敗の報告は、関数が成功・失敗をレコード単位で判断して、失敗した位置から再開したい場合に使います。",
+     "関数が失敗したレコードのシーケンス番号を応答に含めるようコードを変更する必要があり、関数のコードを変更しないという方針に反します。",
+     "正解はバッチを二分割する設定と再試行の上限・失敗時の送信先で、どちらもイベントソースマッピングの設定だけで動きます。"
+    ],
+    "3": [
+     "シャードを分割し、並列化係数を上げて同じシャードの処理を並列に進める構成です。",
+     "シャードの分割と並列化係数は、正常なレコードの処理量が足りず遅延している場合にスループットを上げるために使います。",
+     "並列化してもパーティションキーごとの順序は保たれるため、壊れたレコードを含むバッチは再試行され続け、その範囲の後続は止まったままで記録も残りません。",
+     "正解は失敗したバッチを分割して正常な側を処理し、諦めたレコードの位置を失敗時の送信先に記録します。"
+    ],
+    "4": [
+     "データ保持期間を 7 日に延ばし、期限切れ前に運用担当者が関数を修正して再処理する構成です。",
+     "保持期間の延長は、障害時にさかのぼって再処理できる期間を長く確保したい場合に使います。",
+     "修正が終わるまでの間は同じバッチの再試行が続いてシャードが止まり、後続の処理を続けるという要件を満たせず、関数のコードも変更することになります。",
+     "正解は設定だけで壊れたレコードを切り離して処理を進め、位置の情報を SQS に残します。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では正常なレコードは処理されますが、壊れたレコード自体の再試行が期限まで続き、「最大再試行回数と失敗時の送信先」が補います。",
+    "1": "この選択肢単独では諦めたバッチを記録して先へ進めますが、同じバッチの正常なレコードもまとめて諦めることになり、「バッチの二分割」が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "正常分を切り分ける",
+     "諦めて記録する",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X030": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "SQS FIFO と Lambda：メッセージグループの数で並列度が決まる",
+  "q": "ある企業は、オンライン証券の注文イベントを Amazon SQS FIFO キューに送り、AWS Lambda 関数で処理して口座残高を更新しています。注文の順序を保つため、送信側はすべてのメッセージに同じメッセージグループ ID を付けています。取引量が増えた朝の時間帯にキューの滞留が数万件に達し、関数の同時実行数は常に 1 のままで、予約済み同時実行数を 100 に設定しても変わりませんでした。顧客ごとの注文の順序と重複のない処理は維持したまま、顧客の数に応じて並列に処理できるようにする必要があり、異なる顧客どうしの注文の順序は問いません。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "送信側でメッセージグループ ID に顧客 ID を設定し、FIFO キューのまま、Lambda がアクティブなメッセージグループの数に応じて同時に処理できるようにします。",
+   "キューを SQS 標準キューに置き換えて送信側の設定は変えずに使い、イベントソースマッピングの最大同時実行数を 100 に設定して並列に処理させます。",
+   "送信側でメッセージ重複排除 ID に顧客 ID を設定し、FIFO キューのまま、Lambda の予約済み同時実行数を 500 に引き上げて並列に処理できるようにします。",
+   "FIFO キューのまま、イベントソースマッピングのバッチサイズを 10 に増やしてバッチウィンドウを設定し、1 回の呼び出しで処理する注文の件数を増やします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "SQS FIFO キューでは、同じメッセージグループ ID のメッセージは順番に 1 つずつ処理されるため、Lambda は同時に処理中のメッセージグループの数までしか並列に呼び出せません。すべての注文に同じグループ ID を付けると、同時実行数をいくら引き上げても 1 つずつの処理になります。メッセージグループ ID に顧客 ID を使えば、顧客ごとの順序と FIFO の重複排除は保ったまま、アクティブな顧客の数だけ並列に処理できます。標準キューは順序と 1 回だけの配信を保証せず、バッチサイズを増やしても 1 グループずつの処理であることは変わりません。",
+  "why": {
+   "1": {
+    "why": "標準キューは順序を保証せず同じメッセージが 2 回以上届くことがあり、顧客ごとの順序と重複のない処理を維持できません。",
+    "mark": [
+     "SQS 標準キューに置き換えて"
+    ]
+   },
+   "2": {
+    "why": "重複排除 ID に顧客 ID を使うと同じ顧客の別の注文が重複として捨てられ、並列度もグループ ID が同じままでは上がりません。",
+    "mark": [
+     "メッセージ重複排除 ID に顧客 ID を設定し"
+    ]
+   },
+   "3": {
+    "why": "1 回の処理件数は増えても単一のメッセージグループを 1 つずつ処理することは変わらず、顧客数に応じて並列にはなりません。",
+    "mark": [
+     "バッチサイズを 10 に増やして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html",
+   "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/using-messagegroupid-property.html"
+  ],
+  "x": {
+   "axis": "順序を保ったまま並列度を上げる単位はどれか",
+   "reqs": [
+    "顧客内の順序",
+    "重複なし",
+    "顧客数で並列"
+   ],
+   "choices": [
+    {
+     "label": "顧客 ID をグループに",
+     "cells": [
+      "グループ内で保持",
+      "FIFO で排除",
+      "グループ数だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "prod",
+       "svc": "user",
+       "label": "注文送信"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "残高更新"
+      },
+      {
+       "id": "c1",
+       "svc": null,
+       "label": "顧客 A の注文"
+      },
+      {
+       "id": "c2",
+       "svc": null,
+       "label": "顧客 B の注文"
+      }
+     ],
+     "edges": [
+      {
+       "from": "prod",
+       "to": "q",
+       "label": "顧客別グループ",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "c1",
+       "label": "並列",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "c2",
+       "label": "並列",
+       "style": "solid"
+      },
+      {
+       "from": "c1",
+       "to": "fn",
+       "label": "順番に",
+       "style": "solid"
+      },
+      {
+       "from": "c2",
+       "to": "fn",
+       "label": "順番に",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ok",
+       "text": "顧客ごとに並列"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "標準キューに変更",
+     "cells": [
+      "保証なし",
+      "重複あり",
+      "並列になる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "prod",
+       "svc": "user",
+       "label": "注文送信"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "標準キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "残高更新"
+      }
+     ],
+     "edges": [
+      {
+       "from": "prod",
+       "to": "q",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "順不同",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "順序と重複を保証しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "重複排除 ID に顧客",
+     "cells": [
+      "1 グループ",
+      "別注文も捨てる",
+      "1 のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "prod",
+       "svc": "user",
+       "label": "注文送信"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "残高更新"
+      }
+     ],
+     "edges": [
+      {
+       "from": "prod",
+       "to": "q",
+       "label": "同じグループ",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "1 つずつ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "同じ顧客の注文が消える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バッチサイズを拡大",
+     "cells": [
+      "1 グループ",
+      "FIFO で排除",
+      "1 のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "prod",
+       "svc": "user",
+       "label": "注文送信"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "残高更新"
+      }
+     ],
+     "edges": [
+      {
+       "from": "prod",
+       "to": "q",
+       "label": "同じグループ",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "10 件ずつ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "同時実行は 1 のまま"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "FIFO キューで並列に処理できる単位は何か？",
+    "重複排除 ID とメッセージグループ ID の役割はどう違うか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "FIFO キューを標準キューに置き換え、最大同時実行数を 100 にして並列に処理させる構成です。",
+     "標準キューは、順序や 1 回だけの配信を求めず、ほぼ無制限のスループットで処理したい場合に使います。",
+     "標準キューは順序を保証せず同じメッセージが複数回届くことがあるため、口座残高の更新で求められる顧客ごとの順序と重複のない処理を維持できません。",
+     "正解は FIFO キューのままメッセージグループ ID を顧客単位にし、順序と重複排除を保ったまま並列に処理します。"
+    ],
+    "2": [
+     "メッセージ重複排除 ID に顧客 ID を入れ、予約済み同時実行数を引き上げる構成です。",
+     "メッセージ重複排除 ID は、送信側の再送などで同じメッセージが 5 分以内に重ねて送られたときに 1 つにまとめるために使います。",
+     "同じ顧客の別の注文が重複として捨てられるうえ、グループ ID がすべて同じままなので同時実行数を上げても 1 つずつの処理で、並列に処理する要件を満たせません。",
+     "正解はメッセージグループ ID を顧客 ID にし、顧客の数だけ Lambda が並列に処理できるようにします。"
+    ],
+    "3": [
+     "FIFO キューのままバッチサイズとバッチウィンドウを増やし、1 回で処理する件数を増やす構成です。",
+     "バッチサイズの拡大は、呼び出しの回数を減らして 1 回あたりの処理効率を上げたい場合に使います。",
+     "単一のメッセージグループを 1 つずつ処理することは変わらないため、同時実行数は 1 のままで、顧客の数に応じて並列に処理する要件を満たせません。",
+     "正解はメッセージグループを顧客ごとに分け、アクティブなグループの数だけ同時に処理できるようにします。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X031": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "AZ を 1 つ失っても処理能力を保つ台数配置：静的安定性",
+  "q": "ある企業は、チケット販売サイトを Application Load Balancer と Amazon EC2 Auto Scaling グループで運用しており、ピーク時の負荷を処理するには同じインスタンスタイプで 12 台が必要です。現在はリージョンの 3 つのアベイラビリティーゾーンのうち 2 つに 6 台ずつ配置していますが、障害の想定訓練で 1 つのゾーンを失うと、残る 6 台が過負荷になり、Auto Scaling による置き換えが終わるまでの十数分間エラーが多発しました。販売開始時刻の障害に備えて、1 つのゾーンを失った直後からピーク時の 12 台分の処理能力を維持する必要があり、障害時の新しいインスタンスの起動に頼る設計は避けたいと考えています。これらの要件を最もコスト効率よく満たす構成を選択してください。",
+  "o": [
+   "Auto Scaling グループで 3 つのアベイラビリティーゾーンを使うように設定し、各ゾーンに 6 台ずつ合計 18 台を常に起動しておき、1 つのゾーンを失っても 12 台が残るようにします。",
+   "Auto Scaling グループは 2 つのアベイラビリティーゾーンのまま、各ゾーンに 12 台ずつ合計 24 台を常に起動しておき、1 つのゾーンを失っても残りのゾーンで 12 台を保ちます。",
+   "Auto Scaling グループで 3 つのアベイラビリティーゾーンを使うように設定し、各ゾーンに 4 台ずつ合計 12 台を起動しておき、失ったゾーンの分は残る 2 つのゾーンで自動的に起動して補います。",
+   "Auto Scaling グループは 2 つのアベイラビリティーゾーンのまま各ゾーンに 6 台を起動し、ウォームプールに停止状態のインスタンスを 12 台用意して、ゾーンの障害時に開始して補います。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "1 つのゾーンを失った直後から処理能力を保つには、障害時に新しく起動するのではなく、残るゾーンだけで必要な台数をあらかじめ動かしておく静的安定性の考え方を使います。3 つのゾーンに 6 台ずつ置けば、どのゾーンを失っても 12 台が残り、必要な予備は 6 台で済みます。2 つのゾーンに 12 台ずつ置いても要件は満たせますが、予備が 12 台になり 24 台分の費用がかかります。4 台ずつの配置やウォームプールは、障害の後にインスタンスを起動・開始するまで処理能力が不足し、起動に頼らないという条件に反します。",
+  "why": {
+   "1": {
+    "why": "要件は満たせますが、予備が 12 台必要で 3 つのゾーンに分散する構成より費用が高くなります。",
+    "mark": [
+     "各ゾーンに 12 台ずつ合計 24 台"
+    ]
+   },
+   "2": {
+    "why": "ゾーンを失った直後は 8 台しか残らず、補う台数は障害時の起動に頼ることになります。",
+    "mark": [
+     "各ゾーンに 4 台ずつ合計 12 台"
+    ]
+   },
+   "3": {
+    "why": "停止状態のインスタンスを開始するまで処理能力が不足し、障害時の起動に頼らないという条件に反します。",
+    "mark": [
+     "ウォームプールに停止状態のインスタンスを 12 台用意して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-benefits.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html"
+  ],
+  "x": {
+   "axis": "1 ゾーンを失った直後に残る台数と常時の台数はいくつか",
+   "reqs": [
+    "直後に 12 台",
+    "起動に頼らない",
+    "台数の少なさ"
+   ],
+   "choices": [
+    {
+     "label": "3 ゾーンに 6 台ずつ",
+     "cells": [
+      "12 台残る",
+      "常時起動",
+      "18 台"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "a1",
+       "svc": "ec2",
+       "label": "AZ-a 6 台"
+      },
+      {
+       "id": "a2",
+       "svc": "ec2",
+       "label": "AZ-b 6 台"
+      },
+      {
+       "id": "a3",
+       "svc": "ec2",
+       "label": "AZ-c 6 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "a1",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "a2",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "a3",
+       "label": "障害",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "a1",
+       "tone": "ok",
+       "text": "残り 2 ゾーンで 12 台"
+      }
+     ],
+     "cross": [
+      "a3"
+     ]
+    },
+    {
+     "label": "2 ゾーンに 12 台ずつ",
+     "cells": [
+      "12 台残る",
+      "常時起動",
+      "24 台"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "a1",
+       "svc": "ec2",
+       "label": "AZ-a 12 台"
+      },
+      {
+       "id": "a2",
+       "svc": "ec2",
+       "label": "AZ-b 12 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "a1",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "a2",
+       "label": "障害",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "a1",
+       "tone": "ng",
+       "text": "予備が 12 台で割高"
+      }
+     ],
+     "cross": [
+      "a2"
+     ]
+    },
+    {
+     "label": "3 ゾーンに 4 台ずつ",
+     "cells": [
+      "8 台に減る",
+      "起動で補う",
+      "12 台"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "a1",
+       "svc": "ec2",
+       "label": "AZ-a 4 台"
+      },
+      {
+       "id": "a2",
+       "svc": "ec2",
+       "label": "AZ-b 4 台"
+      },
+      {
+       "id": "a3",
+       "svc": "ec2",
+       "label": "AZ-c 4 台"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "Auto Scaling"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "a1",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "a2",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "a3",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "asg",
+       "to": "a1",
+       "label": "追加起動",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "a1",
+       "tone": "ng",
+       "text": "起動まで能力不足"
+      }
+     ],
+     "cross": [
+      "a3"
+     ]
+    },
+    {
+     "label": "ウォームプールで補う",
+     "cells": [
+      "6 台に減る",
+      "開始で補う",
+      "12 台と停止分"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "a1",
+       "svc": "ec2",
+       "label": "AZ-a 6 台"
+      },
+      {
+       "id": "a2",
+       "svc": "ec2",
+       "label": "AZ-b 6 台"
+      },
+      {
+       "id": "wp",
+       "svc": "asg",
+       "label": "ウォームプール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "a1",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "a2",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "wp",
+       "to": "a1",
+       "label": "開始して補充",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wp",
+       "tone": "ng",
+       "text": "開始まで能力不足"
+      }
+     ],
+     "cross": [
+      "a2"
+     ]
+    }
+   ],
+   "review": [
+    "ゾーンを 1 つ失ったとき残るゾーンで何台動いている必要があるか？",
+    "ゾーンの数を増やすと必要な予備の台数はどう変わるか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "2 つのゾーンのまま、各ゾーンにピーク時の全台数を置いて合計 24 台を常に起動する構成です。",
+     "各ゾーンに全台数を置く配置は、使えるゾーンが 2 つしかない場合に、1 つを失っても処理能力を保つために使います。",
+     "1 つのゾーンを失っても 12 台が残るので要件は満たせますが、予備が 12 台必要で、最もコスト効率よくという条件を満たせません。",
+     "正解は 3 つのゾーンに 6 台ずつ置き、予備を 6 台に抑えたまま、どのゾーンを失っても 12 台を残します。"
+    ],
+    "2": [
+     "3 つのゾーンに 4 台ずつ合計 12 台を置き、失った分を残るゾーンで自動的に起動して補う構成です。",
+     "ゾーン間で均等に置いて障害時に Auto Scaling が補う構成は、数分間の能力低下を許容できる場合に使います。",
+     "ゾーンを失った直後は 8 台しか残らず、補充は新しいインスタンスの起動に頼るため、直後から 12 台分の処理能力を維持する条件を満たせません。",
+     "正解は各ゾーンに 6 台を常に動かしておき、障害時に何も起動しなくても 12 台が残るようにします。"
+    ],
+    "3": [
+     "2 つのゾーンに 6 台ずつ置き、停止状態のインスタンスをウォームプールに用意して障害時に開始する構成です。",
+     "ウォームプールは、初期化に時間のかかるインスタンスを事前に準備し、スケールアウトの時間を短くしたい場合に使います。",
+     "停止状態のインスタンスを開始して受け付けられるようになるまでは 6 台で処理することになり、障害時の起動に頼らないという条件に反します。",
+     "正解は残るゾーンで必要な 12 台が常に動いている状態を保ち、障害の直後から処理能力が落ちません。"
     ]
    }
   },

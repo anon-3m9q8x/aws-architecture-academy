@@ -2533,5 +2533,1377 @@
   "lv": 2,
   "tier": "standard",
   "date": "2026-12-11"
+ },
+ "SAA-C03-S094": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "Resolver インバウンドエンドポイントの IP を複数の AZ に置く",
+  "q": "ある企業は、オンプレミスのデータセンターと VPC を AWS Direct Connect で接続し、オンプレミスの DNS サーバーから VPC のプライベートホストゾーンの名前を解決しています。転送先には Amazon Route 53 Resolver のインバウンドエンドポイントを使っていますが、その 2 つの IP アドレスはどちらも同じアベイラビリティーゾーン(AZ)のサブネットにあります。先月その AZ で障害が起きた際、オンプレミスから社内システムの名前が引けなくなりました。DNS サーバー側は転送先の設定を変えるだけで、AZ の障害時も名前解決を続ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "インバウンドエンドポイントに別の AZ のサブネットの IP アドレスを追加し、オンプレミスの DNS サーバーの転送先に、異なる AZ の IP アドレスを並べて設定します。",
+   "Route 53 Resolver のアウトバウンドエンドポイントを別の AZ に作成し、オンプレミスの DNS サーバーの転送先に、そのエンドポイントの IP アドレスを追加します。",
+   "別の AZ の Amazon EC2 インスタンスに DNS フォワーダーを構築し、障害時には運用担当者がオンプレミスの DNS サーバーの転送先をそのインスタンスに切り替えます。",
+   "インバウンドエンドポイントに同じ AZ のサブネットの IP アドレスを追加し、オンプレミスの DNS サーバーの転送先に、追加した IP アドレスも並べて設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Route 53 Resolver のインバウンドエンドポイントは、指定したサブネットに IP アドレスを持つネットワークインターフェイスを作り、オンプレミスからの DNS クエリを VPC の Resolver に渡します。IP アドレスを複数の AZ のサブネットに置き、オンプレミス側の転送先にそれらを並べておけば、1 つの AZ が止まっても残りの IP アドレスへの問い合わせで名前解決が続きます。アウトバウンドエンドポイントは VPC からオンプレミスへクエリを転送する向きのため、オンプレミスからの名前解決の冗長化には使えません。同じ AZ に IP アドレスを足しても、その AZ が止まればすべてが同時に使えなくなります。",
+  "why": {
+   "1": {
+    "why": "アウトバウンドエンドポイントは VPC からオンプレミスへ転送する向きで、オンプレミスからのクエリは受け付けません。",
+    "mark": [
+     "アウトバウンドエンドポイントを別の AZ に作成し"
+    ]
+   },
+   "2": {
+    "why": "障害時に運用担当者が転送先を切り替えるまで名前解決が止まり、フォワーダーの運用も増えます。",
+    "mark": [
+     "運用担当者がオンプレミスの DNS サーバーの転送先をそのインスタンスに切り替えます"
+    ]
+   },
+   "3": {
+    "why": "IP アドレスがすべて同じ AZ にあるため、その AZ の障害では同時に使えなくなります。",
+    "mark": [
+     "同じ AZ のサブネットの IP アドレスを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-forwarding-inbound-queries.html"
+  ],
+  "x": {
+   "axis": "AZ が止まってもオンプレミスから名前を引ける構成はどれか",
+   "reqs": [
+    "AZ 障害に耐性",
+    "自動で継続",
+    "転送設定のみ"
+   ],
+   "choices": [
+    {
+     "label": "複数 AZ のインバウンド",
+     "cells": [
+      "2 AZ に IP",
+      "残りの IP に問合せ",
+      "転送先を追加"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      },
+      {
+       "id": "ipa",
+       "svc": "r53resolver",
+       "label": "AZ-a の IP"
+      },
+      {
+       "id": "ipb",
+       "svc": "r53resolver",
+       "label": "AZ-b の IP"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "プライベートゾーン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dns",
+       "to": "ipa",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "dns",
+       "to": "ipb",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "ipa",
+       "to": "phz",
+       "style": "solid"
+      },
+      {
+       "from": "ipb",
+       "to": "phz",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ipb",
+       "tone": "ok",
+       "text": "別 AZ で応答を継続"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アウトバウンドを追加",
+     "cells": [
+      "受け口は 1 AZ",
+      "向きが逆",
+      "転送先を追加"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      },
+      {
+       "id": "ipa",
+       "svc": "r53resolver",
+       "label": "AZ-a の IP"
+      },
+      {
+       "id": "ipb",
+       "svc": "r53resolver",
+       "label": "アウトバウンド"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "プライベートゾーン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dns",
+       "to": "ipa",
+       "label": "転送",
+       "style": "dashed"
+      },
+      {
+       "from": "dns",
+       "to": "ipb",
+       "label": "受付不可",
+       "style": "dashed"
+      },
+      {
+       "from": "ipa",
+       "to": "phz",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ipb",
+       "tone": "ng",
+       "text": "VPC から外への転送用"
+      }
+     ],
+     "cross": [
+      "dns>ipb"
+     ]
+    },
+    {
+     "label": "EC2 フォワーダー",
+     "cells": [
+      "別 AZ に構築",
+      "担当者が切替",
+      "転送先を変更"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      },
+      {
+       "id": "ipa",
+       "svc": "r53resolver",
+       "label": "AZ-a の IP"
+      },
+      {
+       "id": "ipb",
+       "svc": "ec2",
+       "label": "フォワーダー"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "プライベートゾーン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dns",
+       "to": "ipa",
+       "label": "転送",
+       "style": "dashed"
+      },
+      {
+       "from": "dns",
+       "to": "ipb",
+       "label": "手で切替",
+       "style": "dashed"
+      },
+      {
+       "from": "ipb",
+       "to": "phz",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ipb",
+       "tone": "ng",
+       "text": "切り替えまで停止"
+      }
+     ],
+     "cross": [
+      "ipa"
+     ]
+    },
+    {
+     "label": "同じ AZ に IP を追加",
+     "cells": [
+      "1 AZ のまま",
+      "AZ ごと停止",
+      "転送先を追加"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      },
+      {
+       "id": "ipa",
+       "svc": "r53resolver",
+       "label": "AZ-a の IP"
+      },
+      {
+       "id": "ipb",
+       "svc": "r53resolver",
+       "label": "AZ-a の追加 IP"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "プライベートゾーン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dns",
+       "to": "ipa",
+       "label": "転送",
+       "style": "dashed"
+      },
+      {
+       "from": "dns",
+       "to": "ipb",
+       "label": "転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ipb",
+       "tone": "ng",
+       "text": "AZ 障害で同時に停止"
+      }
+     ],
+     "cross": [
+      "ipa",
+      "ipb"
+     ]
+    }
+   ],
+   "review": [
+    "インバウンドとアウトバウンドの向きはそれぞれどちらか?",
+    "IP アドレスを増やすとき、置く場所はどう選ぶか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "別の AZ に Route 53 Resolver のアウトバウンドエンドポイントを作り、その IP アドレスをオンプレミスの転送先に加える構成です。",
+     "アウトバウンドエンドポイントは、VPC 内のリソースがオンプレミスのドメイン名を解決するときに、転送ルールでクエリを外へ送るために使います。",
+     "アウトバウンドエンドポイントはオンプレミスからのクエリを受け付けないため、転送先に加えても応答は返らず、AZ の障害時に名前解決を続けるという条件を満たせません。",
+     "インバウンドエンドポイントの IP アドレスを別の AZ にも置けば、オンプレミスからのクエリを受け付ける口が 2 つの AZ にそろいます。"
+    ],
+    "2": [
+     "別の AZ の EC2 インスタンスに DNS フォワーダーを立て、障害時に担当者がオンプレミスの転送先をそちらへ切り替える構成です。",
+     "自前の DNS フォワーダーは、マネージドのエンドポイントでは足りない独自の転送ルールやログの処理が必要な場合に使います。",
+     "担当者が切り替えるまでは名前解決が止まったままになり、フォワーダーのパッチ適用や監視も自社で行う必要があるため、自動で名前解決を続けるという条件を満たせません。",
+     "複数の AZ に IP アドレスを持つインバウンドエンドポイントなら、オンプレミスの DNS サーバーが残りの IP アドレスへ自動で問い合わせます。"
+    ],
+    "3": [
+     "既存のインバウンドエンドポイントに、同じ AZ のサブネットから IP アドレスを追加して転送先に並べる構成です。",
+     "同じ AZ への IP アドレスの追加は、クエリの数が増えたときにエンドポイントの処理能力を高めるために使います。",
+     "追加した IP アドレスもすべて同じ AZ にあり、その AZ で障害が起きれば全部が同時に応答しなくなるため、AZ の障害時に名前解決を続けるという条件を満たせません。",
+     "別の AZ のサブネットに IP アドレスを置けば、1 つの AZ が止まっても、もう一方の AZ の IP アドレスがクエリに応答し続けます。"
+    ]
+   }
+  },
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-S095": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "Transit Gateway の VPC アタッチメントに各 AZ のサブネットを指定",
+  "q": "ある企業は、3 つの VPC を AWS Transit Gateway で相互に接続しています。共有サービス用の VPC では 2 つのアベイラビリティーゾーン(AZ)にアプリケーションサーバーを置いていますが、Transit Gateway の VPC アタッチメントには AZ-a のサブネットだけを指定しています。AZ-b のサーバーからは他の VPC へ通信できず、AZ-a の障害時には VPC 間の通信もすべて止まることがわかりました。ネットワークの構成を大きく変えずに、両方の AZ から通信でき、AZ の障害にも耐えられるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "VPC アタッチメントを変更して AZ-b のサブネットも指定し、Transit Gateway が両方の AZ にネットワークインターフェイスを置いて通信を受け付けるようにします。",
+   "AZ-b のサブネットのルートテーブルに、AZ-a のサブネットにある Transit Gateway のネットワークインターフェイスへの経路を追加して通信を転送させます。",
+   "共有サービス用の VPC と他の VPC を VPC ピアリングで個別に接続し直し、Transit Gateway の VPC アタッチメントは AZ-a のサブネットのままにします。",
+   "Transit Gateway をもう 1 つ作成して AZ-b のサブネットだけを指定したアタッチメントを追加し、障害時には運用担当者がルートを切り替えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Transit Gateway の VPC アタッチメントは、指定した AZ のサブネットにネットワークインターフェイスを置き、その AZ のリソースからの通信を受け付けます。アタッチメントにサブネットを指定していない AZ のリソースは Transit Gateway に到達できないため、各 AZ に 1 つずつサブネットを指定するのが基本です。AZ-b のサブネットを追加すれば、両方の AZ から通信でき、AZ-a が止まっても AZ-b 側で通信が続きます。VPC ピアリングに組み替える方法は動きますが、接続を作り直す大きな構成変更になり、条件に反します。",
+  "why": {
+   "1": {
+    "why": "サブネットを指定していない AZ のリソースは、ルートを足しても別の AZ のアタッチメント経由で Transit Gateway に到達できません。",
+    "mark": [
+     "AZ-a のサブネットにある Transit Gateway のネットワークインターフェイスへの経路を追加して"
+    ]
+   },
+   "2": {
+    "why": "VPC ピアリングへの組み替えは接続とルートを作り直す大きな構成変更で、アタッチメントの AZ の偏りも残ります。",
+    "mark": [
+     "VPC ピアリングで個別に接続し直し"
+    ]
+   },
+   "3": {
+    "why": "障害時に担当者がルートを切り替える手作業が残り、Transit Gateway も二重に管理することになります。",
+    "mark": [
+     "障害時には運用担当者がルートを切り替えます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html",
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-best-design-practices.html"
+  ],
+  "x": {
+   "axis": "両方の AZ から Transit Gateway に届く構成はどれか",
+   "reqs": [
+    "両 AZ から通信",
+    "AZ 障害に耐性",
+    "構成変更が小"
+   ],
+   "choices": [
+    {
+     "label": "両 AZ をアタッチ",
+     "cells": [
+      "各 AZ に口",
+      "残りの AZ で継続",
+      "サブネット追加"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sva",
+       "svc": "ec2",
+       "label": "AZ-a のサーバー"
+      },
+      {
+       "id": "svb",
+       "svc": "ec2",
+       "label": "AZ-b のサーバー"
+      },
+      {
+       "id": "eia",
+       "svc": "tgw",
+       "label": "AZ-a の口"
+      },
+      {
+       "id": "eib",
+       "svc": "tgw",
+       "label": "AZ-b の口"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "他の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sva",
+       "to": "eia",
+       "style": "solid"
+      },
+      {
+       "from": "svb",
+       "to": "eib",
+       "style": "solid"
+      },
+      {
+       "from": "eia",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "eib",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpc",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eib",
+       "tone": "ok",
+       "text": "AZ-b にも口を置く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AZ-a の口へ経路追加",
+     "cells": [
+      "AZ-b は届かない",
+      "AZ-a に依存",
+      "ルート追加"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sva",
+       "svc": "ec2",
+       "label": "AZ-a のサーバー"
+      },
+      {
+       "id": "svb",
+       "svc": "ec2",
+       "label": "AZ-b のサーバー"
+      },
+      {
+       "id": "eia",
+       "svc": "tgw",
+       "label": "AZ-a の口"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "他の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sva",
+       "to": "eia",
+       "style": "solid"
+      },
+      {
+       "from": "svb",
+       "to": "eia",
+       "label": "到達不可",
+       "style": "dashed"
+      },
+      {
+       "from": "eia",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpc",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svb",
+       "tone": "ng",
+       "text": "AZ-b から届かない"
+      }
+     ],
+     "cross": [
+      "svb>eia"
+     ]
+    },
+    {
+     "label": "VPC ピアリングへ変更",
+     "cells": [
+      "通信は可能",
+      "経路ごとに作成",
+      "作り直しが大"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sva",
+       "svc": "ec2",
+       "label": "AZ-a のサーバー"
+      },
+      {
+       "id": "svb",
+       "svc": "ec2",
+       "label": "AZ-b のサーバー"
+      },
+      {
+       "id": "pcx",
+       "svc": "vpcpeer",
+       "label": "ピアリング"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "他の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sva",
+       "to": "pcx",
+       "style": "solid"
+      },
+      {
+       "from": "svb",
+       "to": "pcx",
+       "style": "solid"
+      },
+      {
+       "from": "pcx",
+       "to": "vpc",
+       "label": "個別に接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pcx",
+       "tone": "ng",
+       "text": "大きな構成変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "2 つ目の TGW",
+     "cells": [
+      "AZ-b は別 TGW",
+      "担当者が切替",
+      "TGW を二重管理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sva",
+       "svc": "ec2",
+       "label": "AZ-a のサーバー"
+      },
+      {
+       "id": "svb",
+       "svc": "ec2",
+       "label": "AZ-b のサーバー"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "tgw2",
+       "svc": "tgw",
+       "label": "2 つ目の TGW"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "他の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sva",
+       "to": "tgw",
+       "style": "solid"
+      },
+      {
+       "from": "svb",
+       "to": "tgw2",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpc",
+       "style": "solid"
+      },
+      {
+       "from": "tgw2",
+       "to": "vpc",
+       "label": "手で切替",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgw2",
+       "tone": "ng",
+       "text": "手作業の切り替え"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アタッチメントに指定していない AZ のリソースはどうなるか?",
+    "AZ ごとに用意すべき要素はどれか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "AZ-b のサブネットのルートテーブルに、AZ-a にある Transit Gateway のネットワークインターフェイスを宛先にした経路を足す構成です。",
+     "ルートテーブルの経路追加は、アタッチメントがある AZ のサブネットから他の VPC への宛先を Transit Gateway に向けるときに使います。",
+     "アタッチメントにサブネットを指定していない AZ のリソースは Transit Gateway に到達できず、AZ-a が止まれば経路も失われるため、両方の AZ から通信し AZ 障害に耐えるという条件を満たせません。",
+     "AZ-b のサブネットをアタッチメントに加えれば、AZ-b のサーバーは自分の AZ の口から Transit Gateway に届き、AZ-a の障害にも左右されません。"
+    ],
+    "2": [
+     "共有サービス用の VPC と他の VPC を、VPC ピアリングで 1 対 1 に接続し直す構成です。",
+     "VPC ピアリングは、少数の VPC どうしを追加の通過点なしで直接つなぎたい場合に使います。",
+     "接続とルートをすべて作り直す大きな構成変更になり、Transit Gateway のアタッチメントの偏りも残るため、構成を大きく変えずに解決するという条件に反します。",
+     "AZ-b のサブネットをアタッチメントに追加する変更だけで、既存の Transit Gateway とルートのまま両方の AZ から通信できます。"
+    ],
+    "3": [
+     "AZ-b のサブネットだけをアタッチした 2 つ目の Transit Gateway を作り、障害時に担当者がルートを切り替える構成です。",
+     "複数の Transit Gateway は、環境ごとにネットワークを完全に分けたい場合などに使います。",
+     "障害時には担当者がルートを切り替えるまで通信が止まり、2 つの Transit Gateway の経路も別々に管理するため、自動で AZ 障害に耐えるという条件を満たせません。",
+     "1 つの Transit Gateway のアタッチメントに両方の AZ のサブネットを指定すれば、手作業なしで残りの AZ が通信を受け付けます。"
+    ]
+   }
+  },
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-S096": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "Direct Connect を別のロケーションの 2 本目の接続で冗長化",
+  "q": "ある企業は、本社のデータセンターと AWS を、1 つの AWS Direct Connect ロケーションにある 1 本の専用接続で結んでいます。基幹システムのデータ連携は大容量で、インターネット経由の VPN では帯域が足りません。先日、その Direct Connect ロケーションの設備障害で数時間通信が止まりました。ロケーション単位の障害が起きても、同じ程度の帯域を持つ専用接続で自動的に通信を続けられるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "別の Direct Connect ロケーションに 2 本目の専用接続を作成し、両方の接続に同じ VPC への仮想インターフェイスを設定して BGP で経路を受け取ります。",
+   "同じ Direct Connect ロケーションに 2 本目の専用接続を作成し、両方の接続に同じ VPC への仮想インターフェイスを設定して BGP で経路を受け取ります。",
+   "AWS Site-to-Site VPN の接続をインターネット経由で作成し、Direct Connect が止まったときに BGP で VPN の経路へ切り替わるように設定します。",
+   "既存の専用接続をより高速なポートの専用接続に置き換え、仮想インターフェイスの BGP セッションの状態を Amazon CloudWatch で監視します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Direct Connect の専用接続は、接続しているロケーションの設備に依存します。別のロケーションに 2 本目の専用接続を作り、両方に仮想インターフェイスを設定して BGP で経路を受け取れば、一方のロケーションが止まってももう一方の経路へ自動で切り替わります。同じロケーションに 2 本目を足すと機器の故障には耐えられますが、ロケーション単位の障害では両方が同時に止まります。VPN のバックアップは安価ですが、帯域が足りないという条件に合いません。",
+  "why": {
+   "1": {
+    "why": "同じロケーションの 2 本は、そのロケーションの設備障害で同時に止まります。",
+    "mark": [
+     "同じ Direct Connect ロケーションに 2 本目の専用接続を作成し"
+    ]
+   },
+   "2": {
+    "why": "インターネット経由の VPN では、大容量のデータ連携に必要な帯域を確保できません。",
+    "mark": [
+     "AWS Site-to-Site VPN の接続をインターネット経由で作成し"
+    ]
+   },
+   "3": {
+    "why": "接続は 1 本のままで、ロケーションの障害時には切り替え先がありません。",
+    "mark": [
+     "より高速なポートの専用接続に置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/directconnect/latest/UserGuide/resiliency_toolkit.html"
+  ],
+  "x": {
+   "axis": "ロケーション障害でも同じ帯域で続く接続はどれか",
+   "reqs": [
+    "拠点障害に耐性",
+    "帯域を確保",
+    "自動で切替"
+   ],
+   "choices": [
+    {
+     "label": "別ロケーションに 2 本目",
+     "cells": [
+      "拠点を分散",
+      "専用線 2 本",
+      "BGP で切替"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "本社 DC"
+      },
+      {
+       "id": "loc1",
+       "svc": "dx",
+       "label": "ロケーション 1"
+      },
+      {
+       "id": "loc2",
+       "svc": "dx",
+       "label": "ロケーション 2"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dc",
+       "to": "loc1",
+       "label": "専用接続",
+       "style": "solid"
+      },
+      {
+       "from": "dc",
+       "to": "loc2",
+       "label": "専用接続",
+       "style": "solid"
+      },
+      {
+       "from": "loc1",
+       "to": "vpc",
+       "label": "VIF",
+       "style": "solid"
+      },
+      {
+       "from": "loc2",
+       "to": "vpc",
+       "label": "VIF",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "loc2",
+       "tone": "ok",
+       "text": "別拠点で通信を継続"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同じロケーションに 2 本",
+     "cells": [
+      "拠点は 1 つ",
+      "専用線 2 本",
+      "BGP で切替"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "本社 DC"
+      },
+      {
+       "id": "loc1",
+       "svc": "dx",
+       "label": "ロケーション 1"
+      },
+      {
+       "id": "loc2",
+       "svc": "dx",
+       "label": "同じ拠点の 2 本目"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dc",
+       "to": "loc1",
+       "label": "専用接続",
+       "style": "dashed"
+      },
+      {
+       "from": "dc",
+       "to": "loc2",
+       "label": "専用接続",
+       "style": "dashed"
+      },
+      {
+       "from": "loc1",
+       "to": "vpc",
+       "label": "VIF",
+       "style": "dashed"
+      },
+      {
+       "from": "loc2",
+       "to": "vpc",
+       "label": "VIF",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "loc1",
+       "tone": "ng",
+       "text": "拠点障害で両方停止"
+      }
+     ],
+     "cross": [
+      "loc1",
+      "loc2"
+     ]
+    },
+    {
+     "label": "VPN をバックアップ",
+     "cells": [
+      "経路は別",
+      "帯域が不足",
+      "BGP で切替"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "本社 DC"
+      },
+      {
+       "id": "loc1",
+       "svc": "dx",
+       "label": "ロケーション 1"
+      },
+      {
+       "id": "vpn",
+       "svc": "vpn",
+       "label": "VPN"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dc",
+       "to": "loc1",
+       "label": "専用接続",
+       "style": "dashed"
+      },
+      {
+       "from": "dc",
+       "to": "vpn",
+       "label": "インターネット",
+       "style": "solid"
+      },
+      {
+       "from": "loc1",
+       "to": "vpc",
+       "label": "VIF",
+       "style": "dashed"
+      },
+      {
+       "from": "vpn",
+       "to": "vpc",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpn",
+       "tone": "ng",
+       "text": "大容量には帯域不足"
+      }
+     ],
+     "cross": [
+      "loc1"
+     ]
+    },
+    {
+     "label": "高速ポートに交換",
+     "cells": [
+      "拠点は 1 つ",
+      "帯域は増える",
+      "切替先なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "本社 DC"
+      },
+      {
+       "id": "loc1",
+       "svc": "dx",
+       "label": "高速な専用接続"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "監視"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dc",
+       "to": "loc1",
+       "label": "専用接続",
+       "style": "dashed"
+      },
+      {
+       "from": "loc1",
+       "to": "vpc",
+       "label": "VIF",
+       "style": "dashed"
+      },
+      {
+       "from": "cw",
+       "to": "loc1",
+       "label": "監視",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "loc1",
+       "tone": "ng",
+       "text": "拠点障害で停止"
+      }
+     ],
+     "cross": [
+      "loc1"
+     ]
+    }
+   ],
+   "review": [
+    "機器の故障とロケーションの障害で必要な冗長化はどう違うか?",
+    "帯域の条件はバックアップ経路の選び方をどう絞るか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "既存と同じ Direct Connect ロケーションに 2 本目の専用接続を作り、両方に仮想インターフェイスを設定する構成です。",
+     "同じロケーションでの 2 本化は、ポートやルーターなど個々の機器の故障に備えたい場合に使います。",
+     "2 本の接続はどちらも同じロケーションの設備に依存しており、ロケーション単位の障害では同時に止まるため、ロケーション障害でも通信を続けるという条件を満たせません。",
+     "2 本目を別のロケーションに置けば、一方のロケーションが止まっても、もう一方の専用接続へ BGP で自動的に切り替わります。"
+    ],
+    "2": [
+     "Direct Connect のバックアップとして、インターネット経由の Site-to-Site VPN を作り BGP で切り替える構成です。",
+     "VPN のバックアップは、障害時に帯域が下がってもよく、追加の専用接続の費用を抑えたい場合に使います。",
+     "インターネット経由の VPN では大容量のデータ連携に必要な帯域を確保できないため、同じ程度の帯域を持つ専用接続で通信を続けるという条件を満たせません。",
+     "別のロケーションの 2 本目の専用接続なら、障害時も同じ程度の帯域でデータ連携を続けられます。"
+    ],
+    "3": [
+     "既存の専用接続をより高速なポートの専用接続に置き換え、BGP セッションの状態を CloudWatch で監視する構成です。",
+     "ポート速度の引き上げは、通常時の帯域が足りなくなったときの対策に使います。",
+     "接続は 1 つのロケーションに 1 本のままで、監視で障害に気づけても切り替え先がないため、ロケーション障害でも通信を続けるという条件を満たせません。",
+     "別のロケーションに 2 本目の専用接続を用意すれば、障害時の切り替え先が常に存在し、BGP で自動的に経路が移ります。"
+    ]
+   }
+  },
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-11"
+ },
+ "SAA-C03-S097": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "ECS のタスク配置戦略で AZ ごとにタスクを分散",
+  "q": "ある企業は、Amazon ECS の EC2 起動タイプで注文 API を運用しています。クラスターの Auto Scaling グループは 3 つのアベイラビリティーゾーン(AZ)にインスタンスを起動していますが、サービスのタスク配置戦略に binpack(メモリ)だけを指定しているため、6 つのタスクが 1 つの AZ のインスタンスに偏っていました。その AZ で障害が起きた際、API がすべて応答しなくなりました。タスクの数は増やさずに、1 つの AZ が止まっても API が応答し続けるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "サービスの配置戦略の先頭に attribute:ecs.availability-zone の spread を置き、次に binpack(メモリ)を指定してタスクを分けます。",
+   "サービスのタスク配置戦略を binpack から random に変更し、タスクがクラスター内のどのインスタンスにも無作為に選ばれて配置されるようにします。",
+   "サービスの配置戦略の先頭に instanceId の spread を置き、次に binpack(メモリ)を指定してタスクをインスタンスごとに分けます。",
+   "クラスターの Auto Scaling グループのインスタンスタイプを大きくし、タスクを配置するインスタンスの数を減らしてメモリの空きを十分に確保します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ECS のタスク配置戦略は上から順に評価され、spread は指定した属性の値ごとにタスクを均等に配置します。先頭に attribute:ecs.availability-zone の spread を置けば 6 つのタスクが 3 つの AZ に 2 つずつ分かれ、その中で binpack がメモリの使用効率を保ちます。1 つの AZ が止まっても残りの AZ のタスクが応答を続けます。instanceId の spread はインスタンス単位で分けるだけで AZ を考慮しないため、インスタンスの偏り方によっては同じ AZ にタスクが集まります。",
+  "why": {
+   "1": {
+    "why": "random は配置先を無作為に選ぶだけで、AZ ごとに分かれることを保証しません。",
+    "mark": [
+     "random に変更し"
+    ]
+   },
+   "2": {
+    "why": "インスタンス単位の分散は AZ を考慮しないため、同じ AZ のインスタンスにタスクが集まることがあります。",
+    "mark": [
+     "instanceId の spread を置き"
+    ]
+   },
+   "3": {
+    "why": "インスタンスを大きくしてもタスクは少数のインスタンスに集まり、AZ の偏りは解消されません。",
+    "mark": [
+     "インスタンスタイプを大きくし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement-strategies.html"
+  ],
+  "x": {
+   "axis": "タスクを AZ ごとに分ける配置戦略はどれか",
+   "reqs": [
+    "AZ に分散",
+    "タスク数そのまま",
+    "AZ 障害に耐性"
+   ],
+   "choices": [
+    {
+     "label": "AZ で spread",
+     "cells": [
+      "AZ ごとに 2 つ",
+      "6 つのまま",
+      "残りの AZ で応答"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "注文 API"
+      },
+      {
+       "id": "az1",
+       "svc": "ec2",
+       "label": "AZ-a のホスト"
+      },
+      {
+       "id": "az2",
+       "svc": "ec2",
+       "label": "AZ-b のホスト"
+      },
+      {
+       "id": "az3",
+       "svc": "ec2",
+       "label": "AZ-c のホスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "az1",
+       "label": "2 タスク",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "az2",
+       "label": "2 タスク",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "az3",
+       "label": "2 タスク",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ok",
+       "text": "AZ を基準に均等配置"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "random 配置",
+     "cells": [
+      "偏ることがある",
+      "6 つのまま",
+      "保証なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "注文 API"
+      },
+      {
+       "id": "az1",
+       "svc": "ec2",
+       "label": "AZ-a のホスト"
+      },
+      {
+       "id": "az2",
+       "svc": "ec2",
+       "label": "AZ-b のホスト"
+      },
+      {
+       "id": "az3",
+       "svc": "ec2",
+       "label": "AZ-c のホスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "az1",
+       "label": "無作為",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "az2",
+       "label": "無作為",
+       "style": "dashed"
+      },
+      {
+       "from": "svc",
+       "to": "az3",
+       "label": "無作為",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ng",
+       "text": "AZ の分散を保証しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インスタンスで spread",
+     "cells": [
+      "AZ は考慮しない",
+      "6 つのまま",
+      "偏ることがある"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "注文 API"
+      },
+      {
+       "id": "az1",
+       "svc": "ec2",
+       "label": "AZ-a のホスト 1"
+      },
+      {
+       "id": "az2",
+       "svc": "ec2",
+       "label": "AZ-a のホスト 2"
+      },
+      {
+       "id": "az3",
+       "svc": "ec2",
+       "label": "AZ-c のホスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "az1",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "az2",
+       "label": "分散",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "az3",
+       "label": "分散",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "az2",
+       "tone": "ng",
+       "text": "同じ AZ に集まりうる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "大きいインスタンス",
+     "cells": [
+      "さらに集中",
+      "6 つのまま",
+      "1 AZ に依存"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "注文 API"
+      },
+      {
+       "id": "az1",
+       "svc": "ec2",
+       "label": "AZ-a の大型ホスト"
+      },
+      {
+       "id": "az2",
+       "svc": "ec2",
+       "label": "AZ-b のホスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "az1",
+       "label": "6 タスク",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "az2",
+       "label": "なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "az1",
+       "tone": "ng",
+       "text": "1 つの AZ に集中"
+      }
+     ],
+     "cross": [
+      "az1"
+     ]
+    }
+   ],
+   "review": [
+    "配置戦略を複数並べたとき、どの順に評価されるか?",
+    "AZ の障害に備えるには、どの属性で分散させるべきか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "サービスのタスク配置戦略を random にして、配置先のインスタンスを無作為に選ぶ構成です。",
+     "random は、配置の効率や分散を特に気にせず、とにかく空いているインスタンスにタスクを置ければよい場合に使います。",
+     "無作為に選ぶだけでは 6 つのタスクが 3 つの AZ に分かれることは保証されず、偏った AZ が止まれば API が応答しなくなるため、AZ の障害時も応答を続けるという条件を満たせません。",
+     "AZ の属性で spread を指定すれば、タスクは 3 つの AZ に必ず均等に配置され、1 つの AZ が止まっても残りが応答します。"
+    ],
+    "2": [
+     "タスク配置戦略の先頭を instanceId の spread にして、インスタンスごとにタスクを分散させる構成です。",
+     "インスタンス単位の spread は、1 台のインスタンスの故障で多くのタスクが同時に止まるのを防ぎたい場合に使います。",
+     "分散の基準はインスタンスであって AZ ではないため、インスタンスが特定の AZ に多いとタスクもその AZ に集まり、AZ の障害時に応答を続けるという条件を満たせないことがあります。",
+     "attribute:ecs.availability-zone の spread なら、分散の基準そのものが AZ なので、タスクは必ず AZ ごとに分かれます。"
+    ],
+    "3": [
+     "Auto Scaling グループのインスタンスタイプを大きくし、少ない台数のインスタンスでタスクを動かす構成です。",
+     "インスタンスタイプの拡大は、タスクのメモリや CPU が足りず配置できない場合の対策に使います。",
+     "binpack のままでは大きいインスタンスにタスクがさらに集まり、そのインスタンスがある AZ が止まると API が応答しなくなるため、AZ の障害時も応答を続けるという条件を満たせません。",
+     "AZ の属性で spread を先頭に置けば、インスタンスの大きさにかかわらず、タスクは 3 つの AZ に分かれて配置されます。"
+    ]
+   }
+  },
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-11"
  }
 }
