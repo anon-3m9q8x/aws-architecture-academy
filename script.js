@@ -3,13 +3,13 @@
 import { SERVICES, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
 import "./practice.js?v=20261211tidy";
-import "./home.js?v=20261211audit";
+import "./home.js?v=20261211home";
 import "./explorer.js?v=20261209commands";
 import "./command-lab.js?v=20261209lookup";
 import { refreshRec } from "./build.js?v=20261209lookup";
 import "./academy.js?v=20261205a";
 import "./memopad.js?v=20261209g";
-import "./plan.js?v=20261211audit";
+import "./plan.js?v=20261211home";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
@@ -19,19 +19,18 @@ const syncHidden = () => document.documentElement.classList.toggle("is-hidden", 
 document.addEventListener("visibilitychange", syncHidden);
 syncHidden();
 const labels = {
-  home: "ホーム・学習計画",
+  home: "ホーム",
   services: "サービス図鑑",
   build: "構築問題",
   practice: "資格問題演習",
   "command-lab": "コマンド・ポリシー演習",
-  connections: "連携を調べる",
   memo: "メモ",
   certs: "資格ガイド",
   exam: "試験の予約・受験料",
 };
 // 旧ページの URL は統合先へ転送
 // 学習ノートは図鑑に統合: #notebook/<id> は #services/<id> へ
-const MOVED = { animation: "services", favorites: "services", notebook: "services", roadmap: "home", plan: "home", progress: "practice" };
+const MOVED = { animation: "services", favorites: "services", notebook: "services", roadmap: "home", plan: "home", progress: "practice", connections: "services" };
 
 const read = store.get, save = store.set;
 const uiKey = "aaa.ui.preferences.v1";

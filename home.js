@@ -1,5 +1,5 @@
 import { store } from "./storage.js";
-// ホーム(学習の続き・今週の回答数・おすすめ)、全体検索、「連携を調べる」。
+// ホーム(学習の続き・今週の回答数・おすすめ)、全体検索。(「連携を調べる」ページは 2026-12-11 に廃止)
 // 旧・学習ノートのページは廃止し、内容はサービス図鑑に統合した(メモは memo.js)。
 import { notebook } from "./data/notebook.js";
 import { questions } from "./data/questions.js?v=20261211audit";
@@ -19,85 +19,6 @@ function noteLink(id, label) {
   a.href = `#services/${id}`;
   return a;
 }
-for (const id of ["connection-from", "connection-to"])
-  notebook.services.forEach((s) => {
-    const o = el("option", "", s.name);
-    o.value = s.id;
-    $(id).append(o);
-  });
-$("connection-from").value = "s3";
-$("connection-to").value = "lambda";
-function findPath(a, b) {
-  if (a === b) return [];
-  const queue = [a],
-    visited = new Map([[a, null]]);
-  while (queue.length) {
-    const x = queue.shift();
-    if (x === b) break;
-    for (const edge of notebook.edges) {
-      if (edge.from !== x && edge.to !== x) continue;
-      const other = edge.from === x ? edge.to : edge.from;
-      if (visited.has(other)) continue;
-      visited.set(other, { previous: x, edge });
-      queue.push(other);
-    }
-  }
-  if (!visited.has(b)) return null;
-  const steps = [];
-  for (let at = b; at !== a; ) {
-    const step = visited.get(at);
-    steps.unshift({ ...step, from: step.previous, to: at });
-    at = step.previous;
-  }
-  return steps;
-}
-function renderConnection() {
-  const a = $("connection-from").value,
-    b = $("connection-to").value,
-    path = findPath(a, b),
-    box = $("connection-result");
-  box.replaceChildren();
-  if (path === null) {
-    box.append(
-      el("h2", "", "登録された関連は見つかりませんでした"),
-      el(
-        "p",
-        "muted",
-        "関連データがないことは、連携できないことを意味しません。",
-      ),
-    );
-    return;
-  }
-  if (a === b) {
-    box.append(el("p", "", "異なる2つの項目を選んでください。"));
-    return;
-  }
-  box.append(
-    el("p", "eyebrow", `${path.length} STEP CONNECTION`),
-    el("h2", "", `${byId.get(a).name} と ${byId.get(b).name}`),
-  );
-  const list = el("ol", "connection-path");
-  path.forEach((step) => {
-    const item = el("li");
-    const row = el("div", "path-nodes");
-    row.append(
-      noteLink(step.from),
-      el("span", "", step.edge.from === step.from ? "→" : "←"),
-      noteLink(step.to),
-    );
-    item.append(row, el("p", "", step.edge.label));
-    list.append(item);
-  });
-  box.append(
-    list,
-    el(
-      "p",
-      "muted",
-      "矢印は元資料にある関連の向きです。逆向きの関連も検索対象です。最短の関連数を探すものであり、実際の通信経路・認可・料金を検証するものではありません。",
-    ),
-  );
-}
-$("connection-find").addEventListener("click", renderConnection);
 function readJson(key, fallback) {
   try {
     return store.get(key, fallback);
@@ -151,14 +72,6 @@ function updateDashboard() {
     }),
   );
 }
-function route() {
-  const [page, id] = location.hash.slice(1).split("/");
-  if (page === "connections") {
-    if (byId.has(id)) $("connection-from").value = id;
-    renderConnection();
-  }
-}
-window.addEventListener("hashchange", route);
 // ホームが表示されていないときは集計・再描画を後回しにし、ホームを開いたときにまとめて更新する
 let dashboardDirty = false;
 window.addEventListener("learning-update", () => {
@@ -171,6 +84,4 @@ window.addEventListener("route-change", (e) => {
     updateDashboard();
   }
 });
-renderConnection();
 updateDashboard();
-route();

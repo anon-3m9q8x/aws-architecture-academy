@@ -919,11 +919,13 @@ function render() {
   }
   const st = analyze(plan.exam);
   if (selected < plan.days[0].d || selected > plan.end) selected = today();
-  page.append(summary(st));
+  // 今日のプラン(左・いちばん大事)と、小さなカレンダー付きのまとめ(右)を横に並べる。狭い画面では今日のプランが先
+  const top = el("div", "plan-top");
+  top.append(dayPanel(st), summary(st));
+  page.append(top);
   if (draftOpen) page.append(settingsForm());
-  // カレンダーは上のまとめ(summary)に横長で置き、ここは今日のプランから下を 1 列に並べる
   const main = el("div", "plan-main");
-  main.append(dayPanel(st), recordList(selected), domains(st));
+  main.append(recordList(selected), domains(st));
   page.append(main);
 }
 
