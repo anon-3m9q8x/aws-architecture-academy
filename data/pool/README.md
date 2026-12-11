@@ -8,3 +8,9 @@
 - 1 問の形: data/added と同じ `{ d, t, lv, c, q, o, a, e, why, src }` に、`tier`、補強データ `x`(data/qx/README.md の形: 判断軸・比較表・選択肢ごとの構成図・おさらい)、不正解の 4 段落 `w`(`{ wrong, alone?, role? }`、data/qx の .exp.json と同じ形)を足す。
 - lv: standard = 2、advanced = 3、expert = 4。
 - 構成図で「各○○」のように複数あるものは、同じサービスを複数のノードで描く。
+
+## drafts/(下書き: 問題本体だけ)
+`data/pool/<試験コード>/drafts/<段階>.json` は、docs/question-style-guide.md に沿って先に書いた問題本体(q/o/a/e/why/src と tier・lv)だけの下書き。補強データ `x` と不正解の 4 段落 `w` はまだ無いので、check-pool の対象外(フォルダが別)。
+`tools/check-added.mjs` と同じ基準(文字数は従来の試験レベル別の目安)は満たしている。保管用に仕上げるときは `x` と `w` を足し、段階の文字数基準に合わせてから `parts/` へ移す。
+- ID: SAA-C03 は `S001`〜、ほかの資格は保管分と重ならないよう `S601`〜 / `A601`〜 / `X601`〜。
+- 2026-12-11 時点: 9 資格で通常 400・上級 350・最高難易度 200(計 950)問。各資格およそ 105 問。

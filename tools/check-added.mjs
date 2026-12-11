@@ -35,7 +35,7 @@ for (const file of files) {
     if (origIds.has(id)) E("既存の問題 ID と衝突");
     if (!Number.isInteger(w.d) || w.d < 1 || w.d > exam.domains.length) E(`d は 1〜${exam.domains.length} の分野番号`);
     if (!bank.topics.includes(w.t)) E(`t「${w.t}」は既存のトピック名から選ぶ: ${bank.topics.join(" / ")}`);
-    if (![3, 4].includes(w.lv)) E("lv は 4(高難度)か 3(応用)");
+    if (![3, 4, 5].includes(w.lv)) E("lv は 3(通常)・4(上級)・5(最高難易度)");
     if (typeof w.c !== "string" || L(w.c) < 6 || L(w.c) > 50) E("c(論点)は 6〜50 字");
     if (!Array.isArray(w.src) || !w.src.length || w.src.some((u) => !/^https:\/\/(docs\.aws\.amazon\.com|aws\.amazon\.com)\//.test(u))) E("src は AWS 公式の URL を 1 つ以上");
     }
