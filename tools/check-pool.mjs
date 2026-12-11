@@ -26,6 +26,7 @@ const seenStem = [];
 const bigrams = (s) => { const a = new Set(); s = s.replace(/\s+/g, ""); for (let i = 0; i < s.length - 1; i++) a.add(s.slice(i, i + 2)); return a; };
 const jac = (a, b) => { let k = 0; for (const x of a) if (b.has(x)) k++; return k / (a.size + b.size - k); };
 const bankStems = bank.q.map((r) => [r[0], bigrams(r[5])]);
+const maxD = Math.max(4, ...bank.q.map((r) => r[1]).filter(Number.isInteger)); // SCS は 6 分野
 for (const file of files) {
   const tierName = path.basename(file).replace(/(-[0-9a-z-]+)?\.json$/, "");
   const T = TIER[tierName];
@@ -38,7 +39,7 @@ for (const file of files) {
     if (!new RegExp(`^${code}-${T.p}\\d{3}$`).test(id)) E(`ID は ${code}-${T.p}001 の形`);
     if (w.tier !== tierName) E(`tier は "${tierName}"`);
     if (w.lv !== T.lv) E(`lv は ${T.lv}`);
-    if (!Number.isInteger(w.d) || w.d < 1 || w.d > 4) E("d は 1〜4 の分野番号");
+    if (!Number.isInteger(w.d) || w.d < 1 || w.d > maxD) E(`d は 1〜${maxD} の分野番号`);
     if (!bank.topics.includes(w.t)) E(`t「${w.t}」は既存のトピック名から選ぶ`);
     if (!range(w.c, 6, 50)) E("c(論点)は 6〜50 字");
     if (!Array.isArray(w.src) || !w.src.length || w.src.some((u) => !/^https:\/\/(docs\.aws\.amazon\.com|aws\.amazon\.com)\//.test(u))) E("src は AWS 公式の URL を 1 つ以上");
