@@ -27,7 +27,7 @@ const bigrams = (s) => { const a = new Set(); s = s.replace(/\s+/g, ""); for (le
 const jac = (a, b) => { let k = 0; for (const x of a) if (b.has(x)) k++; return k / (a.size + b.size - k); };
 const bankStems = bank.q.map((r) => [r[0], bigrams(r[5])]);
 for (const file of files) {
-  const tierName = path.basename(file).replace(/(-\d+)?\.json$/, "");
+  const tierName = path.basename(file).replace(/(-[0-9a-z-]+)?\.json$/, "");
   const T = TIER[tierName];
   if (!T) { errors.push(`${file}: ファイル名は standard / advanced / expert(-NN).json`); continue; }
   let data;
