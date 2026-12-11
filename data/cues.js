@@ -2,7 +2,7 @@
 export const cues = {
   ec2: { words: ["OSを自分で管理", "常時稼働", "インスタンスタイプ", "オンプレのサーバーをそのまま移行"], not: "OSを管理したくない → Lambda / Fargate" },
   asg: { words: ["負荷に応じて台数を増減", "異常なインスタンスを自動で置き換え", "複数AZに分散"], not: "台数を変えずに大きくする(スケールアップ)はAuto Scalingではない" },
-  lambda: { words: ["サーバー管理不要", "イベントで起動", "短時間の処理(最大15分)", "使った分だけ"], not: "15分を超える長時間処理 → ECS / Batch / Step Functions" },
+  lambda: { words: ["サーバー管理不要", "イベントで起動", "短時間の処理(最大30分)", "使った分だけ"], not: "30分を超える長時間処理 → ECS / Batch / Step Functions" },
   ecs: { words: ["コンテナ", "Docker", "マイクロサービス", "タスクロール"], not: "Kubernetes APIが必要 → EKS" },
   fargate: { words: ["コンテナをサーバー管理なしで", "EC2の容量を考えたくない"], not: "Fargate は実行場所。管理役はECS / EKS" },
   eks: { words: ["Kubernetes", "マニフェスト", "既存のk8sエコシステム"], not: "Kubernetesにこだわらない → ECS" },

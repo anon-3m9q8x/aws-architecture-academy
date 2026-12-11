@@ -22,7 +22,7 @@ export const LINKS = {
   "lambda|sns": { how: "SNS トピックのサブスクリプションとして Lambda を登録し、発行されたメッセージで関数を起動します。", need: "Lambda の呼び出し許可(サブスクリプション作成時に付与)。", exam: "通知のプッシュ型処理。" },
   "eventbridge|lambda": { how: "EventBridge のルールがイベントパターンに一致したイベントをターゲットの Lambda へ送ります。Scheduler で定期実行も可能。", need: "ターゲットとしての呼び出し許可。", exam: "「AWS サービスの状態変化に反応」「cron 実行」→ EventBridge。" },
   "eventbridge|stepfn": { how: "EventBridge のルールのターゲットに Step Functions のステートマシンを指定し、イベントでワークフローを開始します。", need: "EventBridge に states:StartExecution を許可するロール。", exam: "イベント駆動のワークフロー開始。" },
-  "lambda|stepfn": { how: "Step Functions のタスク状態から Lambda を呼び出し、再試行・Catch・並列処理をステートマシンで制御します。", need: "ステートマシンの実行ロールに lambda:InvokeFunction。", exam: "「15 分を超える一連の処理」「人の承認を待つ」→ Step Functions で分割。" },
+  "lambda|stepfn": { how: "Step Functions のタスク状態から Lambda を呼び出し、再試行・Catch・並列処理をステートマシンで制御します。", need: "ステートマシンの実行ロールに lambda:InvokeFunction。", exam: "「30 分を超える一連の処理」「人の承認を待つ」→ Step Functions で分割。" },
   "ec2|rds": { how: "アプリがデータベースのエンドポイント(DNS 名)へ接続します。Multi-AZ のフェイルオーバー時は同じエンドポイントが新しいプライマリを指します。", need: "RDS のセキュリティグループで、アプリの SG からの DB ポート(3306/5432 など)を許可。DB はプライベートサブネットに。", exam: "SG を IP ではなく SG 参照で許可する設計。" },
   "rds|rdsproxy": { how: "RDS Proxy がアプリからの接続をプールし、少数の DB 接続を共有します。フェイルオーバー時も接続を保持して切替時間を短縮します。", need: "Secrets Manager に DB 認証情報。プロキシとアプリの SG 設定。", exam: "「Lambda から RDS への接続数が枯渇」→ RDS Proxy。" },
   "lambda|rdsproxy": { how: "多数の Lambda 実行環境が RDS Proxy に接続し、プロキシが DB 接続を再利用します。", need: "Lambda を VPC に接続し、プロキシへの到達性と IAM 認証(任意)を設定。", exam: "サーバーレスと RDB の組み合わせの定番。" },
