@@ -25,6 +25,7 @@ let n = 0;
 const seenStem = [];
 const bigrams = (s) => { const a = new Set(); s = s.replace(/\s+/g, ""); for (let i = 0; i < s.length - 1; i++) a.add(s.slice(i, i + 2)); return a; };
 const jac = (a, b) => { let k = 0; for (const x of a) if (b.has(x)) k++; return k / (a.size + b.size - k); };
+const maxD = Math.max(4, ...bank.q.map((r) => r[1]));
 const bankStems = bank.q.map((r) => [r[0], bigrams(r[5])]);
 const maxD = Math.max(4, ...bank.q.map((r) => r[1]).filter(Number.isInteger)); // SCS は 6 分野
 for (const file of files) {
