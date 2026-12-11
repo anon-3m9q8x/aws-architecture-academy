@@ -378,6 +378,7 @@ function stats() {
   // 資格の選択肢に、各資格で今までに解いた問題数を表示する
   $("quiz-cert").querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base} · ${progressText(o.value)}`));
   if (typeof renderOverview === "function" && $("exam-overview") && !$("practice-setup").hidden) renderOverview();
+  if ($("qb-list") && !$("practice-setup").hidden) { try { renderBrowser(); } catch {} }
   const history = $("practice-history") || document.createElement("div");
   history.replaceChildren(
     el("span", "eyebrow", "PRACTICE INSIGHTS"),
@@ -820,6 +821,129 @@ function updatePool() {
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
   renderSvcFocus();
+  renderMoreState();
+  qbPage = 0;
+  renderBrowser();
+}
+/* ---------- 詳しい条件: 既定から変えている条件の数 ---------- */
+function renderMoreState() {
+  const box = $("setup-more-state");
+  if (!box) return;
+  const n = ["quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].filter((id) => $(id) && $(id).value !== "all").length + ($("quiz-svc")?.value.trim() ? 1 : 0);
+  box.textContent = n ? `${n} 件を指定中` : "難易度・重要度・形式・出題対象・サービス名";
+  box.classList.toggle("on", !!n);
+}
+/* ---------- 問題一覧: 今の条件に合う問題をすべて並べ、押すとその 1 問を開く ---------- */
+const QB_PAGE = 30;
+let qbPage = 0, qbFilter = "all";
+function renderBrowser() {
+  const list = $("qb-list");
+  if (!list) return;
+  const last = latest();
+  const favs = favSet();
+  const words = ($("qb-search")?.value || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const all = pool().filter((q) => {
+    const a = last.get(q.id);
+    if (qbFilter === "unseen" ? a : qbFilter === "wrong" ? !a || a.correct : qbFilter === "ok" ? !a || !a.correct : false) return false;
+    if (!words.length) return true;
+    const hay = `${questionNumber(q.id)} ${q.id} ${q.prompt || ""}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const pages = Math.max(1, Math.ceil(all.length / QB_PAGE));
+  qbPage = Math.min(qbPage, pages - 1);
+  $("qb-count").textContent = `${all.length}問`;
+  list.replaceChildren();
+  all.slice(qbPage * QB_PAGE, (qbPage + 1) * QB_PAGE).forEach((q) => {
+    const a = last.get(q.id);
+    const li = el("li", a ? (a.correct ? "ok" : "ng") : "");
+    const b = el("button", "qb-row");
+    b.type = "button";
+    const mark = el("span", "qb-mark", a ? (a.correct ? "○" : "×") : "·");
+    mark.title = a ? (a.correct ? "直近の回答は正解" : "直近の回答は不正解") : "未回答";
+    const text = String(q.prompt || "").replace(/\s+/g, " ");
+    b.append(mark, el("code", "qb-no", questionNumber(q.id)), el("span", "qb-dom", q.domain || ""), el("span", "qb-text", text.length > 90 ? text.slice(0, 90) + "…" : text));
+    if (favs.has(q.id)) b.append(el("span", "qb-fav", "★"));
+    b.addEventListener("click", () => {
+      if (readPaused()?.readiness) {
+        window.dispatchEvent(new CustomEvent("toast", { detail: "中断中の専用模試・初回診断を再開するか、終了してから問題を開いてください。" }));
+        return;
+      }
+      beginPractice([q], { mode: "study", label: questionNumber(q.id), lookup: true });
+    });
+    li.append(b);
+    list.append(li);
+  });
+  if (!all.length) list.append(el("li", "qb-empty", "この条件に合う問題はありません。"));
+  const pager = $("qb-pager");
+  pager.replaceChildren();
+  if (pages > 1) {
+    const btn = (label, to, cur) => {
+      const x = el("button", cur ? "on" : "", label);
+      x.type = "button";
+      if (cur) x.setAttribute("aria-current", "page");
+      x.disabled = to < 0 || to >= pages;
+      x.addEventListener("click", () => {
+        qbPage = to;
+        renderBrowser();
+        $("question-browser").scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+      return x;
+    };
+    pager.append(btn("← 前", qbPage - 1));
+    const sel = el("select");
+    sel.setAttribute("aria-label", "ページ");
+    for (let i = 0; i < pages; i++) {
+      const o = el("option", "", `${i + 1} / ${pages}ページ(${i * QB_PAGE + 1}〜${Math.min(all.length, (i + 1) * QB_PAGE)}問目)`);
+      o.value = i;
+      sel.append(o);
+    }
+    sel.value = qbPage;
+    sel.addEventListener("change", () => {
+      qbPage = Number(sel.value);
+      renderBrowser();
+    });
+    pager.append(sel, btn("次 →", qbPage + 1));
+  }
+}
+$("qb-search")?.addEventListener("input", () => {
+  qbPage = 0;
+  renderBrowser();
+});
+document.querySelectorAll("#question-browser [data-qb]").forEach((b) =>
+  b.addEventListener("click", () => {
+    qbFilter = b.dataset.qb;
+    document.querySelectorAll("#question-browser [data-qb]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    qbPage = 0;
+    renderBrowser();
+  }),
+);
+/* ---------- 学習の記録: タブで 1 つずつ表示 ---------- */
+{
+  const tabs = [...document.querySelectorAll(".rec-tabs [role=tab]")];
+  const pick = (t, focus) => {
+    tabs.forEach((x) => {
+      const on = x === t;
+      x.setAttribute("aria-selected", String(on));
+      x.tabIndex = on ? 0 : -1;
+      const panel = $(x.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !on;
+    });
+    if (focus) t.focus();
+    try { localStorage.setItem("academy.recTab", t.id); } catch {}
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => pick(t));
+    t.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      pick(tabs[(i + d + tabs.length) % tabs.length], true);
+    });
+  });
+  let saved = null;
+  try { saved = localStorage.getItem("academy.recTab"); } catch {}
+  const first = tabs.find((t) => t.id === saved) || tabs[0];
+  if (first) pick(first);
 }
 /* ---------- 取得目標の資格 ---------- */
 /** 目標の資格のうち、問題がある試験（一覧の順） */
@@ -1026,9 +1150,11 @@ function renderOverview() {
       const b = el("button", "exam-chip");
       b.type = "button";
       b.append(el("b", "", cat), el("span", "", `${serviceQuestions.filter((q) => q.domain === cat).length}問`));
+      b.setAttribute("aria-pressed", String($("quiz-domain").value === cat));
       b.addEventListener("click", () => {
-        $("quiz-domain").value = cat;
+        $("quiz-domain").value = $("quiz-domain").value === cat ? "all" : cat;
         updatePool();
+        renderOverview();
       });
       grid.append(b);
     });
@@ -1106,11 +1232,18 @@ function renderOverview() {
       });
       grid.append(b);
     });
-    box.append(el("p", "exam-ov-h", only ? "目標の資格の問題をまとめて出題します。資格を選ぶと、試験ガイドの分野ごとに演習できます" : "資格を選ぶと、試験ガイドの分野ごとに演習できます"), grid);
+    box.append(el("p", "exam-ov-h", only ? "目標の資格の問題をまとめて出題します。資格を選ぶと、分野ごとに演習できます" : "資格を選ぶと、分野ごとに演習できます。選ばずに「はじめる」と、全資格から出題します"), grid);
     return;
   }
   const ex = examByCode.get(code);
   const qs = examQs.get(code) || [];
+  const back = el("button", "exam-ov-back", "← 資格を選びなおす");
+  back.type = "button";
+  back.addEventListener("click", () => {
+    $("quiz-cert").value = defaultCert() === "goal" && $("quiz-cert").querySelector('option[value="goal"]') ? "goal" : "all";
+    $("quiz-cert").dispatchEvent(new Event("change"));
+  });
+  box.append(back);
   const head = el("div", "exam-ov-top");
   const link = el("a", "", "公式試験ガイド ↗");
   link.href = ex.guide;
@@ -1119,6 +1252,17 @@ function renderOverview() {
   const pg = examProgress(code);
   head.append(el("b", "", `${ex.code} ${ex.name}`), el("span", "exam-ov-done", `今までに ${pg.done} / ${pg.total} 問を実施(回答 ${pg.answers} 回)`), el("span", "muted", `採点対象 ${ex.scored} 問${ex.scoredEstimated ? "(推定)" : ""}${ex.retire ? ` · ${ex.retire} で受験終了` : ""}`), link);
   const table = el("div", "exam-ov-rows");
+  const curDom = $("quiz-domain").value;
+  const allRow = el("button", "exam-ov-row exam-ov-all");
+  allRow.type = "button";
+  allRow.setAttribute("aria-pressed", String(curDom === "all"));
+  allRow.append(el("span", "exam-ov-name", "すべての分野"), el("span", "exam-ov-bar"), el("span", "exam-ov-w", "100%"), el("span", "exam-ov-n", `${qs.length}問`));
+  allRow.addEventListener("click", () => {
+    $("quiz-domain").value = "all";
+    updatePool();
+    renderOverview();
+  });
+  table.append(allRow);
   ex.domains.forEach(([name, w], i) => {
     const sub = qs.filter((q) => q.exams[code][0] === i + 1);
     const imp = { S: 0, A: 0, B: 0, C: 0 };
@@ -1131,9 +1275,11 @@ function renderOverview() {
     bar.append(fill);
     row.append(el("span", "exam-ov-name", `分野${i + 1} ${name}`), bar, el("span", "exam-ov-w", `${w}%`), el("span", "exam-ov-n", `${sub.length}問 · 重要度 S${imp.S} A${imp.A} B${imp.B} C${imp.C}`));
     row.title = `分野配点 ${w}% · 学習重要度はサイト独自の目安です`;
+    row.setAttribute("aria-pressed", String(curDom === "d:" + (i + 1)));
     row.addEventListener("click", () => {
       $("quiz-domain").value = "d:" + (i + 1);
       updatePool();
+      renderOverview();
     });
     table.append(row);
   });
@@ -2579,6 +2725,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Enter") {
+    if (tag === "SUMMARY") return; // 「その他」メニューの開閉はブラウザに任せる
     if (!cur().submitted && !finished) {
       if (complete(q,selections) && !deferredMock) {
         e.preventDefault();
@@ -2631,6 +2778,53 @@ if ("ResizeObserver" in window) {
   const ro = new ResizeObserver(syncDockTop);
   for (const sel of [".topbar", ".sidebar", "#quiz-dock"]) { const n = document.querySelector(sel); if (n) ro.observe(n); }
 }
+
+/* ---------- 演習中ツールバー: 「その他」メニューと問題一覧の開閉 ---------- */
+(() => {
+  const more = $("quiz-more"), list = more?.querySelector(".quiz-more-list"), marks = $("quiz-more-marks");
+  if (more && list) {
+    const close = (focus) => { if (!more.open) return; more.open = false; if (focus) more.querySelector("summary")?.focus({ preventScroll: true }); };
+    // 中のボタンの表示状態に合わせて、メニュー自体の表示と「見直し・お気に入り」などの印を更新する
+    const sync = () => {
+      const btns = [...list.querySelectorAll("button")];
+      more.hidden = btns.every((b) => b.hidden);
+      if (more.hidden) more.open = false;
+      if (marks) {
+        const on = [["quiz-flag", "⚑"], ["quiz-fav", "★"], ["quiz-diagram-toggle", "🗺"]]
+          .filter(([id]) => { const b = $(id); return b && !b.hidden && b.getAttribute("aria-pressed") === "true"; })
+          .map(([, m]) => m).join("");
+        marks.textContent = on ? " " + on : "";
+      }
+    };
+    new MutationObserver(sync).observe(list, { subtree: true, attributes: true, attributeFilter: ["hidden", "aria-pressed"] });
+    sync();
+    // 中のボタンを押したら閉じる(各ボタン自身の処理が先に動く)
+    list.addEventListener("click", (e) => { if (e.target.closest("button")) close(false); });
+    document.addEventListener("click", (e) => { if (more.open && !more.contains(e.target)) close(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) { e.preventDefault(); close(true); } });
+  }
+  const mapBtn = $("quiz-map-toggle"), dock = $("quiz-dock");
+  if (mapBtn && dock) {
+    const KEY = "academy.quizMapOpen";
+    const wide = matchMedia("(min-width: 900px)");
+    const saved = () => { try { const v = localStorage.getItem(KEY); return v === "1" ? true : v === "0" ? false : null; } catch { return null; } };
+    const apply = (open) => {
+      dock.classList.toggle("map-closed", !open);
+      mapBtn.setAttribute("aria-expanded", String(open));
+      mapBtn.textContent = open ? "問題一覧 ▴" : "問題一覧 ▾";
+      mapBtn.title = open ? "問題一覧を隠す" : "問題一覧を表示";
+      syncDockTop();
+    };
+    apply(saved() ?? wide.matches);
+    // 自分で開閉を選ぶまでは、画面幅に合わせて切り替える
+    wide.addEventListener?.("change", (e) => { if (saved() === null) apply(e.matches); });
+    mapBtn.addEventListener("click", () => {
+      const open = dock.classList.contains("map-closed");
+      try { localStorage.setItem(KEY, open ? "1" : "0"); } catch {}
+      apply(open);
+    });
+  }
+})();
 
 /* ---------- 上位資格：初回本番形式・専用診断 ---------- */
 const RD_KEY = "aaa.practice.readiness.v1";

@@ -232,12 +232,15 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await guest.page.locator('#quiz-workspace').waitFor({state:'visible'});
     assert.match(await guest.page.locator('#quiz-position').textContent(),/01 \/ 65/);
     assert.equal(await guest.page.locator('#quiz-feedback').isVisible(),false);
+    await guest.page.locator('#quiz-more > summary').click();
     await guest.page.locator('#quiz-flag').click();
     assert.equal(await guest.page.locator('#quiz-flag').getAttribute('aria-pressed'),'true');
     await guest.page.locator('#quiz-next').click();
     assert.match(await guest.page.locator('#quiz-position').textContent(),/02 \/ 65/);
+    await guest.page.locator('#quiz-more > summary').click();
     await guest.page.locator('#quiz-flag-jump').click();
     assert.match(await guest.page.locator('#quiz-position').textContent(),/01 \/ 65/);
+    await guest.page.locator('#quiz-more > summary').click();
     await guest.page.locator('#quiz-pause').click();
     await guest.page.locator('#paused-box button.primary').click();
     assert.equal(await guest.page.locator('#quiz-flag').getAttribute('aria-pressed'),'true');
