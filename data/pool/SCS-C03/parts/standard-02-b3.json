@@ -1,50 +1,289 @@
 {
  "SCS-C03-S046": {
-  "tier": "standard", "lv": 2, "d": 1, "t": "ロギングの設計と実装",
-  "c": "単一リージョンの証跡をマルチリージョン証跡に変更する",
-  "q": "あるソフトウェア企業は、1 つのアカウントで AWS CloudTrail の証跡を東京リージョンだけに作成しています。セキュリティ調査で、普段使っていない海外のリージョンで不審な Amazon EC2 インスタンスが起動されていたことが分かりましたが、その操作の記録が証跡の S3 バケットに残っていませんでした。今後アカウントで有効にするリージョンも、設定を追加せずに記録の対象にする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "tier": "standard",
+  "lv": 2,
+  "d": 1,
+  "t": "ロギングの設計と実装",
+  "c": "RDS for MySQL の監査プラグインで接続と DDL を記録する",
+  "q": "ある人材紹介会社は、求職者の情報を Amazon RDS for MySQL のデータベースに保存しています。監査で、誰がいつデータベースに接続し、どのテーブルを作成、変更、削除したかを確認できるようにするよう求められました。現在はスロークエリログだけを Amazon CloudWatch Logs に出力しています。すべてのクエリを記録するとログの量が増えるため、記録は接続とテーブルの定義の変更に絞り、CloudWatch Logs で検索したいと考えています。これらの要件を満たすソリューションを選択してください。",
   "o": [
-   "既存の証跡をマルチリージョン証跡に変更し、すべてのリージョンの管理イベントを、東京リージョンにある同じ S3 バケットへ配信します。",
-   "使っていないリージョンごとに単一リージョンの証跡を作成し、それぞれの管理イベントを、東京リージョンにある同じ S3 バケットへ配信します。",
-   "既存の証跡で CloudTrail Insights を有効にし、普段使っていないリージョンでの API の呼び出し量の変化を、Insights イベントとして記録します。",
-   "各リージョンの CloudTrail のイベント履歴を担当者が毎日確認し、普段使っていないリージョンで記録された EC2 の操作を抽出して保存します。"
+   "オプショングループに MARIADB_AUDIT_PLUGIN を追加して接続と DDL を記録の対象に指定し、監査ログを CloudWatch Logs にエクスポートします。",
+   "AWS CloudTrail の証跡で Amazon RDS のイベントを記録し、データベースへの接続とテーブルの変更の操作を、API の呼び出しとして検索します。",
+   "パラメータグループで一般クエリログを有効にし、すべての SQL 文と接続をログに記録して、そのログを CloudWatch Logs にエクスポートします。",
+   "CloudWatch Database Insights を有効にし、負荷の高い SQL 文と待機イベントを確認して、接続したユーザーとテーブルの変更を調べます。"
   ],
-  "a": [0],
-  "e": "要件は、(1) 使っていないリージョンを含むすべてのリージョンの操作を証跡に残す、(2) 今後有効にするリージョンも設定を追加せずに対象にする、の 2 つです。マルチリージョン証跡は、すべてのリージョンの管理イベントを 1 つの S3 バケットへ配信し、あとからアカウントで有効にしたリージョンにも自動で適用されます。既存の証跡の設定を変えるだけで (1)(2) を満たし、IAM などのグローバルサービスのイベントも記録されます。リージョンごとの証跡は今ある分は記録できますが、新しいリージョンには証跡を追加する必要があり (2) に反します。Insights は呼び出し量の異常を記録する機能で、証跡が対象にしていないリージョンの操作は記録しません。イベント履歴の確認は手作業で、保存できるのも 90 日分です。仮に「組織のすべてのアカウントでも同じようにしたい」なら、管理アカウントで組織の証跡を作成します。",
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 誰がいつ接続し、どのテーブルを作成、変更、削除したかを記録する、(2) 記録を接続とテーブルの定義の変更に絞る、(3) CloudWatch Logs で検索する、の 3 つです。RDS for MySQL では、オプショングループに MariaDB 監査プラグインを追加し、SERVER_AUDIT_EVENTS に CONNECT と QUERY_DDL を指定すると、接続とテーブルの定義の変更だけを、ユーザー名と日時とともに監査ログに記録できます。DB インスタンスのログのエクスポートで監査ログを選ぶと、CloudWatch Logs に送られます。CloudTrail が記録するのは RDS の API の呼び出しで、SQL の接続や文は残りません。一般クエリログはすべての文を記録するため (2) に反します。Database Insights は性能の分析で、操作ごとの監査記録にはなりません。仮に「すべての SQL 文を記録したい」なら、一般クエリログも候補になります。",
   "why": {
-   "1": {"why": "今あるリージョンは記録できますが、新しく有効にしたリージョンには証跡を追加する必要があり、設定を追加しない要件に反します。", "mark": ["使っていないリージョンごとに単一リージョンの証跡を作成し"]},
-   "2": {"why": "Insights は証跡が記録するイベントの呼び出し量の異常を検出する機能で、証跡の対象外のリージョンの操作を記録するものではありません。", "mark": ["CloudTrail Insights を有効にし"]},
-   "3": {"why": "担当者の毎日の手作業に頼る方式で、新しいリージョンの確認漏れが起きやすく、設定を追加せずに記録する仕組みになりません。", "mark": ["担当者が毎日確認し"]}
+   "1": {
+    "why": "CloudTrail が記録するのはインスタンスの作成や変更などの RDS の API の呼び出しで、データベースへの接続や SQL 文は記録されません。",
+    "mark": [
+     "データベースへの接続とテーブルの変更の操作を、API の呼び出しとして検索します"
+    ]
+   },
+   "2": {
+    "why": "一般クエリログはすべての SQL 文を記録するため、記録を接続とテーブルの定義の変更に絞る条件に反します。",
+    "mark": [
+     "すべての SQL 文と接続をログに記録して"
+    ]
+   },
+   "3": {
+    "why": "Database Insights はデータベースの負荷と性能を分析する機能で、誰がいつ接続しテーブルを変更したかを 1 件ずつ記録しません。",
+    "mark": [
+     "CloudWatch Database Insights を有効にし、負荷の高い SQL 文と待機イベントを確認して"
+    ]
+   }
   },
-  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html#cloudtrail-concepts-regional-and-global-services"],
+  "src": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.MySQL.Options.AuditPlugin.html",
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.MySQLDB.PublishtoCloudWatchLogs.html"
+  ],
   "x": {
-   "axis": "今後のリージョンも自動で記録できる証跡はどれか",
-   "reqs": ["全リージョン", "追加設定なし"],
-   "choices": [
-    {"label": "マルチリージョン", "cells": ["すべて記録", "自動で対象"], "ok": [true, true],
-     "nodes": [{"id": "tky", "svc": "region", "label": "東京"}, {"id": "rga", "svc": "region", "label": "海外A"}, {"id": "rgb", "svc": "region", "label": "海外B"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
-     "edges": [{"from": "tky", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "rga", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "rgb", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "ct", "to": "s3", "label": "配信", "style": "solid"}],
-     "callouts": [{"at": "ct", "tone": "ok", "text": "新リージョンも自動"}], "cross": []},
-    {"label": "リージョンごと", "cells": ["今ある分のみ", "追加が必要"], "ok": [true, false],
-     "nodes": [{"id": "rga", "svc": "region", "label": "海外A"}, {"id": "rgb", "svc": "region", "label": "海外B"}, {"id": "cta", "svc": "cloudtrail", "label": "証跡A"}, {"id": "ctb", "svc": "cloudtrail", "label": "証跡B"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
-     "edges": [{"from": "rga", "to": "cta", "label": "記録", "style": "solid"}, {"from": "rgb", "to": "ctb", "label": "記録", "style": "solid"}, {"from": "cta", "to": "s3", "label": "配信", "style": "solid"}, {"from": "ctb", "to": "s3", "label": "配信", "style": "solid"}],
-     "callouts": [{"at": "cta", "tone": "ng", "text": "新リージョンは手作業"}], "cross": []},
-    {"label": "Insights", "cells": ["量の異常のみ", "自動"], "ok": [false, true],
-     "nodes": [{"id": "rga", "svc": "region", "label": "海外A"}, {"id": "ct", "svc": "cloudtrail", "label": "東京の証跡"}],
-     "edges": [{"from": "rga", "to": "ct", "label": "対象外", "style": "dashed"}],
-     "callouts": [{"at": "ct", "tone": "ng", "text": "記録範囲は変わらない"}], "cross": ["rga>ct"]},
-    {"label": "イベント履歴", "cells": ["90 日分", "毎日の手作業"], "ok": [false, false],
-     "nodes": [{"id": "ops", "svc": null, "label": "担当者"}, {"id": "rga", "svc": "region", "label": "海外A"}, {"id": "rgb", "svc": "region", "label": "海外B"}],
-     "edges": [{"from": "ops", "to": "rga", "label": "毎日確認", "style": "dashed"}, {"from": "ops", "to": "rgb", "label": "毎日確認", "style": "dashed"}],
-     "callouts": [{"at": "ops", "tone": "ng", "text": "確認漏れが起きる"}], "cross": []}
+   "axis": "接続と DDL だけを監査ログに残せるのはどれか",
+   "reqs": [
+    "接続と DDL",
+    "記録を絞る",
+    "ログで検索"
    ],
-   "review": ["「今後有効にするリージョンも」に応えられる証跡の種類はどれでしょうか?", "証跡の対象外のリージョンの操作は、Insights で見つけられるでしょうか?"]
+   "choices": [
+    {
+     "label": "監査プラグイン",
+     "cells": [
+      "記録できる",
+      "対象を指定",
+      "エクスポート"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "利用者"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "MySQL"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "rds",
+       "label": "SQL",
+       "style": "solid"
+      },
+      {
+       "from": "rds",
+       "to": "cwl",
+       "label": "監査ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rds",
+       "tone": "ok",
+       "text": "CONNECT と DDL"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail",
+     "cells": [
+      "API のみ",
+      "対象外",
+      "検索できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "利用者"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "MySQL"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "rds",
+       "label": "SQL",
+       "style": "solid"
+      },
+      {
+       "from": "rds",
+       "to": "ct",
+       "label": "記録なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "SQL の操作は残らない"
+      }
+     ],
+     "cross": [
+      "rds>ct"
+     ]
+    },
+    {
+     "label": "一般クエリログ",
+     "cells": [
+      "記録できる",
+      "全文を記録",
+      "エクスポート"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "利用者"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "MySQL"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "rds",
+       "label": "SQL",
+       "style": "solid"
+      },
+      {
+       "from": "rds",
+       "to": "cwl",
+       "label": "一般ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwl",
+       "tone": "ng",
+       "text": "すべての文で量が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Database Insights",
+     "cells": [
+      "性能の分析",
+      "対象外",
+      "記録なし"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "利用者"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "MySQL"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Insights"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "rds",
+       "label": "SQL",
+       "style": "solid"
+      },
+      {
+       "from": "rds",
+       "to": "cw",
+       "label": "負荷の情報",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "監査記録にならない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "データベースの中の操作と、AWS の API の操作は、それぞれ何で記録されるでしょうか?",
+    "監査ログの記録対象を絞るには、どこで何を指定するでしょうか?"
+   ]
   },
   "w": {
    "wrong": {
-    "1": ["使っていないリージョンごとに単一リージョンの証跡を作り、同じ S3 バケットへ配信する構成です。", "単一リージョンの証跡は、特定のリージョンだけでデータイベントを記録するなど、リージョンごとに記録の内容を変えたいときに使います。", "今あるリージョンは記録できますが、新しくリージョンを有効にするたびに証跡を作る必要があります。「今後アカウントで有効にするリージョンも、設定を追加せずに」を満たしません。", "マルチリージョン証跡は 1 つの設定ですべてのリージョンを対象にし、あとから有効にしたリージョンにも自動で適用されます。"],
-    "2": ["東京リージョンの既存の証跡で CloudTrail Insights を有効にし、呼び出し量の変化を Insights イベントとして記録する構成です。", "Insights は、証跡が記録している書き込みの管理イベントなどの呼び出し量が、普段から外れたときに知らせてほしいときに使います。", "Insights が分析するのは証跡が記録しているイベントだけです。東京リージョンだけの証跡のままでは、海外のリージョンでの「不審な Amazon EC2 インスタンス」の起動は記録されません。", "マルチリージョン証跡にすれば、まずすべてのリージョンの操作が記録され、そのうえで必要なら Insights も使えます。"],
-    "3": ["各リージョンのイベント履歴を担当者が毎日確認し、使っていないリージョンの EC2 の操作を抜き出して保存する構成です。", "イベント履歴は、証跡がなくても直近 90 日の管理イベントをリージョンごとにコンソールで確認したいときに使います。", "リージョンごとの確認と保存を担当者が毎日行う手作業で、新しいリージョンの確認漏れも起きます。「設定を追加せずに記録の対象にする」仕組みになりません。", "マルチリージョン証跡なら、すべてのリージョンの操作が自動で S3 に保存され、手作業での確認は要りません。"]
+    "1": [
+     "CloudTrail の証跡で RDS のイベントを記録し、データベースへの接続とテーブルの変更を API の呼び出しとして探す構成です。",
+     "CloudTrail は、DB インスタンスの作成や削除、パラメータグループの変更など、RDS の管理操作を誰が行ったかを調べるときに使います。",
+     "データベースへの接続や CREATE TABLE などの SQL 文は API の呼び出しではないため、CloudTrail には残りません。「誰がいつデータベースに接続し」を確認できません。",
+     "監査プラグインはデータベースの中の接続と文を記録し、そのログを CloudWatch Logs に送れます。"
+    ],
+    "2": [
+     "パラメータグループで一般クエリログを有効にし、すべての SQL 文と接続を CloudWatch Logs にエクスポートする構成です。",
+     "一般クエリログは、アプリケーションが実際に送った SQL 文を一時的にすべて確認したいときなどに使います。",
+     "SELECT を含むすべての文が記録され、「記録は接続とテーブルの定義の変更に絞り」に反します。ログの量と料金も増えます。",
+     "監査プラグインは SERVER_AUDIT_EVENTS で記録するイベントの種類を選べるため、接続と DDL だけに絞れます。"
+    ],
+    "3": [
+     "CloudWatch Database Insights を有効にし、負荷の高い SQL 文と待機イベントから接続したユーザーとテーブルの変更を調べる構成です。",
+     "Database Insights は、データベースの負荷の原因となっている SQL 文や待機イベントを見つけ、性能を改善するときに使います。",
+     "集計された負荷の情報で、操作ごとの記録ではありません。「誰がいつ接続し、どのテーブルを作成、変更、削除したか」を 1 件ずつ確認できません。",
+     "監査プラグインは、接続とテーブルの定義の変更を、ユーザー名と日時とともに 1 件ずつ記録します。"
+    ]
    }
   }
  }

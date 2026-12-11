@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S120": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "Shield Response Team に IAM ロールとログのバケットへのアクセスを許可",
+  "q": "ある企業は、AWS Shield Advanced で Application Load Balancer を保護し、Business サポートプランを契約しています。DDoS 攻撃を受けたとき、Shield Response Team(SRT)にウェブ ACL のルールの調整と、S3 に保存している ALB のアクセスログの分析を支援してほしいと考えています。セキュリティチームは、長期の認証情報を社外に渡すことは避けたいと考えています。SRT が攻撃時にアカウント内で支援できるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SRT 用の IAM ユーザーを作成してウェブ ACL と S3 の権限を付け、発行したアクセスキーをサポートケースで SRT に渡して、攻撃時に使ってもらいます。",
+   "Shield のコンソールで SRT のアクセスを許可し、SRT が引き受ける IAM ロールを関連付けて、ALB のアクセスログのバケットへの読み取りも許可します。",
+   "攻撃を受けたらサポートケースを開き、ALB のアクセスログを担当者がダウンロードして添付し、SRT が提案したルールを担当者がウェブ ACL に入れます。",
+   "Shield のコンソールで SRT のアクセスを許可し、SRT が引き受ける IAM ロールを関連付けて、ALB のアクセスログは別のアカウントのバケットに移します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) SRT がウェブ ACL を調整できる、(2) S3 の ALB のアクセスログを分析できる、(3) 長期の認証情報を渡さない、の 3 つです。Shield のコンソールで SRT のアクセスを許可すると、サービスプリンシパル drt.shield.amazonaws.com を信頼し AWSShieldDRTAccessPolicy を付けたロールが関連付けられ、SRT は一時的な認証情報で Shield と WAF の API を呼べます。ログのバケットを指定すると読み取りの許可がバケットポリシーに加わり、(1)〜(3) を満たします。IAM ユーザーのアクセスキーを渡すのは (3) に反します。サポートケースにログを添付する方法は動きますが、SRT が直接ルールを調整できず (1) を満たしません。ログのバケットは SRT のアクセスを許可したのと同じアカウントにある必要があり、別のアカウントに移すと読めません。仮に「ウェブ ACL のログだけを見てもらえばよい」なら、バケットの指定は不要になります。",
+  "why": {
+   "0": {"why": "アクセスキーは長期の認証情報で、社外に渡すことを避けたいという要件に反します。", "mark": ["発行したアクセスキーをサポートケースで SRT に渡して"]},
+   "2": {"why": "SRT がアカウント内でルールを調整できず、ルールの反映もログの受け渡しも担当者の手作業になります。", "mark": ["ALB のアクセスログを担当者がダウンロードして添付し"]},
+   "3": {"why": "SRT が読めるログのバケットは、アクセスを許可したのと同じアカウントのものに限られます。", "mark": ["ALB のアクセスログは別のアカウントのバケットに移します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/ddos-srt-access.html", "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-srt-support.html"],
+  "x": {
+   "axis": "長期の認証情報なしで SRT が作業できる経路はどれか",
+   "reqs": ["ルール調整", "ログ分析", "長期鍵なし"],
+   "choices": [
+    {"label": "IAM ユーザーの鍵", "cells": ["可能", "可能", "鍵を渡す"], "ok": [true, true, false],
+     "nodes": [{"id": "srt", "svc": "shield", "label": "SRT"}, {"id": "user", "svc": "iam", "label": "IAM ユーザー"}, {"id": "waf", "svc": "waf", "label": "ウェブ ACL"}, {"id": "s3", "svc": "s3", "label": "ALB ログ"}],
+     "edges": [{"from": "srt", "to": "user", "label": "アクセスキー", "style": "solid"}, {"from": "user", "to": "waf", "label": "調整", "style": "solid"}, {"from": "user", "to": "s3", "label": "読み取り", "style": "solid"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "長期の鍵が社外へ"}], "cross": []},
+    {"label": "SRT 用ロール", "cells": ["可能", "可能", "一時的な権限"], "ok": [true, true, true],
+     "nodes": [{"id": "srt", "svc": "shield", "label": "SRT"}, {"id": "role", "svc": "iam-role", "label": "SRT ロール"}, {"id": "waf", "svc": "waf", "label": "ウェブ ACL"}, {"id": "s3", "svc": "s3", "label": "ALB ログ"}],
+     "edges": [{"from": "srt", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "waf", "label": "調整", "style": "solid"}, {"from": "srt", "to": "s3", "label": "読み取り", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "一時的な認証情報"}], "cross": []},
+    {"label": "ケースに添付", "cells": ["担当者が反映", "添付で可能", "鍵なし"], "ok": [false, true, true],
+     "nodes": [{"id": "srt", "svc": "shield", "label": "SRT"}, {"id": "ops", "svc": null, "label": "担当者"}, {"id": "waf", "svc": "waf", "label": "ウェブ ACL"}, {"id": "s3", "svc": "s3", "label": "ALB ログ"}],
+     "edges": [{"from": "ops", "to": "s3", "label": "ダウンロード", "style": "solid"}, {"from": "ops", "to": "srt", "label": "ケース添付", "style": "dashed"}, {"from": "ops", "to": "waf", "label": "手で反映", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "SRT は直接触れない"}], "cross": []},
+    {"label": "ログを別アカウントへ", "cells": ["可能", "読めない", "一時的な権限"], "ok": [true, false, true],
+     "nodes": [{"id": "srt", "svc": "shield", "label": "SRT"}, {"id": "role", "svc": "iam-role", "label": "SRT ロール"}, {"id": "waf", "svc": "waf", "label": "ウェブ ACL"}, {"id": "s3b", "svc": "s3", "label": "別アカウント"}],
+     "edges": [{"from": "srt", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "waf", "label": "調整", "style": "solid"}, {"from": "srt", "to": "s3b", "label": "読み取り", "style": "dashed"}],
+     "callouts": [{"at": "s3b", "tone": "ng", "text": "同じアカウントのみ"}], "cross": ["srt>s3b"]}
+   ],
+   "review": ["SRT がアカウント内で作業するとき、どんな種類の認証情報を使うでしょうか?", "SRT に読ませるログのバケットは、どのアカウントに置く必要があるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["SRT 用の IAM ユーザーを作ってウェブ ACL と S3 の権限を付け、そのアクセスキーをサポートケースで SRT に渡す構成です。", "IAM ユーザーのアクセスキーは、ロールを引き受けられない外部のツールなど、ほかに手段がない場合に限って使う長期の認証情報です。", "アクセスキーは失効させるまで使い続けられ、社外に渡すと管理の範囲を離れます。「長期の認証情報を社外に渡すことは避けたい」という要件に反します。", "SRT 用のロールなら、SRT は必要なときにロールを引き受けて一時的な認証情報で作業し、鍵の受け渡しは発生しません。"],
+    "2": ["攻撃を受けたらサポートケースを開き、担当者がログを添付して、SRT が提案したルールを担当者がウェブ ACL に入れる構成です。", "サポートケースでのやり取りは、SRT にアカウントへのアクセスを許可していない場合でも助言を受けたいときに使える方法です。", "ログの受け渡しもルールの反映も担当者の手作業になり、攻撃の最中に時間がかかります。SRT がウェブ ACL のルールを調整するという要件を満たしません。", "SRT のアクセスを許可すれば、SRT はロールを使ってウェブ ACL とログに直接触れ、攻撃の最中に調整を進められます。"],
+    "3": ["SRT のアクセスを許可してロールを関連付けたうえで、ALB のアクセスログを別のアカウントのバケットに移す構成です。", "ログを専用のアカウントに集めるのは、ログを改ざんから守り、組織全体で一元的に保管したいときによく使う設計です。", "SRT が読めるのは、アクセスを許可したのと同じアカウントにあるバケットに限られます。別のアカウントに移すと、ALB のアクセスログを分析する要件を満たせません。", "ログのバケットを同じアカウントに置いたまま SRT に読み取りを許可すれば、ルールの調整とログの分析の両方を任せられます。"]
+   }
+  }
+ },
+ "SCS-C03-S121": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "Shield Advanced のプロアクティブエンゲージメントの前提条件",
+  "q": "あるオンライン証券会社は、AWS Shield Advanced で Amazon CloudFront のディストリビューションを保護し、Enterprise サポートを契約しています。前回の DDoS 攻撃では、担当者が攻撃に気づいてサポートケースを開くまでに 40 分かかりました。今後は、保護対象の健全性に影響する攻撃が検出されたとき、Shield Response Team(SRT)から自社の担当者へ直接連絡してほしいと考えています。この連絡を受けられるように設定する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon CloudWatch で Shield の DDoS 検出のメトリクスにアラームを作成し、Amazon SNS で担当者に通知して、担当者がサポートケースを開きます。",
+   "保護対象に Amazon Route 53 のヘルスチェックを関連付け、緊急連絡先を登録して、Shield Advanced のプロアクティブエンゲージメントを有効にします。",
+   "保護対象にアプリケーション層の DDoS の自動緩和を設定し、緩和の結果を AWS Security Hub に送って、担当者の画面に表示されるようにします。",
+   "保護対象に Amazon Route 53 のヘルスチェックを関連付け、緊急連絡先を登録して、ヘルスチェックの失敗時に担当者へメールを送るようにします。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 健全性に影響する攻撃の検出を起点にする、(2) SRT から担当者へ直接連絡を受ける、の 2 つです。Shield Advanced のプロアクティブエンゲージメントを有効にすると、保護対象の健全性に影響する攻撃が検出されたときに、SRT が登録した緊急連絡先へ直接連絡します。前提として、保護対象に Route 53 のヘルスチェックを関連付けて健全性に基づく検出を使い、緊急連絡先を登録し、Business か Enterprise のサポートを契約している必要があります。CloudWatch のアラームと SNS は担当者に知らせるだけで、結局は担当者がケースを開くため (2) を満たしません。自動緩和と Security Hub への送信も SRT からの連絡にはなりません。ヘルスチェックと連絡先を用意しても、プロアクティブエンゲージメントを有効にしなければ SRT は連絡しません。仮に「社内で気づける仕組みだけを作りたい」なら、CloudWatch のアラームが正解の候補になります。",
+  "why": {
+   "0": {"why": "担当者への通知はできますが、ケースを開くのは担当者のままで、SRT から直接連絡は来ません。", "mark": ["担当者がサポートケースを開きます"]},
+   "2": {"why": "自動緩和と Security Hub への送信は緩和と集約の仕組みで、SRT が担当者へ連絡するものではありません。", "mark": ["緩和の結果を AWS Security Hub に送って"]},
+   "3": {"why": "前提は整えていますが、プロアクティブエンゲージメントを有効にしていないため、SRT からの連絡は来ません。", "mark": ["ヘルスチェックの失敗時に担当者へメールを送るようにします"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/ddos-srt-proactive-engagement.html", "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-health-checks.html"],
+  "x": {
+   "axis": "攻撃の検出を起点に SRT から連絡が来る設定はどれか",
+   "reqs": ["健全性で検出", "SRT から連絡"],
+   "choices": [
+    {"label": "アラームと SNS", "cells": ["メトリクス", "担当者が起票"], "ok": [true, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "cf", "to": "cw", "label": "検出", "style": "dashed"}, {"from": "cw", "to": "sns", "label": "通知", "style": "solid"}, {"from": "sns", "to": "ops", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "起票は担当者のまま"}], "cross": []},
+    {"label": "プロアクティブ", "cells": ["ヘルスチェック", "SRT が連絡"], "ok": [true, true],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "hc", "svc": "route53", "label": "ヘルスチェック"}, {"id": "srt", "svc": "shield", "label": "SRT"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "hc", "to": "cf", "label": "健全性", "style": "dashed"}, {"from": "hc", "to": "srt", "label": "攻撃検出", "style": "solid"}, {"from": "srt", "to": "ops", "label": "直接連絡", "style": "solid"}],
+     "callouts": [{"at": "srt", "tone": "ok", "text": "SRT から直接連絡"}], "cross": []},
+    {"label": "自動緩和と集約", "cells": ["緩和のみ", "連絡なし"], "ok": [false, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "sh", "svc": "shield", "label": "自動緩和"}, {"id": "hub", "svc": "securityhub", "label": "Security Hub"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "sh", "to": "cf", "label": "緩和", "style": "solid"}, {"from": "sh", "to": "hub", "label": "結果", "style": "solid"}, {"from": "ops", "to": "hub", "label": "確認", "style": "dashed"}],
+     "callouts": [{"at": "hub", "tone": "ng", "text": "SRT は連絡しない"}], "cross": []},
+    {"label": "有効化なし", "cells": ["ヘルスチェック", "連絡なし"], "ok": [true, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "hc", "svc": "route53", "label": "ヘルスチェック"}, {"id": "srt", "svc": "shield", "label": "SRT"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "hc", "to": "cf", "label": "健全性", "style": "dashed"}, {"from": "hc", "to": "ops", "label": "メール", "style": "solid"}, {"from": "srt", "to": "ops", "label": "連絡", "style": "dashed"}],
+     "callouts": [{"at": "srt", "tone": "ng", "text": "機能が無効のまま"}], "cross": ["srt>ops"]}
+   ],
+   "review": ["SRT が自分から連絡してくる Shield Advanced の機能は何という名前でしょうか?", "その機能を使う前に、保護対象に何を関連付けておく必要があるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Shield の DDoS 検出のメトリクスに CloudWatch のアラームを作り、SNS で担当者に知らせて、担当者がサポートケースを開く構成です。", "DDoS 検出のメトリクスとアラームは、攻撃が始まったことを社内ですぐに把握し、対応の手順を動かしたいときに使います。", "気づくまでの時間は縮みますが、ケースを開くのは担当者のままです。「SRT から自社の担当者へ直接連絡してほしい」という要件を満たしません。", "プロアクティブエンゲージメントを有効にすれば、攻撃の検出を起点に SRT のほうから緊急連絡先へ連絡が来ます。"],
+    "2": ["保護対象にアプリケーション層の DDoS の自動緩和を設定し、緩和の結果を Security Hub に送って担当者が確認する構成です。", "自動緩和は HTTP フラッドなどに WAF のルールを自動で作って抑えるときに、Security Hub は検出結果を 1 か所に集めるときに使います。", "どちらも緩和と結果の集約の仕組みで、SRT が担当者に連絡する流れはありません。担当者が画面を見て気づくまで待つことになり、要件を満たしません。", "プロアクティブエンゲージメントは、健全性に影響する攻撃の検出をきっかけに SRT が担当者へ連絡する仕組みです。"],
+    "3": ["保護対象に Route 53 のヘルスチェックを関連付けて緊急連絡先を登録し、ヘルスチェックの失敗を担当者にメールで知らせる構成です。", "ヘルスチェックの関連付けと緊急連絡先の登録は、プロアクティブエンゲージメントを使うための前提として行う設定です。", "前提は整っていますが、プロアクティブエンゲージメント自体を有効にしていません。SRT は連絡せず、担当者がメールを見てケースを開く流れが残ります。", "同じ前提に加えてプロアクティブエンゲージメントを有効にすれば、攻撃が検出されたときに SRT から直接連絡が来ます。"]
+   }
+  }
+ },
+ "SCS-C03-S122": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "Shield Advanced の DDoS コスト保護でスケーリングの費用を申請",
+  "q": "あるイベント配信会社は、AWS Shield Advanced で Amazon CloudFront と Application Load Balancer を保護しています。先週の DDoS 攻撃では配信は止まりませんでしたが、攻撃の間に CloudFront のデータ転送量と、ALB の背後で自動的に増えた EC2 インスタンスの費用が大きく増えました。財務部門は、攻撃が原因で増えた費用の負担を減らしたいと考えています。攻撃による利用料の増加分について補填を受ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Shield Advanced の DDoS コスト保護を使い、攻撃の期間に保護対象で増えた利用料について、AWS サポートにケースを開いてクレジットを申請します。",
+   "AWS Budgets で CloudFront と EC2 の予算を作成し、攻撃の期間に予算を超えた分について、AWS Billing のコンソールから返金を申請します。",
+   "EC2 Auto Scaling グループの最大数を小さくし、攻撃の期間にインスタンスが増えないようにして、ALB の背後の費用の増加を抑えます。",
+   "AWS Cost Anomaly Detection で費用の異常を検出し、攻撃の期間に増えた利用料について、AWS Billing のコンソールから返金を申請します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 攻撃が原因で増えた利用料を対象にする、(2) 補填を受ける、の 2 つです。Shield Advanced には DDoS コスト保護があり、保護対象のリソースで DDoS 攻撃による利用量の急増が起きたとき、その分の利用料について AWS サポートにケースを開いてクレジットを申請できます。保護対象に CloudFront と ALB を登録しているため (1)(2) を満たします。Budgets や Cost Anomaly Detection は費用を見張って知らせる仕組みで、超えた分が返金される機能はありません。Auto Scaling の最大数を小さくすると費用は増えませんが、攻撃の間に処理能力が足りなくなり配信が止まるおそれがあり、すでに発生した費用の補填にもなりません。仮に「攻撃による費用の急増にすぐ気づきたい」だけなら、Cost Anomaly Detection が正解の候補になります。",
+  "why": {
+   "1": {"why": "Budgets は予算の超過を知らせる仕組みで、超えた分を返金する機能はありません。", "mark": ["予算を超えた分について、AWS Billing のコンソールから返金を申請します"]},
+   "2": {"why": "増加を抑えるだけで補填にはならず、攻撃の間に処理能力が足りなくなるおそれもあります。", "mark": ["EC2 Auto Scaling グループの最大数を小さくし"]},
+   "3": {"why": "費用の異常を検出して知らせるだけで、増えた利用料を補填する仕組みではありません。", "mark": ["AWS Cost Anomaly Detection で費用の異常を検出し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary-capabilities.html", "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-request-cost-protection.html"],
+  "x": {
+   "axis": "攻撃で増えた利用料の補填を受けられる仕組みはどれか",
+   "reqs": ["攻撃の増加分", "補填"],
+   "choices": [
+    {"label": "DDoS コスト保護", "cells": ["保護対象の分", "クレジット"], "ok": [true, true],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "sh", "svc": "shield", "label": "Shield Adv"}, {"id": "sup", "svc": null, "label": "サポート"}],
+     "edges": [{"from": "sh", "to": "cf", "label": "保護", "style": "dashed"}, {"from": "sh", "to": "alb", "label": "保護", "style": "dashed"}, {"from": "sh", "to": "sup", "label": "申請", "style": "solid"}],
+     "callouts": [{"at": "sup", "tone": "ok", "text": "増加分をクレジット"}], "cross": []},
+    {"label": "Budgets で返金", "cells": ["超過を通知", "機能なし"], "ok": [true, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "ec2", "svc": "ec2", "label": "EC2"}, {"id": "bud", "svc": "budgets", "label": "Budgets"}],
+     "edges": [{"from": "bud", "to": "cf", "label": "費用監視", "style": "dashed"}, {"from": "bud", "to": "ec2", "label": "費用監視", "style": "dashed"}],
+     "callouts": [{"at": "bud", "tone": "ng", "text": "返金の機能はない"}], "cross": []},
+    {"label": "最大数を絞る", "cells": ["増加を抑止", "補填なし"], "ok": [false, false],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "ec2", "svc": "ec2", "label": "EC2"}, {"id": "asg", "svc": "asg", "label": "Auto Scaling"}],
+     "edges": [{"from": "alb", "to": "ec2", "label": "転送", "style": "solid"}, {"from": "asg", "to": "ec2", "label": "上限で停止", "style": "dashed"}],
+     "callouts": [{"at": "ec2", "tone": "ng", "text": "処理能力が不足"}], "cross": []},
+    {"label": "異常検出で返金", "cells": ["異常を検出", "機能なし"], "ok": [true, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "ec2", "svc": "ec2", "label": "EC2"}, {"id": "cad", "svc": "costanomaly", "label": "異常検出"}],
+     "edges": [{"from": "cad", "to": "cf", "label": "費用分析", "style": "dashed"}, {"from": "cad", "to": "ec2", "label": "費用分析", "style": "dashed"}],
+     "callouts": [{"at": "cad", "tone": "ng", "text": "知らせるだけ"}], "cross": []}
+   ],
+   "review": ["Shield Advanced の利点のうち、費用に関わるものは何でしょうか?", "費用を見張る仕組みと、増えた費用を補填する仕組みは同じでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["AWS Budgets で CloudFront と EC2 の予算を作り、予算を超えた分を Billing のコンソールから返金してもらおうとする構成です。", "Budgets は、費用や使用量が決めた予算を超えそう、または超えたときに通知し、使いすぎに早く気づきたいときに使います。", "Budgets は知らせるだけで、予算を超えた分が返金される仕組みはありません。「攻撃による利用料の増加分について補填を受ける」要件を満たしません。", "DDoS コスト保護なら、保護対象で攻撃によって増えた利用料を、サポートへの申請でクレジットとして受け取れます。"],
+    "2": ["EC2 Auto Scaling グループの最大数を小さくし、攻撃の間にインスタンスが増えないようにして費用を抑える構成です。", "最大数は、想定外の負荷で費用が膨らまないよう、平常時の上限を決めておきたいときに使う設定です。", "攻撃の間に処理能力が足りなくなり、正規の視聴者へ配信できなくなるおそれがあります。すでに増えた費用の補填にもならず、要件を満たしません。", "DDoS コスト保護を使えば、配信を守るために増えたインスタンスの費用も申請の対象になり、処理能力を絞る必要はありません。"],
+    "3": ["AWS Cost Anomaly Detection で費用の異常を見つけ、増えた利用料を Billing のコンソールから返金してもらおうとする構成です。", "Cost Anomaly Detection は、機械学習で普段と違う費用の増え方を見つけ、原因の調査を早く始めたいときに使います。", "異常を見つけて知らせることはできますが、返金や補填の機能はありません。「補填を受ける必要があります」という要件を満たしません。", "DDoS コスト保護は Shield Advanced の利点の 1 つで、攻撃による増加分のクレジットを申請できます。"]
+   }
+  }
+ },
+ "SCS-C03-S123": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "WAF の IP セットとパス条件で管理画面を社内からに限定",
+  "q": "ある旅行会社は、Application Load Balancer で予約サイトを公開し、AWS WAF のウェブ ACL を関連付けています。同じサイトの /admin で始まるパスに管理画面があり、インターネットのどこからでも開ける状態だと監査で指摘されました。予約のページは、これまでどおりすべての利用者に公開し続ける必要があります。管理画面には、本社と 2 つの支店の固定 IP アドレスからのリクエストだけを通す必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL に 3 拠点の IP アドレスの IP セットを使うルールを追加し、IP セットに一致しないリクエストは、パスを問わずブロックします。",
+   "ALB のセキュリティグループのインバウンドを 3 拠点の IP アドレスに絞り、/admin への HTTPS のリクエストだけを拠点からに限定します。",
+   "ウェブ ACL に、URI パスが /admin で始まり、3 拠点の IP セットに一致しないリクエストに一致するルールを追加して、ブロックします。",
+   "ウェブ ACL に、URI パスが /admin で始まるリクエストに一致するルールを追加して CAPTCHA を出し、人が操作しているときだけ通します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 管理画面は 3 拠点の固定 IP アドレスからだけ通す、(2) 予約のページはすべての利用者に公開し続ける、の 2 つです。WAF のルールでは、URI パスの一致と IP セットの一致を AND と NOT で組み合わせられます。「/admin で始まる」かつ「3 拠点の IP セットに一致しない」リクエストだけをブロックすれば (1)(2) を満たします。パスを問わず IP セット以外を止めると、予約のページも利用者が開けなくなり (2) に反します。セキュリティグループは IP アドレスとポートで判定するため、パスごとに分けられず、絞ると予約のページも止まります。CAPTCHA は人かボットかを確かめるだけで、拠点の外の人は通ってしまいます。仮に「サイト全体を社内向けにする」なら、IP セット以外をすべて止めるルールが正解の候補になります。",
+  "why": {
+   "0": {"why": "パスを問わず止めるため、すべての利用者に公開し続けるべき予約のページまでブロックされます。", "mark": ["パスを問わずブロックします"]},
+   "1": {"why": "セキュリティグループはパスを判定できず、絞ると予約のページへの利用者のアクセスも止まります。", "mark": ["/admin への HTTPS のリクエストだけを拠点からに限定します"]},
+   "3": {"why": "CAPTCHA は人かどうかを確かめるだけで、拠点の外にいる人のリクエストも通ります。", "mark": ["CAPTCHA を出し、人が操作しているときだけ通します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-ipset-match.html", "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statements-logical.html"],
+  "x": {
+   "axis": "パスと送信元 IP の 2 つの条件を組み合わせて判定できるか",
+   "reqs": ["管理画面を限定", "予約は公開"],
+   "choices": [
+    {"label": "IP セットだけ", "cells": ["可能", "止まる"], "ok": [true, false],
+     "nodes": [{"id": "hq", "svc": null, "label": "本社"}, {"id": "usr", "svc": null, "label": "一般の利用者"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "hq", "to": "waf", "label": "/admin", "style": "solid"}, {"from": "usr", "to": "waf", "label": "予約", "style": "solid"}, {"from": "waf", "to": "alb", "label": "拠点のみ", "style": "solid"}],
+     "callouts": [{"at": "usr", "tone": "ng", "text": "予約も開けない"}], "cross": ["usr>waf"]},
+    {"label": "SG で拠点に絞る", "cells": ["パス判定不可", "止まる"], "ok": [false, false],
+     "nodes": [{"id": "hq", "svc": null, "label": "本社"}, {"id": "usr", "svc": null, "label": "一般の利用者"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "hq", "to": "sg", "label": "HTTPS", "style": "solid"}, {"from": "usr", "to": "sg", "label": "HTTPS", "style": "solid"}, {"from": "sg", "to": "alb", "label": "拠点のみ", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "パスは見えない"}], "cross": ["usr>sg"]},
+    {"label": "パスと IP の組合せ", "cells": ["拠点のみ", "公開のまま"], "ok": [true, true],
+     "nodes": [{"id": "hq", "svc": null, "label": "本社"}, {"id": "br", "svc": null, "label": "支店"}, {"id": "usr", "svc": null, "label": "一般の利用者"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "hq", "to": "waf", "label": "/admin", "style": "solid"}, {"from": "br", "to": "waf", "label": "/admin", "style": "solid"}, {"from": "usr", "to": "waf", "label": "予約", "style": "solid"}, {"from": "waf", "to": "alb", "label": "許可分", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "/admin かつ拠点外を遮断"}], "cross": []},
+    {"label": "CAPTCHA を出す", "cells": ["拠点外も通る", "公開のまま"], "ok": [false, true],
+     "nodes": [{"id": "ext", "svc": null, "label": "拠点外の人"}, {"id": "usr", "svc": null, "label": "一般の利用者"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "ext", "to": "waf", "label": "/admin", "style": "solid"}, {"from": "usr", "to": "waf", "label": "予約", "style": "solid"}, {"from": "waf", "to": "alb", "label": "解けば通過", "style": "solid"}],
+     "callouts": [{"at": "ext", "tone": "ng", "text": "人なら管理画面へ"}], "cross": []}
+   ],
+   "review": ["WAF のルールで「パスが一致し、かつ IP が一致しない」を表すには何を組み合わせるでしょうか?", "セキュリティグループは、リクエストのどこまでを見て判定できるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["3 拠点の IP アドレスを IP セットにまとめ、IP セットに一致しないリクエストをパスを問わずすべてブロックする構成です。", "IP セットだけのルールは、社内向けのサイト全体を特定の拠点や取引先からのアクセスに限りたいときに使います。", "予約のページも同じサイトにあるため、拠点の外の利用者は予約もできなくなります。「予約のページは、これまでどおりすべての利用者に公開し続ける」要件に反します。", "URI パスの条件を AND で足し、/admin で始まるリクエストだけに IP セットの判定を効かせれば、予約のページは公開のままです。"],
+    "1": ["ALB のセキュリティグループのインバウンドを 3 拠点の IP アドレスに絞り、/admin へのリクエストを拠点からに限ろうとする構成です。", "セキュリティグループは、送信元の IP アドレスの範囲やポート番号で、リソースへの通信を許可するときに使います。", "セキュリティグループは HTTP のパスを判定できないため、/admin だけを絞ることはできません。絞ると予約のページへの利用者のアクセスも止まり、要件に反します。", "WAF のルールなら、URI パスと送信元 IP アドレスを組み合わせ、管理画面だけを拠点からに限れます。"],
+    "3": ["/admin で始まるリクエストに一致するルールで CAPTCHA を出し、パズルを解いた人のリクエストだけを通す構成です。", "CAPTCHA は、フォームへの大量の投稿など、自動化ツールと人の操作を見分けて自動化ツールを止めたいときに使います。", "拠点の外にいる人でも CAPTCHA を解けば管理画面に届きます。「本社と 2 つの支店の固定 IP アドレスからのリクエストだけを通す」要件を満たしません。", "IP セットとパスを組み合わせたルールなら、人かどうかではなく、どの拠点から来たかで管理画面へのアクセスを判定できます。"]
+   }
+  }
+ },
+ "SCS-C03-S124": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "OAC のバケットポリシーで特定のディストリビューションだけに限定",
+  "q": "ある企業は、同じ AWS アカウントで、社外向けと社内向けの 2 つの Amazon CloudFront ディストリビューションを運用しています。社外向けの画像を置く S3 バケットはこれまで公開設定にしていましたが、ブロックパブリックアクセスを有効にし、オリジンアクセスコントロール(OAC)で配信する方針になりました。このバケットは社外向けのディストリビューションからだけ読み取れるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーで CloudFront のサービスプリンシパルに s3:GetObject を許可し、条件の aws:SourceAccount に自社のアカウント ID を指定します。",
+   "バケットポリシーで CloudFront のサービスプリンシパルに s3:GetObject を許可し、条件の aws:SourceArn に社外向けのディストリビューションを指定します。",
+   "バケットポリシーで社外向けのディストリビューションの ID をプリンシパルに指定して s3:GetObject を許可し、条件は付けずに読み取りを許可します。",
+   "バケットの ACL で CloudFront のサービスプリンシパルに読み取りを付与し、社外向けのディストリビューションの OAC だけがアクセスできるようにします。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) バケットを公開せず CloudFront 経由で配信する、(2) 社外向けのディストリビューションからだけ読み取れる、の 2 つです。OAC では、バケットポリシーでサービスプリンシパル cloudfront.amazonaws.com に s3:GetObject を許可し、条件 aws:SourceArn に対象のディストリビューションの ARN を指定します。同じアカウントの社内向けのディストリビューションは ARN が違うため読み取れず、(1)(2) を満たします。aws:SourceAccount ではアカウント内のどのディストリビューションからも読めてしまい (2) に反します。ディストリビューションの ID をプリンシパルに書くことはできません。OAC はバケットの ACL ではなくバケットポリシーで許可する仕組みで、ACL でサービスプリンシパルに付与することはできません。仮に「アカウント内のどのディストリビューションから読んでもよい」なら、aws:SourceAccount の条件でも要件を満たします。",
+  "why": {
+   "0": {"why": "アカウント単位の条件なので、同じアカウントの社内向けのディストリビューションからも読み取れます。", "mark": ["条件の aws:SourceAccount に自社のアカウント ID を指定します"]},
+   "2": {"why": "ディストリビューションの ID はバケットポリシーのプリンシパルに書けません。", "mark": ["社外向けのディストリビューションの ID をプリンシパルに指定して"]},
+   "3": {"why": "OAC の許可はバケットポリシーで行うもので、ACL でサービスプリンシパルに読み取りを付与することはできません。", "mark": ["バケットの ACL で CloudFront のサービスプリンシパルに読み取りを付与し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html"],
+  "x": {
+   "axis": "同じアカウントの別の配信から読めないよう絞れるか",
+   "reqs": ["非公開で配信", "対象を限定"],
+   "choices": [
+    {"label": "SourceAccount 条件", "cells": ["可能", "アカウント単位"], "ok": [true, false],
+     "nodes": [{"id": "pub", "svc": "cloudfront", "label": "社外向け"}, {"id": "inn", "svc": "cloudfront", "label": "社内向け"}, {"id": "s3", "svc": "s3", "label": "画像バケット"}],
+     "edges": [{"from": "pub", "to": "s3", "label": "OAC", "style": "solid"}, {"from": "inn", "to": "s3", "label": "OAC", "style": "solid"}],
+     "callouts": [{"at": "inn", "tone": "ng", "text": "社内向けも読める"}], "cross": []},
+    {"label": "SourceArn 条件", "cells": ["可能", "配信ごと"], "ok": [true, true],
+     "nodes": [{"id": "pub", "svc": "cloudfront", "label": "社外向け"}, {"id": "inn", "svc": "cloudfront", "label": "社内向け"}, {"id": "s3", "svc": "s3", "label": "画像バケット"}],
+     "edges": [{"from": "pub", "to": "s3", "label": "OAC", "style": "solid"}, {"from": "inn", "to": "s3", "label": "OAC", "style": "dashed"}],
+     "callouts": [{"at": "s3", "tone": "ok", "text": "ARN が一致する配信のみ"}], "cross": ["inn>s3"]},
+    {"label": "ID をプリンシパルに", "cells": ["書けない", "実現しない"], "ok": [false, false],
+     "nodes": [{"id": "pub", "svc": "cloudfront", "label": "社外向け"}, {"id": "s3", "svc": "s3", "label": "画像バケット"}],
+     "edges": [{"from": "pub", "to": "s3", "label": "読み取り", "style": "dashed"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "ID は主体にできない"}], "cross": ["pub>s3"]},
+    {"label": "ACL で付与", "cells": ["付与できない", "実現しない"], "ok": [false, false],
+     "nodes": [{"id": "pub", "svc": "cloudfront", "label": "社外向け"}, {"id": "s3", "svc": "s3", "label": "画像バケット"}],
+     "edges": [{"from": "pub", "to": "s3", "label": "OAC", "style": "dashed"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "許可はポリシーで行う"}], "cross": ["pub>s3"]}
+   ],
+   "review": ["OAC のバケットポリシーで、どのディストリビューションからかを表す条件キーは何でしょうか?", "アカウント単位の条件では、同じアカウントの別の配信はどう扱われるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["バケットポリシーで CloudFront のサービスプリンシパルに読み取りを許可し、aws:SourceAccount で自社のアカウントに絞る構成です。", "aws:SourceAccount は、サービスプリンシパルを使う許可を、自社のアカウントのリソースからの呼び出しに限りたいときに使います。", "同じアカウントの社内向けのディストリビューションも条件に一致するため、画像を読み取れます。「社外向けのディストリビューションからだけ読み取れる」要件を満たしません。", "aws:SourceArn にディストリビューションの ARN を指定すれば、同じアカウントでも対象の 1 つだけに絞れます。"],
+    "2": ["バケットポリシーのプリンシパルに社外向けのディストリビューションの ID を書き、条件なしで読み取りを許可しようとする構成です。", "ディストリビューションの ID は、CloudFront の設定やログ、ARN の一部として配信を特定するときに使う値です。", "バケットポリシーのプリンシパルにディストリビューションの ID を書くことはできず、このポリシーでは CloudFront に読み取りを許可できません。配信そのものが失敗します。", "OAC では、プリンシパルを CloudFront のサービスプリンシパルにし、どの配信かは aws:SourceArn の条件で指定します。"],
+    "3": ["バケットの ACL で CloudFront のサービスプリンシパルに読み取りを付与し、社外向けの OAC だけを通そうとする構成です。", "バケットの ACL は、オブジェクトの所有権の設定が古い形式のバケットで、ほかの AWS アカウントに読み書きを許すときに使われてきた仕組みです。", "ACL ではサービスプリンシパルに読み取りを付与できず、どのディストリビューションからかという条件も書けません。現在は ACL を無効にしてポリシーで管理することが推奨されています。", "OAC の許可はバケットポリシーで行い、aws:SourceArn の条件で社外向けのディストリビューションだけに絞ります。"]
+   }
+  }
+ }
+}

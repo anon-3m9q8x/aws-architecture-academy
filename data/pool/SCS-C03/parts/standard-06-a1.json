@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S115": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "レートベースルールのスコープダウンでログインページだけを制限",
+  "q": "ある企業は、Application Load Balancer で会員向けのウェブサイトを公開し、AWS WAF のウェブ ACL を関連付けています。ログインページ(/login)に、同じ IP アドレスから 5 分間に数千回のパスワード試行が続いていることが分かりました。トップページや商品ページは、提携先の価格調査で短時間に多くのアクセスを受けることがあり、こちらは止めたくありません。ログインページへの過剰なリクエストだけを、IP アドレスごとに自動で遮断する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL にレートベースルールを追加し、集約キーを送信元 IP アドレスにして、サイト全体へのリクエスト数が上限を超えた IP アドレスをブロックします。",
+   "ALB のリスナールールに送信元 IP アドレスごとのリクエスト上限を設定し、/login への過剰なリクエストには 429 の固定レスポンスを返します。",
+   "ウェブ ACL にレートベースルールを追加し、URI パスが /login で始まるものに絞るスコープダウンを設定して、上限を超えた IP アドレスをブロックします。",
+   "ウェブ ACL に URI パスが /login で始まるものに一致するルールを追加し、アクションを Count にして、CloudWatch のメトリクスで試行回数を監視します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) ログインページへの過剰なリクエストだけを対象にする、(2) IP アドレスごとに数える、(3) 自動で遮断する、の 3 つです。レートベースルールにスコープダウンステートメントを付けると、条件に一致したリクエストだけを集約キー(送信元 IP アドレス)ごとに数え、上限を超えた IP アドレスを自動でブロックします。/login に絞ることで、商品ページへの大量のアクセスは数えられません。サイト全体を数えるレートベースルールでは、提携先の価格調査まで止まり (1) に反します。ALB のリスナールールには送信元 IP ごとのリクエスト上限という機能はありません。Count アクションは数えるだけで遮断しないため (3) を満たしません。仮に「サイト全体で 1 つの IP からの過剰なリクエストを止めたい」なら、スコープダウンなしのレートベースルールが正解になります。",
+  "why": {
+   "0": {"why": "サイト全体のリクエストを数えるため、止めたくない商品ページへの価格調査のアクセスまでブロックされます。", "mark": ["サイト全体へのリクエスト数が上限を超えた IP アドレスをブロックします"]},
+   "1": {"why": "ALB のリスナールールには、送信元 IP アドレスごとにリクエスト数を数えて制限する機能はありません。", "mark": ["送信元 IP アドレスごとのリクエスト上限を設定し"]},
+   "3": {"why": "Count アクションは一致したリクエストを数えるだけで遮断しないため、自動で遮断する要件を満たしません。", "mark": ["アクションを Count にして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html", "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-request-limiting.html"],
+  "x": {
+   "axis": "ログインページへの要求だけを IP ごとに数えて止められるか",
+   "reqs": ["対象の絞り込み", "IP ごと", "自動遮断"],
+   "choices": [
+    {"label": "サイト全体のレート制限", "cells": ["全ページ", "可能", "可能"], "ok": [false, true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元IP"}, {"id": "ptn", "svc": null, "label": "提携先"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "atk", "to": "waf", "label": "/login", "style": "solid"}, {"from": "ptn", "to": "waf", "label": "商品ページ", "style": "solid"}, {"from": "waf", "to": "alb", "label": "許可分", "style": "solid"}],
+     "callouts": [{"at": "ptn", "tone": "ng", "text": "価格調査も止まる"}], "cross": ["ptn>waf"]},
+    {"label": "ALB で IP ごとに制限", "cells": ["/login", "機能なし", "不可"], "ok": [true, false, false],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元IP"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "atk", "to": "alb", "label": "/login", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "IP 単位の上限はない"}], "cross": []},
+    {"label": "スコープダウン付き", "cells": ["/login のみ", "可能", "可能"], "ok": [true, true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元IP"}, {"id": "ptn", "svc": null, "label": "提携先"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "atk", "to": "waf", "label": "/login", "style": "solid"}, {"from": "ptn", "to": "waf", "label": "商品ページ", "style": "solid"}, {"from": "waf", "to": "alb", "label": "許可分", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "/login だけを数える"}], "cross": ["atk>waf"]},
+    {"label": "Count で監視", "cells": ["/login", "数えない", "不可"], "ok": [true, false, false],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元IP"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "cw", "svc": "cloudwatch", "label": "メトリクス"}],
+     "edges": [{"from": "atk", "to": "waf", "label": "/login", "style": "solid"}, {"from": "waf", "to": "alb", "label": "全件通過", "style": "solid"}, {"from": "waf", "to": "cw", "label": "件数", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "数えるだけで通す"}], "cross": []}
+   ],
+   "review": ["レートベースルールが数える対象を一部のパスに絞るには何を使うでしょうか?", "「止めたくありません」とされたアクセスは、どの選択肢で巻き込まれるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["レートベースルールで送信元 IP アドレスごとにサイト全体へのリクエストを数え、上限を超えた IP アドレスをブロックする構成です。", "サイト全体への HTTP フラッドのように、どのページかを問わず 1 つの IP からの過剰なリクエストを止めたいときに使います。", "提携先の価格調査は商品ページに短時間で多くのアクセスをするため、サイト全体を数えると上限を超えてブロックされます。「こちらは止めたくありません」という要件に反します。", "スコープダウンで /login に絞れば、商品ページへのアクセスは数えられず、ログインページへの試行だけが制限されます。"],
+    "1": ["ALB のリスナールールで送信元 IP アドレスごとのリクエスト上限を決め、/login への過剰なリクエストに 429 の固定レスポンスを返そうとする構成です。", "ALB のリスナールールは、パスやホスト、ヘッダーなどの条件でターゲットグループへの転送や固定レスポンス、リダイレクトを選ぶときに使います。", "リスナールールには、送信元 IP アドレスごとにリクエスト数を数えて上限を超えたら応答を変える機能はありません。IP アドレスごとに自動で遮断する要件を実現できません。", "IP アドレスごとの回数の集計と遮断は AWS WAF のレートベースルールの役割で、スコープダウンで /login に絞れます。"],
+    "3": ["/login に一致するルールを Count アクションで追加し、試行回数を CloudWatch のメトリクスで監視する構成です。", "Count アクションは、新しいルールを本番に入れる前に、どれだけのリクエストが一致するかを確かめるときに使います。", "Count は一致したリクエストを数えて次のルールへ進めるだけで、パスワード試行は通り続けます。IP アドレスごとに数えることもできず、「自動で遮断する」要件を満たしません。", "スコープダウン付きのレートベースルールなら、/login への試行を IP アドレスごとに数え、上限を超えた時点で自動でブロックします。"]
+   }
+  }
+ },
+ "SCS-C03-S116": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "CloudFront のない ALB で WAF の地理的一致ルールを使う",
+  "q": "ある企業のセキュリティチームは、国内の自治体向けの施設予約システムを Application Load Balancer で公開しています。Amazon CloudFront は使っておらず、今後もネットワーク構成は変えない方針です。アクセスログを調べたところ、利用対象ではない海外の国からの不審なリクエストが大半を占めていました。ALB に届く段階で、日本以外の国からのリクエストを拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB に AWS WAF のウェブ ACL を関連付け、国コードが JP 以外のリクエストに一致する地理的一致ルールを作成して、アクションをブロックにします。",
+   "ALB の前に CloudFront のディストリビューションを追加し、地理的制限で日本だけを許可リストに入れて、オリジンを既存の ALB にします。",
+   "ALB のセキュリティグループに国コードの条件を追加し、日本に割り当てられた送信元からの HTTPS だけを許可して、それ以外を拒否します。",
+   "Amazon Route 53 で位置情報ルーティングを設定し、日本からの名前解決だけに ALB のアドレスを返して、ほかの国には応答しません。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 日本以外の国からのリクエストを拒否する、(2) ALB に届く段階で止める、(3) CloudFront を足すなどネットワーク構成を変えない、の 3 つです。AWS WAF のウェブ ACL は ALB に関連付けられ、地理的一致ステートメントで送信元 IP アドレスの国を判定して、JP 以外をブロックできます。構成はそのままで (1)〜(3) を満たします。CloudFront の地理的制限も国で拒否できますが、ディストリビューションを足すことになり (3) に反します。セキュリティグループには国を条件にする機能はなく、許可ルールしか書けません。Route 53 の位置情報ルーティングは名前解決の応答を変えるだけで、ALB のアドレスを知っている相手からの直接のリクエストは止まりません。仮に「すでに CloudFront で配信している」なら、CloudFront の地理的制限も正解の候補になります。",
+  "why": {
+   "1": {"why": "国ごとの拒否はできますが、CloudFront を新たに足すことになり、ネットワーク構成を変えない方針に反します。", "mark": ["ALB の前に CloudFront のディストリビューションを追加し"]},
+   "2": {"why": "セキュリティグループには国コードを条件にする機能がなく、拒否のルールも書けません。", "mark": ["セキュリティグループに国コードの条件を追加し"]},
+   "3": {"why": "名前解決の応答を変えるだけなので、ALB のアドレスに直接送られるリクエストは止められません。", "mark": ["日本からの名前解決だけに ALB のアドレスを返して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-geo-match.html", "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html"],
+  "x": {
+   "axis": "構成を変えずに ALB で国ごとに拒否できるのはどれか",
+   "reqs": ["国で拒否", "構成変更なし"],
+   "choices": [
+    {"label": "WAF の地理的一致", "cells": ["JP 以外を遮断", "ALB に関連付け"], "ok": [true, true],
+     "nodes": [{"id": "jp", "svc": null, "label": "国内の利用者"}, {"id": "ext", "svc": null, "label": "海外の送信元"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "jp", "to": "waf", "label": "HTTPS", "style": "solid"}, {"from": "ext", "to": "waf", "label": "HTTPS", "style": "solid"}, {"from": "waf", "to": "alb", "label": "JP のみ", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "国コードで判定"}], "cross": ["ext>waf"]},
+    {"label": "CloudFront を追加", "cells": ["可能", "CF を追加"], "ok": [true, false],
+     "nodes": [{"id": "jp", "svc": null, "label": "国内の利用者"}, {"id": "ext", "svc": null, "label": "海外の送信元"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "jp", "to": "cf", "label": "HTTPS", "style": "solid"}, {"from": "ext", "to": "cf", "label": "HTTPS", "style": "solid"}, {"from": "cf", "to": "alb", "label": "オリジン", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "構成が変わる"}], "cross": ["ext>cf"]},
+    {"label": "SG に国の条件", "cells": ["機能なし", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ext", "svc": null, "label": "海外の送信元"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "ext", "to": "sg", "label": "HTTPS", "style": "solid"}, {"from": "sg", "to": "alb", "label": "通過", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "国の条件は書けない"}], "cross": []},
+    {"label": "位置情報ルーティング", "cells": ["直接は止まらない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ext", "svc": null, "label": "海外の送信元"}, {"id": "r53", "svc": "route53", "label": "Route 53"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "ext", "to": "r53", "label": "名前解決", "style": "dashed"}, {"from": "ext", "to": "alb", "label": "IP で直接", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "直接の要求は届く"}], "cross": []}
+   ],
+   "review": ["CloudFront がない構成で、国を条件にリクエストを拒否できるのはどのサービスでしょうか?", "名前解決の応答を変えることと、届いたリクエストを拒否することの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["ALB の前に CloudFront のディストリビューションを置き、地理的制限の許可リストに日本だけを入れて配信する構成です。", "CloudFront の地理的制限は、配信権の契約などで、CloudFront から配信するコンテンツを見られる国を絞りたいときに使います。", "国ごとの拒否はできますが、新しく CloudFront を足して利用者の接続先を変えることになります。「今後もネットワーク構成は変えない方針」に反します。", "ALB に関連付けた WAF の地理的一致ルールなら、接続先も構成も変えずに、ALB に届く段階で国ごとに拒否できます。"],
+    "2": ["ALB のセキュリティグループに国コードの条件を書き、日本からの HTTPS だけを許可しようとする構成です。", "セキュリティグループは、IP アドレスの範囲やプレフィックスリスト、ほかのセキュリティグループを送信元にして通信を許可するときに使います。", "セキュリティグループには国コードを条件にする機能がなく、書けるのは許可のルールだけです。国ごとに拒否する要件をこの方法では実現できません。", "国を判定して拒否するのは AWS WAF の地理的一致ステートメントの役割で、ALB に関連付けて使えます。"],
+    "3": ["Route 53 の位置情報ルーティングで、日本からの名前解決にだけ ALB のアドレスを返し、ほかの国には応答しない構成です。", "位置情報ルーティングは、利用者のいる場所に応じて、地域ごとの別のエンドポイントへ振り分けるときに使います。", "名前解決の結果を変えるだけなので、ALB のアドレスを知っている送信元は直接リクエストを送れます。不審なリクエストは ALB に届き続け、拒否する要件を満たしません。", "WAF の地理的一致ルールは ALB に届いたリクエストそのものを判定するため、名前解決を経ない直接のアクセスも拒否できます。"]
+   }
+  }
+ },
+ "SCS-C03-S117": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "匿名 IP リストのマネージドルールで VPN やホスティング経由を遮断",
+  "q": "ある企業は、Amazon CloudFront と AWS WAF で新規会員の登録キャンペーンのサイトを公開しています。登録特典を何度も受け取る目的で、VPN サービスや Tor、クラウド事業者のホスティング環境を経由した登録が多数見つかりました。セキュリティチームは、匿名化サービスの IP アドレスを自前で集めて更新し続ける運用は避けたいと考えています。匿名化サービスやホスティング環境からのリクエストを遮断する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL に AWS マネージドルールの Amazon IP 評価リストを追加し、脅威インテリジェンスで悪意があると判定された IP アドレスをブロックします。",
+   "ウェブ ACL に IP セットのルールを追加し、公開されている VPN と Tor の IP アドレスの一覧をチームが毎週取り込んで、一致したらブロックします。",
+   "ウェブ ACL に AWS マネージドルールのコアルールセットを追加し、一般的な脆弱性を狙う攻撃のパターンに一致するリクエストをブロックします。",
+   "ウェブ ACL に AWS マネージドルールの匿名 IP リストを追加し、VPN やプロキシ、Tor、ホスティング事業者からのリクエストをブロックします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) VPN や Tor などの匿名化サービスからのリクエストを遮断する、(2) ホスティング環境からのリクエストも遮断する、(3) IP アドレスの一覧を自前で更新しない、の 3 つです。AWS マネージドルールの匿名 IP リストには、送信者の身元を隠すサービスを判定するルールと、ホスティング事業者やクラウド事業者のアドレスを判定するルールがあり、一覧は AWS が更新します。追加するだけで (1)〜(3) を満たします。Amazon IP 評価リストは、ボットや偵察など悪意ある活動に関わった IP アドレスが対象で、匿名化サービスそのものを判定するものではありません。IP セットを毎週取り込む運用は (3) に反します。コアルールセットは攻撃のパターンを見るもので、どこから来たかは判定しません。仮に「攻撃に使われた実績のある IP アドレスを止めたい」なら、Amazon IP 評価リストが正解になります。",
+  "why": {
+   "0": {"why": "悪意ある活動に関わった IP アドレスが対象で、VPN やホスティング環境といった匿名化の経路そのものは判定しません。", "mark": ["Amazon IP 評価リストを追加し"]},
+   "1": {"why": "IP アドレスの一覧をチームが集めて更新し続けることになり、その運用を避けたいという要件に反します。", "mark": ["チームが毎週取り込んで"]},
+   "2": {"why": "コアルールセットは攻撃のパターンを判定するもので、正常な形の登録がどの経路から来たかは判定しません。", "mark": ["コアルールセットを追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-ip-rep.html", "https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-list.html"],
+  "x": {
+   "axis": "匿名化サービスとホスティング経由を一覧の管理なしで止めるには",
+   "reqs": ["匿名化を判定", "ホスティング", "一覧の更新"],
+   "choices": [
+    {"label": "Amazon IP 評価リスト", "cells": ["対象外", "対象外", "AWS が更新"], "ok": [false, false, true],
+     "nodes": [{"id": "vpn", "svc": null, "label": "VPN経由"}, {"id": "host", "svc": null, "label": "ホスティング"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "vpn", "to": "cf", "label": "登録", "style": "solid"}, {"from": "host", "to": "cf", "label": "登録", "style": "solid"}, {"from": "waf", "to": "cf", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "悪意ある IP が対象"}], "cross": []},
+    {"label": "IP セットを手で更新", "cells": ["一部可能", "漏れが出る", "毎週手作業"], "ok": [true, false, false],
+     "nodes": [{"id": "team", "svc": null, "label": "チーム"}, {"id": "vpn", "svc": null, "label": "VPN経由"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "team", "to": "waf", "label": "毎週取込", "style": "dashed"}, {"from": "vpn", "to": "cf", "label": "登録", "style": "solid"}, {"from": "waf", "to": "cf", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "team", "tone": "ng", "text": "一覧の管理が続く"}], "cross": []},
+    {"label": "コアルールセット", "cells": ["対象外", "対象外", "AWS が更新"], "ok": [false, false, true],
+     "nodes": [{"id": "vpn", "svc": null, "label": "VPN経由"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "app", "svc": null, "label": "登録画面"}],
+     "edges": [{"from": "vpn", "to": "cf", "label": "正常な形", "style": "solid"}, {"from": "waf", "to": "cf", "label": "評価", "style": "dashed"}, {"from": "cf", "to": "app", "label": "通過", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "経路は判定しない"}], "cross": []},
+    {"label": "匿名 IP リスト", "cells": ["判定する", "判定する", "AWS が更新"], "ok": [true, true, true],
+     "nodes": [{"id": "vpn", "svc": null, "label": "VPN経由"}, {"id": "host", "svc": null, "label": "ホスティング"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "vpn", "to": "cf", "label": "登録", "style": "solid"}, {"from": "host", "to": "cf", "label": "登録", "style": "solid"}, {"from": "waf", "to": "cf", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "匿名化と事業者を判定"}], "cross": ["vpn>cf", "host>cf"]}
+   ],
+   "review": ["「悪意ある活動に関わった IP」と「身元を隠す経路の IP」を判定するルールグループは同じでしょうか?", "IP アドレスの一覧を誰が更新するかで、外れる選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["AWS マネージドルールの Amazon IP 評価リストを追加し、脅威インテリジェンスで悪意があると判定された IP アドレスを止める構成です。", "Amazon IP 評価リストは、ボットや偵察、DDoS などの悪意ある活動に関わった IP アドレスからのリクエストを止めたいときに使います。", "本問で止めたいのは VPN や Tor、ホスティング環境を経由した登録です。それらの経路が攻撃の実績を持つとは限らず、「匿名化サービスやホスティング環境からのリクエストを遮断する」要件を満たしません。", "匿名 IP リストは、身元を隠すサービスとホスティング事業者のアドレスそのものを判定するため、経路に着目した遮断ができます。"],
+    "1": ["IP セットを使うルールを作り、公開されている VPN と Tor の IP アドレスの一覧をチームが毎週取り込んでブロックする構成です。", "IP セットは、取引先の固定 IP アドレスを許可したり、調査で特定した攻撃元を止めたりと、自社で決めた範囲を扱うときに使います。", "一覧を集めて取り込む作業が毎週続き、更新の合間に増えたアドレスは漏れます。「IP アドレスを自前で集めて更新し続ける運用は避けたい」という要件に反します。", "匿名 IP リストは AWS が一覧を更新するため、チームは追加するだけで匿名化サービスとホスティング環境を止められます。"],
+    "2": ["AWS マネージドルールのコアルールセットを追加し、一般的な脆弱性を狙う攻撃のパターンに一致するリクエストを止める構成です。", "コアルールセットは、OWASP の上位に挙がるような攻撃から、ウェブアプリケーションを広く守る基本のルールとして使います。", "不正な登録は正常な形のリクエストなので、攻撃のパターンには一致しません。どの経路から来たかも判定しないため、匿名化サービスやホスティング環境からの登録は通り続けます。", "匿名 IP リストは、リクエストの中身ではなく送信元が匿名化の経路かどうかを判定するため、本問の不正登録を止められます。"]
+   }
+  }
+ },
+ "SCS-C03-S118": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "WordPress アプリケーションのマネージドルールグループを追加",
+  "q": "ある出版社は、Application Load Balancer の背後の Amazon EC2 で WordPress のニュースサイトを運用し、AWS WAF のウェブ ACL ではコアルールセットだけを使っています。外部の診断で、WordPress 固有の機能やプラグインの脆弱性を狙うリクエストへの対策が不足していると指摘されました。運用チームには、WordPress の攻撃パターンを調べて独自のルールを書き続ける余力がありません。WordPress 固有の攻撃をウェブ ACL で遮断する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL に正規表現パターンセットのカスタムルールを追加し、WordPress を狙う既知の URI を運用チームが登録して、一致したらブロックします。",
+   "ウェブ ACL に AWS マネージドルールの WordPress アプリケーションのルールグループを追加し、WordPress 固有の脆弱性を狙うリクエストをブロックします。",
+   "Amazon Inspector で EC2 インスタンスの継続スキャンを有効にし、ソフトウェアの脆弱性を検出して、運用チームにメールで通知するようにします。",
+   "ウェブ ACL に AWS マネージドルールの Linux オペレーティングシステムのルールグループを追加し、Linux 固有の脆弱性を狙うリクエストをブロックします。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) WordPress 固有の攻撃を遮断する、(2) ウェブ ACL で止める、(3) 独自のルールを書き続けない、の 3 つです。AWS マネージドルールには使用例別のルールグループがあり、WordPress アプリケーションのルールグループは WordPress 固有の脆弱性を狙うリクエストのパターンを判定します。ルールは AWS が保守するため、追加するだけで (1)〜(3) を満たします。PHP で動くため、PHP アプリケーションのルールグループと組み合わせることも推奨されています。正規表現のカスタムルールは自分たちで登録し続ける必要があり (3) に反します。Inspector は脆弱性を見つけて知らせるもので、リクエストは止めません。Linux オペレーティングシステムのルールグループは OS を狙う攻撃が対象で、WordPress 固有の攻撃は対象外です。仮に「OS のファイルを狙うパス走査を止めたい」なら、Linux のルールグループが正解の候補になります。",
+  "why": {
+   "0": {"why": "攻撃の URI を運用チームが調べて登録し続けることになり、独自のルールを書き続けない条件に反します。", "mark": ["WordPress を狙う既知の URI を運用チームが登録して"]},
+   "2": {"why": "Inspector は脆弱性を検出して知らせるだけで、届いた攻撃のリクエストを遮断しません。", "mark": ["運用チームにメールで通知するようにします"]},
+   "3": {"why": "Linux のルールグループは OS を狙う攻撃が対象で、WordPress 固有の機能やプラグインを狙うリクエストは判定しません。", "mark": ["Linux オペレーティングシステムのルールグループを追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-use-case.html", "https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-list.html"],
+  "x": {
+   "axis": "ルールを書かずに WordPress 固有の攻撃を止められるか",
+   "reqs": ["WP 固有の攻撃", "遮断", "ルール保守"],
+   "choices": [
+    {"label": "正規表現のカスタム", "cells": ["登録分のみ", "可能", "チームが保守"], "ok": [true, true, false],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃者"}, {"id": "team", "svc": null, "label": "運用チーム"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "atk", "to": "waf", "label": "攻撃", "style": "solid"}, {"from": "team", "to": "waf", "label": "URI 登録", "style": "dashed"}, {"from": "waf", "to": "alb", "label": "許可分", "style": "solid"}],
+     "callouts": [{"at": "team", "tone": "ng", "text": "書き続ける必要"}], "cross": []},
+    {"label": "WordPress ルール", "cells": ["判定する", "可能", "AWS が保守"], "ok": [true, true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃者"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "ec2", "svc": "ec2", "label": "WordPress"}],
+     "edges": [{"from": "atk", "to": "waf", "label": "攻撃", "style": "solid"}, {"from": "waf", "to": "alb", "label": "許可分", "style": "solid"}, {"from": "alb", "to": "ec2", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "WP 固有の攻撃を遮断"}], "cross": ["atk>waf"]},
+    {"label": "Inspector で検出", "cells": ["検出のみ", "不可", "AWS が保守"], "ok": [false, false, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃者"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "ec2", "svc": "ec2", "label": "WordPress"}, {"id": "insp", "svc": "inspector", "label": "Inspector"}],
+     "edges": [{"from": "atk", "to": "alb", "label": "攻撃", "style": "solid"}, {"from": "alb", "to": "ec2", "label": "転送", "style": "solid"}, {"from": "insp", "to": "ec2", "label": "スキャン", "style": "dashed"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "通知するだけ"}], "cross": []},
+    {"label": "Linux OS ルール", "cells": ["対象外", "可能", "AWS が保守"], "ok": [false, true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃者"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "ec2", "svc": "ec2", "label": "WordPress"}],
+     "edges": [{"from": "atk", "to": "waf", "label": "WP 攻撃", "style": "solid"}, {"from": "waf", "to": "alb", "label": "通過", "style": "solid"}, {"from": "alb", "to": "ec2", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "OS 向けの判定のみ"}], "cross": []}
+   ],
+   "review": ["AWS マネージドルールの中で、特定のアプリケーション向けに用意された種類は何でしょうか?", "見つけて知らせることと、届いたリクエストを止めることは同じでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["正規表現パターンセットを使うカスタムルールを作り、WordPress を狙う既知の URI を運用チームが登録してブロックする構成です。", "正規表現のカスタムルールは、自社のアプリケーションに固有の URI やパラメーターの形を細かく制御したいときに使います。", "攻撃の URI は新しい脆弱性が出るたびに増えるため、調べて登録する作業が続きます。「独自のルールを書き続ける余力がありません」という条件に合いません。", "WordPress アプリケーションのルールグループは AWS がルールを保守するため、追加するだけで新しいパターンにも追随します。"],
+    "2": ["Amazon Inspector の継続スキャンで EC2 インスタンスのソフトウェアの脆弱性を見つけ、運用チームにメールで知らせる構成です。", "Inspector は、インスタンスのパッケージやコンテナイメージの既知の脆弱性を継続的に見つけ、修正の優先度を決めるときに使います。", "脆弱性を見つけても、修正するまでの間に届く攻撃のリクエストは止まりません。「WordPress 固有の攻撃をウェブ ACL で遮断する」要件を満たしません。", "WAF の WordPress アプリケーションのルールグループは、届いた攻撃のリクエストをその場でブロックします。"],
+    "3": ["AWS マネージドルールの Linux オペレーティングシステムのルールグループを追加し、Linux 固有の脆弱性を狙うリクエストを止める構成です。", "Linux のルールグループは、OS のファイルを読み出すパス走査など、Linux 固有の動作を狙う攻撃を止めたいときに使います。", "指摘されたのは WordPress 固有の機能やプラグインを狙うリクエストです。OS 向けのルールではそのパターンを判定しないため、指摘された攻撃は通り続けます。", "WordPress アプリケーションのルールグループは、WordPress 固有の脆弱性を狙うパターンを対象にしています。"]
+   }
+  }
+ },
+ "SCS-C03-S119": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "Bot Control の Targeted 保護レベルで高度なボットに対処",
+  "q": "あるチケット販売会社は、Amazon CloudFront と AWS WAF で販売サイトを公開し、Bot Control のルールグループを共通(Common)の保護レベルで使っています。自己申告する一般的なボットは止められていますが、ブラウザーを装い、多数の IP アドレスに分散して人間に近い操作をするボットによる買い占めが続いています。独自の検出ロジックを開発する時間はありません。ブラウザーを装う高度なボットを検出して遮断する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Bot Control のルールグループを共通の保護レベルのままにし、検証済みボットのカテゴリのルールをブロックに変えて、自己申告するボットを止めます。",
+   "AWS Shield Advanced でディストリビューションを保護し、アプリケーション層の DDoS の自動緩和を有効にして、急増したリクエストを遮断します。",
+   "Bot Control のルールグループを対象を絞った(Targeted)保護レベルに変え、ブラウザーの調査や行動の分析で高度なボットを検出してブロックします。",
+   "ウェブ ACL にレートベースルールを追加し、送信元 IP アドレスごとの上限を低く設定して、短時間に多くのリクエストを送る IP アドレスをブロックします。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) ブラウザーを装う高度なボットを検出する、(2) 遮断する、(3) 独自の検出ロジックを作らない、の 3 つです。Bot Control の対象を絞った保護レベルは、共通レベルの自己申告するボットの判定に加えて、ブラウザーの調査、フィンガープリント、行動の分析などで、自己申告しない高度なボットを検出します。ルールグループの設定を変えるだけで (1)〜(3) を満たします。共通レベルのままでは、ブラウザーを装うボットは自己申告しないため検出できません。Shield Advanced の自動緩和は DDoS のような急増を抑えるもので、人間に近い速さの買い占めは対象になりにくいです。レートベースルールは IP アドレスごとに数えるため、多数の IP に分散するボットは上限に届きません。仮に「1 つの IP アドレスから大量のリクエストが来ている」なら、レートベースルールが正解の候補になります。",
+  "why": {
+   "0": {"why": "共通の保護レベルは自己申告するボットを判定するもので、ブラウザーを装うボットは検出できません。", "mark": ["共通の保護レベルのままにし"]},
+   "1": {"why": "自動緩和は DDoS のようなリクエストの急増を抑えるもので、人間に近い操作をするボットの判定には向きません。", "mark": ["アプリケーション層の DDoS の自動緩和を有効にして"]},
+   "3": {"why": "ボットは多数の IP アドレスに分散しているため、IP アドレスごとの上限には届かず止められません。", "mark": ["送信元 IP アドレスごとの上限を低く設定して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-bot-control.html", "https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-bot.html"],
+  "x": {
+   "axis": "自己申告しないブラウザー型のボットを見分けられるか",
+   "reqs": ["高度なボット", "遮断", "独自開発なし"],
+   "choices": [
+    {"label": "共通レベルのまま", "cells": ["検出できない", "自己申告分のみ", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "bot", "svc": null, "label": "ボットA"}, {"id": "bot2", "svc": null, "label": "ボットB"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "Bot Control"}],
+     "edges": [{"from": "bot", "to": "cf", "label": "購入", "style": "solid"}, {"from": "bot2", "to": "cf", "label": "購入", "style": "solid"}, {"from": "waf", "to": "cf", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "装うボットは通る"}], "cross": []},
+    {"label": "Shield の自動緩和", "cells": ["対象外", "急増のみ", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "bot", "svc": null, "label": "ボットA"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "sh", "svc": "shield", "label": "Shield Adv"}],
+     "edges": [{"from": "bot", "to": "cf", "label": "人並みの速さ", "style": "solid"}, {"from": "sh", "to": "cf", "label": "保護", "style": "dashed"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "DDoS 向けの緩和"}], "cross": []},
+    {"label": "Targeted レベル", "cells": ["検出する", "可能", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "bot", "svc": null, "label": "ボットA"}, {"id": "bot2", "svc": null, "label": "ボットB"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "Bot Control"}],
+     "edges": [{"from": "bot", "to": "cf", "label": "購入", "style": "solid"}, {"from": "bot2", "to": "cf", "label": "購入", "style": "solid"}, {"from": "waf", "to": "cf", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "挙動から高度なボット"}], "cross": ["bot>cf", "bot2>cf"]},
+    {"label": "低いレート制限", "cells": ["分散で届かない", "IP ごと", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "bot", "svc": null, "label": "ボットA"}, {"id": "bot2", "svc": null, "label": "ボットB"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "bot", "to": "cf", "label": "少しずつ", "style": "solid"}, {"from": "bot2", "to": "cf", "label": "少しずつ", "style": "solid"}, {"from": "waf", "to": "cf", "label": "IP で集計", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "上限に届かない"}], "cross": []}
+   ],
+   "review": ["Bot Control の 2 つの保護レベルは、それぞれどんなボットを見分けるでしょうか?", "「多数の IP アドレスに分散」すると、IP ごとに数える仕組みはどうなるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Bot Control を共通の保護レベルのまま使い、検証済みボットのカテゴリのルールをブロックに変えて自己申告するボットを止める構成です。", "共通の保護レベルは、ユーザーエージェントなどで自分がボットだと名乗るスクレイパーや検索エンジンのクローラーを分類するときに使います。", "買い占めをしているのはブラウザーを装うボットで、ボットだと名乗りません。共通レベルでは見分けられず、「ブラウザーを装う高度なボットを検出して遮断する」要件を満たしません。", "対象を絞った保護レベルは、ブラウザーの調査や行動の分析で、名乗らないボットも検出できます。"],
+    "1": ["Shield Advanced でディストリビューションを保護し、アプリケーション層の DDoS の自動緩和でリクエストの急増を抑える構成です。", "自動緩和は、HTTP フラッドのような通常と大きく異なる量のリクエストを検知し、WAF のルールを自動で作って抑えるときに使います。", "買い占めのボットは人間に近い速さで操作するため、DDoS のような急増としては現れにくいです。ボットかどうかを見分ける仕組みではないため、要件を満たしません。", "Bot Control の対象を絞った保護レベルは、量ではなくクライアントの振る舞いからボットを見分けます。"],
+    "3": ["レートベースルールで送信元 IP アドレスごとの上限を低くし、短時間に多くのリクエストを送る IP アドレスを止める構成です。", "レートベースルールは、1 つの IP アドレスなどから短時間に大量のリクエストが来る場合に、その送信元を一時的に止めるときに使います。", "ボットは多数の IP アドレスに分散しているため、1 つの IP あたりの回数は上限に届きません。上限を低くしすぎると、共有の IP を使う一般の購入者まで止まります。", "Bot Control の対象を絞った保護レベルは、IP アドレスの数ではなく、ブラウザーの調査や行動の分析で高度なボットを検出します。"]
+   }
+  }
+ }
+}

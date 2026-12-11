@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S225": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "SQS のキューポリシーで aws:SecureTransport が false の要求を拒否",
+  "q": "ある保険会社は、Amazon SQS の標準キューで保険金請求の受付データを社内の複数のアプリケーションに受け渡しています。監査で、一部の古いクライアントが HTTP のエンドポイントに対して SendMessage を呼び出せる状態であることが指摘されました。セキュリティチームは、このキューへの HTTPS 以外の要求を、どのプリンシパルからでも拒否したいと考えています。対応はキュー側の設定だけで行い、各アプリケーションの IAM ポリシーは変更しない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各アプリケーションの IAM ロールに、aws:SecureTransport が false のときに sqs:* を拒否するポリシーを追加して、HTTP の要求を止めます。",
+   "キューのアクセスポリシーに、aws:SecureTransport が true のときに sqs:SendMessage を許可する Allow のステートメントを追加します。",
+   "キューのアクセスポリシーに、aws:SecureTransport が false のときに全プリンシパルの sqs:* を拒否する Deny のステートメントを追加します。",
+   "キューのサーバー側暗号化を SSE-SQS から SSE-KMS に切り替え、カスタマーマネージドキーで受付データを暗号化して保護します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) HTTPS 以外の要求をどのプリンシパルからでも拒否する、(2) 各アプリケーションの IAM ポリシーは変更しない、の 2 つです。キューのアクセスポリシーに、aws:SecureTransport が false のときに Principal を * として sqs:* を拒否するステートメントを置くと、明示的な Deny はどの許可よりも優先されるため、HTTP の要求はすべて拒否されます。キュー側の 1 か所の設定で済むので (2) も満たします。IAM ロールへの追加は (2) に反し、追加し忘れたプリンシパルからの HTTP の要求も残ります。true の条件で許可する Allow は、IAM ポリシーによる既存の許可を打ち消さないため、HTTP の要求が通ったままです。SSE-KMS への切り替えは保管中の暗号化で、転送中の通信は変わりません。仮に特定の 1 つのアプリケーションだけを対象にするなら、そのロールの IAM ポリシーで拒否する方法も選べます。",
+  "why": {
+   "0": {"why": "IAM ポリシーを変更しない方針に反し、ポリシーを追加していないプリンシパルからの HTTP の要求は拒否されません。", "mark": ["各アプリケーションの IAM ロールに"]},
+   "1": {"why": "Allow を足しても IAM ポリシーによる既存の許可は残るため、HTTP の要求は拒否されません。", "mark": ["true のときに sqs:SendMessage を許可する Allow のステートメント"]},
+   "3": {"why": "SSE-KMS は保管中のメッセージの暗号化で、HTTP による転送中の通信は保護されません。", "mark": ["SSE-SQS から SSE-KMS に切り替え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-security-best-practices.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"],
+  "x": {
+   "axis": "HTTP の要求をどのプリンシパルからも拒否できるか",
+   "reqs": ["HTTP を拒否", "IAM 変更なし"],
+   "choices": [
+    {"label": "IAM ロールで拒否", "cells": ["追加分のみ", "変更が必要"], "ok": [false, false],
+     "nodes": [{"id": "appa", "svc": null, "label": "アプリA"}, {"id": "appb", "svc": null, "label": "アプリB"}, {"id": "role", "svc": "iam-role", "label": "IAM ロール"}, {"id": "q", "svc": "sqs", "label": "受付キュー"}],
+     "edges": [{"from": "appa", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "q", "label": "HTTPS のみ", "style": "solid"}, {"from": "appb", "to": "q", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "IAM の変更が必要"}], "cross": []},
+    {"label": "true で Allow", "cells": ["拒否されない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "appa", "svc": null, "label": "アプリA"}, {"id": "appb", "svc": null, "label": "アプリB"}, {"id": "q", "svc": "sqs", "label": "受付キュー"}],
+     "edges": [{"from": "appa", "to": "q", "label": "HTTPS", "style": "solid"}, {"from": "appb", "to": "q", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "q", "tone": "ng", "text": "HTTP も通ったまま"}], "cross": []},
+    {"label": "false で Deny", "cells": ["全員を拒否", "変更なし"], "ok": [true, true],
+     "nodes": [{"id": "appa", "svc": null, "label": "アプリA"}, {"id": "appb", "svc": null, "label": "アプリB"}, {"id": "q", "svc": "sqs", "label": "受付キュー"}],
+     "edges": [{"from": "appa", "to": "q", "label": "HTTPS", "style": "solid"}, {"from": "appb", "to": "q", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "q", "tone": "ok", "text": "キュー側で一括拒否"}], "cross": ["appb>q"]},
+    {"label": "SSE-KMS に変更", "cells": ["拒否されない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "appb", "svc": null, "label": "アプリB"}, {"id": "q", "svc": "sqs", "label": "受付キュー"}, {"id": "key", "svc": "kms", "label": "KMS キー"}],
+     "edges": [{"from": "appb", "to": "q", "label": "HTTP", "style": "dashed"}, {"from": "q", "to": "key", "label": "保管時暗号", "style": "solid"}],
+     "callouts": [{"at": "key", "tone": "ng", "text": "保管中だけの保護"}], "cross": []}
+   ],
+   "review": ["許可を足すことと拒否を足すことは、既存の IAM の許可にどう効くでしょうか?", "「どのプリンシパルからでも」を 1 か所で満たせるポリシーはどこに置くものでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["各アプリケーションの IAM ロールに、HTTPS でない要求の sqs:* を拒否するアイデンティティベースのポリシーを追加する構成です。", "IAM ロールでの拒否は、特定のアプリケーションやチームが使える通信の条件を、プリンシパルの側で絞りたいときに使います。", "本問では「各アプリケーションの IAM ポリシーは変更しない」とされています。また、ポリシーを付けていないロールやユーザーからの HTTP の要求は拒否されず、「どのプリンシパルからでも」を満たしません。", "キューのアクセスポリシーで拒否すれば、キュー側の 1 か所の設定で、すべてのプリンシパルからの HTTP の要求を止められます。"],
+    "1": ["キューのアクセスポリシーに、HTTPS の要求だけを対象に SendMessage を許可するステートメントを追加する構成です。", "条件付きの Allow は、別のアカウントのプリンシパルなどに、決まった条件のときだけキューの操作を許したいときに使います。", "同じアカウントのアプリケーションは IAM ポリシーの許可だけで操作できるため、Allow を足しても HTTP の要求は残ります。「HTTPS 以外の要求を拒否」するには明示的な Deny が必要です。", "Deny のステートメントは、どこで許可されていても優先されるため、HTTP の要求をすべて止められます。"],
+    "3": ["キューのサーバー側暗号化を SSE-KMS に切り替え、カスタマーマネージドキーでメッセージを暗号化する構成です。", "SSE-KMS は、キューに保管されているメッセージを、キーポリシーで使える人を管理したキーで暗号化したいときに使います。", "暗号化されるのはキューに保管されたメッセージで、クライアントとキューの間の通信ではありません。HTTP の要求は受け付けられたままで、監査の指摘は解消されません。", "aws:SecureTransport の Deny は転送中の通信を対象にし、HTTPS でない要求そのものを拒否します。"]
+   }
+  }
+ },
+ "SCS-C03-S226": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "社内専用ドメインの内部 ALB に Private CA 経由の ACM 証明書を使う",
+  "q": "ある製造企業は、社内の業務システムを内部向けの Application Load Balancer で公開し、社員は AWS Site-to-Site VPN 経由で factory.internal という社内専用のドメイン名でアクセスしています。現在は HTTP で通信しており、監査で暗号化を求められました。このドメインは公開 DNS に存在しないため、公開の認証局からは証明書を取得できません。証明書の更新作業は自動化したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS Private CA で社内用の CA を作成し、ACM からそのドメイン名のプライベート証明書を発行して、ALB の HTTPS リスナーに設定します。",
+   "ACM で DNS 検証の公開証明書をリクエストし、社内の DNS サーバーに検証用の CNAME レコードを追加して、ALB の HTTPS リスナーに設定します。",
+   "OpenSSL で自己署名の証明書を作成して ACM にインポートし、ALB の HTTPS リスナーに設定して、有効期限の前に手作業で入れ替えます。",
+   "ALB のリスナーは HTTP のままにし、Site-to-Site VPN の IPsec で暗号化される区間を、社員との通信の保護の対象として扱います。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 社内専用のドメイン名で ALB との通信を暗号化する、(2) 公開の認証局は使えない、(3) 証明書の更新を自動化する、の 3 つです。AWS Private CA で作成した CA を ACM から使うと、社内専用のドメイン名のプライベート証明書を発行でき、ACM が期限の前に自動で更新します。ALB に関連付けた証明書も入れ替え作業は不要です。社員の端末には CA のルート証明書を信頼させておく前提です。公開証明書は公開 DNS で検証されるため、社内の DNS サーバーにレコードを置いても検証できず (2) の制約に当たります。インポートした証明書は ACM が更新しないため (3) を満たしません。HTTP のままでは VPN の終端から ALB までの区間が平文で (1) に反します。仮にドメインが公開 DNS に登録されたものなら、ACM の公開証明書を DNS 検証で使う方法が正解になります。",
+  "why": {
+   "1": {"why": "公開証明書の検証は公開 DNS で行われるため、社内の DNS サーバーだけにあるドメインでは発行できません。", "mark": ["社内の DNS サーバーに検証用の CNAME レコードを追加して"]},
+   "2": {"why": "ACM にインポートした証明書は自動で更新されず、手作業の入れ替えが残るため、更新の自動化を満たしません。", "mark": ["有効期限の前に手作業で入れ替えます"]},
+   "3": {"why": "IPsec で暗号化されるのは VPN の区間だけで、VPN の終端から ALB までは HTTP の平文のままです。", "mark": ["ALB のリスナーは HTTP のままにし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-request-private.html", "https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html"],
+  "x": {
+   "axis": "社内専用ドメインの証明書を自動更新で使えるか",
+   "reqs": ["社内ドメイン", "自動更新", "全区間暗号"],
+   "choices": [
+    {"label": "Private CA と ACM", "cells": ["発行できる", "ACM が更新", "ALB まで TLS"], "ok": [true, true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "社員の端末"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}, {"id": "alb", "svc": "alb", "label": "内部 ALB"}, {"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "pca", "svc": "privateca", "label": "Private CA"}],
+     "edges": [{"from": "user", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "pca", "to": "acm", "label": "署名", "style": "solid"}, {"from": "acm", "to": "alb", "label": "証明書", "style": "solid"}],
+     "callouts": [{"at": "acm", "tone": "ok", "text": "期限前に自動更新"}], "cross": []},
+    {"label": "公開証明書", "cells": ["検証できない", "ACM が更新", "未発行"], "ok": [false, true, false],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "dns", "svc": null, "label": "社内 DNS"}, {"id": "alb", "svc": "alb", "label": "内部 ALB"}],
+     "edges": [{"from": "acm", "to": "dns", "label": "DNS 検証", "style": "dashed"}, {"from": "acm", "to": "alb", "label": "証明書", "style": "dashed"}],
+     "callouts": [{"at": "dns", "tone": "ng", "text": "公開 DNS から見えない"}], "cross": ["acm>dns"]},
+    {"label": "自己署名をインポート", "cells": ["使える", "手作業", "ALB まで TLS"], "ok": [true, false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "社員の端末"}, {"id": "alb", "svc": "alb", "label": "内部 ALB"}, {"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "ops", "svc": "user", "label": "運用担当"}],
+     "edges": [{"from": "user", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "ops", "to": "acm", "label": "インポート", "style": "solid"}, {"from": "acm", "to": "alb", "label": "証明書", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "更新は手作業のまま"}], "cross": []},
+    {"label": "HTTP のまま", "cells": ["不要", "不要", "ALB 前が平文"], "ok": [true, true, false],
+     "nodes": [{"id": "user", "svc": null, "label": "社員の端末"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}, {"id": "alb", "svc": "alb", "label": "内部 ALB"}],
+     "edges": [{"from": "user", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "alb", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "VPC 内は平文のまま"}], "cross": []}
+   ],
+   "review": ["公開の認証局は、証明書を発行する前に何を確かめるのでしょうか?", "「更新作業は自動化したい」を満たす証明書と、満たさない証明書の違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["ACM に DNS 検証の公開証明書をリクエストし、検証用の CNAME レコードを社内の DNS サーバーに登録する構成です。", "DNS 検証の公開証明書は、公開 DNS に登録されたドメインの Web サイトや API を、ブラウザーがそのまま信頼する証明書で守りたいときに使います。", "ACM の検証は公開 DNS で CNAME レコードを引いて行われます。「公開 DNS に存在しない」社内専用のドメインでは検証が完了せず、証明書は発行されません。", "Private CA から ACM でプライベート証明書を発行すれば、公開 DNS での検証なしに社内専用のドメイン名の証明書を使えます。"],
+    "2": ["自己署名の証明書を作って ACM にインポートし、ALB に設定して、期限が近づいたら手作業で入れ替える構成です。", "証明書のインポートは、外部の認証局で発行済みの証明書や、取引先から指定された証明書を AWS のサービスで使いたいときに使います。", "インポートした証明書は ACM の自動更新の対象外です。「更新作業は自動化したい」に反し、入れ替えを忘れると期限切れで通信が止まります。", "ACM が Private CA から発行したプライベート証明書は、期限の前に ACM が自動で更新し、ALB の証明書も入れ替わります。"],
+    "3": ["ALB のリスナーを HTTP のままにし、Site-to-Site VPN の IPsec による暗号化で十分とみなす構成です。", "Site-to-Site VPN は、オンプレミスと VPC の間のインターネット上の区間を IPsec で暗号化したいときに使います。", "IPsec が守るのは VPN の区間だけで、VPN の終端から ALB までは HTTP の平文です。監査で求められた ALB との通信の暗号化を満たしません。", "ALB に HTTPS リスナーを設定すれば、社員の端末から ALB までの通信全体を TLS で暗号化できます。"]
+   }
+  }
+ },
+ "SCS-C03-S227": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "Private CA を AWS RAM で共有し各アカウントの ACM から発行",
+  "q": "ある金融系の企業は、AWS Organizations の 12 のアカウントで社内向けのサービスを運用しています。共有サービス用のアカウントに、AWS Private CA のルート CA と下位 CA を 1 つずつ作成済みです。各アカウントのチームが、自分のアカウントの ACM からこの下位 CA を使ってプライベート証明書を発行できるようにする必要があります。アカウントごとに CA を作ると費用がかさむため、CA の数は増やしたくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各アカウントに AWS Private CA の下位 CA を 1 つずつ作成し、共有サービス用のアカウントのルート CA で署名して、ACM から発行します。",
+   "共有サービス用のアカウントの ACM で各チームの証明書をまとめて発行し、エクスポートして各アカウントの ACM にインポートします。",
+   "下位 CA の CA 証明書を各アカウントの ACM にインポートし、インポートした CA 証明書で各アカウントの証明書に署名させます。",
+   "AWS RAM のリソース共有で下位 CA を組織内のアカウントに共有し、各アカウントの ACM で共有された CA を指定して発行します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 各アカウントの ACM から共有サービス用のアカウントの下位 CA でプライベート証明書を発行する、(2) CA の数を増やさない、の 2 つです。AWS Private CA は AWS RAM で別のアカウントや組織に共有でき、共有を受けたアカウントの ACM は、その CA を指定してプライベート証明書を発行できます。発行した証明書は各アカウントの ACM が管理し、自動更新の対象にもなります。アカウントごとの下位 CA は CA の数と費用が 12 倍になり (2) に反します。エクスポートとインポートでは各アカウントの ACM で発行しておらず、インポートした証明書は自動更新されません。ACM にインポートした CA 証明書で別の証明書に署名する機能はありません。仮にアカウントごとに失効や監査を分けたい規制があるなら、アカウントごとの下位 CA が選ばれます。",
+  "why": {
+   "0": {"why": "アカウントごとに下位 CA を作ると CA が 12 個増え、CA の数を増やさない条件に反します。", "mark": ["各アカウントに AWS Private CA の下位 CA を 1 つずつ作成し"]},
+   "1": {"why": "各アカウントの ACM で発行する形にならず、インポートした証明書は ACM が自動で更新しません。", "mark": ["エクスポートして各アカウントの ACM にインポートします"]},
+   "2": {"why": "ACM にインポートした CA 証明書を使って別の証明書に署名する機能はありません。", "mark": ["インポートした CA 証明書で各アカウントの証明書に署名させます"]}
+  },
+  "src": ["https://docs.aws.amazon.com/privateca/latest/userguide/pca-ram.html", "https://docs.aws.amazon.com/acm/latest/userguide/gs-acm-request-private.html"],
+  "x": {
+   "axis": "CA を増やさずに各アカウントの ACM から発行できるか",
+   "reqs": ["各 ACM で発行", "CA を増やさない"],
+   "choices": [
+    {"label": "アカウントごとの CA", "cells": ["発行できる", "12 個増える"], "ok": [true, false],
+     "nodes": [{"id": "root", "svc": "privateca", "label": "ルート CA"}, {"id": "suba", "svc": "privateca", "label": "下位 CA(A)"}, {"id": "subb", "svc": "privateca", "label": "下位 CA(B)"}, {"id": "acma", "svc": "acm", "label": "ACM(A)"}, {"id": "acmb", "svc": "acm", "label": "ACM(B)"}],
+     "edges": [{"from": "root", "to": "suba", "label": "署名", "style": "solid"}, {"from": "root", "to": "subb", "label": "署名", "style": "solid"}, {"from": "suba", "to": "acma", "label": "発行", "style": "solid"}, {"from": "subb", "to": "acmb", "label": "発行", "style": "solid"}],
+     "callouts": [{"at": "suba", "tone": "ng", "text": "CA と費用が増える"}], "cross": []},
+    {"label": "エクスポートして配布", "cells": ["共有側で発行", "増えない"], "ok": [false, true],
+     "nodes": [{"id": "sub", "svc": "privateca", "label": "下位 CA"}, {"id": "acms", "svc": "acm", "label": "共有の ACM"}, {"id": "acma", "svc": "acm", "label": "ACM(A)"}, {"id": "acmb", "svc": "acm", "label": "ACM(B)"}],
+     "edges": [{"from": "sub", "to": "acms", "label": "発行", "style": "solid"}, {"from": "acms", "to": "acma", "label": "インポート", "style": "dashed"}, {"from": "acms", "to": "acmb", "label": "インポート", "style": "dashed"}],
+     "callouts": [{"at": "acma", "tone": "ng", "text": "自動更新されない"}], "cross": []},
+    {"label": "CA 証明書をインポート", "cells": ["署名できない", "増えない"], "ok": [false, true],
+     "nodes": [{"id": "sub", "svc": "privateca", "label": "下位 CA"}, {"id": "acma", "svc": "acm", "label": "ACM(A)"}, {"id": "acmb", "svc": "acm", "label": "ACM(B)"}],
+     "edges": [{"from": "sub", "to": "acma", "label": "CA 証明書", "style": "dashed"}, {"from": "sub", "to": "acmb", "label": "CA 証明書", "style": "dashed"}],
+     "callouts": [{"at": "acma", "tone": "ng", "text": "その署名機能はない"}], "cross": ["sub>acma"]},
+    {"label": "RAM で CA を共有", "cells": ["発行できる", "増えない"], "ok": [true, true],
+     "nodes": [{"id": "sub", "svc": "privateca", "label": "下位 CA"}, {"id": "ram", "svc": "ram", "label": "AWS RAM"}, {"id": "acma", "svc": "acm", "label": "ACM(A)"}, {"id": "acmb", "svc": "acm", "label": "ACM(B)"}],
+     "edges": [{"from": "sub", "to": "ram", "label": "共有", "style": "solid"}, {"from": "ram", "to": "acma", "label": "CA を指定", "style": "solid"}, {"from": "ram", "to": "acmb", "label": "CA を指定", "style": "solid"}],
+     "callouts": [{"at": "ram", "tone": "ok", "text": "1 つの CA を共有"}], "cross": []}
+   ],
+   "review": ["別のアカウントの CA を、自分の ACM から使えるようにする仕組みは何でしょうか?", "インポートした証明書と ACM で発行した証明書では、更新の扱いがどう違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["各アカウントに下位 CA を 1 つずつ作り、共有サービス用のアカウントのルート CA で署名して、それぞれの ACM から発行する構成です。", "アカウントごとの下位 CA は、事業部ごとに証明書の失効や監査レポートを分ける必要がある場合に使います。", "12 のアカウントすべてに CA を作ると、CA の月額費用も 12 倍になります。「CA の数は増やしたくありません」という条件に反します。", "下位 CA を RAM で共有すれば、CA は 1 つのまま、各アカウントの ACM から証明書を発行できます。"],
+    "1": ["共有サービス用のアカウントで証明書をまとめて発行し、エクスポートしたものを各アカウントの ACM にインポートする構成です。", "プライベート証明書のエクスポートは、EC2 上の Web サーバーやオンプレミスの機器など、ACM と統合されていない場所に証明書を置きたいときに使います。", "各チームが「自分のアカウントの ACM から」発行する形になりません。インポートした証明書は自動更新もされず、期限のたびに共有側で発行し直して配る作業が残ります。", "RAM で共有した CA を使えば、各アカウントの ACM が自分で発行し、更新まで管理します。"],
+    "2": ["下位 CA の CA 証明書を各アカウントの ACM にインポートし、それを使って各アカウントで証明書に署名させようとする構成です。", "CA 証明書を配るのは、クライアントやサーバーに信頼の起点を登録し、相手の証明書を検証できるようにしたいときです。", "ACM にインポートした証明書は ALB などに関連付けて使うもので、別の証明書に署名する機能はありません。署名には CA の秘密鍵が必要で、それは Private CA の中にあります。", "Private CA を RAM で共有すると、署名は共有元の CA で行われ、各アカウントの ACM はその CA を指定して発行できます。"]
+   }
+  }
+ },
+ "SCS-C03-S228": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "ALB からターゲットまでを HTTPS のターゲットグループで暗号化",
+  "q": "ある EC サイトは、インターネット向けの Application Load Balancer の HTTPS リスナーで通信を受け、Amazon EC2 の Web サーバーへ HTTP で転送しています。カード業界の基準への対応で、ALB からターゲットまでの区間も暗号化することになりました。AWS WAF のルールで要求の中身を検査しているため、ALB での TLS の終端はやめられません。Web サーバーには自己署名の証明書を入れる予定です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB を Network Load Balancer の TCP リスナーに置き換え、TLS を終端せずに Web サーバーまで暗号化したまま通信を通します。",
+   "プロトコルが HTTPS のターゲットグループを新しく作成し、Web サーバーに自己署名の証明書を入れて、リスナーの転送先を切り替えます。",
+   "既存のターゲットグループのヘルスチェックのプロトコルを HTTPS に変更し、Web サーバーに自己署名の証明書を入れて暗号化します。",
+   "ALB のセキュリティポリシーを TLS 1.2 以上のものに変更し、リスナーで使う暗号スイートを強くして、ターゲットまでの通信を守ります。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) ALB からターゲットまでの区間を暗号化する、(2) ALB での TLS の終端と AWS WAF による検査を続ける、の 2 つです。プロトコルが HTTPS のターゲットグループを使うと、ALB はリスナーで TLS を終端して WAF で検査したあと、ターゲットへ改めて TLS で接続します。ALB はターゲットの証明書を検証しないため、自己署名の証明書でも動きます。ターゲットグループのプロトコルはあとから変えられないので、新しく作って転送先を切り替えます。NLB の TCP リスナーは TLS を終端しないため WAF を関連付けられず (2) に反します。ヘルスチェックだけを HTTPS にしても、通常の要求は HTTP のままです。セキュリティポリシーはクライアントと ALB の間の TLS の設定で、ターゲットとの区間には効きません。仮に WAF での検査が不要なら、NLB の TCP リスナーで暗号化したまま通す方法も選べます。",
+  "why": {
+   "0": {"why": "NLB では TLS を終端して要求の中身を見られず、AWS WAF も関連付けられないため、WAF の検査を続けられません。", "mark": ["TLS を終端せずに Web サーバーまで暗号化したまま通信を通します"]},
+   "2": {"why": "ヘルスチェックの要求だけが HTTPS になり、利用者の要求は HTTP のままターゲットに届きます。", "mark": ["ヘルスチェックのプロトコルを HTTPS に変更し"]},
+   "3": {"why": "セキュリティポリシーはクライアントと ALB の間の TLS に効く設定で、ターゲットまでの区間は HTTP のままです。", "mark": ["ALB のセキュリティポリシーを TLS 1.2 以上のものに変更し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html", "https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html"],
+  "x": {
+   "axis": "WAF の検査を残したままターゲットまで暗号化できるか",
+   "reqs": ["ターゲット暗号", "WAF の検査"],
+   "choices": [
+    {"label": "NLB で素通し", "cells": ["暗号化される", "できない"], "ok": [true, false],
+     "nodes": [{"id": "cli", "svc": null, "label": "利用者"}, {"id": "lb", "svc": "nlb", "label": "NLB"}, {"id": "waf", "svc": "waf", "label": "AWS WAF"}, {"id": "weba", "svc": "ec2", "label": "Web サーバーA"}, {"id": "webb", "svc": "ec2", "label": "Web サーバーB"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "TLS", "style": "solid"}, {"from": "lb", "to": "weba", "label": "TLS 素通し", "style": "solid"}, {"from": "lb", "to": "webb", "label": "TLS 素通し", "style": "solid"}, {"from": "waf", "to": "lb", "label": "関連付け", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "NLB には付けられない"}], "cross": ["waf>lb"]},
+    {"label": "HTTPS の TG", "cells": ["TLS で再接続", "続けられる"], "ok": [true, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "利用者"}, {"id": "lb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "AWS WAF"}, {"id": "weba", "svc": "ec2", "label": "Web サーバーA"}, {"id": "webb", "svc": "ec2", "label": "Web サーバーB"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "HTTPS", "style": "solid"}, {"from": "waf", "to": "lb", "label": "検査", "style": "solid"}, {"from": "lb", "to": "weba", "label": "HTTPS", "style": "solid"}, {"from": "lb", "to": "webb", "label": "HTTPS", "style": "solid"}],
+     "callouts": [{"at": "lb", "tone": "ok", "text": "終端して再暗号化"}], "cross": []},
+    {"label": "ヘルスチェックのみ", "cells": ["要求は HTTP", "続けられる"], "ok": [false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "利用者"}, {"id": "lb", "svc": "alb", "label": "ALB"}, {"id": "weba", "svc": "ec2", "label": "Web サーバーA"}, {"id": "webb", "svc": "ec2", "label": "Web サーバーB"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "HTTPS", "style": "solid"}, {"from": "lb", "to": "weba", "label": "HTTP", "style": "dashed"}, {"from": "lb", "to": "webb", "label": "確認だけ", "style": "solid"}],
+     "callouts": [{"at": "weba", "tone": "ng", "text": "要求は平文のまま"}], "cross": []},
+    {"label": "ポリシーを強化", "cells": ["HTTP のまま", "続けられる"], "ok": [false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "利用者"}, {"id": "lb", "svc": "alb", "label": "ALB"}, {"id": "weba", "svc": "ec2", "label": "Web サーバーA"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "TLS 1.2+", "style": "solid"}, {"from": "lb", "to": "weba", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "lb", "tone": "ng", "text": "前段の TLS だけ強化"}], "cross": []}
+   ],
+   "review": ["ALB はターゲットの証明書をどこまで確かめるのでしょうか?", "「ALB での TLS の終端はやめられません」は、どのロードバランサーを候補から外すでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ALB を NLB の TCP リスナーに置き換え、利用者の TLS をそのまま Web サーバーまで通して、サーバーで終端する構成です。", "TCP リスナーでの TLS の素通しは、ロードバランサーで復号させずに、アプリケーションのサーバーだけで TLS を終端したいときに使います。", "NLB は TCP のまま通すため要求の中身を見られず、AWS WAF も NLB には関連付けられません。「AWS WAF のルールで要求の中身を検査している」運用を続けられません。", "HTTPS のターゲットグループなら、ALB で終端して WAF で検査したあと、ターゲットへ TLS で接続し直せます。"],
+    "2": ["既存のターゲットグループのヘルスチェックだけを HTTPS にし、Web サーバーに自己署名の証明書を入れる構成です。", "ヘルスチェックのプロトコルの設定は、ターゲットの正常性を、実際の要求と同じ経路や別のポートで確かめたいときに使います。", "HTTPS になるのは ALB からの確認の要求だけで、利用者の要求はターゲットグループのプロトコルである HTTP のまま転送されます。ALB からターゲットまでの区間は暗号化されません。", "ターゲットグループ自体のプロトコルを HTTPS にすれば、利用者の要求もターゲットまで TLS で送られます。"],
+    "3": ["ALB のリスナーのセキュリティポリシーを TLS 1.2 以上に変え、使う暗号スイートを強くする構成です。", "セキュリティポリシーは、古い TLS のバージョンや弱い暗号スイートを、クライアントとの接続で使わせないようにしたいときに使います。", "ポリシーが効くのはクライアントと ALB の間のハンドシェイクです。ALB からターゲットへの転送は HTTP のままで、「ALB からターゲットまでの区間も暗号化」を満たしません。", "HTTPS のターゲットグループに切り替えると、ターゲットまでの区間そのものが TLS で暗号化されます。"]
+   }
+  }
+ },
+ "SCS-C03-S229": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "NLB の TLS リスナーで ACM 証明書を使い TLS を終端する",
+  "q": "ある証券会社は、独自の TCP プロトコルで動く取引システムを Network Load Balancer の TCP リスナーで公開し、TLS は各 Amazon EC2 インスタンスで動く終端用のプロキシで処理しています。インスタンスごとに証明書を配置して更新しているため、期限切れによる障害が昨年 2 回起きました。プロトコルが HTTP ではないため、Application Load Balancer は使えません。証明書の管理を AWS に任せ、クライアントとの通信の暗号化は維持したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "NLB を Application Load Balancer に置き換え、HTTPS リスナーに ACM の証明書を設定して、ターゲットへ HTTP で転送します。",
+   "各インスタンスの証明書の期限を確かめるスクリプトを cron で毎日動かし、期限が近いものを担当者に知らせて手作業で更新します。",
+   "NLB に TLS リスナーを追加して ACM の証明書を設定し、TLS を NLB で終端して、ターゲットグループへは TCP で転送します。",
+   "NLB の TCP リスナーのまま ELBSecurityPolicy-TLS13-1-2-2021-06 のセキュリティポリシーを設定し、証明書の管理を任せます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) クライアントとの通信の暗号化を維持する、(2) 証明書の管理を AWS に任せる、(3) HTTP ではない独自の TCP プロトコルを扱う、の 3 つです。NLB の TLS リスナーは TCP の上の TLS を NLB で終端でき、ACM の証明書を設定すれば更新も ACM が行います。ターゲットへは TCP で転送するため、各インスタンスの終端用のプロキシと証明書は不要になります。ALB は HTTP と HTTPS のリスナーしか持たず (3) に反します。cron による期限の確認は検知を早めるだけで、更新は手作業のままで (2) を満たしません。セキュリティポリシーは TLS リスナーで使う設定で、TCP リスナーに証明書の管理を任せる機能はありません。仮に規制でターゲットまでの区間も暗号化する必要があるなら、ターゲットグループのプロトコルも TLS にします。",
+  "why": {
+   "0": {"why": "ALB は HTTP と HTTPS のリスナーだけを持つため、HTTP ではない独自の TCP プロトコルを扱えません。", "mark": ["NLB を Application Load Balancer に置き換え"]},
+   "1": {"why": "期限の通知を早めるだけで、各インスタンスの証明書の更新は手作業のまま残ります。", "mark": ["期限が近いものを担当者に知らせて手作業で更新します"]},
+   "3": {"why": "セキュリティポリシーは TLS リスナーの暗号の設定で、TCP リスナーのままでは証明書は設定されません。", "mark": ["NLB の TCP リスナーのまま"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/network/create-tls-listener.html"],
+  "x": {
+   "axis": "独自の TCP を扱いつつ証明書の管理を任せられるか",
+   "reqs": ["独自 TCP", "管理を任せる", "暗号化維持"],
+   "choices": [
+    {"label": "ALB に置き換え", "cells": ["扱えない", "ACM が更新", "HTTPS"], "ok": [false, true, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引端末"}, {"id": "lb", "svc": "alb", "label": "ALB"}, {"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "apa", "svc": "ec2", "label": "取引サーバーA"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "独自 TCP", "style": "dashed"}, {"from": "acm", "to": "lb", "label": "証明書", "style": "solid"}, {"from": "lb", "to": "apa", "label": "HTTP", "style": "solid"}],
+     "callouts": [{"at": "lb", "tone": "ng", "text": "HTTP 以外は扱えない"}], "cross": ["cli>lb"]},
+    {"label": "cron で期限確認", "cells": ["扱える", "手作業", "維持"], "ok": [true, false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引端末"}, {"id": "lb", "svc": "nlb", "label": "NLB(TCP)"}, {"id": "apa", "svc": "ec2", "label": "取引サーバーA"}, {"id": "apb", "svc": "ec2", "label": "取引サーバーB"}, {"id": "ops", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "TLS", "style": "solid"}, {"from": "lb", "to": "apa", "label": "TLS", "style": "solid"}, {"from": "lb", "to": "apb", "label": "TLS", "style": "solid"}, {"from": "ops", "to": "apa", "label": "手で更新", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "更新は手作業のまま"}], "cross": []},
+    {"label": "NLB の TLS リスナー", "cells": ["扱える", "ACM が更新", "NLB で終端"], "ok": [true, true, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引端末"}, {"id": "lb", "svc": "nlb", "label": "NLB(TLS)"}, {"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "apa", "svc": "ec2", "label": "取引サーバーA"}, {"id": "apb", "svc": "ec2", "label": "取引サーバーB"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "TLS", "style": "solid"}, {"from": "acm", "to": "lb", "label": "証明書", "style": "solid"}, {"from": "lb", "to": "apa", "label": "TCP", "style": "solid"}, {"from": "lb", "to": "apb", "label": "TCP", "style": "solid"}],
+     "callouts": [{"at": "acm", "tone": "ok", "text": "更新は ACM が行う"}], "cross": []},
+    {"label": "TCP のままポリシー", "cells": ["扱える", "証明書なし", "維持"], "ok": [true, false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引端末"}, {"id": "lb", "svc": "nlb", "label": "NLB(TCP)"}, {"id": "apa", "svc": "ec2", "label": "取引サーバーA"}],
+     "edges": [{"from": "cli", "to": "lb", "label": "TLS", "style": "solid"}, {"from": "lb", "to": "apa", "label": "TLS", "style": "solid"}],
+     "callouts": [{"at": "lb", "tone": "ng", "text": "TCP では効かない"}], "cross": []}
+   ],
+   "review": ["NLB のリスナーで TLS を終端すると、インスタンスの証明書はどうなるでしょうか?", "「プロトコルが HTTP ではない」は、どのロードバランサーを候補から外すでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["NLB を ALB に置き換え、HTTPS リスナーに ACM の証明書を設定して、ターゲットへは HTTP で転送する構成です。", "ALB は、HTTP や HTTPS のアプリケーションで、パスやホスト名による振り分けや AWS WAF の検査を行いたいときに使います。", "ALB のリスナーは HTTP と HTTPS だけで、独自の TCP プロトコルは扱えません。問題文でも「Application Load Balancer は使えません」とされています。", "NLB の TLS リスナーなら、TCP のまま TLS だけを NLB で終端でき、証明書も ACM に任せられます。"],
+    "1": ["各インスタンスで証明書の期限を毎日確かめるスクリプトを動かし、期限の近いものを担当者に知らせる構成です。", "期限の監視は、ACM で管理できない場所にどうしても証明書を置く場合に、更新漏れを早く見つけたいときに使います。", "通知が早くなるだけで、各インスタンスへの証明書の配置と更新は担当者の手作業のままです。「証明書の管理を AWS に任せ」たいという要件を満たしません。", "NLB の TLS リスナーに ACM の証明書を設定すれば、更新は ACM が行い、インスタンス側の証明書もなくなります。"],
+    "3": ["NLB の TCP リスナーをそのままにして、TLS 1.3 に対応したセキュリティポリシーを設定しようとする構成です。", "セキュリティポリシーは、TLS リスナーでクライアントと交渉する TLS のバージョンと暗号スイートを決めたいときに使います。", "TCP リスナーは TLS を終端しないため、セキュリティポリシーも証明書も設定されません。インスタンスの証明書の管理は今と変わらず残ります。", "TLS リスナーを使えば、セキュリティポリシーと ACM の証明書の両方を NLB に設定して TLS を終端できます。"]
+   }
+  }
+ }
+}
