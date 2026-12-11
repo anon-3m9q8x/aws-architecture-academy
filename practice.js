@@ -1,4 +1,4 @@
-import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209exp";
+import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
 import { questions, DIFFICULTY } from "./data/questions.js?v=20261211audit";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
@@ -9,6 +9,7 @@ import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from
 import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261209";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261211audit";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
+import { judgePass, pct as judgePct } from "./pass-judgment.js?v=20261211";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261210b";
@@ -2668,7 +2669,41 @@ function renderValidationExport(box,history) {
   });
   panel.append(download,message);box.append(panel);
 }
+
+/* ---------- 合格判定(全資格・サイト内の根拠に基づく推定) ---------- */
+let pjCode = "";
+function renderPassJudgment() {
+  const box = $("pass-judgment");
+  if (!box) return;
+  box.replaceChildren();
+  const codes = EXAMS.map((e) => e.code).filter((c) => examQs.get(c)?.length);
+  if (!codes.length) return;
+  const cert = $("quiz-cert")?.value;
+  if (!codes.includes(pjCode)) pjCode = codes.includes(cert) ? cert : (goalsWithQs().find((c) => codes.includes(c)) || codes[0]);
+  const ex = examByCode.get(pjCode);
+  const qs = (examQs.get(pjCode) || []).filter((q) => !isSvc(q) && !isExpert(q) && !isComposite(q));
+  const mocks = readinessRecord().history.filter((r) => r.exam === pjCode && r.type === "dedicated-first" && !r.priorRelated && Array.isArray(r.domains));
+  const j = judgePass({ exam: ex, questions: qs, attempts, mocks, mockAvailable: readinessCodes.includes(pjCode) });
+  box.append(el("p", "eyebrow orange", "PASS CHECK · 全資格"), el("h2", "", "合格判定"));
+  const label = el("label", "", "対象資格");
+  const select = el("select"); select.setAttribute("aria-label", "合格判定の資格");
+  for (const c of codes) { const o = el("option", "", c + " · " + examByCode.get(c).name); o.value = c; select.append(o); }
+  select.value = pjCode; select.addEventListener("change", () => { pjCode = select.value; renderPassJudgment(); });
+  label.append(select); box.append(label);
+  const card = el("div", "rd-card pj-card pj-" + j.verdict);
+  card.append(el("h3", "", j.label + (j.verdict === "hold" ? "" : " · 判定の確からしさ " + j.confidence)));
+  if (j.estimate !== null) card.append(el("p", "", "推定正答率 " + judgePct(j.estimate) + "(95% の下限 " + judgePct(j.interval.lower) + "〜上限 " + judgePct(j.interval.upper) + ")/ 目標 " + judgePct(j.target)));
+  card.append(el("p", "muted", "初見の回答 " + j.first[0] + "/" + j.first[1] + " 問 · 初回本番形式 " + j.mockForms + " 回(" + j.mockTotal[0] + "/" + j.mockTotal[1] + " 問)· 出題範囲の消化 " + judgePct(j.coverage) + (j.retention === null ? "" : " · 直近 30 日の定着 " + judgePct(j.retention))));
+  const rows = el("ul", "rd-domain");
+  for (const d of j.domains) rows.append(el("li", "", d.name + "(配点 " + d.weight + "%):" + (d.estimate === null ? "未回答" : judgePct(d.estimate) + " · 消化 " + judgePct(d.coverage)) + (d.estimate !== null && d.estimate < j.target - 0.08 ? " · 要復習" : "")));
+  card.append(rows);
+  const why = el("ul", "pj-reasons"); for (const r of j.reasons) why.append(el("li", "", r)); card.append(el("p", "", "判定の理由"), why);
+  if (j.actions.length) { const next = el("ul", "pj-actions"); for (const a of j.actions) next.append(el("li", "", a)); card.append(el("p", "", "次にやること"), next); }
+  box.append(card);
+  box.append(el("p", "score-note", "各問の最初の回答(覚えた答えではない初見の力)と専用模試の初回成績を、試験ガイドの配点比率で重み付けして推定します。合格圏は、推定の下限が目標を上回り、目標を大きく下回る分野がなく、出題範囲の消化と定着も十分なときだけ表示します。目標は AWS の合格スコア(700/720/750)より余裕を持たせたサイトの基準で、尺度スコアへの換算ではありません。"));
+}
 function renderReadiness() {
+  renderPassJudgment();
   const box = $("readiness-panel");
   if (!box) return;
   box.replaceChildren();
