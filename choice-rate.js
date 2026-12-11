@@ -15,7 +15,7 @@ const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 function load(qid) {
   const code = codeOf(qid);
   if (!/^[A-Z]{3}-C\d\d$/.test(code)) return Promise.resolve({});
-  if (!cache.has(code)) cache.set(code, fetch(`data/badness/${code}.json?v=20261118`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  if (!cache.has(code)) cache.set(code, fetch(`data/badness/${code}.json?v=20261211audit`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
   return cache.get(code);
 }
 const el = (tag, cls, text) => {
@@ -47,9 +47,12 @@ export function rateSummary(q) {
   load(q.id).then((d) => {
     const m = d[q.id];
     if (!m) return;
-    p.append(el("b", "", "選んだらまずい度"));
+    const wrong = q.choices.flatMap((choice, i) => choice.correct ? [] : [i]);
+    const ratings = wrong.flatMap((i) => m[i] ? [m[i]] : []);
+    if (!ratings.length) return;
+    p.append(el("b", "", ratings.length === wrong.length ? "選んだらまずい度" : "評価のある選択肢のまずい度"));
     [3, 2, 1].forEach((lv) => {
-      const n = Object.values(m).filter((v) => v[0] === lv).length;
+      const n = ratings.filter(([level]) => level === lv).length;
       if (n) p.append(document.createTextNode(" "), badge(lv), document.createTextNode(` ${n}`));
     });
     p.append(el("small", "", "　危険 ＞ 不適切 ＞ 惜しい の順に、本番で選ぶと困る選択肢です。"));

@@ -1,8 +1,8 @@
 // V4 keeps old forms intact as history, then replaces one related multi-response
 // per domain per form with an individually authored case. Never call related
 // combinations independent or mark empirical difficulty from labels.
-import {dedicatedSets as v3Sets,dedicatedQuestions as v3Questions,legacyQuestions as v3Legacy,scenarioCount,decisionCount,isDedicated,mockSetStatus as oldStatus} from "./dedicated-mocks-v3.js";
-import {newCases} from "./mock/standalone-v4.js";
+import {dedicatedSets as v3Sets,dedicatedQuestions as v3Questions,legacyQuestions as v3Legacy,scenarioCount,decisionCount,isDedicated,mockSetStatus as oldStatus} from "./dedicated-mocks-v3.js?v=20261211audit";
+import {newCases} from "./mock/standalone-v4.js?v=20261211audit";
 import {examByCode} from "./exams.js";
 export {scenarioCount,decisionCount,isDedicated};
 export const MOCK_VERSION=4;

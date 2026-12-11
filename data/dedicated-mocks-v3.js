@@ -3,7 +3,7 @@ import {EXTRA} from "./mock/scenarios-v2.js";
 import {CONTRASTS} from "./mock/contrasts.js";
 import {extraEvidence} from "./mock/case-evidence-extra.js";
 import {evidenceCases} from "./mock/case-evidence.js";
-import {standaloneCases} from "./mock/standalone-v3.js";
+import {standaloneCases} from "./mock/standalone-v3.js?v=20261211audit";
 import {ordering} from "./mock/ordering.js";
 import {dedicatedQuestions as v1Questions} from "./dedicated-mocks-legacy.js";
 import {dedicatedQuestions as v2Questions} from "./dedicated-mocks-v2.js";

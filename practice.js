@@ -1,13 +1,13 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261209exp";
 import { store } from "./storage.js";
-import { questions, DIFFICULTY } from "./data/questions.js?v=20261209review2";
-import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261208v4";
-import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261209exp";
+import { questions, DIFFICULTY } from "./data/questions.js?v=20261211audit";
+import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
+import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
-import {specialistQuestions} from "./data/mock/specialist-cases.js?v=20261209exp";
+import {specialistQuestions} from "./data/mock/specialist-cases.js?v=20261211audit";
 import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from "./data/mock/audit.js?v=20261209exp";
 import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261209";
-import { reservedQuestions } from "./data/readiness-cases.js?v=20261209review2";
+import { reservedQuestions } from "./data/readiness-cases.js?v=20261211audit";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
@@ -104,11 +104,11 @@ function contentMeta(q) {
   box.append(rep);
   return box;
 }
-import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261206a";
+import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261211audit";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
-import { fillQx } from "./qx.js?v=20261210b";
+import { fillQx } from "./qx.js?v=20261211audit";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)

@@ -86,6 +86,23 @@ for (const b of BANK) for (const r of b.q) {
   const [id, , , , , prompt, options, answer, explanation, , , source] = r;
   check({ exam: b.code, id, prompt, options, answer, explanation, source: b.sources?.[id] ?? source });
 }
+// まずい度は任意。評価がある場合は現行の不正解に対応すること。
+for (const b of BANK) {
+  const file = path.join(root, "data/badness", b.code + ".json");
+  if (!fs.existsSync(file)) continue;
+  const ratings = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const [id, , , , , , options, answer] of b.q) {
+    for (const [key, rating] of Object.entries(ratings[id] || {})) {
+      const index = Number(key);
+      if (!Number.isInteger(index) || String(index) !== key || index < 0 || index >= options.length || answer.includes(index)) {
+        error(b.code, id, "rating-option-mismatch", `評価の選択肢 ${key} が現行の不正解に対応していません`);
+      }
+      if (!Array.isArray(rating) || ![1, 2, 3].includes(rating[0]) || typeof rating[1] !== "string" || !rating[1].trim()) {
+        error(b.code, id, "invalid-option-rating", `選択肢 ${key} の評価には段階と理由が必要です`);
+      }
+    }
+  }
+}
 // 2) サービス知識問題
 const svc = (await imp("data/bank/SERVICE.js")).default;
 for (const r of svc.q) {
