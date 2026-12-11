@@ -1479,6 +1479,13 @@ function feedback(q) {
     c.append(el("b", "", "論点"), document.createTextNode(q.concept), el("span", "muted", ` · ${q.topic}`));
     box.append(c);
   }
+  // 正解したときは、根拠と解説を閉じた状態で置く(「解説を見る」で開いて確認できる)。不正解のときは開いたまま表示する
+  let body = box;
+  if (s.correct) {
+    body = el("details", "fb-collapse");
+    body.append(el("summary", "fb-collapse-h", "解説を見る(正解したので閉じています)"));
+    box.append(body);
+  }
   // 根拠ライン: 問題文のどこから正解が導けるか
   const exS = sentencesOf(q.explanation || "");
   if (q.lines?.length) {
@@ -1501,7 +1508,7 @@ function feedback(q) {
       ol.append(li);
     });
     card.append(ol);
-    box.append(card);
+    body.append(card);
   }
   // 解説(サービス名は図鑑へのリンク)
   const exp = el("div", "explanations");
@@ -1558,7 +1565,7 @@ function feedback(q) {
   });
   exp.append(qxEnd);
   if (!isSvc(q)) fillQx(q, { top: qxTop, slots: qxSlots, end: qxEnd, order, labels: L, sel: s.sel });
-  box.append(exp);
+  body.append(exp);
   // 問題に登場したサービス → 図鑑
   const rel = servicesIn(q.prompt, ...q.choices.map((c) => c.text), q.explanation || "");
   if (q.service && !rel.includes(q.service)) rel.unshift(q.service);
