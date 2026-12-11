@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S082": {
+  "tier": "standard", "lv": 2, "d": 2, "t": "インシデント対応計画の策定とテスト",
+  "c": "AWS FIS の停止条件で演習を自動的に中止する",
+  "q": "ある EC サイト運営企業のセキュリティチームは、侵害が疑われる Amazon EC2 インスタンスを終了したときに、Auto Scaling グループが代替のインスタンスを起動して業務が続くかを、本番環境の演習で確かめる計画を立てています。演習では、タグで指定したインスタンスを数台終了します。ALB の 5xx エラー率があらかじめ決めた値を超えた場合は、演習をその場で自動的に中止する必要があります。演習の手順は、次回以降も同じ内容で再利用できる形で残したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS Resilience Hub にアプリケーションを登録し、Auto Scaling グループの耐障害性を評価して、表示された RTO と RPO の推奨事項を演習の結果として記録します。",
+   "Lambda 関数でタグの付いたインスタンスを終了するコードを書き、EventBridge のスケジュールで起動して、担当者が ALB のメトリクスを見ながら手動で演習を止めます。",
+   "AWS FIS の実験テンプレートでタグを指定したインスタンスの終了アクションを定義し、5xx エラー率の CloudWatch アラームを停止条件に設定して実験を開始します。",
+   "AWS FIS の実験テンプレートでタグを指定したインスタンスの終了アクションを定義し、5xx エラー率の CloudWatch アラームを SNS で担当者に通知して実験を開始します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) タグで指定したインスタンスを終了して代替の起動を確かめる、(2) 5xx エラー率が閾値を超えたら演習を自動で中止する、(3) 手順を再利用できる形で残す、の 3 つです。AWS FIS の実験テンプレートは、対象(タグ)とアクション(インスタンスの終了)を定義して何度でも実行でき、CloudWatch アラームを停止条件に指定すると、アラームが ALARM 状態になった時点で実験を自動的に止めます。同じテンプレートでもアラームを SNS の通知に使うだけでは、担当者が気付いて止めるまで演習が続き (2) を満たしません。Lambda 関数とスケジュールでも終了はできますが、中止が手作業で、手順もコードの保守になります。Resilience Hub は耐障害性を評価して推奨を示すサービスで、インスタンスを実際に終了する演習は行いません。仮に自動中止の条件がなく、担当者の判断で止めればよいなら、通知だけの構成でも演習の目的は果たせます。",
+  "why": {
+   "0": {"why": "Resilience Hub は耐障害性の評価と推奨を示すだけで、インスタンスを実際に終了する演習は行いません。", "mark": ["表示された RTO と RPO の推奨事項を演習の結果として記録します"]},
+   "1": {"why": "終了はできますが、中止が担当者の手作業で、エラー率による自動中止の要件を満たしません。", "mark": ["担当者が ALB のメトリクスを見ながら手動で演習を止めます"]},
+   "3": {"why": "アラームを通知に使うだけでは実験は止まらず、担当者が対応するまで演習が続きます。", "mark": ["CloudWatch アラームを SNS で担当者に通知して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html", "https://docs.aws.amazon.com/fis/latest/userguide/experiment-templates.html"],
+  "x": {
+   "axis": "演習をエラー率の条件で自動的に中止できるか",
+   "reqs": ["実際に終了", "自動中止", "再利用"],
+   "choices": [
+    {"label": "Resilience Hub 評価", "cells": ["終了しない", "対象外", "評価のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "rh", "svc": "resiliencehub", "label": "耐障害性評価"}, {"id": "asg", "svc": "asg", "label": "Auto Scaling"}],
+     "edges": [{"from": "rh", "to": "asg", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "rh", "tone": "ng", "text": "実際の終了はしない"}], "cross": []},
+    {"label": "Lambda で終了", "cells": ["可能", "手動で止める", "コードを保守"], "ok": [true, false, false],
+     "nodes": [{"id": "eb", "svc": "eventbridge", "label": "スケジュール"}, {"id": "fn", "svc": "lambda", "label": "終了関数"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}, {"id": "op", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "eb", "to": "fn", "label": "起動", "style": "solid"}, {"from": "fn", "to": "ec2a", "label": "終了", "style": "solid"}, {"from": "fn", "to": "ec2b", "label": "終了", "style": "solid"}, {"from": "op", "to": "fn", "label": "手動停止", "style": "dashed"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "中止が手作業"}], "cross": []},
+    {"label": "FIS と停止条件", "cells": ["タグで終了", "アラームで停止", "テンプレート"], "ok": [true, true, true],
+     "nodes": [{"id": "fis", "svc": "fis", "label": "FIS 実験"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "cw", "svc": "cloudwatch", "label": "5xx アラーム"}],
+     "edges": [{"from": "fis", "to": "ec2a", "label": "終了", "style": "solid"}, {"from": "fis", "to": "ec2b", "label": "終了", "style": "solid"}, {"from": "alb", "to": "cw", "label": "5xx 率", "style": "solid"}, {"from": "cw", "to": "fis", "label": "停止条件", "style": "solid"}],
+     "callouts": [{"at": "cw", "tone": "ok", "text": "閾値超過で自動停止"}], "cross": []},
+    {"label": "FIS と通知だけ", "cells": ["タグで終了", "止まらない", "テンプレート"], "ok": [true, false, true],
+     "nodes": [{"id": "fis", "svc": "fis", "label": "FIS 実験"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "cw", "svc": "cloudwatch", "label": "5xx アラーム"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "op", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "fis", "to": "ec2a", "label": "終了", "style": "solid"}, {"from": "cw", "to": "sns", "label": "通知", "style": "solid"}, {"from": "sns", "to": "op", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "通知しても実験は続く"}], "cross": []}
+   ],
+   "review": ["「その場で自動的に中止」を実現する設定はどこにありますか?", "アラームを通知に使うことと、停止条件に使うことの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Resilience Hub にアプリケーションを登録し、耐障害性の評価結果と RTO・RPO の推奨事項を演習の記録にする構成です。", "Resilience Hub は、アプリケーションの構成が目標の RTO と RPO を満たせるかを評価し、改善の推奨を得るときに使います。", "本問ではタグで指定したインスタンスを実際に終了し、Auto Scaling グループが代替を起動するかを確かめることが求められています。評価だけでは実際の動きを確かめられず、自動中止の仕組みもありません。", "FIS の実験はインスタンスを実際に終了し、停止条件のアラームで危険なときに実験を止めます。"],
+    "1": ["Lambda 関数でタグの付いたインスタンスを終了し、担当者が ALB のメトリクスを見て演習を止める構成です。", "Lambda 関数とスケジュールは、決まった時刻に定型の処理を動かす小さな自動化に使います。", "本問では 5xx エラー率が決めた値を超えたら演習を「その場で自動的に中止」する必要があります。担当者がグラフを見て止める方式では、気付くまでの間も障害が続きます。終了の処理もコードで保守することになります。", "FIS なら停止条件にアラームを指定するだけで中止が自動になり、手順は実験テンプレートとして残ります。"],
+    "3": ["FIS の実験テンプレートでインスタンスを終了し、5xx エラー率のアラームを SNS で担当者に知らせる構成です。", "アラームと SNS の通知は、異常を人に知らせて判断してもらうときに使います。", "本問の要件は演習を「自動的に中止」することです。アラームが通知に使われているだけでは FIS の実験は止まらず、担当者が実験を停止するまで終了の操作が続く可能性があります。", "同じアラームを実験テンプレートの停止条件に指定すれば、ALARM 状態になった時点で FIS が実験を止めます。"]
+   }
+  }
+ },
+ "SCS-C03-S083": {
+  "tier": "standard", "lv": 2, "d": 2, "t": "インシデント対応計画の策定とテスト",
+  "c": "Detective のプロファイルでロールの挙動を時系列で調べる",
+  "q": "ある保険会社のセキュリティチームは、Amazon GuardDuty から、ある IAM ロールが普段と異なる国の IP アドレスから API を呼び出したという検出結果を受け取りました。組織では Amazon Detective と AWS Security Hub CSPM を半年前から有効にしています。チームは、このロールが過去数週間にどの IP アドレスからどの程度 API を呼び出していたかを、検出結果と結び付けて時系列で確認したいと考えています。調査のためのクエリやログ基盤を新たに作る時間はありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Security Hub CSPM の検出結果の画面でこのロールに関する検出結果を絞り込み、関連するコントロールの合否と重要度の推移を確認して、呼び出し元を特定します。",
+   "GuardDuty の検出結果から Detective のプロファイルに移り、このロールの API 呼び出しの量と送信元 IP アドレスを時系列で確認して、普段の挙動と比べます。",
+   "CloudTrail のログを保存した S3 バケットに Athena のテーブルを作成し、このロールの呼び出しを抽出するクエリを書いて、結果を時系列に並べて確認します。",
+   "Amazon Inspector でこのロールを使う EC2 インスタンスをスキャンし、検出された脆弱性と到達可能なネットワーク経路を確認して、侵入の経路を特定します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) ロールの API 呼び出しを IP アドレスごとに時系列で見る、(2) GuardDuty の検出結果と結び付ける、(3) クエリやログ基盤を新たに作らない、の 3 つです。Detective は CloudTrail の管理イベントや VPC フローログ、GuardDuty の検出結果を自動で取り込み、ロールや IP アドレスごとのプロファイルとして時系列で表示します。検出結果からプロファイルへ移れ、(1)〜(3) を満たします。Athena でも同じ情報は取り出せますが、テーブルとクエリを作る必要があり (3) に反します。Security Hub CSPM は検出結果とコントロールの状態を集約する画面で、ロールの呼び出しの履歴は見られません。Inspector は脆弱性のスキャンで、呼び出し元は分かりません。仮に Detective を有効にしておらず、CloudTrail のログだけがあるなら、Athena のクエリで調べることになります。",
+  "why": {
+   "0": {"why": "Security Hub CSPM は検出結果とコントロールの合否を集約するもので、ロールの API 呼び出しの履歴は表示しません。", "mark": ["関連するコントロールの合否と重要度の推移を確認して"]},
+   "2": {"why": "情報は取り出せますが、テーブルとクエリを新たに作る必要があり、その時間がないという条件に反します。", "mark": ["Athena のテーブルを作成し、このロールの呼び出しを抽出するクエリを書いて"]},
+   "3": {"why": "Inspector は脆弱性と到達可能な経路を調べるもので、ロールの API の呼び出し元や量は分かりません。", "mark": ["Amazon Inspector でこのロールを使う EC2 インスタンスをスキャンし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/detective/latest/userguide/what-is-detective.html", "https://docs.aws.amazon.com/detective/latest/userguide/profiles-using.html"],
+  "x": {
+   "axis": "準備なしでロールの挙動を時系列で追えるか",
+   "reqs": ["呼び出し履歴", "検出結果と連携", "準備不要"],
+   "choices": [
+    {"label": "Security Hub 画面", "cells": ["見られない", "集約のみ", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "sh", "svc": "securityhub", "label": "Security Hub"}, {"id": "an", "svc": null, "label": "調査担当"}],
+     "edges": [{"from": "gd", "to": "sh", "label": "検出結果", "style": "solid"}, {"from": "an", "to": "sh", "label": "絞り込み", "style": "dashed"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "呼び出し履歴はない"}], "cross": []},
+    {"label": "Detective で調査", "cells": ["IP 別に時系列", "検出結果から移動", "自動で取り込み"], "ok": [true, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}, {"id": "dt", "svc": "detective", "label": "Detective"}, {"id": "an", "svc": null, "label": "調査担当"}],
+     "edges": [{"from": "gd", "to": "dt", "label": "検出結果", "style": "solid"}, {"from": "ct", "to": "dt", "label": "自動取込", "style": "solid"}, {"from": "an", "to": "dt", "label": "プロファイル", "style": "solid"}],
+     "callouts": [{"at": "dt", "tone": "ok", "text": "ロールの挙動を時系列で"}], "cross": []},
+    {"label": "Athena でクエリ", "cells": ["取り出せる", "手作業で照合", "クエリを作る"], "ok": [true, false, false],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}, {"id": "ath", "svc": "athena", "label": "Athena"}, {"id": "an", "svc": null, "label": "調査担当"}],
+     "edges": [{"from": "ct", "to": "s3", "label": "ログ", "style": "solid"}, {"from": "ath", "to": "s3", "label": "クエリ", "style": "solid"}, {"from": "an", "to": "ath", "label": "SQL 作成", "style": "dashed"}],
+     "callouts": [{"at": "ath", "tone": "ng", "text": "テーブルとクエリが必要"}], "cross": []},
+    {"label": "Inspector スキャン", "cells": ["見られない", "対象外", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "ins", "svc": "inspector", "label": "Inspector"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "ins", "to": "ec2a", "label": "スキャン", "style": "solid"}, {"from": "ins", "to": "ec2b", "label": "スキャン", "style": "solid"}],
+     "callouts": [{"at": "ins", "tone": "ng", "text": "API の呼び出し元は不明"}], "cross": []}
+   ],
+   "review": ["ロールや IP アドレスを単位に挙動を表示するサービスはどれでしょうか?", "「クエリやログ基盤を新たに作る時間はない」に合わない手段はどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Security Hub CSPM の検出結果の画面でロールに関する検出結果を絞り込み、コントロールの合否や重要度の推移を見る構成です。", "Security Hub CSPM は、複数のサービスやアカウントの検出結果を集約し、セキュリティ標準のコントロールで設定を評価するときに使います。", "本問では、ロールが「どの IP アドレスからどの程度 API を呼び出していたか」を時系列で確認する必要があります。Security Hub CSPM は検出結果の一覧で、元になった API 呼び出しの履歴は持っていません。", "Detective は CloudTrail と VPC フローログから行動の履歴を組み立て、ロールごとのプロファイルとして表示します。"],
+    "2": ["CloudTrail のログを保存した S3 バケットに Athena のテーブルを作り、ロールの呼び出しを抽出するクエリで調べる構成です。", "Athena は、S3 に貯めたログを SQL で自由に集計したいときや、長期間のログを横断して調べるときに使います。", "本問では「調査のためのクエリやログ基盤を新たに作る時間はありません」とあります。テーブルの定義とクエリを一から作る必要があり、GuardDuty の検出結果との照合も手作業になります。", "Detective はすでに有効なので、検出結果からロールのプロファイルへ移るだけで、同じ情報をすぐに見られます。"],
+    "3": ["Amazon Inspector でロールを使う EC2 インスタンスをスキャンし、脆弱性と到達可能な経路から侵入の経路を探る構成です。", "Inspector は、EC2 インスタンスやコンテナイメージの脆弱性と、ネットワークから到達できるかを継続的に評価するときに使います。", "本問で知りたいのは、ロールが過去数週間にどの IP アドレスから API を呼び出していたかです。Inspector のスキャン結果には API 呼び出しの履歴が含まれず、送信元や量は分かりません。", "Detective のロールのプロファイルなら、呼び出しの量と送信元 IP アドレスを時系列で確認できます。"]
+   }
+  }
+ },
+ "SCS-C03-S084": {
+  "tier": "standard", "lv": 2, "d": 2, "t": "インシデント対応計画の策定とテスト",
+  "c": "AWS FIS の通信遮断アクションで封じ込めを演習する",
+  "q": "ある物流企業は、侵害が疑われるワークロードのサブネットを通信から切り離す封じ込めの手順を、インシデント対応計画に定めています。セキュリティチームは、サブネットの通信が途絶えたときに監視のアラームが発報し、別のアベイラビリティーゾーンの系統で業務が続くかを、ステージング環境の演習で確かめたいと考えています。演習後の戻し忘れを防ぐため、通信は決めた時間が過ぎたら自動で元に戻す必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "担当者がサブネットのネットワーク ACL にすべてを拒否するルールを追加し、演習の終了時刻になったら、手順書に従ってそのルールを手作業で削除して元に戻します。",
+   "VPC Reachability Analyzer でサブネットのインスタンスから外部への経路を分析し、到達できないと判定される設定を確認して、その結果を演習の記録として残します。",
+   "EventBridge Scheduler で演習の開始時刻に Lambda 関数を起動し、サブネットのルートテーブルの経路を削除して、演習の終了後に担当者が経路を作り直します。",
+   "AWS FIS の実験テンプレートで対象サブネットの通信遮断のアクションを定義し、持続時間を演習の長さに設定して開始し、時間が過ぎたら自動で元に戻します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) サブネットの通信を実際に途絶えさせてアラームと別系統の動きを確かめる、(2) 決めた時間が過ぎたら自動で元に戻す、の 2 つです。AWS FIS の通信遮断のアクション(aws:network:disrupt-connectivity)は、対象のサブネットの通信を指定した持続時間だけ遮断し、時間が過ぎると元の状態に戻します。演習の手順はテンプレートとして残ります。ネットワーク ACL の拒否ルールでも通信は止まりますが、戻すのが手作業で (2) に反します。Lambda 関数でルートテーブルの経路を消す方法も、作り直しが担当者任せで戻し忘れの恐れが残ります。Reachability Analyzer は設定から経路を分析するだけで、通信は止めないため (1) を確かめられません。仮に自動で戻す必要がなく、担当者が立ち会って戻せばよいなら、ネットワーク ACL の手順でも演習はできます。",
+  "why": {
+   "0": {"why": "通信は止まりますが、戻すのが手作業で、時間が過ぎたら自動で元に戻すという要件を満たしません。", "mark": ["そのルールを手作業で削除して元に戻します"]},
+   "1": {"why": "Reachability Analyzer は設定から経路を分析するだけで、実際の通信は止めないため、アラームや別系統の動きを確かめられません。", "mark": ["到達できないと判定される設定を確認して"]},
+   "2": {"why": "遮断は自動でも、経路の作り直しが担当者任せで、自動で元に戻す要件を満たしません。", "mark": ["演習の終了後に担当者が経路を作り直します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/fis/latest/userguide/fis-actions-reference.html", "https://docs.aws.amazon.com/fis/latest/userguide/what-is.html"],
+  "x": {
+   "axis": "通信を実際に止め、時間で自動的に戻せるか",
+   "reqs": ["実際に遮断", "自動で復旧"],
+   "choices": [
+    {"label": "ACL を手作業で変更", "cells": ["止まる", "手作業で戻す"], "ok": [true, false],
+     "nodes": [{"id": "op", "svc": null, "label": "担当者"}, {"id": "acl", "svc": "network-acl", "label": "ネットワーク ACL"}, {"id": "sub", "svc": "subnet", "label": "対象サブネット"}],
+     "edges": [{"from": "op", "to": "acl", "label": "拒否を追加", "style": "solid"}, {"from": "acl", "to": "sub", "label": "遮断", "style": "solid"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "戻し忘れの恐れ"}], "cross": []},
+    {"label": "経路の分析", "cells": ["止まらない", "対象外"], "ok": [false, false],
+     "nodes": [{"id": "ra", "svc": "vpc", "label": "到達性分析"}, {"id": "sub", "svc": "subnet", "label": "対象サブネット"}, {"id": "net", "svc": "internet", "label": "外部"}],
+     "edges": [{"from": "ra", "to": "sub", "label": "設定を分析", "style": "dashed"}, {"from": "sub", "to": "net", "label": "通信は継続", "style": "solid"}],
+     "callouts": [{"at": "ra", "tone": "ng", "text": "通信は止まらない"}], "cross": []},
+    {"label": "Lambda で経路削除", "cells": ["止まる", "手作業で戻す"], "ok": [true, false],
+     "nodes": [{"id": "sch", "svc": "eventbridge", "label": "Scheduler"}, {"id": "fn", "svc": "lambda", "label": "経路削除"}, {"id": "rt", "svc": "route-table", "label": "ルートテーブル"}, {"id": "op", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "sch", "to": "fn", "label": "開始時刻", "style": "solid"}, {"from": "fn", "to": "rt", "label": "経路削除", "style": "solid"}, {"from": "op", "to": "rt", "label": "作り直し", "style": "dashed"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "復旧が担当者任せ"}], "cross": []},
+    {"label": "FIS の通信遮断", "cells": ["持続時間だけ遮断", "時間で自動復旧"], "ok": [true, true],
+     "nodes": [{"id": "fis", "svc": "fis", "label": "FIS 実験"}, {"id": "sub", "svc": "subnet", "label": "対象サブネット"}, {"id": "sub2", "svc": "subnet", "label": "別 AZ の系統"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}],
+     "edges": [{"from": "fis", "to": "sub", "label": "遮断", "style": "solid"}, {"from": "sub", "to": "cw", "label": "異常検知", "style": "solid"}, {"from": "sub2", "to": "cw", "label": "正常", "style": "dashed"}],
+     "callouts": [{"at": "fis", "tone": "ok", "text": "時間が過ぎたら自動で戻る"}], "cross": []}
+   ],
+   "review": ["「決めた時間が過ぎたら自動で元に戻す」を担うのは誰ですか?", "設定を分析することと、実際に通信を止めることの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["担当者がネットワーク ACL にすべてを拒否するルールを追加して通信を止め、終了時刻に手作業で削除する構成です。", "ネットワーク ACL の拒否ルールは、サブネット単位で特定の通信をすぐに遮断したいときの防御として使います。", "本問では「演習後の戻し忘れを防ぐため、通信は決めた時間が過ぎたら自動で元に戻す」必要があります。ルールの削除を手順書に頼る方式では、担当者が忘れたり遅れたりするとステージング環境の通信が止まったままになります。", "FIS の通信遮断のアクションは持続時間を指定でき、時間が過ぎると FIS が自動で元の状態に戻します。"],
+    "1": ["VPC Reachability Analyzer でサブネットから外部への経路を分析し、到達できないと判定される設定を記録する構成です。", "Reachability Analyzer は、ルートテーブルやセキュリティグループの設定から、2 点間の通信が到達できるかを机上で確かめるときに使います。", "本問の演習の目的は、通信が途絶えたときに「監視のアラームが発報し、別のアベイラビリティーゾーンの系統で業務が続くか」を確かめることです。分析では実際の通信が止まらないため、アラームも系統の切り替わりも起きません。", "FIS は対象のサブネットの通信を実際に遮断するため、アラームと別系統の動きをそのまま確かめられます。"],
+    "2": ["EventBridge Scheduler で Lambda 関数を起動してルートテーブルの経路を削除し、演習後に担当者が経路を作り直す構成です。", "Scheduler と Lambda 関数は、決まった時刻にリソースの設定を変える定型の作業を自動化するときに使います。", "遮断は自動でも、元に戻すのは担当者の作業で、「決めた時間が過ぎたら自動で元に戻す」要件を満たしません。経路を作り直す内容を誤ると、演習後も通信が戻らない恐れもあります。", "FIS の通信遮断のアクションなら、遮断と復旧の両方を FIS が持続時間に沿って行います。"]
+   }
+  }
+ },
+ "SCS-C03-S085": {
+  "tier": "standard", "lv": 2, "d": 2, "t": "インシデント対応計画の策定とテスト",
+  "c": "StackSets の自動デプロイで調査用ロールを新しいアカウントにも用意する",
+  "q": "ある企業は、AWS Organizations で約 120 のアカウントを運用しており、毎月数アカウントずつ増えています。インシデント対応計画の見直しで、新しく作られたアカウントにはセキュリティアカウントから引き受けられる調査用の IAM ロールが無く、初動が遅れることが分かりました。調査用ロールは全アカウントに同じ内容で用意し、今後追加されるアカウントにも人手を介さずに作られる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CloudFormation StackSets をサービスマネージド型のアクセス許可で作成し、組織単位を対象に自動デプロイを有効にして、調査用ロールを全アカウントへ配布します。",
+   "管理アカウントで SCP を作成し、調査に必要な読み取りの権限を許可するステートメントを書いて、組織のルートにアタッチして全アカウントへ権限を与えます。",
+   "セキュリティアカウントで調査用ロールを作成し、AWS RAM のリソース共有で組織全体に共有して、全アカウントから同じロールを引き受けられるようにします。",
+   "アカウント作成の手順書に調査用ロールの作成を追加し、アカウントを作った担当者が CloudFormation テンプレートからロールを手作業で作成して用意します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 調査用ロールを全アカウントに同じ内容で用意する、(2) 今後追加されるアカウントにも人手を介さずに作る、の 2 つです。CloudFormation StackSets をサービスマネージド型のアクセス許可で作成し、組織単位を対象に自動デプロイを有効にすると、その組織単位に新しいアカウントが加わった時点でスタックが自動で展開されます。同じテンプレートから作るため (1) も満たします。手順書と手作業の作成は、担当者の漏れで今回と同じ問題が再発し (2) に反します。SCP はアクセス許可の上限を決めるもので、権限そのものを与えず、ロールも作りません。AWS RAM で IAM ロールを共有する機能はありません。仮にアカウントが増えず、数アカウントに一度作るだけなら、テンプレートを手作業で展開しても足ります。",
+  "why": {
+   "1": {"why": "SCP は権限の上限を決めるだけで、権限を与えることもロールを作ることもできません。", "mark": ["読み取りの権限を許可するステートメントを書いて"]},
+   "2": {"why": "AWS RAM で IAM ロールを共有する機能はなく、他のアカウントにロールは用意されません。", "mark": ["AWS RAM のリソース共有で組織全体に共有して"]},
+   "3": {"why": "担当者の手作業に頼るため作成漏れが起こり得て、人手を介さずに作るという要件を満たしません。", "mark": ["アカウントを作った担当者が CloudFormation テンプレートからロールを手作業で作成して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html", "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"],
+  "x": {
+   "axis": "新しいアカウントにも自動でロールが作られるか",
+   "reqs": ["同じ内容", "新規も自動"],
+   "choices": [
+    {"label": "StackSets 自動デプロイ", "cells": ["同じテンプレート", "OU 追加で展開"], "ok": [true, true],
+     "nodes": [{"id": "orgs", "svc": "orgs", "label": "組織"}, {"id": "ss", "svc": "cfn", "label": "StackSets"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "新アカウント"}, {"id": "sec", "svc": "aws-account", "label": "セキュリティ"}],
+     "edges": [{"from": "orgs", "to": "ss", "label": "OU を対象", "style": "solid"}, {"from": "ss", "to": "acca", "label": "ロール作成", "style": "solid"}, {"from": "ss", "to": "accb", "label": "自動展開", "style": "solid"}, {"from": "sec", "to": "accb", "label": "引き受け", "style": "dashed"}],
+     "callouts": [{"at": "ss", "tone": "ok", "text": "追加時に自動で展開"}], "cross": []},
+    {"label": "SCP で許可", "cells": ["ロールなし", "権限を与えない"], "ok": [false, false],
+     "nodes": [{"id": "orgs", "svc": "orgs", "label": "組織"}, {"id": "scp", "svc": null, "label": "SCP"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "新アカウント"}],
+     "edges": [{"from": "orgs", "to": "scp", "label": "ルートに付与", "style": "solid"}, {"from": "scp", "to": "acca", "label": "上限のみ", "style": "dashed"}, {"from": "scp", "to": "accb", "label": "上限のみ", "style": "dashed"}],
+     "callouts": [{"at": "scp", "tone": "ng", "text": "SCP は権限を与えない"}], "cross": []},
+    {"label": "RAM でロール共有", "cells": ["共有できない", "作られない"], "ok": [false, false],
+     "nodes": [{"id": "sec", "svc": "aws-account", "label": "セキュリティ"}, {"id": "ram", "svc": "ram", "label": "AWS RAM"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}],
+     "edges": [{"from": "sec", "to": "ram", "label": "ロール共有", "style": "dashed"}, {"from": "ram", "to": "acca", "label": "共有不可", "style": "dashed"}],
+     "callouts": [{"at": "ram", "tone": "ng", "text": "IAM ロールは共有対象外"}], "cross": ["ram>acca"]},
+    {"label": "手順書で手作業", "cells": ["テンプレート", "担当者任せ"], "ok": [true, false],
+     "nodes": [{"id": "op", "svc": null, "label": "担当者"}, {"id": "tpl", "svc": "cfn", "label": "テンプレート"}, {"id": "accb", "svc": "aws-account", "label": "新アカウント"}],
+     "edges": [{"from": "op", "to": "tpl", "label": "手作業", "style": "solid"}, {"from": "tpl", "to": "accb", "label": "ロール作成", "style": "dashed"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "作成漏れが再発する"}], "cross": []}
+   ],
+   "review": ["「人手を介さずに」を満たすには、アカウントの追加を何がきっかけに処理すべきですか?", "SCP はアクセス許可を与えるものでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["管理アカウントで調査に必要な読み取りの権限を許可する SCP を書き、組織のルートにアタッチする構成です。", "SCP は、組織のアカウントで使える操作の上限を決め、禁止したい操作をまとめて拒否するときに使います。", "SCP はアクセス許可の上限を定めるだけで、プリンシパルに権限を与えません。本問で必要な「セキュリティアカウントから引き受けられる調査用の IAM ロール」も、SCP では各アカウントに作られません。", "StackSets の自動デプロイなら、調査用ロールそのものを全アカウントに作り、新しいアカウントにも自動で展開します。"],
+    "2": ["セキュリティアカウントで作った調査用ロールを AWS RAM で組織全体に共有し、全アカウントから使わせようとする構成です。", "AWS RAM は、サブネットや Transit Gateway などの対応したリソースを、他のアカウントや組織と共有するときに使います。", "IAM ロールは AWS RAM で共有できるリソースではありません。調査で必要なのは各アカウントの中にあって、セキュリティアカウントから引き受けられるロールで、この方法ではどのアカウントにも作られません。", "StackSets はテンプレートから各アカウントにロールを作るため、全アカウントに同じ内容のロールがそろいます。"],
+    "3": ["アカウント作成の手順書に調査用ロールの作成を加え、担当者がテンプレートから手作業でロールを作る構成です。", "テンプレートを手作業で展開する方法は、アカウントの数が少なく、追加もまれな環境で一度だけ作るときに向いています。", "本問では毎月数アカウントずつ増え、追加されるアカウントにも「人手を介さずに作られる」必要があります。担当者の作業に頼ると、今回見つかった作成漏れが再び起こり得ます。", "StackSets の自動デプロイは、組織単位にアカウントが加わったことをきっかけに、人手を介さずロールを展開します。"]
+   }
+  }
+ },
+ "SCS-C03-S086": {
+  "tier": "standard", "lv": 2, "d": 2, "t": "インシデント対応計画の策定とテスト",
+  "c": "Config のリソースタイムラインで設定の変化を時点ごとに確認",
+  "q": "ある製薬会社のセキュリティチームは、本番 VPC のセキュリティグループで 3 日前に SSH が全開放され、昨日には元に戻されていたことを知りました。チームは、インシデントの報告書に、その期間の各時点でセキュリティグループのルールがどうなっていたかと、変更した API 呼び出しを並べて記載したいと考えています。AWS Config の記録はすべてのリソースで有効です。新たな分析基盤は作りません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "VPC フローログを有効にして、セキュリティグループを通過した SSH の通信を CloudWatch Logs Insights で抽出し、通信の発生時刻からルールの状態を推定します。",
+   "AWS Trusted Advisor のセキュリティのチェックを開き、制限のないポートを持つセキュリティグループの一覧を確認して、現在のルールの状態を報告書に記載します。",
+   "AWS Config のリソースタイムラインでこのセキュリティグループを開き、各時点の設定項目と関連する CloudTrail のイベントを確認して、変更の前後を比べます。",
+   "Security Hub CSPM のコントロールの検出結果を開き、SSH を全開放したセキュリティグループのコントロールの状態を確認して、現在の合否を報告書に記載します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 過去の各時点のセキュリティグループのルールを示す、(2) 変更した API 呼び出しを並べる、(3) 新たな分析基盤を作らない、の 3 つです。AWS Config はリソースの設定が変わるたびに設定項目を記録し、リソースタイムラインでその変化と、変更のきっかけになった CloudTrail のイベントを時系列で表示します。Config の記録はすでに有効なので、追加の準備なしに (1)〜(3) を満たします。VPC フローログは通信の記録で、ルールの内容は分からず、今から有効にしても過去の通信は残っていません。Trusted Advisor と Security Hub CSPM はいずれも現在の状態を評価するもので、すでに元に戻されたルールの過去の内容は示しません。仮に Config の記録が無効だったなら、CloudTrail のイベント履歴で変更の API 呼び出しを追うことになります。",
+  "why": {
+   "0": {"why": "フローログは通信の記録でルールの内容は分からず、今から有効にしても過去の通信は残っていません。", "mark": ["通信の発生時刻からルールの状態を推定します"]},
+   "1": {"why": "Trusted Advisor は現在の設定を評価するだけで、すでに元に戻された過去のルールは示しません。", "mark": ["現在のルールの状態を報告書に記載します"]},
+   "3": {"why": "Security Hub CSPM のコントロールは現在の合否を示すだけで、各時点のルールや変更の API 呼び出しは並べられません。", "mark": ["現在の合否を報告書に記載します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/config/latest/developerguide/view-manage-resource-console.html", "https://docs.aws.amazon.com/config/latest/developerguide/config-concepts.html"],
+  "x": {
+   "axis": "過去の各時点の設定と変更者を並べて示せるか",
+   "reqs": ["過去の設定", "変更の API", "準備不要"],
+   "choices": [
+    {"label": "フローログで推定", "cells": ["分からない", "分からない", "今から有効化"], "ok": [false, false, false],
+     "nodes": [{"id": "sg", "svc": "security-group", "label": "本番 SG"}, {"id": "fl", "svc": "vpc", "label": "フローログ"}, {"id": "cwl", "svc": "cwlogs", "label": "Insights"}],
+     "edges": [{"from": "sg", "to": "fl", "label": "通信の記録", "style": "dashed"}, {"from": "fl", "to": "cwl", "label": "抽出", "style": "solid"}],
+     "callouts": [{"at": "fl", "tone": "ng", "text": "ルールの内容は残らない"}], "cross": []},
+    {"label": "Trusted Advisor", "cells": ["現在のみ", "分からない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "ta", "svc": "trustedadvisor", "label": "TA チェック"}, {"id": "sg", "svc": "security-group", "label": "本番 SG"}],
+     "edges": [{"from": "ta", "to": "sg", "label": "現在を評価", "style": "solid"}],
+     "callouts": [{"at": "ta", "tone": "ng", "text": "過去の状態は示さない"}], "cross": []},
+    {"label": "Config タイムライン", "cells": ["設定項目を時系列", "関連イベント表示", "記録は有効"], "ok": [true, true, true],
+     "nodes": [{"id": "sg", "svc": "security-group", "label": "本番 SG"}, {"id": "cfg", "svc": "config", "label": "AWS Config"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}, {"id": "an", "svc": null, "label": "調査担当"}],
+     "edges": [{"from": "sg", "to": "cfg", "label": "設定項目", "style": "solid"}, {"from": "ct", "to": "cfg", "label": "変更の API", "style": "solid"}, {"from": "an", "to": "cfg", "label": "タイムライン", "style": "solid"}],
+     "callouts": [{"at": "cfg", "tone": "ok", "text": "変更の前後を比べられる"}], "cross": []},
+    {"label": "Security Hub 合否", "cells": ["現在のみ", "分からない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "sh", "svc": "securityhub", "label": "Security Hub"}, {"id": "sg", "svc": "security-group", "label": "本番 SG"}],
+     "edges": [{"from": "sh", "to": "sg", "label": "コントロール", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "現在の合否だけ"}], "cross": []}
+   ],
+   "review": ["すでに元に戻された設定の過去の内容を記録しているのはどのサービスですか?", "通信の記録から、ルールそのものの内容は分かるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["VPC フローログを有効にし、SSH の通信を CloudWatch Logs Insights で抽出して、ルールの状態を推定する構成です。", "VPC フローログは、ネットワークインターフェイスを通った通信の送信元・宛先・許可か拒否かを記録し、通信の調査に使います。", "本問で示す必要があるのは「各時点でセキュリティグループのルールがどうなっていたか」と変更した API 呼び出しです。フローログにはルールの内容も API 呼び出しも記録されず、今から有効にしても 3 日前の通信は残っていません。", "Config のリソースタイムラインなら、記録済みの設定項目で各時点のルールと変更の API 呼び出しをそのまま示せます。"],
+    "1": ["Trusted Advisor のセキュリティのチェックで、制限のないポートを持つセキュリティグループの一覧を確認する構成です。", "Trusted Advisor は、現在の設定を推奨事項と照らし合わせ、制限のないポートなどの問題を見つけるときに使います。", "SSH の全開放は「昨日には元に戻されて」いるため、現在の状態を評価しても問題は見つかりません。報告書に必要な過去の各時点のルールや、変更した API 呼び出しも示されません。", "Config のリソースタイムラインは、変更のたびに記録した設定項目を残しているため、過去の状態を時点ごとに確認できます。"],
+    "3": ["Security Hub CSPM のコントロールの検出結果を開き、SSH を全開放したセキュリティグループの合否を確認する構成です。", "Security Hub CSPM のコントロールは、セキュリティ標準に照らして現在の設定を継続的に評価し、問題を一覧にするときに使います。", "本問の報告書には「その期間の各時点で」のルールと、変更した API 呼び出しを並べる必要があります。コントロールの検出結果は評価の合否を示すもので、ルールの中身や変更者を時系列では示しません。", "Config のリソースタイムラインは、設定項目と関連する CloudTrail のイベントを同じ画面に時系列で並べます。"]
+   }
+  }
+ }
+}

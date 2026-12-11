@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S064": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "ロググループへの KMS キーの関連付けがキーポリシー不足で失敗",
+  "q": "ある電子決済サービスの企業は、AWS Lambda 関数のロググループを、自社でローテーションを管理する AWS KMS のカスタマー管理キーで暗号化することにしました。セキュリティエンジニアがキーを新しく作成し、既定のキーポリシーのままロググループにキーを関連付けようとしたところ、指定したキーの使用が許可されていないというエラーで失敗しました。エンジニア自身はキーの管理権限を持っています。暗号化にはこのカスタマー管理キーを使う必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "キーポリシーに logs.リージョン.amazonaws.com を許可するステートメントを追加し、暗号化コンテキストで対象のロググループの ARN に限定します。",
+   "Lambda 関数の実行ロールに kms:Encrypt と kms:GenerateDataKey を追加し、関数が書き込むログをこのキーで暗号化できるようにします。",
+   "ロググループに関連付けるキーを AWS マネージドキーの aws/logs に切り替え、CloudWatch Logs が自動で使えるキーで暗号化します。",
+   "Lambda 関数の実行ロールを被付与者とする KMS のグラントを作成し、関数がログの暗号化のためにキーを使えるようにします。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) ロググループへのキーの関連付けを成功させる、(2) 自社で管理するカスタマー管理キーを使う、の 2 つです。CloudWatch Logs はロググループのデータを、自身のサービスプリンシパル(logs.リージョン.amazonaws.com)としてキーを使って暗号化します。既定のキーポリシーにはこのプリンシパルへの許可がないため、関連付けが拒否されました。キーポリシーに許可を加え、kms:EncryptionContext:aws:logs:arn の条件で対象のロググループに絞れば、必要な範囲で解決できます。Lambda の実行ロールに KMS の権限を足しても、暗号化を行うのは CloudWatch Logs なので効果がありません。実行ロールへのグラントも同じ理由で解決しません。CloudWatch Logs には aws/logs という AWS マネージドキーはなく、(2) にも反します。仮に特定のロググループに絞る必要がなければ、条件をアカウントのロググループ全体にする書き方もあります。",
+  "why": {
+   "1": {"why": "ログを暗号化するのは CloudWatch Logs のサービスプリンシパルで、関数の実行ロールに KMS の権限を足しても関連付けは許可されません。", "mark": ["Lambda 関数の実行ロールに kms:Encrypt と kms:GenerateDataKey を追加し"]},
+   "2": {"why": "CloudWatch Logs に aws/logs という AWS マネージドキーはなく、自社で管理するカスタマー管理キーを使う条件にも反します。", "mark": ["AWS マネージドキーの aws/logs に切り替え"]},
+   "3": {"why": "暗号化を行うのは CloudWatch Logs なので、関数の実行ロールへのグラントではキーの使用は許可されません。", "mark": ["Lambda 関数の実行ロールを被付与者とする KMS のグラントを作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html"],
+  "x": {
+   "axis": "ロググループのデータを暗号化するのは誰か",
+   "reqs": ["関連付け成功", "自社管理キー"],
+   "choices": [
+    {"label": "キーポリシーに追加", "cells": ["許可される", "使い続ける"], "ok": [true, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "kms", "svc": "kms", "label": "管理キー"}],
+     "edges": [{"from": "fn", "to": "cwl", "label": "ログ", "style": "solid"}, {"from": "cwl", "to": "kms", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "logs を許可"}], "cross": []},
+    {"label": "実行ロールに追加", "cells": ["拒否のまま", "使い続ける"], "ok": [false, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "kms", "svc": "kms", "label": "管理キー"}],
+     "edges": [{"from": "fn", "to": "role", "label": "使用", "style": "solid"}, {"from": "fn", "to": "cwl", "label": "ログ", "style": "solid"}, {"from": "cwl", "to": "kms", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "暗号化の主体ではない"}], "cross": ["cwl>kms"]},
+    {"label": "aws/logs に切替", "cells": ["そのキーはない", "条件に反する"], "ok": [false, false],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "awsk", "svc": "kms", "label": "aws/logs"}],
+     "edges": [{"from": "fn", "to": "cwl", "label": "ログ", "style": "solid"}, {"from": "cwl", "to": "awsk", "label": "暗号化", "style": "dashed"}],
+     "callouts": [{"at": "awsk", "tone": "ng", "text": "存在しないキー"}], "cross": ["cwl>awsk"]},
+    {"label": "グラントを作成", "cells": ["拒否のまま", "使い続ける"], "ok": [false, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "kms", "svc": "kms", "label": "管理キー"}],
+     "edges": [{"from": "kms", "to": "role", "label": "グラント", "style": "dashed"}, {"from": "fn", "to": "cwl", "label": "ログ", "style": "solid"}, {"from": "cwl", "to": "kms", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "被付与者が違う"}], "cross": ["cwl>kms"]}
+   ],
+   "review": ["ロググループのデータを KMS で暗号化しているのは、関数とサービスのどちらでしょうか?", "許可を対象のロググループだけに絞る条件キーはどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Lambda 関数の実行ロールに KMS の暗号化の権限を足し、関数がログをキーで暗号化できるようにする構成です。", "実行ロールへの KMS の権限の追加は、関数のコードが KMS のキーで自らデータを暗号化や復号するときに行います。", "ロググループのデータは関数ではなく、CloudWatch Logs のサービスプリンシパルが暗号化します。キーポリシーにそのプリンシパルへの許可がない限り、ロググループへのキーの関連付けは失敗し続けます。", "キーポリシーに CloudWatch Logs のサービスプリンシパルを加えれば、関数の権限を変えずに関連付けが成功します。"],
+    "2": ["ロググループのキーを AWS マネージドキーの aws/logs に切り替え、CloudWatch Logs が自動で使えるキーで暗号化しようとする構成です。", "AWS マネージドキーは、S3 の aws/s3 のように、キーの管理を AWS に任せてよいサービスで使います。", "CloudWatch Logs には aws/logs という AWS マネージドキーはありません。ロググループは既定でサービスが所有するキーで暗号化され、KMS で選べるのはカスタマー管理キーだけです。自社でローテーションを管理するという条件にも反します。", "カスタマー管理キーのキーポリシーに CloudWatch Logs を加えれば、自社で管理するキーのまま暗号化できます。"],
+    "3": ["Lambda 関数の実行ロールを被付与者とする KMS のグラントを作り、関数がキーを使えるようにする構成です。", "グラントは、キーポリシーを書き換えずに、特定のプリンシパルへ一時的にキーの使用を許可したいときに使います。", "暗号化を行うのは CloudWatch Logs なので、関数の実行ロールにキーの使用を許しても関連付けの判定は変わりません。被付与者の取り違えで、エラーは解消しません。", "キーポリシーで CloudWatch Logs のサービスプリンシパルを許可し、暗号化コンテキストで範囲を絞るのが正しい置き場所です。"]
+   }
+  }
+ },
+ "SCS-C03-S065": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "証跡の SSE-KMS 化で InsufficientEncryptionPolicy エラー",
+  "q": "ある大学病院のセキュリティチームは、監査の指摘を受けて、CloudTrail の証跡のログファイルを AWS KMS のカスタマー管理キーで暗号化することにしました。キー管理者が既定のキーポリシーで新しいキーを作成し、担当者が証跡の設定でそのキーを指定して保存したところ、InsufficientEncryptionPolicyException というエラーで保存できませんでした。配信先の Amazon S3 バケットのポリシーには問題がありません。キーの使用は、この証跡からの暗号化に限定する必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "S3 バケットのポリシーに cloudtrail.amazonaws.com への kms:GenerateDataKey の許可を追加し、配信時にキーを使えるようにします。",
+   "CloudTrail 用の IAM ロールを作成して kms:GenerateDataKey を許可し、証跡の設定でそのロールを指定してから保存し直します。",
+   "キーポリシーで cloudtrail.amazonaws.com に kms:* を許可し、どの証跡やアカウントからでもこのキーを使えるようにして保存し直します。",
+   "キーポリシーで cloudtrail.amazonaws.com に kms:GenerateDataKey* を許可し、aws:SourceArn をこの証跡の ARN に限定します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 証跡にカスタマー管理キーを設定できるようにする、(2) キーの使用をこの証跡からの暗号化に限定する、の 2 つです。CloudTrail はログファイルを暗号化するとき、cloudtrail.amazonaws.com のサービスプリンシパルとしてキーの kms:GenerateDataKey* を使います。既定のキーポリシーにはこの許可がないため、証跡の保存時に InsufficientEncryptionPolicyException になります。キーポリシーに許可を加え、aws:SourceArn(と暗号化コンテキストの aws:cloudtrail:arn)で証跡を絞れば、両方を満たします。S3 のバケットポリシーで KMS の操作を許可することはできず、キーの使用はキーポリシーで判定されます。CloudTrail は S3 への配信に IAM ロールを使わないため、ロールを作っても解決しません。kms:* をどの証跡からでも許可すると保存はできますが、(2) に反します。仮にアナリストがログを読む必要があれば、kms:Decrypt の許可も別に必要です。",
+  "why": {
+   "0": {"why": "KMS キーの使用はキーポリシーで判定され、S3 のバケットポリシーに KMS の操作を書いても許可になりません。", "mark": ["S3 バケットのポリシーに cloudtrail.amazonaws.com への kms:GenerateDataKey の許可を追加し"]},
+   "1": {"why": "CloudTrail は S3 への配信と暗号化に IAM ロールを使わず、証跡にロールを指定してもキーポリシーの不足は解消しません。", "mark": ["CloudTrail 用の IAM ロールを作成して kms:GenerateDataKey を許可し"]},
+   "2": {"why": "保存はできますが、どの証跡やアカウントからでもキーを使えるようになり、この証跡に限定する条件に反します。", "mark": ["どの証跡やアカウントからでもこのキーを使えるようにして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-kms-key-policy-for-cloudtrail.html"],
+  "x": {
+   "axis": "CloudTrail がキーを使う許可はどこに書くか",
+   "reqs": ["保存できる", "この証跡だけ"],
+   "choices": [
+    {"label": "バケットポリシー", "cells": ["拒否のまま", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "kms", "svc": "kms", "label": "管理キー"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "ct", "to": "kms", "label": "データキー", "style": "solid"}, {"from": "ct", "to": "s3", "label": "配信", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "KMS は判定しない"}], "cross": ["ct>kms"]},
+    {"label": "IAM ロールを指定", "cells": ["拒否のまま", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "role", "svc": "iam-role", "label": "証跡用ロール"}, {"id": "kms", "svc": "kms", "label": "管理キー"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "ct", "to": "role", "label": "指定", "style": "dashed"}, {"from": "ct", "to": "kms", "label": "データキー", "style": "solid"}, {"from": "ct", "to": "s3", "label": "配信", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "ロールは使われない"}], "cross": ["ct>kms"]},
+    {"label": "kms:* を全体に許可", "cells": ["保存できる", "誰でも使える"], "ok": [true, false],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "ct2", "svc": "cloudtrail", "label": "他の証跡"}, {"id": "kms", "svc": "kms", "label": "管理キー"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "ct", "to": "kms", "label": "データキー", "style": "solid"}, {"from": "ct2", "to": "kms", "label": "使用可", "style": "dashed"}, {"from": "ct", "to": "s3", "label": "配信", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ng", "text": "使用範囲が広すぎる"}], "cross": []},
+    {"label": "SourceArn で限定", "cells": ["保存できる", "証跡 ARN で限定"], "ok": [true, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "kms", "svc": "kms", "label": "管理キー"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "ct", "to": "kms", "label": "データキー", "style": "solid"}, {"from": "ct", "to": "s3", "label": "暗号化配信", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "この証跡だけ許可"}], "cross": []}
+   ],
+   "review": ["ログファイルを暗号化するとき、CloudTrail はどの立場でキーを使いますか?", "キーの使用を 1 つの証跡に絞る条件はどこに書けばよいでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["S3 のバケットポリシーに、CloudTrail のサービスプリンシパルへの KMS の操作の許可を書き足す構成です。", "バケットポリシーは、CloudTrail が配信先のバケットに GetBucketAcl や PutObject を行えるようにするために使います。", "KMS キーを使えるかどうかは、キーポリシー(と IAM ポリシーやグラント)で判定され、S3 のバケットポリシーに KMS の操作を書いても許可にはなりません。保存時のエラーは解消しません。", "キーポリシーに CloudTrail のサービスプリンシパルを加え、aws:SourceArn で証跡を絞れば保存できます。"],
+    "1": ["CloudTrail 用の IAM ロールを作って KMS の権限を与え、証跡にそのロールを指定してから保存し直す構成です。", "証跡に指定する IAM ロールは、CloudWatch Logs にログを送る設定で、ロググループへの書き込みのために使います。", "CloudTrail は S3 への配信とログファイルの暗号化にロールを使わず、サービスプリンシパルとしてキーを使います。ロールを作ってもキーポリシーの判定は変わらず、エラーは続きます。", "許可を置く場所はキーポリシーで、サービスプリンシパルと aws:SourceArn の組で証跡を絞ります。"],
+    "2": ["キーポリシーで CloudTrail のサービスプリンシパルに kms:* を許可し、どの証跡からでもキーを使えるようにする構成です。", "条件を付けない広い許可は、検証用のアカウントで一時的に動作を確かめるときに使われることがあります。", "保存はできますが、ほかのアカウントの証跡もこのキーで暗号化できる状態になり、混乱した代理の問題も残ります。キーの使用をこの証跡からの暗号化に限定するという条件に反します。", "kms:GenerateDataKey* に絞り、aws:SourceArn をこの証跡の ARN にすれば、同じく保存でき範囲も限定されます。"]
+   }
+  }
+ },
+ "SCS-C03-S066": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "Lambda のログ出力先を変えたら実行ロールの Resource が合わない",
+  "q": "ある不動産ポータルの企業は、複数の AWS Lambda 関数のログを 1 か所で調べるため、関数のログ設定で出力先を /aws/lambda/関数名 から共有のロググループ /portal/api に変更しました。変更後、関数は正常に動いていますが、新しいロググループにログがまったく出力されません。実行ロールのポリシーでは logs:CreateLogStream と logs:PutLogEvents を、元のロググループの ARN だけに許可しています。権限は最小限に保つ必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "共有のロググループにリソースポリシーを追加し、lambda.amazonaws.com からの CreateLogStream と PutLogEvents を許可します。",
+   "実行ロールのポリシーの Resource に /portal/api のロググループの ARN を追加し、ログストリームの作成と書き込みを許可します。",
+   "実行ロールに CloudWatchLogsFullAccess をアタッチし、どのロググループにも関数がログストリームを作成して書き込めるようにします。",
+   "関数のログ形式をテキストから JSON に切り替え、共有のロググループが受け付ける形式で関数のログを出力させるようにします。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 共有のロググループに関数のログを出す、(2) 権限は最小限に保つ、の 2 つです。Lambda 関数のログは、関数の実行ロールの権限で CloudWatch Logs に書き込まれます。出力先を変えても実行ロールのポリシーの Resource は元のロググループのままなので、新しいロググループへの書き込みが拒否されています。Resource に /portal/api の ARN を加えれば、必要な範囲だけで解決できます。ロググループのリソースポリシーは AWS のサービスがログを配信するためのもので、関数のログは実行ロールで判定されるため解決しません。CloudWatchLogsFullAccess はログは出ますが、すべてのロググループへの読み書きや削除まで許し (2) に反します。ログ形式はログの書き方を変えるだけで、権限の不足は解消しません。仮にロググループがまだ無ければ、logs:CreateLogGroup の許可も必要です。",
+  "why": {
+   "0": {"why": "関数のログは実行ロールの権限で書き込まれ、ロググループのリソースポリシーで Lambda のサービスを許可しても判定は変わりません。", "mark": ["lambda.amazonaws.com からの CreateLogStream と PutLogEvents を許可します"]},
+   "2": {"why": "ログは出るようになりますが、すべてのロググループへの読み書きや削除まで許し、権限を最小限に保つ条件に反します。", "mark": ["実行ロールに CloudWatchLogsFullAccess をアタッチし"]},
+   "3": {"why": "ログ形式は出力の書き方を変えるだけで、実行ロールの Resource が合わないという原因は残ります。", "mark": ["関数のログ形式をテキストから JSON に切り替え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs.html"],
+  "x": {
+   "axis": "出力先を変えたとき、どの権限が新しい場所に合っていないか",
+   "reqs": ["ログを出す", "最小権限"],
+   "choices": [
+    {"label": "リソースポリシー", "cells": ["拒否のまま", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "lg", "svc": "cwlogs", "label": "/portal/api"}],
+     "edges": [{"from": "fn", "to": "role", "label": "使用", "style": "solid"}, {"from": "fn", "to": "lg", "label": "ログ", "style": "solid"}],
+     "callouts": [{"at": "lg", "tone": "ng", "text": "判定はロール側"}], "cross": ["fn>lg"]},
+    {"label": "Resource を追加", "cells": ["出力される", "1 つだけ追加"], "ok": [true, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "lg", "svc": "cwlogs", "label": "/portal/api"}],
+     "edges": [{"from": "fn", "to": "role", "label": "使用", "style": "solid"}, {"from": "fn", "to": "lg", "label": "ログ", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "新しい ARN を許可"}], "cross": []},
+    {"label": "FullAccess 付与", "cells": ["出力される", "広すぎる"], "ok": [true, false],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "lg", "svc": "cwlogs", "label": "/portal/api"}, {"id": "lg2", "svc": "cwlogs", "label": "他のグループ"}],
+     "edges": [{"from": "fn", "to": "role", "label": "使用", "style": "solid"}, {"from": "fn", "to": "lg", "label": "ログ", "style": "solid"}, {"from": "role", "to": "lg2", "label": "削除も可", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "全ロググループ操作"}], "cross": []},
+    {"label": "JSON 形式に変更", "cells": ["拒否のまま", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "lg", "svc": "cwlogs", "label": "/portal/api"}],
+     "edges": [{"from": "fn", "to": "role", "label": "使用", "style": "solid"}, {"from": "fn", "to": "lg", "label": "JSON ログ", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "形式は原因ではない"}], "cross": ["fn>lg"]}
+   ],
+   "review": ["Lambda 関数のログは、どのプリンシパルの権限で書き込まれますか?", "出力先を変えたとき、ポリシーのどの部分を合わせる必要があるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["共有のロググループにリソースポリシーを付け、Lambda のサービスプリンシパルからの書き込みを許可する構成です。", "ロググループのリソースポリシーは、Route 53 のクエリログや EventBridge のルールなど、AWS のサービスがログを配信するときに使います。", "Lambda 関数のログは、関数の実行ロールの権限で書き込まれます。実行ロールのポリシーが元のロググループだけを許可している限り、リソースポリシーを足しても書き込みは拒否されます。", "実行ロールのポリシーの Resource に新しいロググループを加えれば、権限を最小限に保ったままログが出ます。"],
+    "2": ["実行ロールに CloudWatchLogsFullAccess をアタッチし、どのロググループにも書き込めるようにする構成です。", "広い AWS 管理ポリシーは、検証用の環境で権限の不足かどうかを素早く切り分けたいときに一時的に使われることがあります。", "ログは出るようになりますが、関数がすべてのロググループの読み取りや削除まで行えるようになり、権限を最小限に保つという条件に反します。侵害された関数がログを消せる状態にもなります。", "新しいロググループの ARN だけを Resource に加えれば、同じくログが出て、権限も必要な範囲に収まります。"],
+    "3": ["関数のログ形式をテキストから JSON に切り替え、共有のロググループに合う形式で出力しようとする構成です。", "JSON 形式のログは、ログレベルで絞り込んだり、CloudWatch Logs Insights で項目ごとに検索したりしたいときに使います。", "ロググループには受け付ける形式の制限はなく、ログが出ない原因は実行ロールの Resource が新しいロググループを含まないことです。形式を変えても書き込みは拒否されたままです。", "実行ロールのポリシーを新しいロググループに合わせることが、実際の原因への対処です。"]
+   }
+  }
+ },
+ "SCS-C03-S067": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "logs のインターフェイスエンドポイントのセキュリティグループで 443 未許可",
+  "q": "ある地方銀行は、インターネットへの経路がないプライベートサブネットの Amazon EC2 インスタンスで勘定系の周辺システムを動かしています。CloudWatch Logs 用のインターフェイス VPC エンドポイントをプライベート DNS を有効にして作成し、インスタンスで CloudWatch エージェントを起動しましたが、エージェントのログには logs のエンドポイントへの接続のタイムアウトが記録されています。エンドポイントのセキュリティグループはオンプレミスの CIDR からの 443 番だけを許可しています。インターネットへの経路は追加できません。この問題を解決する方法を選択してください。",
+  "o": [
+   "エンドポイントのセキュリティグループにアウトバウンドの 443 番を追加し、インスタンスへの応答がエンドポイントから返るようにします。",
+   "CloudWatch Logs 用のゲートウェイ VPC エンドポイントを作成し、プライベートサブネットのルートテーブルに経路を追加します。",
+   "エンドポイントのセキュリティグループのインバウンドに、インスタンスのセキュリティグループからの 443 番を許可するルールを追加します。",
+   "インスタンスプロファイルのロールに logs:PutLogEvents と logs:CreateLogStream を追加し、エージェントがログを送れるようにします。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) エージェントがエンドポイント経由でログを送れるようにする、(2) インターネットへの経路は追加しない、の 2 つです。インターフェイスエンドポイントの ENI にはセキュリティグループが付き、インスタンスからの HTTPS(443 番)をインバウンドで許可する必要があります。今はオンプレミスの CIDR だけが許可されているため、インスタンスからの接続がタイムアウトしています。インスタンスのセキュリティグループを送信元とするインバウンドの 443 番を加えれば解決します。セキュリティグループはステートフルなので、応答のためにアウトバウンドを開けても効果はありません。ゲートウェイエンドポイントがあるのは S3 と DynamoDB だけで、CloudWatch Logs にはありません。タイムアウトは通信の問題で、ロールの権限不足なら AccessDenied が返るため、ロールの変更では解決しません。仮に AccessDenied が出ていれば、ロールやエンドポイントポリシーを確認します。",
+  "why": {
+   "0": {"why": "セキュリティグループはステートフルで応答は自動で許可されるため、アウトバウンドを開けてもインバウンドの不足は解消しません。", "mark": ["エンドポイントのセキュリティグループにアウトバウンドの 443 番を追加し"]},
+   "1": {"why": "ゲートウェイエンドポイントがあるのは S3 と DynamoDB だけで、CloudWatch Logs 用のものはありません。", "mark": ["CloudWatch Logs 用のゲートウェイ VPC エンドポイントを作成し"]},
+   "3": {"why": "タイムアウトは通信が届いていない症状で、権限の不足ではないためロールに権限を足しても解決しません。", "mark": ["インスタンスプロファイルのロールに logs:PutLogEvents と logs:CreateLogStream を追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch-logs-and-interface-VPC.html", "https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html"],
+  "x": {
+   "axis": "タイムアウトはどの通信が止められている症状か",
+   "reqs": ["接続できる", "経路を足さない"],
+   "choices": [
+    {"label": "アウトバウンド追加", "cells": ["届かないまま", "満たす"], "ok": [false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "443", "style": "solid"}, {"from": "vpce", "to": "cwl", "label": "転送", "style": "dashed"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "インバウンドが不足"}], "cross": ["ec2>vpce"]},
+    {"label": "ゲートウェイ EP", "cells": ["その種類はない", "満たす"], "ok": [false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "gw", "svc": "vpce", "label": "ゲートウェイ"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "ec2", "to": "gw", "label": "経路", "style": "dashed"}, {"from": "gw", "to": "cwl", "label": "転送", "style": "dashed"}],
+     "callouts": [{"at": "gw", "tone": "ng", "text": "S3 と DDB のみ"}], "cross": ["gw>cwl"]},
+    {"label": "インバウンド許可", "cells": ["接続できる", "満たす"], "ok": [true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "443", "style": "solid"}, {"from": "vpce", "to": "cwl", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "vpce", "tone": "ok", "text": "SG 参照で 443 許可"}], "cross": []},
+    {"label": "ロールに権限追加", "cells": ["届かないまま", "満たす"], "ok": [false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "role", "svc": "iam-role", "label": "プロファイル"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "ec2", "to": "role", "label": "使用", "style": "solid"}, {"from": "ec2", "to": "vpce", "label": "443", "style": "solid"}, {"from": "vpce", "to": "cwl", "label": "転送", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "権限の問題ではない"}], "cross": ["ec2>vpce"]}
+   ],
+   "review": ["タイムアウトと AccessDenied では、疑う場所はどう変わりますか?", "インターフェイスエンドポイントのセキュリティグループで開けるべき向きはどちらでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["エンドポイントのセキュリティグループにアウトバウンドの 443 番を加え、応答がインスタンスに返るようにする構成です。", "アウトバウンドのルールは、そのリソースから外へ新しく接続を始める通信を制限したいときに設定します。", "セキュリティグループはステートフルで、許可した通信への応答は自動で通ります。問題はインスタンスからエンドポイントへの接続がインバウンドで許可されていないことで、アウトバウンドを開けてもタイムアウトは続きます。", "エンドポイントのセキュリティグループのインバウンドに、インスタンスのセキュリティグループからの 443 番を加えれば接続できます。"],
+    "1": ["CloudWatch Logs 用のゲートウェイエンドポイントを作り、ルートテーブルに経路を追加する構成です。", "ゲートウェイエンドポイントは、S3 と DynamoDB への通信をルートテーブルの経路で VPC の中から届けたいときに使います。", "ゲートウェイエンドポイントがあるのは S3 と DynamoDB だけで、CloudWatch Logs には用意されていません。この構成は作れず、既存のインターフェイスエンドポイントへの接続の問題も残ります。", "CloudWatch Logs はインターフェイスエンドポイントで使うため、そのセキュリティグループのインバウンドを直すのが解決策です。"],
+    "3": ["インスタンスプロファイルのロールに CloudWatch Logs への書き込みの権限を足し、エージェントがログを送れるようにする構成です。", "ロールへの logs の権限の追加は、エージェントのログに AccessDenied が記録されているときの対処です。", "今回の症状は接続のタイムアウトで、リクエストがエンドポイントまで届いていません。権限を足しても通信が許可されない限り送信は失敗し続けます。", "タイムアウトの原因である、エンドポイントのセキュリティグループのインバウンドを直すことが必要です。"]
+   }
+  }
+ },
+ "SCS-C03-S068": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "logs エンドポイントのポリシーが新しいロググループを許可していない",
+  "q": "ある製薬会社は、閉域の VPC の EC2 インスタンスから CloudWatch Logs のインターフェイス VPC エンドポイント経由でアプリケーションのログを送っています。エンドポイントポリシーでは、/research/web/ で始まるロググループへの書き込みだけを許可しています。新しく追加したバッチ処理が /research/batch に書き込もうとすると、VPC エンドポイントポリシーで許可されていないという AccessDenied が返ります。インスタンスのロールには両方のロググループへの書き込みが許可されています。この問題を解決する方法を選択してください。",
+  "o": [
+   "インスタンスのロールに /research/batch のロググループへの logs:PutLogEvents を重ねて許可し、書き込みの権限を補います。",
+   "/research/batch のロググループにリソースポリシーを追加し、インスタンスのロールからの CreateLogStream と PutLogEvents を許可します。",
+   "エンドポイントのセキュリティグループのインバウンドに、バッチ処理のインスタンスからの 443 番を許可するルールを追加します。",
+   "エンドポイントポリシーの Resource に /research/batch のロググループの ARN を追加し、エンドポイント経由の書き込みを許可します。"
+  ],
+  "a": [3],
+  "e": "要件は、バッチ処理のログをエンドポイント経由で /research/batch に書き込めるようにすることです。インターフェイスエンドポイントを通るリクエストは、IAM ポリシーに加えてエンドポイントポリシーでも評価され、両方で許可されている必要があります。エラーがエンドポイントポリシーで許可されていないと示しているため、エンドポイントポリシーの Resource に /research/batch の ARN を加えるのが解決策です。ロールにはすでに許可があり、重ねて許可してもエンドポイントポリシーの判定は変わりません。ロググループのリソースポリシーも同様に、エンドポイントポリシーで許可されない通信を通す効果はありません。セキュリティグループの問題なら接続のタイムアウトになり、AccessDenied は返らないため、443 番を開けても解決しません。仮にエラーがアイデンティティベースのポリシーで許可されていないと示していれば、ロールを確認することになります。",
+  "why": {
+   "0": {"why": "ロールにはすでに許可があり、エンドポイントポリシーで許可されないリクエストはロールの許可を重ねても拒否されます。", "mark": ["logs:PutLogEvents を重ねて許可し"]},
+   "1": {"why": "エンドポイントを通るリクエストはエンドポイントポリシーでも評価され、ロググループのリソースポリシーではその拒否を覆せません。", "mark": ["/research/batch のロググループにリソースポリシーを追加し"]},
+   "2": {"why": "AccessDenied はリクエストがエンドポイントに届いたうえでの拒否で、セキュリティグループを開けても解決しません。", "mark": ["バッチ処理のインスタンスからの 443 番を許可するルールを追加します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html", "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch-logs-and-interface-VPC.html"],
+  "x": {
+   "axis": "エラーはどのポリシーで拒否されたと示しているか",
+   "reqs": ["batch に書込", "原因に対処"],
+   "choices": [
+    {"label": "ロールに重ねて許可", "cells": ["拒否のまま", "許可済みの場所"], "ok": [false, false],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "バッチ"}, {"id": "role", "svc": "iam-role", "label": "ロール"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "lg", "svc": "cwlogs", "label": "batch"}],
+     "edges": [{"from": "ec2", "to": "role", "label": "使用", "style": "solid"}, {"from": "ec2", "to": "vpce", "label": "Put", "style": "solid"}, {"from": "vpce", "to": "lg", "label": "書込", "style": "dashed"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "EP ポリシーで拒否"}], "cross": ["vpce>lg"]},
+    {"label": "リソースポリシー", "cells": ["拒否のまま", "置き場所が違う"], "ok": [false, false],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "バッチ"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "lg", "svc": "cwlogs", "label": "batch"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "Put", "style": "solid"}, {"from": "vpce", "to": "lg", "label": "書込", "style": "dashed"}],
+     "callouts": [{"at": "lg", "tone": "ng", "text": "EP の拒否は覆らない"}], "cross": ["vpce>lg"]},
+    {"label": "SG で 443 許可", "cells": ["拒否のまま", "通信は届いている"], "ok": [false, false],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "バッチ"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "lg", "svc": "cwlogs", "label": "batch"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "443", "style": "solid"}, {"from": "vpce", "to": "lg", "label": "書込", "style": "dashed"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "接続は成功している"}], "cross": ["vpce>lg"]},
+    {"label": "EP ポリシーに追加", "cells": ["書き込める", "拒否元を修正"], "ok": [true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "バッチ"}, {"id": "vpce", "svc": "vpce", "label": "logs EP"}, {"id": "lg", "svc": "cwlogs", "label": "batch"}, {"id": "lgw", "svc": "cwlogs", "label": "web"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "Put", "style": "solid"}, {"from": "vpce", "to": "lg", "label": "書込", "style": "solid"}, {"from": "vpce", "to": "lgw", "label": "書込", "style": "solid"}],
+     "callouts": [{"at": "vpce", "tone": "ok", "text": "batch の ARN を許可"}], "cross": []}
+   ],
+   "review": ["エンドポイントを通るリクエストは、いくつのポリシーで評価されますか?", "AccessDenied とタイムアウトのどちらがセキュリティグループの症状でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["インスタンスのロールに、新しいロググループへの書き込みの許可を重ねて追加する構成です。", "ロールへの許可の追加は、エラーがアイデンティティベースのポリシーで許可されていないと示すときの対処です。", "ロールにはすでに両方のロググループへの書き込みが許可されています。エラーはエンドポイントポリシーでの拒否を示しており、ロールに許可を重ねてもエンドポイントでの判定は変わりません。", "エンドポイントポリシーに /research/batch を加えれば、ロールを変えずに書き込みが通ります。"],
+    "1": ["新しいロググループにリソースポリシーを付け、インスタンスのロールからの書き込みを許可する構成です。", "ロググループのリソースポリシーは、AWS のサービスや別アカウントからのログの配信を受け入れるときに使います。", "エンドポイントを通るリクエストは、エンドポイントポリシーでも許可されている必要があります。リソースポリシーで許可しても、エンドポイントポリシーで許可されないリクエストは拒否されたままです。", "拒否しているエンドポイントポリシーそのものに /research/batch を加えるのが解決策です。"],
+    "2": ["エンドポイントのセキュリティグループに、バッチ処理のインスタンスからの 443 番のインバウンドを加える構成です。", "セキュリティグループの見直しは、エンドポイントへの接続がタイムアウトするときに行う対処です。", "AccessDenied はリクエストがエンドポイントまで届き、ポリシーで判定された結果です。通信はすでに通っているため、セキュリティグループを開けても拒否は解消しません。", "エラーが示すエンドポイントポリシーの Resource を直せば、通信の設定を変えずに書き込みが通ります。"]
+   }
+  }
+ }
+}

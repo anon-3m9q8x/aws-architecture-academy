@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S018": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "EventBridge の入力トランスフォーマーで GuardDuty の通知を整形",
+  "q": "あるゲーム開発企業は、Amazon GuardDuty の検出結果を Amazon EventBridge のルールで Amazon SNS のトピックに送り、運用担当者にメールで通知しています。現在は検出結果の JSON 全体がそのまま届くため、担当者は必要な項目を探すのに時間がかかっています。通知の仕組みに Lambda 関数などのコードを追加することは認められていません。メールの本文には、検出結果の種類、重大度、アカウント ID、リージョンだけを読みやすい文で記載する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "EventBridge のルールのターゲットに入力トランスフォーマーを設定し、必要な項目を入力パスで取り出して、入力テンプレートで文に組み立てます。",
+   "EventBridge のルールのイベントパターンに必要な項目だけを列挙し、パターンに一致した項目だけを取り出して、SNS のトピックに送ります。",
+   "SNS のサブスクリプションにフィルターポリシーを設定し、必要な項目だけを属性として残して、メールの本文を読みやすい文に組み立てます。",
+   "EventBridge のルールのターゲットを Lambda 関数に変え、関数の中で必要な項目を取り出して、整形した文を SNS のトピックに発行します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 種類、重大度、アカウント ID、リージョンだけを読みやすい文で届ける、(2) コードを追加しない、の 2 つです。EventBridge の入力トランスフォーマーは、ターゲットに渡す前にイベントの JSON から入力パスで値を取り出し、入力テンプレートに埋め込んで文や新しい JSON に組み立てます。ルールの設定だけで済むため (2) も満たします。イベントパターンはどのイベントをルールに一致させるかを決めるもので、届く本文の形は変わりません。SNS のフィルターポリシーは購読者ごとに届けるメッセージを選ぶ機能で、本文を組み立て直しません。Lambda 関数での整形は (1) を満たしますが、コードの追加にあたり (2) に反します。仮にコードの追加が認められ、外部のチケットシステムへの起票も求められるなら、Lambda 関数を使う構成が候補になります。",
+  "why": {
+   "1": {"why": "イベントパターンは一致させるイベントを選ぶ条件で、ターゲットに届く本文の形は変わりません。", "mark": ["パターンに一致した項目だけを取り出して"]},
+   "2": {"why": "フィルターポリシーは購読者に届けるメッセージを選ぶ機能で、メールの本文を組み立て直すことはできません。", "mark": ["メールの本文を読みやすい文に組み立てます"]},
+   "3": {"why": "整形はできますが、Lambda 関数のコードを追加することになり、認められていない条件に反します。", "mark": ["ターゲットを Lambda 関数に変え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-transform-target-input.html", "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html"],
+  "x": {
+   "axis": "コードなしで通知の本文を組み立て直せるか",
+   "reqs": ["本文を整形", "コードなし"],
+   "choices": [
+    {"label": "入力トランスフォーマー", "cells": ["テンプレート", "設定のみ"], "ok": [true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eb", "svc": "eventbridge", "label": "ルール"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "ops", "svc": "user", "label": "運用担当者"}],
+     "edges": [{"from": "gd", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "sns", "label": "整形した文", "style": "solid"}, {"from": "sns", "to": "ops", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "eb", "tone": "ok", "text": "4 項目を文に組み立て"}], "cross": []},
+    {"label": "イベントパターン", "cells": ["JSON のまま", "設定のみ"], "ok": [false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eb", "svc": "eventbridge", "label": "ルール"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "ops", "svc": "user", "label": "運用担当者"}],
+     "edges": [{"from": "gd", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "sns", "label": "JSON 全体", "style": "solid"}, {"from": "sns", "to": "ops", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "eb", "tone": "ng", "text": "一致を決めるだけ"}], "cross": []},
+    {"label": "フィルターポリシー", "cells": ["JSON のまま", "設定のみ"], "ok": [false, true],
+     "nodes": [{"id": "eb", "svc": "eventbridge", "label": "ルール"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "ops", "svc": "user", "label": "運用担当者"}],
+     "edges": [{"from": "eb", "to": "sns", "label": "JSON 全体", "style": "solid"}, {"from": "sns", "to": "ops", "label": "選んで配信", "style": "solid"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "本文は組み立てない"}], "cross": []},
+    {"label": "Lambda で整形", "cells": ["自由に整形", "コードが必要"], "ok": [true, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eb", "svc": "eventbridge", "label": "ルール"}, {"id": "fn", "svc": "lambda", "label": "整形関数"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "gd", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "fn", "label": "起動", "style": "solid"}, {"from": "fn", "to": "sns", "label": "発行", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "コードを追加する"}], "cross": []}
+   ],
+   "review": ["「どのイベントを送るか」と「どんな形で送るか」を決める設定はそれぞれ何でしょうか?", "「コードを追加することは認められていません」で外れるのはどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["EventBridge のルールのイベントパターンに必要な項目を並べ、その項目だけをターゲットに送ろうとする構成です。", "イベントパターンは、検出結果の種類や重大度などを条件にして、どのイベントをルールに一致させるかを決めるときに使います。", "イベントパターンは一致の条件で、項目を取り出す機能はありません。一致したイベントは JSON 全体のまま SNS に届くため、「読みやすい文で記載する」を満たしません。", "入力トランスフォーマーなら、一致したイベントから 4 つの項目を取り出し、テンプレートで文に組み立ててから SNS に渡せます。"],
+    "2": ["SNS のサブスクリプションにフィルターポリシーを設定し、必要な項目だけを残してメールの本文を組み立てようとする構成です。", "フィルターポリシーは、メッセージの属性や本文の値を条件に、どの購読者にどのメッセージを届けるかを選ぶときに使います。", "フィルターポリシーは届けるかどうかを選ぶだけで、メッセージの本文から項目を抜き出したり文に組み立て直したりはできません。担当者には JSON 全体が届いたままです。", "入力トランスフォーマーは SNS に渡す前の段階で本文そのものを作り替えるため、担当者は 4 つの項目だけを文で読めます。"],
+    "3": ["EventBridge のルールから Lambda 関数を起動し、関数の中で項目を取り出して整形した文を SNS に発行する構成です。", "Lambda 関数での整形は、外部の情報を足したり、条件によって文面を大きく変えたりするなど、設定だけでは表せない加工が必要なときに使います。", "本文の整形はできますが、「通知の仕組みに Lambda 関数などのコードを追加することは認められていません」という条件に反します。関数のコードと実行ロールの保守も新たに必要になります。", "入力トランスフォーマーはルールのターゲットの設定だけで同じ整形ができるため、コードを追加せずに要件を満たします。"]
+   }
+  }
+ },
+ "SCS-C03-S019": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "GuardDuty EKS Protection で監査ログをクラスターの変更なしに監視",
+  "q": "ある物流企業は、Amazon EKS の 4 つのクラスターで配送管理のシステムを運用しています。セキュリティチームは、Kubernetes API への匿名アクセスや、既知の悪意のある IP アドレスからの API 呼び出しを検出したいと考えています。クラスターはアプリケーションチームが管理しており、セキュリティチームにはクラスターの設定やアドオンを変更する権限がありません。Amazon GuardDuty はすでに基本的な検出で有効になっています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の Runtime Monitoring を有効にし、EKS のセキュリティエージェントのアドオンをクラスターに導入して、コンテナ内の挙動から検出します。",
+   "各クラスターのコントロールプレーンのログで監査ログを有効にし、CloudWatch Logs のメトリクスフィルターで匿名アクセスを数えて、アラームで通知します。",
+   "GuardDuty の EKS Protection を有効にし、EKS の監査ログのモニタリングで、クラスターの設定を変えずに Kubernetes API の不審な呼び出しを検出します。",
+   "Amazon Inspector の ECR スキャンを有効にし、クラスターで動くコンテナイメージを評価して、Kubernetes API の不審な呼び出しを検出します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) Kubernetes API への匿名アクセスや悪意のある IP アドレスからの呼び出しを検出する、(2) クラスターの設定やアドオンを変更しない、の 2 つです。GuardDuty の EKS Protection を有効にすると、EKS の監査ログのモニタリングにより、GuardDuty が監査ログを独立したストリームで直接取得して分析します。利用者がコントロールプレーンのログを有効にする必要はなく、(2) を満たしたまま (1) の検出結果が得られます。Runtime Monitoring はアドオンの導入が必要で、見る対象もコンテナ内の挙動です。コントロールプレーンのログを有効にするにはクラスターの設定変更が必要です。Inspector はイメージの脆弱性を評価するもので、API の呼び出しは見ません。仮にコンテナ内のプロセスの実行も検出したく、アドオンを導入できるなら、Runtime Monitoring を追加で有効にします。",
+  "why": {
+   "0": {"why": "アドオンの導入はクラスターの変更にあたり権限がなく、見る対象もコンテナ内の挙動で Kubernetes API の呼び出しではありません。", "mark": ["EKS のセキュリティエージェントのアドオンをクラスターに導入して"]},
+   "1": {"why": "コントロールプレーンのログを有効にするにはクラスターの設定変更が必要で、セキュリティチームには権限がありません。", "mark": ["各クラスターのコントロールプレーンのログで監査ログを有効にし"]},
+   "3": {"why": "Inspector はコンテナイメージの脆弱性を評価するもので、Kubernetes API の呼び出しは監視しません。", "mark": ["Kubernetes API の不審な呼び出しを検出します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/kubernetes-protection.html"],
+  "x": {
+   "axis": "クラスターを変えずに Kubernetes API の操作を見られるか",
+   "reqs": ["API を監視", "変更なし"],
+   "choices": [
+    {"label": "Runtime Monitoring", "cells": ["コンテナ内", "アドオン導入"], "ok": [false, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eksa", "svc": "eks", "label": "クラスターA"}, {"id": "eksb", "svc": "eks", "label": "クラスターB"}],
+     "edges": [{"from": "eksa", "to": "gd", "label": "実行時情報", "style": "solid"}, {"from": "eksb", "to": "gd", "label": "実行時情報", "style": "solid"}],
+     "callouts": [{"at": "eksa", "tone": "ng", "text": "アドオンの変更が必要"}], "cross": []},
+    {"label": "監査ログとアラーム", "cells": ["数えられる", "設定変更"], "ok": [true, false],
+     "nodes": [{"id": "eksa", "svc": "eks", "label": "クラスターA"}, {"id": "eksb", "svc": "eks", "label": "クラスターB"}, {"id": "cwl", "svc": "cwlogs", "label": "監査ログ"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}],
+     "edges": [{"from": "eksa", "to": "cwl", "label": "ログ出力", "style": "solid"}, {"from": "eksb", "to": "cwl", "label": "ログ出力", "style": "solid"}, {"from": "cwl", "to": "cw", "label": "件数", "style": "solid"}],
+     "callouts": [{"at": "eksa", "tone": "ng", "text": "クラスターの設定変更"}], "cross": []},
+    {"label": "EKS Protection", "cells": ["監査ログ", "変更不要"], "ok": [true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eksa", "svc": "eks", "label": "クラスターA"}, {"id": "eksb", "svc": "eks", "label": "クラスターB"}],
+     "edges": [{"from": "eksa", "to": "gd", "label": "監査ログ", "style": "solid"}, {"from": "eksb", "to": "gd", "label": "監査ログ", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "独立したストリームで取得"}], "cross": []},
+    {"label": "Inspector", "cells": ["イメージのみ", "変更不要"], "ok": [false, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ecr", "svc": "ecr", "label": "ECR"}, {"id": "eksa", "svc": "eks", "label": "クラスターA"}],
+     "edges": [{"from": "insp", "to": "ecr", "label": "スキャン", "style": "solid"}, {"from": "eksa", "to": "ecr", "label": "取得", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "API の呼び出しは見ない"}], "cross": []}
+   ],
+   "review": ["Kubernetes API への呼び出しが記録されるのはどのログでしょうか?", "「クラスターの設定やアドオンを変更する権限がありません」で外れるのはどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の Runtime Monitoring を有効にし、EKS のクラスターにセキュリティエージェントのアドオンを入れて監視する構成です。", "Runtime Monitoring は、コンテナの中でのプロセスの実行やファイルへのアクセスなど、ワークロードの実行時の挙動から脅威を検出するときに使います。", "アドオンの導入はクラスターの変更にあたり、「クラスターの設定やアドオンを変更する権限がありません」に反します。見る対象もコンテナの中で、Kubernetes API への匿名アクセスは主な検出対象ではありません。", "EKS Protection は GuardDuty が監査ログを直接取得するため、クラスターに何も足さずに Kubernetes API の不審な呼び出しを検出できます。"],
+    "1": ["各クラスターで監査ログを CloudWatch Logs に出力し、メトリクスフィルターとアラームで匿名アクセスを数える構成です。", "コントロールプレーンのログは、クラスターの管理者が API サーバーや認証の動きを記録し、調査や独自の監視に使うときに有効にします。", "監査ログの出力を有効にするにはクラスターの設定を変える必要があり、セキュリティチームにはその権限がありません。悪意のある IP アドレスの判定も、自前で一覧を持たない限りできません。", "EKS Protection は利用者がログを有効にしなくても監査ログを分析し、脅威インテリジェンスで悪意のある IP アドレスも判定します。"],
+    "3": ["Inspector の ECR スキャンを有効にし、クラスターで動くコンテナイメージを評価して不審な API の呼び出しを見つけようとする構成です。", "Inspector の ECR スキャンは、コンテナイメージに含まれるパッケージの既知の脆弱性を、プッシュ時や継続的に評価するときに使います。", "Inspector はイメージの中身を評価するもので、Kubernetes API にだれがどこから呼び出したかは見ません。「匿名アクセスや、既知の悪意のある IP アドレスからの API 呼び出し」は検出できません。", "EKS Protection は監査ログに記録された API の呼び出しを分析するため、匿名アクセスや悪意のある呼び出し元を検出結果として出せます。"]
+   }
+  }
+ },
+ "SCS-C03-S020": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "Malware Protection for S3 でアップロードを自動スキャンしタグで連携",
+  "q": "ある保険企業は、代理店がアップロードする申込書類を Amazon S3 の 1 つのバケットで受け付けています。アップロードされたファイルにマルウェアが含まれていても、後続の審査システムがそのまま読み込んでしまう恐れがあると指摘されました。スキャン用のサーバーやウイルス対策ソフトを自社で運用することは避けたいと考えています。新しくアップロードされたオブジェクトを自動でスキャンし、結果をオブジェクトのタグで後続のシステムに伝える必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の S3 Protection を有効にし、バケットのデータイベントを監視して、不審なアクセスの検出結果をオブジェクトのタグに記録します。",
+   "Amazon Macie の機密データ検出ジョブを毎日実行し、新しいオブジェクトの中身を評価して、検出結果をオブジェクトのタグに記録します。",
+   "Amazon Inspector のスキャンを有効にし、バケットの新しいオブジェクトを評価して、マルウェアの有無をオブジェクトのタグに記録します。",
+   "GuardDuty の Malware Protection for S3 をバケットに設定し、タグ付けを有効にして、新しいオブジェクトのスキャン結果をタグに記録します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 新しくアップロードされたオブジェクトのマルウェアを自動でスキャンする、(2) 結果をオブジェクトのタグで伝える、(3) スキャン用のサーバーを運用しない、の 3 つです。GuardDuty の Malware Protection for S3 は、保護するバケットを指定すると新しいオブジェクトを自動でスキャンし、タグ付けを有効にすれば結果をオブジェクトのタグに付けます。スキャンは AWS が管理するため (3) も満たします。S3 Protection はデータイベントから不審なアクセスを検出するもので、ファイルの中身は調べません。Macie は個人情報などの機密データを見つけるサービスで、マルウェアは対象外です。Inspector には S3 のオブジェクトをスキャンする機能がありません。仮に盗まれた認証情報による大量のダウンロードを検出したいなら、S3 Protection が正解になります。",
+  "why": {
+   "0": {"why": "S3 Protection はアクセスの仕方の異常を検出するもので、ファイルの中身のマルウェアは調べず、タグも付けません。", "mark": ["不審なアクセスの検出結果をオブジェクトのタグに記録します"]},
+   "1": {"why": "Macie は個人情報などの機密データを見つけるサービスで、マルウェアは検出しません。", "mark": ["機密データ検出ジョブを毎日実行し"]},
+   "2": {"why": "Inspector には S3 のオブジェクトをスキャンする機能がありません。", "mark": ["バケットの新しいオブジェクトを評価して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/gdu-malware-protection-s3.html"],
+  "x": {
+   "axis": "アップロードされたファイルの中身を自動で調べられるか",
+   "reqs": ["マルウェア", "タグで連携", "サーバー不要"],
+   "choices": [
+    {"label": "S3 Protection", "cells": ["アクセス異常", "付けない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "agt", "svc": "user", "label": "代理店"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "agt", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "s3", "to": "gd", "label": "データイベント", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "中身は調べない"}], "cross": []},
+    {"label": "Macie のジョブ", "cells": ["機密データ", "付けない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "agt", "svc": "user", "label": "代理店"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "mac", "svc": "macie", "label": "Macie"}],
+     "edges": [{"from": "agt", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "mac", "to": "s3", "label": "日次ジョブ", "style": "solid"}],
+     "callouts": [{"at": "mac", "tone": "ng", "text": "マルウェアは対象外"}], "cross": []},
+    {"label": "Inspector", "cells": ["機能がない", "付けない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "insp", "svc": "inspector", "label": "Inspector"}],
+     "edges": [{"from": "insp", "to": "s3", "label": "スキャン", "style": "dashed"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "S3 は対象にできない"}], "cross": ["insp>s3"]},
+    {"label": "Malware Protection", "cells": ["自動スキャン", "結果をタグに", "AWS が管理"], "ok": [true, true, true],
+     "nodes": [{"id": "agt", "svc": "user", "label": "代理店"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "app", "svc": null, "label": "審査システム"}],
+     "edges": [{"from": "agt", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "gd", "to": "s3", "label": "スキャン", "style": "solid"}, {"from": "app", "to": "s3", "label": "タグを確認", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "新着を自動でスキャン"}], "cross": []}
+   ],
+   "review": ["調べたいのはアクセスの仕方ですか、それともファイルの中身ですか?", "「結果をオブジェクトのタグで後続のシステムに伝える」ことを機能として持つのはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の S3 Protection を有効にし、バケットのデータイベントから不審なアクセスを検出してタグに残そうとする構成です。", "S3 Protection は、盗まれた認証情報による普段と異なる場所からの GetObject や大量の削除など、アクセスの仕方の異常を検出するときに使います。", "S3 Protection はファイルの中身を調べないため、申込書類に含まれるマルウェアは見つけられません。検出結果をオブジェクトのタグに付ける機能もなく、「結果をオブジェクトのタグで後続のシステムに伝える」を満たしません。", "Malware Protection for S3 は新しいオブジェクトの中身をスキャンし、結果をタグとして付けるため、審査システムがタグで判断できます。"],
+    "1": ["Macie の機密データ検出ジョブを毎日実行し、新しいオブジェクトを評価して結果をタグに記録しようとする構成です。", "Macie は、S3 のバケットに個人情報や認証情報などの機密データが含まれていないかを見つけ、公開設定とあわせて把握するときに使います。", "Macie はマルウェアを検出する機能を持たず、本問の「マルウェアが含まれていても」という懸念に応えられません。1 日 1 回のジョブでは、アップロードの直後に審査システムが読み込むことも防げません。", "Malware Protection for S3 はアップロードのたびに自動でスキャンするため、審査システムが読み込む前に結果をタグで確認できます。"],
+    "2": ["Inspector のスキャンを有効にし、バケットの新しいオブジェクトを評価してマルウェアの有無をタグに残そうとする構成です。", "Inspector は、EC2 インスタンス、ECR のコンテナイメージ、Lambda 関数のソフトウェアの既知の脆弱性を評価するときに使います。", "Inspector には S3 のオブジェクトをスキャンする機能がなく、バケットを対象に指定することもできません。マルウェアの有無を調べる機能もないため、要件を何も満たしません。", "GuardDuty の Malware Protection for S3 なら、バケットを指定するだけで新しいオブジェクトのマルウェアを調べ、結果をタグに付けられます。"]
+   }
+  }
+ },
+ "SCS-C03-S021": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "GuardDuty の委任管理者と新しいアカウントの自動有効化",
+  "q": "あるメディア企業は、AWS Organizations で 45 のアカウントを運用し、毎月数個のアカウントを追加しています。ワークロードは東京リージョンだけで動いています。Amazon GuardDuty は各アカウントの担当者が個別に有効にしており、新しく作られたアカウントで有効化が漏れていたことが監査で分かりました。セキュリティチームは、セキュリティ用のアカウントで全アカウントの検出結果を確認したいと考えています。今後追加されるアカウントでも、担当者の作業なしに GuardDuty が有効になる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "管理アカウントで GuardDuty の委任管理者にセキュリティ用のアカウントを指定し、委任管理者の側で新しいメンバーアカウントの自動有効化を設定します。",
+   "セキュリティ用のアカウントから各アカウントに GuardDuty の招待を送り、各アカウントの担当者が招待を承認して、メンバーとして検出結果を共有します。",
+   "管理アカウントでサービスコントロールポリシーを作成し、GuardDuty のディテクターの削除を拒否して、組織のすべてのアカウントに適用します。",
+   "管理アカウントから AWS CloudFormation StackSets でディテクターを配り、新しく追加されたアカウントには担当者がスタックインスタンスを追加します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) セキュリティ用のアカウントで全アカウントの検出結果を確認する、(2) 新しく追加されるアカウントでも担当者の作業なしに有効になる、の 2 つです。管理アカウントでセキュリティ用のアカウントを GuardDuty の委任管理者に指定すると、組織のアカウントをメンバーとして管理し、検出結果を集約できます。委任管理者の側で自動有効化を設定すれば、組織に加わった新しいアカウントで GuardDuty が自動的に有効になり、(2) を満たします。招待方式は各担当者の承認が必要な手作業です。SCP は無効化を防ぐだけで、有効にすることはできません。StackSets で新しいアカウントに担当者が追加する運用は (2) に反します。仮に Organizations を使っていない独立したアカウントを集約したいなら、招待方式が使われます。",
+  "why": {
+   "1": {"why": "各アカウントの担当者が招待を承認する手作業が必要で、新しいアカウントでも作業が発生します。", "mark": ["各アカウントの担当者が招待を承認して"]},
+   "2": {"why": "SCP は操作を拒否するだけで GuardDuty を有効にはせず、検出結果の集約もできません。", "mark": ["GuardDuty のディテクターの削除を拒否して"]},
+   "3": {"why": "新しいアカウントに担当者がスタックインスタンスを追加する手作業が残り、漏れを防げません。", "mark": ["担当者がスタックインスタンスを追加します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html"],
+  "x": {
+   "axis": "新しいアカウントで人手なしに有効になり集約されるか",
+   "reqs": ["検出結果の集約", "新規は自動"],
+   "choices": [
+    {"label": "委任管理者と自動有効化", "cells": ["委任管理者で", "自動で有効"], "ok": [true, true],
+     "nodes": [{"id": "mgmt", "svc": "orgs", "label": "管理アカウント"}, {"id": "sec", "svc": "guardduty", "label": "セキュリティ用"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "new", "svc": "aws-account", "label": "新規アカウント"}],
+     "edges": [{"from": "mgmt", "to": "sec", "label": "委任", "style": "solid"}, {"from": "acca", "to": "sec", "label": "検出結果", "style": "solid"}, {"from": "new", "to": "sec", "label": "自動で参加", "style": "solid"}],
+     "callouts": [{"at": "new", "tone": "ok", "text": "作業なしで有効になる"}], "cross": []},
+    {"label": "招待と承認", "cells": ["承認後に可能", "承認が必要"], "ok": [true, false],
+     "nodes": [{"id": "sec", "svc": "guardduty", "label": "セキュリティ用"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "new", "svc": "aws-account", "label": "新規アカウント"}],
+     "edges": [{"from": "sec", "to": "acca", "label": "招待", "style": "solid"}, {"from": "sec", "to": "new", "label": "招待", "style": "dashed"}],
+     "callouts": [{"at": "new", "tone": "ng", "text": "担当者の承認が必要"}], "cross": []},
+    {"label": "SCP で削除を拒否", "cells": ["集約しない", "有効にしない"], "ok": [false, false],
+     "nodes": [{"id": "mgmt", "svc": "orgs", "label": "管理アカウント"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "new", "svc": "aws-account", "label": "新規アカウント"}],
+     "edges": [{"from": "mgmt", "to": "acca", "label": "SCP", "style": "solid"}, {"from": "mgmt", "to": "new", "label": "SCP", "style": "solid"}],
+     "callouts": [{"at": "new", "tone": "ng", "text": "有効化はされない"}], "cross": []},
+    {"label": "StackSets を手で追加", "cells": ["別途必要", "手作業"], "ok": [false, false],
+     "nodes": [{"id": "mgmt", "svc": "cfn", "label": "StackSets"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "new", "svc": "aws-account", "label": "新規アカウント"}],
+     "edges": [{"from": "mgmt", "to": "acca", "label": "ディテクター", "style": "solid"}, {"from": "mgmt", "to": "new", "label": "手で追加", "style": "dashed"}],
+     "callouts": [{"at": "new", "tone": "ng", "text": "追加漏れが残る"}], "cross": []}
+   ],
+   "review": ["「担当者の作業なしに」を満たすには、どのアカウントで何を設定する必要がありますか?", "無効化を防ぐ仕組みと、有効にする仕組みは同じでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["セキュリティ用のアカウントから各アカウントへ GuardDuty の招待を送り、担当者の承認でメンバーにする構成です。", "招待方式は、Organizations に属していない独立したアカウントの検出結果を、1 つの管理者アカウントで確認したいときに使います。", "各アカウントの担当者が招待を承認する必要があり、新しいアカウントのたびに作業が発生します。「担当者の作業なしに GuardDuty が有効になる」を満たさず、今回の監査の指摘も再発しかねません。", "委任管理者で自動有効化を設定すれば、組織に加わったアカウントは承認の手順なしにメンバーになり、GuardDuty が有効になります。"],
+    "2": ["管理アカウントで SCP を作り、GuardDuty のディテクターの削除を組織のすべてのアカウントで拒否する構成です。", "SCP は、有効にしたセキュリティサービスをメンバーアカウントの利用者が止めたり削除したりできないようにするときに使います。", "SCP は操作を拒否する予防の仕組みで、GuardDuty を有効にすることはできません。まだ有効になっていない新しいアカウントには削除するディテクターもなく、検出結果の集約もできません。", "委任管理者と自動有効化は、GuardDuty を有効にしたうえで検出結果をセキュリティ用のアカウントに集めるため、2 つの要件を満たします。"],
+    "3": ["管理アカウントから StackSets でディテクターを配り、新しいアカウントには担当者がスタックインスタンスを追加する構成です。", "StackSets は、組織内の複数のアカウントとリージョンに同じ CloudFormation のテンプレートをまとめて展開するときに使います。", "新しいアカウントで担当者がスタックインスタンスを追加する運用は、「今後追加されるアカウントでも、担当者の作業なしに」に反します。ディテクターを配るだけでは、検出結果をセキュリティ用のアカウントに集約することもできません。", "委任管理者の自動有効化は GuardDuty の機能として新しいアカウントを扱うため、テンプレートの配布や追加の作業がいりません。"]
+   }
+  }
+ },
+ "SCS-C03-S022": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "IAM の API 呼び出しを us-east-1 の EventBridge ルールで通知",
+  "q": "あるヘルスケア企業は、1 つの AWS アカウントのワークロードを東京リージョンで運用しています。社内の規程では IAM ユーザーのアクセスキーの発行を原則禁止しており、例外の発行があればセキュリティチームが数分以内に把握する必要があります。CloudTrail の証跡はすでにマルチリージョンで有効になっています。通知のために定期的に実行する処理やコードは追加しない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "東京リージョンに EventBridge のルールを作成し、CloudTrail 経由の IAM の CreateAccessKey の呼び出しに一致させて、Amazon SNS に通知します。",
+   "バージニア北部リージョンに EventBridge のルールを作成し、CloudTrail 経由の IAM の CreateAccessKey の呼び出しに一致させて、Amazon SNS に通知します。",
+   "東京リージョンで CloudTrail Insights を有効にし、IAM の API 呼び出しの量の異常を検出して、検出結果を Amazon SNS のトピックに通知します。",
+   "IAM の認証情報レポートを 1 日に 1 回作成し、アクセスキーの作成日時を確認して、新しいキーがあれば Amazon SNS のトピックに通知します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) アクセスキーの発行を数分以内に把握する、(2) 定期実行の処理やコードを追加しない、の 2 つです。CloudTrail に記録された API 呼び出しは EventBridge のイベントとして届くため、CreateAccessKey に一致するルールを作り SNS をターゲットにすれば、コードなしで数分以内に通知できます。ただし IAM はグローバルサービスで、その API 呼び出しのイベントはバージニア北部リージョン(us-east-1)の EventBridge に届きます。ワークロードのある東京リージョンにルールを作っても一致しません。CloudTrail Insights は呼び出しの量や失敗率の異常を見るもので、1 回の発行は検出しません。認証情報レポートの日次確認は定期実行で、数分以内にもなりません。仮に通知したいのが東京リージョンの EC2 のセキュリティグループの変更なら、東京リージョンのルールが正解になります。",
+  "why": {
+   "0": {"why": "IAM の API 呼び出しのイベントはバージニア北部リージョンに届くため、東京リージョンのルールには一致しません。", "mark": ["東京リージョンに EventBridge のルールを作成し"]},
+   "2": {"why": "CloudTrail Insights は呼び出しの量の異常を見るもので、1 回のアクセスキーの発行は検出しません。", "mark": ["IAM の API 呼び出しの量の異常を検出して"]},
+   "3": {"why": "1 日 1 回の定期実行で、数分以内の把握にならず、定期処理を追加しない方針にも反します。", "mark": ["IAM の認証情報レポートを 1 日に 1 回作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html"],
+  "x": {
+   "axis": "IAM の 1 回の API 呼び出しにどこで反応できるか",
+   "reqs": ["数分以内", "1 回で反応", "定期実行なし"],
+   "choices": [
+    {"label": "東京のルール", "cells": ["届かない", "一致しない", "なし"], "ok": [false, false, true],
+     "nodes": [{"id": "iam", "svc": "iam", "label": "IAM"}, {"id": "ebt", "svc": "eventbridge", "label": "東京のルール"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "iam", "to": "ebt", "label": "イベント", "style": "dashed"}, {"from": "ebt", "to": "sns", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "ebt", "tone": "ng", "text": "IAM のイベントは来ない"}], "cross": ["iam>ebt"]},
+    {"label": "us-east-1 のルール", "cells": ["数分以内", "1 回で一致", "なし"], "ok": [true, true, true],
+     "nodes": [{"id": "iam", "svc": "iam", "label": "IAM"}, {"id": "ebv", "svc": "eventbridge", "label": "us-east-1"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "sec", "svc": "user", "label": "セキュリティ"}],
+     "edges": [{"from": "iam", "to": "ebv", "label": "CreateKey", "style": "solid"}, {"from": "ebv", "to": "sns", "label": "通知", "style": "solid"}, {"from": "sns", "to": "sec", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "ebv", "tone": "ok", "text": "グローバルの受け口"}], "cross": []},
+    {"label": "CloudTrail Insights", "cells": ["異常時のみ", "量で判断", "なし"], "ok": [false, false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "Insights"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "ct", "to": "sns", "label": "量の異常", "style": "solid"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "1 回の発行は拾わない"}], "cross": []},
+    {"label": "認証情報レポート", "cells": ["1 日遅れ", "拾える", "日次で実行"], "ok": [false, true, false],
+     "nodes": [{"id": "iam", "svc": "iam", "label": "IAM"}, {"id": "rep", "svc": null, "label": "日次レポート"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "iam", "to": "rep", "label": "1 日 1 回", "style": "solid"}, {"from": "rep", "to": "sns", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "rep", "tone": "ng", "text": "数分以内にならない"}], "cross": []}
+   ],
+   "review": ["IAM のようなグローバルサービスのイベントは、どのリージョンの EventBridge に届くでしょうか?", "「量の異常」と「1 回の操作」のどちらを捉えたいのでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ワークロードのある東京リージョンに EventBridge のルールを作り、IAM の CreateAccessKey の呼び出しを通知しようとする構成です。", "リージョンのサービス、たとえば東京リージョンの EC2 や S3 の API 呼び出しに反応するときは、そのリージョンにルールを作ります。", "IAM はグローバルサービスで、その API 呼び出しのイベントはバージニア北部リージョンの EventBridge に届きます。東京リージョンのルールは一致せず、「数分以内に把握する」どころか通知が届きません。", "バージニア北部リージョンに同じルールを作れば、CreateAccessKey のイベントに一致し、SNS で数分以内に通知できます。"],
+    "2": ["東京リージョンで CloudTrail Insights を有効にし、IAM の API 呼び出しの量の異常を検出して通知する構成です。", "CloudTrail Insights は、書き込みの API の呼び出し回数やエラーの率が普段の基準から大きく外れたときに、その異常を知るために使います。", "Insights は普段の量との比較で異常を判断するため、例外的な 1 回のアクセスキーの発行は検出の対象になりません。「例外の発行があれば」1 件ずつ把握するという要件に合いません。", "EventBridge のルールは CreateAccessKey の呼び出しそのものに一致するため、1 回の発行でも通知が出ます。"],
+    "3": ["IAM の認証情報レポートを 1 日 1 回作成し、アクセスキーの作成日時を確かめて新しいキーを通知する構成です。", "認証情報レポートは、全 IAM ユーザーのパスワードやアクセスキーの状態、最終使用日時を棚卸しや監査で一覧にするときに使います。", "1 日 1 回の確認では、発行から最大で 1 日近く気付けず、「数分以内に把握する」を満たしません。レポートを作って調べる定期処理を追加することになり、方針にも反します。", "EventBridge のルールは API が呼び出されたときのイベントに反応するため、定期処理なしで数分以内に通知できます。"]
+   }
+  }
+ }
+}

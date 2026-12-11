@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S069": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "logrotate が作る新しいファイルの権限でエージェントが読めない",
+  "q": "あるオンライン書店は、Amazon EC2 インスタンスの注文処理のログ /var/log/orders/app.log を、CloudWatch エージェントで CloudWatch Logs に送っています。エージェントは run_as_user で cwagent ユーザーとして動かしています。毎日午前 3 時に logrotate がログを切り替えると、それ以降のログが届かなくなり、翌日にエージェントを再起動するまで欠落が続きます。logrotate の設定では、新しいファイルを create 0600 root root で作成しています。エージェントを root で動かさない方針は守る必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "logrotate の create の指定を 0640 root cwagent に変更し、切り替え後の新しいファイルを cwagent のグループが読めるようにします。",
+   "エージェントの設定の run_as_user を root に変更し、切り替え後の新しいファイルの権限にかかわらずエージェントが読めるようにします。",
+   "インスタンスプロファイルのロールに logs:PutLogEvents と logs:CreateLogStream を追加し、切り替え後もログを送れるようにします。",
+   "エージェントの収集対象を切り替え後の app.log.1 に変更し、logrotate が書き終えたファイルからログを読み取るようにします。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) ログの切り替え後もログを送り続ける、(2) エージェントを root で動かさない、の 2 つです。logrotate は切り替えのたびに create の指定どおりに新しいファイルを作ります。0600 root root では所有者の root しか読めず、cwagent ユーザーで動くエージェントは新しいファイルを読めなくなります。create を 0640 root cwagent にすれば、所有者は root のまま cwagent のグループが読めるため、権限を広げすぎずに解決できます。run_as_user を root にすると読めますが、(2) に反します。切り替え前はログが届いていたことから、ロールの権限は足りており、ロールの変更では解決しません。app.log.1 を読ませると、切り替えまでの 1 日分が遅れて届くだけになり、リアルタイムの収集ができません。仮に root での実行が許されていれば、run_as_user の変更でも欠落は止まります。",
+  "why": {
+   "1": {"why": "新しいファイルは読めるようになりますが、エージェントを root で動かすことになり、方針に反します。", "mark": ["run_as_user を root に変更し"]},
+   "2": {"why": "切り替え前はログが届いていたためロールの権限は足りており、原因であるファイルの権限は変わりません。", "mark": ["インスタンスプロファイルのロールに logs:PutLogEvents と logs:CreateLogStream を追加し"]},
+   "3": {"why": "切り替え済みのファイルを読むことになり、その日のログは翌日の切り替えまで届かず、リアルタイムに送れません。", "mark": ["エージェントの収集対象を切り替え後の app.log.1 に変更し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html"],
+  "x": {
+   "axis": "切り替え後の新しいファイルを誰が読めるか",
+   "reqs": ["欠落を止める", "root 不使用"],
+   "choices": [
+    {"label": "create の権限を変更", "cells": ["読める", "cwagent のまま"], "ok": [true, true],
+     "nodes": [{"id": "rot", "svc": null, "label": "logrotate"}, {"id": "file", "svc": null, "label": "app.log"}, {"id": "agent", "svc": "ec2", "label": "エージェント"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "rot", "to": "file", "label": "0640 で作成", "style": "solid"}, {"from": "agent", "to": "file", "label": "読込", "style": "solid"}, {"from": "agent", "to": "cwl", "label": "送信", "style": "solid"}],
+     "callouts": [{"at": "file", "tone": "ok", "text": "グループで読める"}], "cross": []},
+    {"label": "root で実行", "cells": ["読める", "root で動く"], "ok": [true, false],
+     "nodes": [{"id": "rot", "svc": null, "label": "logrotate"}, {"id": "file", "svc": null, "label": "app.log"}, {"id": "agent", "svc": "ec2", "label": "エージェント"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "rot", "to": "file", "label": "0600 で作成", "style": "solid"}, {"from": "agent", "to": "file", "label": "root で読込", "style": "solid"}, {"from": "agent", "to": "cwl", "label": "送信", "style": "solid"}],
+     "callouts": [{"at": "agent", "tone": "ng", "text": "方針に反する"}], "cross": []},
+    {"label": "ロールに権限追加", "cells": ["読めないまま", "cwagent のまま"], "ok": [false, true],
+     "nodes": [{"id": "rot", "svc": null, "label": "logrotate"}, {"id": "file", "svc": null, "label": "app.log"}, {"id": "agent", "svc": "ec2", "label": "エージェント"}, {"id": "role", "svc": "iam-role", "label": "プロファイル"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "rot", "to": "file", "label": "0600 で作成", "style": "solid"}, {"from": "agent", "to": "file", "label": "読込", "style": "dashed"}, {"from": "agent", "to": "role", "label": "使用", "style": "solid"}, {"from": "agent", "to": "cwl", "label": "送信", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "AWS 側は問題なし"}], "cross": ["agent>file"]},
+    {"label": "app.log.1 を読む", "cells": ["1 日遅れる", "cwagent のまま"], "ok": [false, true],
+     "nodes": [{"id": "file", "svc": null, "label": "app.log"}, {"id": "old", "svc": null, "label": "app.log.1"}, {"id": "agent", "svc": "ec2", "label": "エージェント"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "file", "to": "old", "label": "翌日に移動", "style": "dashed"}, {"from": "agent", "to": "old", "label": "読込", "style": "solid"}, {"from": "agent", "to": "cwl", "label": "送信", "style": "solid"}],
+     "callouts": [{"at": "old", "tone": "ng", "text": "当日分が届かない"}], "cross": []}
+   ],
+   "review": ["切り替えの前後で、ログファイルの所有者と権限はどう変わっていますか?", "切り替え前はログが届いていたことから、除外できる原因はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["エージェントの run_as_user を root に変え、ファイルの権限にかかわらず新しいログを読めるようにする構成です。", "root での実行は、エージェントが root しか読めないシステムのログを幅広く収集する必要がある場合に選ばれます。", "新しいファイルは読めるようになりますが、エージェントを root で動かさないという方針に反します。エージェントが侵害されたときの影響も OS 全体に広がります。", "logrotate の create でグループに読み取りを与えれば、cwagent ユーザーのまま新しいファイルを読めます。"],
+    "2": ["インスタンスプロファイルのロールに CloudWatch Logs への書き込みの権限を足し、切り替え後も送れるようにする構成です。", "ロールへの logs の権限の追加は、エージェントのログに AccessDenied が記録され、最初からログが届かないときの対処です。", "切り替え前はログが届いていたため、AWS 側の権限は足りています。欠落の原因は OS 上の新しいファイルを cwagent ユーザーが読めないことで、ロールを変えても解決しません。", "logrotate が作るファイルの権限を直せば、AWS 側の設定を変えずに欠落が止まります。"],
+    "3": ["エージェントの収集対象を切り替え後の app.log.1 に変え、書き終えたファイルからログを読む構成です。", "切り替え済みのファイルの収集は、ログをまとめて後から取り込めばよい、遅れの許される用途で使われることがあります。", "app.log.1 は切り替えのたびに置き換わるため、その日のログは翌日の切り替えまで届きません。注文処理のログをすぐに調べることができず、0600 で作られるファイルを読めない問題も残ります。", "新しいファイルを読める権限で作らせれば、現在のログをそのままリアルタイムで送り続けられます。"]
+   }
+  }
+ }
+}

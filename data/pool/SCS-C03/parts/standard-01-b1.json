@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S013": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "Security Lake で組織の生ログを OCSF 形式に集約",
+  "q": "ある小売企業は、AWS Organizations で 25 のアカウントを運用しています。セキュリティチームは、CloudTrail の管理イベント、VPC フローログ、Route 53 Resolver のクエリログをアカウントごとに別々の場所で保管しており、調査のたびに形式の異なるログを突き合わせています。新しいログの収集基盤やサーバーは運用したくありません。これらのログを組織全体から 1 つのアカウントに自動で集め、共通の形式で保存して分析に使う必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS Security Hub CSPM を委任管理者のアカウントで有効にし、全アカウントのログを検出結果として取り込んで、ASFF の形式で集約します。",
+   "各アカウントのログを CloudWatch Logs に送り、サブスクリプションフィルターと Amazon Data Firehose で、集約用アカウントの S3 に転送します。",
+   "Amazon Security Lake を委任管理者のアカウントで有効にし、3 種類のログをソースとして追加して、OCSF の形式で S3 に集約します。",
+   "Amazon Detective を委任管理者のアカウントで有効にし、3 種類のログを行動グラフとして取り込んで、組織全体の調査に使います。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 組織全体の 3 種類のログを 1 つのアカウントに自動で集める、(2) 共通の形式で保存して分析に使う、(3) 新しい収集基盤を運用しない、の 3 つです。Amazon Security Lake は委任管理者のアカウントで有効にすると、CloudTrail の管理イベント、VPC フローログ、Route 53 Resolver のクエリログなどをネイティブのソースとして組織全体から集め、OCSF の形式で S3 に保存します。収集は AWS が管理するため (3) も満たします。Security Hub CSPM が集約するのは検出結果で、生のログは取り込めません。サブスクリプションフィルターと Firehose は転送経路を自前で運用することになり、形式もそろいません。Detective は調査用の行動グラフを作るサービスで、分析用の保存先になりません。仮に集めたいのが各サービスの検出結果だけなら、Security Hub CSPM の集約が正解になります。",
+  "why": {
+   "0": {"why": "Security Hub CSPM が取り込むのは各サービスの検出結果で、CloudTrail やフローログの生のログは集約できません。", "mark": ["全アカウントのログを検出結果として取り込んで"]},
+   "1": {"why": "アカウントごとに転送の経路を作って運用することになり、ログの形式も共通にそろいません。", "mark": ["サブスクリプションフィルターと Amazon Data Firehose で"]},
+   "3": {"why": "Detective は調査用の行動グラフを作るサービスで、ログを共通の形式で保存して分析に使う場所にはなりません。", "mark": ["3 種類のログを行動グラフとして取り込んで"]}
+  },
+  "src": ["https://docs.aws.amazon.com/security-lake/latest/userguide/what-is-security-lake.html", "https://docs.aws.amazon.com/security-lake/latest/userguide/internal-sources.html"],
+  "x": {
+   "axis": "生のログを共通の形式で自動的に集められるか",
+   "reqs": ["生ログ集約", "共通形式", "基盤運用なし"],
+   "choices": [
+    {"label": "Security Hub CSPM", "cells": ["検出結果のみ", "ASFF", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "アカウントB"}, {"id": "sh", "svc": "securityhub", "label": "Security Hub"}],
+     "edges": [{"from": "acca", "to": "sh", "label": "検出結果", "style": "solid"}, {"from": "accb", "to": "sh", "label": "検出結果", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "生のログは入らない"}], "cross": []},
+    {"label": "Firehose で転送", "cells": ["可能", "形式は各自", "経路を運用"], "ok": [true, false, false],
+     "nodes": [{"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "アカウントB"}, {"id": "fh", "svc": "firehose", "label": "Firehose"}, {"id": "s3", "svc": "s3", "label": "集約バケット"}],
+     "edges": [{"from": "acca", "to": "fh", "label": "購読転送", "style": "solid"}, {"from": "accb", "to": "fh", "label": "購読転送", "style": "solid"}, {"from": "fh", "to": "s3", "label": "元の形式", "style": "solid"}],
+     "callouts": [{"at": "fh", "tone": "ng", "text": "経路を自前で運用"}], "cross": []},
+    {"label": "Security Lake", "cells": ["ネイティブ収集", "OCSF", "AWS が管理"], "ok": [true, true, true],
+     "nodes": [{"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "アカウントB"}, {"id": "sl", "svc": "securitylake", "label": "SecurityLake"}, {"id": "s3", "svc": "s3", "label": "OCSF で保存"}],
+     "edges": [{"from": "acca", "to": "sl", "label": "3 種のログ", "style": "solid"}, {"from": "accb", "to": "sl", "label": "3 種のログ", "style": "solid"}, {"from": "sl", "to": "s3", "label": "Parquet", "style": "solid"}],
+     "callouts": [{"at": "sl", "tone": "ok", "text": "組織全体から自動収集"}], "cross": []},
+    {"label": "Detective", "cells": ["行動グラフ", "保存しない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "アカウントB"}, {"id": "det", "svc": "detective", "label": "Detective"}],
+     "edges": [{"from": "acca", "to": "det", "label": "ログ", "style": "solid"}, {"from": "accb", "to": "det", "label": "ログ", "style": "solid"}],
+     "callouts": [{"at": "det", "tone": "ng", "text": "分析用の保存先でない"}], "cross": []}
+   ],
+   "review": ["集めたいのは検出結果ですか、それとも生のログですか?", "「新しいログの収集基盤やサーバーは運用したくありません」に合うのはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Security Hub CSPM を委任管理者のアカウントで有効にし、全アカウントの情報を ASFF の検出結果として集めようとする構成です。", "Security Hub CSPM は、GuardDuty や Inspector などが出した検出結果とコントロールの評価結果を集約し、優先順位を付けて確認するときに使います。", "本問で集めたいのは CloudTrail の管理イベントやフローログなどの生のログです。Security Hub CSPM はこれらのログをそのまま取り込む場所ではなく、「共通の形式で保存して分析に使う」ことができません。", "Security Lake は生のログをソースとして組織全体から集め、OCSF の形式で S3 に保存するため、ログそのものを分析に使えます。"],
+    "1": ["各アカウントのログを CloudWatch Logs に送り、サブスクリプションフィルターと Firehose で集約用アカウントの S3 に転送する構成です。", "サブスクリプションフィルターと Firehose は、特定のロググループをほぼリアルタイムに別アカウントや外部の分析基盤へ流すときに使います。", "アカウントごと、ログの種類ごとに転送の経路を作って保守することになり、「新しいログの収集基盤やサーバーは運用したくありません」に反します。ログも元の形式のままで、共通の形式にはそろいません。", "Security Lake は収集の仕組みを AWS が管理し、3 種類のログを OCSF にそろえて保存するため、転送経路を自前で持つ必要がありません。"],
+    "3": ["Detective を委任管理者のアカウントで有効にし、ログから作られる行動グラフで組織全体を調査しようとする構成です。", "Detective は、GuardDuty の検出結果などを起点に、関係するリソースや IP アドレスのつながりを可視化して原因を調べるときに使います。", "Detective はログを取り込んで調査用のグラフを作りますが、元のログを共通の形式で保存し、自由に分析できる場所にはなりません。「共通の形式で保存して分析に使う」を満たしません。", "Security Lake は OCSF の形式でログを S3 に残すため、Athena などの分析ツールから同じ形式で横断的に参照できます。"]
+   }
+  }
+ },
+ "SCS-C03-S014": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "Security Lake のデータアクセスのサブスクライバーで SIEM に連携",
+  "q": "ある金融サービス企業は、Amazon Security Lake で組織全体のセキュリティログを集約用のアカウントに集めています。社内の SOC は別の AWS アカウントで SIEM を運用しており、新しいログが Security Lake に書き込まれるたびに取り込みたいと考えています。SIEM は S3 のオブジェクトを直接読み取る方式にだけ対応しており、クエリを実行する方式には対応していません。集約用アカウントのバケットポリシーを手作業で書き換えずに、必要なアクセスだけを与える必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Security Lake でデータアクセスのサブスクライバーを作成し、SOC のアカウントを指定して、新しいオブジェクトの通知を Amazon SQS で受け取ります。",
+   "Security Lake でクエリアクセスのサブスクライバーを作成し、SOC のアカウントを指定して、AWS Lake Formation 経由で Amazon Athena から読み取ります。",
+   "集約用アカウントのバケットポリシーに SOC のアカウントを追加し、S3 のイベント通知を Amazon SNS に送って、SIEM に購読させます。",
+   "Security Hub CSPM の集約先に SOC のアカウントを追加し、取り込まれた検出結果を Amazon EventBridge で受け取って、SIEM に転送します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 新しいログが書き込まれるたびに SIEM が取り込む、(2) SIEM は S3 のオブジェクトを直接読む方式にだけ対応する、(3) バケットポリシーを手作業で書き換えない、の 3 つです。Security Lake のデータアクセスのサブスクライバーは、指定したアカウントに S3 のオブジェクトを読む権限を与え、新しいオブジェクトの通知を SQS のキューまたは HTTPS のエンドポイントで届けます。権限の設定は Security Lake が行うため (3) も満たします。クエリアクセスのサブスクライバーは Lake Formation のテーブルを Athena などで照会する方式で、(2) に合いません。バケットポリシーへの追加は (3) に反します。Security Hub CSPM の集約は検出結果だけで、生のログは届きません。仮に SIEM が Athena での照会に対応しているなら、クエリアクセスのサブスクライバーが正解になります。",
+  "why": {
+   "1": {"why": "クエリアクセスはテーブルを照会する方式で、S3 のオブジェクトを直接読む方式にだけ対応する SIEM では使えません。", "mark": ["AWS Lake Formation 経由で Amazon Athena から読み取ります"]},
+   "2": {"why": "バケットポリシーを手作業で書き換えることになり、要件の条件に反します。", "mark": ["集約用アカウントのバケットポリシーに SOC のアカウントを追加し"]},
+   "3": {"why": "Security Hub CSPM が集約するのは検出結果で、Security Lake に集めた生のログは SIEM に届きません。", "mark": ["取り込まれた検出結果を Amazon EventBridge で受け取って"]}
+  },
+  "src": ["https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-data-access.html", "https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-query-access.html"],
+  "x": {
+   "axis": "S3 を直接読む SIEM に権限と通知を自動で渡せるか",
+   "reqs": ["新着を通知", "S3 を直接読む", "手作業なし"],
+   "choices": [
+    {"label": "データアクセス", "cells": ["SQS で通知", "オブジェクト", "自動で付与"], "ok": [true, true, true],
+     "nodes": [{"id": "sl", "svc": "securitylake", "label": "SecurityLake"}, {"id": "s3", "svc": "s3", "label": "ログ"}, {"id": "sqs", "svc": "sqs", "label": "通知キュー"}, {"id": "siem", "svc": null, "label": "SIEM"}],
+     "edges": [{"from": "sl", "to": "s3", "label": "書き込み", "style": "solid"}, {"from": "sl", "to": "sqs", "label": "新着通知", "style": "solid"}, {"from": "siem", "to": "sqs", "label": "受信", "style": "solid"}, {"from": "siem", "to": "s3", "label": "直接読む", "style": "solid"}],
+     "callouts": [{"at": "sqs", "tone": "ok", "text": "新着ごとに通知"}], "cross": []},
+    {"label": "クエリアクセス", "cells": ["なし", "照会のみ", "自動で付与"], "ok": [false, false, true],
+     "nodes": [{"id": "sl", "svc": "securitylake", "label": "SecurityLake"}, {"id": "lf", "svc": "lakeformation", "label": "LF のテーブル"}, {"id": "ath", "svc": "athena", "label": "Athena"}, {"id": "siem", "svc": null, "label": "SIEM"}],
+     "edges": [{"from": "sl", "to": "lf", "label": "テーブル", "style": "solid"}, {"from": "ath", "to": "lf", "label": "照会", "style": "solid"}, {"from": "siem", "to": "ath", "label": "非対応", "style": "dashed"}],
+     "callouts": [{"at": "siem", "tone": "ng", "text": "クエリ方式に非対応"}], "cross": ["siem>ath"]},
+    {"label": "ポリシーを手で追加", "cells": ["SNS で通知", "オブジェクト", "手作業"], "ok": [true, true, false],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "ログ"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "siem", "svc": null, "label": "SIEM"}],
+     "edges": [{"from": "s3", "to": "sns", "label": "イベント", "style": "solid"}, {"from": "sns", "to": "siem", "label": "購読", "style": "solid"}, {"from": "siem", "to": "s3", "label": "直接読む", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "ポリシーを手で編集"}], "cross": []},
+    {"label": "Security Hub 経由", "cells": ["検出結果のみ", "生ログなし", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "sh", "svc": "securityhub", "label": "Security Hub"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "siem", "svc": null, "label": "SIEM"}],
+     "edges": [{"from": "sh", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "siem", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "生のログは届かない"}], "cross": []}
+   ],
+   "review": ["SIEM が対応しているのは照会する方式ですか、オブジェクトを読む方式ですか?", "「バケットポリシーを手作業で書き換えずに」を満たすのは誰が権限を設定する方式でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Security Lake でクエリアクセスのサブスクライバーを作成し、Lake Formation のテーブルを Athena から照会させる構成です。", "クエリアクセスは、分析チームが別のアカウントから Athena などで Security Lake のデータを SQL で調べるときに使います。", "本問の SIEM は「S3 のオブジェクトを直接読み取る方式にだけ対応しており、クエリを実行する方式には対応していません」。照会のための権限を渡しても、SIEM はログを取り込めません。", "データアクセスのサブスクライバーなら、S3 のオブジェクトを読む権限と新着の通知が届くため、SIEM の取り込み方式に合います。"],
+    "2": ["集約用アカウントのバケットポリシーに SOC のアカウントを追加し、S3 のイベント通知を SNS 経由で SIEM に届ける構成です。", "バケットポリシーとイベント通知は、Security Lake を使わずに自前で S3 のデータを別アカウントに共有するときの基本的な方法です。", "動作はしますが、「集約用アカウントのバケットポリシーを手作業で書き換えずに」という条件に反します。Security Lake が管理するバケットのポリシーを直接編集すると、設定の食い違いも起きやすくなります。", "データアクセスのサブスクライバーを作れば、Security Lake が必要な権限と通知の仕組みを設定するため、ポリシーを手で編集しません。"],
+    "3": ["Security Hub CSPM の集約先に SOC のアカウントを加え、検出結果を EventBridge で受け取って SIEM に送ろうとする構成です。", "Security Hub CSPM の検出結果を EventBridge で外部に送る方法は、検出結果をチケットシステムや SIEM に起票するときに使います。", "SIEM が取り込みたいのは Security Lake に集めたセキュリティログです。Security Hub CSPM から届くのは検出結果だけで、CloudTrail やフローログなどの生のログは含まれません。", "データアクセスのサブスクライバーは Security Lake のログそのものを SIEM に読ませるため、新しいログを書き込みごとに取り込めます。"]
+   }
+  }
+ },
+ "SCS-C03-S015": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "Inspector のハイブリッドスキャンでエージェントなしの EC2 を評価",
+  "q": "ある製造企業は、工場の生産管理に使う 80 台の Amazon EC2 インスタンスを運用しています。これらのインスタンスには機器メーカーとの保守契約により、AWS Systems Manager のエージェントを含む追加のソフトウェアを導入できません。監査で、OS のパッケージに既知の脆弱性(CVE)が残っていても把握できていないことが指摘されました。セキュリティチームは、インスタンスに何も導入せずに脆弱性を継続的に評価したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon GuardDuty の Runtime Monitoring を有効にし、セキュリティエージェントを自動で管理する設定にして、OS の挙動から脆弱性を検出します。",
+   "Amazon GuardDuty の Malware Protection for EC2 を有効にし、EBS ボリュームのスキャンを定期的に実行して、脆弱なパッケージを検出します。",
+   "Amazon Inspector の EC2 スキャンを有効にし、スキャンモードをエージェントベースにして、Systems Manager 経由でパッケージを評価します。",
+   "Amazon Inspector の EC2 スキャンを有効にし、スキャンモードをハイブリッドにして、エージェントのないインスタンスをスナップショットで評価します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) OS のパッケージの既知の脆弱性を継続的に評価する、(2) インスタンスに何も導入しない、の 2 つです。Amazon Inspector の EC2 スキャンでスキャンモードをハイブリッドにすると、Systems Manager のエージェントがあるインスタンスはエージェントで、ないインスタンスは EBS のスナップショットを使ったエージェントレスのスキャンで評価します。エージェントベースのモードはエージェントのあるインスタンスしか評価できず (2) に反します。GuardDuty の Runtime Monitoring は実行時の脅威を検出するもので、エージェントも必要です。Malware Protection for EC2 はマルウェアを探す機能で、パッケージの CVE は評価しません。仮にすべてのインスタンスに Systems Manager のエージェントを入れられるなら、エージェントベースのモードでも要件を満たします。",
+  "why": {
+   "0": {"why": "Runtime Monitoring は実行時の脅威を検出する機能で、パッケージの既知の脆弱性は評価せず、エージェントの導入も必要です。", "mark": ["セキュリティエージェントを自動で管理する設定にして"]},
+   "1": {"why": "Malware Protection はマルウェアを探す機能で、OS のパッケージの既知の脆弱性は評価しません。", "mark": ["脆弱なパッケージを検出します"]},
+   "2": {"why": "エージェントベースのモードは Systems Manager のエージェントがあるインスタンスしか評価できず、何も導入しない条件に反します。", "mark": ["スキャンモードをエージェントベースにして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html"],
+  "x": {
+   "axis": "何も導入せずにパッケージの CVE を評価できるか",
+   "reqs": ["CVE を評価", "導入なし"],
+   "choices": [
+    {"label": "Runtime Monitoring", "cells": ["脅威を検出", "エージェント要"], "ok": [false, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ec2a", "svc": "ec2", "label": "生産サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "生産サーバーB"}],
+     "edges": [{"from": "ec2a", "to": "gd", "label": "実行時情報", "style": "solid"}, {"from": "ec2b", "to": "gd", "label": "実行時情報", "style": "solid"}],
+     "callouts": [{"at": "ec2a", "tone": "ng", "text": "エージェントが必要"}], "cross": []},
+    {"label": "Malware Protection", "cells": ["マルウェアのみ", "導入なし"], "ok": [false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ec2a", "svc": "ec2", "label": "生産サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "生産サーバーB"}],
+     "edges": [{"from": "gd", "to": "ec2a", "label": "EBS を走査", "style": "solid"}, {"from": "gd", "to": "ec2b", "label": "EBS を走査", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "CVE は評価しない"}], "cross": []},
+    {"label": "エージェントベース", "cells": ["評価できる", "エージェント要"], "ok": [true, false],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ssm", "svc": "ssm", "label": "SSM"}, {"id": "ec2a", "svc": "ec2", "label": "生産サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "生産サーバーB"}],
+     "edges": [{"from": "insp", "to": "ssm", "label": "在庫情報", "style": "solid"}, {"from": "ssm", "to": "ec2a", "label": "エージェント", "style": "dashed"}, {"from": "ssm", "to": "ec2b", "label": "エージェント", "style": "dashed"}],
+     "callouts": [{"at": "ssm", "tone": "ng", "text": "エージェントが入らない"}], "cross": ["ssm>ec2a", "ssm>ec2b"]},
+    {"label": "ハイブリッド", "cells": ["評価できる", "スナップショット"], "ok": [true, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ebs", "svc": "ebs", "label": "スナップショット"}, {"id": "ec2a", "svc": "ec2", "label": "生産サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "生産サーバーB"}],
+     "edges": [{"from": "ec2a", "to": "ebs", "label": "取得", "style": "solid"}, {"from": "ec2b", "to": "ebs", "label": "取得", "style": "solid"}, {"from": "insp", "to": "ebs", "label": "CVE を評価", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ok", "text": "エージェントなしで評価"}], "cross": []}
+   ],
+   "review": ["探したいのは実行時の脅威、マルウェア、既知の脆弱性のどれですか?", "「インスタンスに何も導入せずに」を満たすスキャンの方式はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の Runtime Monitoring を有効にし、エージェントを自動で管理させて OS の挙動を監視する構成です。", "Runtime Monitoring は、プロセスの実行やファイルへのアクセスなどの実行時の挙動から、マイニングや権限昇格などの脅威を検出するときに使います。", "本問で求めているのは OS のパッケージに残る既知の脆弱性の評価です。Runtime Monitoring は CVE を評価せず、インスタンスにセキュリティエージェントを入れるため、「何も導入せずに」という条件にも反します。", "Inspector のハイブリッドモードは、エージェントのないインスタンスをスナップショットで調べ、パッケージの CVE を継続的に評価します。"],
+    "1": ["GuardDuty の Malware Protection for EC2 で EBS ボリュームをスキャンし、脆弱なパッケージを見つけようとする構成です。", "Malware Protection for EC2 は、インスタンスの EBS ボリュームに置かれたトロイの木馬やランサムウェアなどのマルウェアを見つけるときに使います。", "マルウェアのスキャンは悪意のあるファイルを探すもので、インストールされたパッケージのバージョンを既知の脆弱性と照らし合わせることはしません。「既知の脆弱性(CVE)」の把握には使えません。", "Inspector はパッケージの一覧を脆弱性のデータベースと照合するため、CVE ごとの検出結果と重大度を継続的に得られます。"],
+    "2": ["Inspector の EC2 スキャンをエージェントベースのモードで有効にし、Systems Manager のエージェントでパッケージを評価する構成です。", "エージェントベースのモードは、Systems Manager のエージェントがすでに入っているインスタンスを、パッケージの変更に合わせて評価するときに使います。", "本問のインスタンスは「Systems Manager のエージェントを含む追加のソフトウェアを導入できません」。エージェントベースのモードでは、これらのインスタンスは評価の対象になりません。", "ハイブリッドモードなら、エージェントのないインスタンスを EBS のスナップショットで評価するため、何も導入せずに CVE を把握できます。"]
+   }
+  }
+ },
+ "SCS-C03-S016": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "OS ログのメトリクスフィルターとアラームで SSH 失敗を件数で通知",
+  "q": "ある教育サービス企業は、Amazon EC2 の Linux インスタンス 12 台で学習管理システムを運用しています。各インスタンスの /var/log/secure は CloudWatch エージェントで Amazon CloudWatch Logs の 1 つのロググループに送っています。最近、SSH のパスワード総当たりとみられる失敗が大量に記録されていましたが、誰も気付きませんでした。5 分間の失敗が 30 回を超えたときだけ、担当者にメールで通知する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ロググループのサブスクリプションフィルターで「Failed password」を含むログを Amazon SNS に直接送り、担当者のメールアドレスを購読させます。",
+   "ロググループにメトリクスフィルターを作成し、「Failed password」の出現数をメトリクスにして、5 分間の合計が 30 を超えたらアラームで SNS に通知します。",
+   "Amazon EventBridge のルールで CloudWatch Logs の各ログイベントを受け取り、「Failed password」を含むものを選んで、Amazon SNS に通知します。",
+   "CloudWatch Logs Insights のクエリを担当者が毎日実行し、5 分ごとの失敗回数を集計して、30 回を超えた時間帯をメールで報告します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) SSH の失敗を数える、(2) 5 分間で 30 回を超えたときだけ通知する、(3) メールで担当者に届ける、の 3 つです。メトリクスフィルターはロググループに届いたログから一致する行を数えてメトリクスにし、CloudWatch アラームはそのメトリクスを期間 5 分の合計で評価して、しきい値を超えたときに SNS のトピックへ通知します。件数で判定できる点が決め手です。サブスクリプションフィルターの送信先は Kinesis、Firehose、Lambda、OpenSearch Service などで、SNS に直接は送れず、件数での判定もできません。EventBridge はロググループのログ行を 1 件ずつイベントとして受け取る仕組みを持ちません。Logs Insights の手作業の集計は、総当たりが続いている最中に気付けません。仮に失敗が 1 回でも即時に知りたいなら、しきい値を 1 にしたアラームで足ります。",
+  "why": {
+   "0": {"why": "サブスクリプションフィルターの送信先に SNS は指定できず、5 分間の件数で判定することもできません。", "mark": ["Amazon SNS に直接送り"]},
+   "2": {"why": "EventBridge はロググループのログ行を 1 件ずつイベントとして受け取れず、件数のしきい値でも判定しません。", "mark": ["CloudWatch Logs の各ログイベントを受け取り"]},
+   "3": {"why": "担当者が毎日集計する手作業で、総当たりが続いている最中には気付けません。", "mark": ["担当者が毎日実行し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html", "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html"],
+  "x": {
+   "axis": "ログの行を数えてしきい値で通知できるか",
+   "reqs": ["件数で判定", "自動で通知"],
+   "choices": [
+    {"label": "購読フィルター", "cells": ["行ごと", "SNS は不可"], "ok": [false, false],
+     "nodes": [{"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}, {"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "ec2a", "to": "cwl", "label": "secure", "style": "solid"}, {"from": "ec2b", "to": "cwl", "label": "secure", "style": "solid"}, {"from": "cwl", "to": "sns", "label": "直接送信", "style": "dashed"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "送信先に指定できない"}], "cross": ["cwl>sns"]},
+    {"label": "メトリクスフィルター", "cells": ["5 分の合計", "アラーム"], "ok": [true, true],
+     "nodes": [{"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}, {"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "ec2a", "to": "cwl", "label": "secure", "style": "solid"}, {"from": "ec2b", "to": "cwl", "label": "secure", "style": "solid"}, {"from": "cwl", "to": "cw", "label": "失敗の件数", "style": "solid"}, {"from": "cw", "to": "sns", "label": "30 超で", "style": "solid"}],
+     "callouts": [{"at": "cw", "tone": "ok", "text": "5 分間の合計で判定"}], "cross": []},
+    {"label": "EventBridge", "cells": ["判定なし", "受け取れない"], "ok": [false, false],
+     "nodes": [{"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "cwl", "to": "eb", "label": "ログ行", "style": "dashed"}, {"from": "eb", "to": "sns", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "eb", "tone": "ng", "text": "ログ行は届かない"}], "cross": ["cwl>eb"]},
+    {"label": "Insights で手集計", "cells": ["集計できる", "手作業"], "ok": [true, false],
+     "nodes": [{"id": "cwl", "svc": "cwlogs", "label": "ロググループ"}, {"id": "ops", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "ops", "to": "cwl", "label": "毎日照会", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "攻撃中に気付けない"}], "cross": []}
+   ],
+   "review": ["「5 分間の失敗が 30 回を超えたときだけ」を判定できるのはどの部品でしょうか?", "サブスクリプションフィルターに指定できる送信先は何でしたか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ロググループのサブスクリプションフィルターで失敗の行を選び、SNS のトピックに直接送ってメールで受け取ろうとする構成です。", "サブスクリプションフィルターは、ログを Kinesis、Firehose、Lambda、OpenSearch Service などに流し、別の基盤で処理するときに使います。", "サブスクリプションフィルターの送信先に SNS のトピックは指定できません。送れたとしても一致した行ごとに流れるため、「5 分間の失敗が 30 回を超えたときだけ」通知することはできません。", "メトリクスフィルターで件数をメトリクスにし、アラームで 5 分間の合計を評価すれば、しきい値を超えたときだけ SNS で通知できます。"],
+    "2": ["EventBridge のルールでロググループの各ログ行をイベントとして受け取り、失敗の行だけを SNS に通知しようとする構成です。", "EventBridge は、AWS のサービスが出すイベントや CloudTrail 経由の API 呼び出しに反応して、ターゲットを起動するときに使います。", "EventBridge には、CloudWatch Logs のロググループに書き込まれたログ行を 1 件ずつイベントとして受け取る仕組みがありません。件数のしきい値で判定する機能もなく、要件の「30 回を超えたときだけ」を満たせません。", "メトリクスフィルターとアラームは、ロググループのログ行を直接数えてしきい値で評価するため、通知の条件を件数で決められます。"],
+    "3": ["CloudWatch Logs Insights のクエリを担当者が毎日実行し、5 分ごとの失敗回数を集計して報告する構成です。", "Logs Insights は、インシデントの調査や傾向の分析で、ログを条件付きで検索したり集計したりするときに使います。", "集計そのものはできますが、担当者が 1 日 1 回実行する手作業のため、総当たりが続いている最中には気付けません。要件の「30 回を超えたときだけ、担当者にメールで通知」という自動の通知になりません。", "メトリクスフィルターとアラームはログが届くたびに件数を数えて評価するため、人が操作しなくても数分以内に通知が届きます。"]
+   }
+  }
+ },
+ "SCS-C03-S017": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "Security Hub CSPM の自動化ルールで検証用アカウントの検出結果を抑制",
+  "q": "ある広告企業は、AWS Organizations の 30 のアカウントで AWS Security Hub CSPM を使い、委任管理者のアカウントで検出結果を確認しています。検証用の 6 つのアカウントでは公開設定を意図的に試すため、特定のコントロールの検出結果が毎日大量に出て、本番の検出結果が埋もれています。本番のアカウントでは同じコントロールの評価を続ける必要があります。検証用アカウントのこのコントロールの検出結果を、取り込まれた時点で自動的に抑制したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "委任管理者のアカウントで中央設定のポリシーを作成し、このコントロールを無効にして、組織のすべてのアカウントに適用します。",
+   "委任管理者のアカウントでカスタムアクションを作成し、担当者が対象の検出結果を選んで送り、ワークフローの状態を SUPPRESSED にします。",
+   "委任管理者のアカウントで Lambda 関数を 1 日 1 回実行し、対象の検出結果を検索して、ワークフローの状態を SUPPRESSED にします。",
+   "委任管理者のアカウントで自動化ルールを作成し、アカウント ID とコントロール ID を条件にして、ワークフローの状態を SUPPRESSED にします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 検証用の 6 アカウントの特定のコントロールの検出結果だけを抑制する、(2) 本番では評価を続ける、(3) 取り込まれた時点で自動的に処理する、の 3 つです。Security Hub CSPM の自動化ルールは、委任管理者のアカウントで条件と動作を定義すると、新しく取り込まれた検出結果と更新された検出結果に自動で適用されます。条件に AwsAccountId と ComplianceSecurityControlId を指定し、動作でワークフローの状態を SUPPRESSED に更新すれば、(1)〜(3) を満たします。中央設定でコントロールを無効にすると本番の評価も止まります。カスタムアクションは担当者が選ぶ手作業で、Lambda の 1 日 1 回の実行は取り込まれた時点の処理になりません。仮に組織全体でそのコントロールが不要なら、中央設定で無効にする方法が正解になります。",
+  "why": {
+   "0": {"why": "組織のすべてのアカウントでコントロールを無効にするため、本番での評価も止まってしまいます。", "mark": ["組織のすべてのアカウントに適用します"]},
+   "1": {"why": "カスタムアクションは担当者が検出結果を選んで実行する手作業で、取り込まれた時点で自動的には処理されません。", "mark": ["担当者が対象の検出結果を選んで送り"]},
+   "2": {"why": "1 日 1 回の定期実行のため、取り込まれた時点では抑制されず、関数のコードの保守も残ります。", "mark": ["Lambda 関数を 1 日 1 回実行し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html"],
+  "x": {
+   "axis": "一部のアカウントの検出結果だけを取り込み時に抑制できるか",
+   "reqs": ["検証だけ抑制", "本番は評価", "取り込み時"],
+   "choices": [
+    {"label": "中央設定で無効化", "cells": ["全体で停止", "止まる", "生成されない"], "ok": [true, false, true],
+     "nodes": [{"id": "sh", "svc": "securityhub", "label": "委任管理者"}, {"id": "dev", "svc": "aws-account", "label": "検証アカウント"}, {"id": "prd", "svc": "aws-account", "label": "本番アカウント"}],
+     "edges": [{"from": "sh", "to": "dev", "label": "無効化", "style": "solid"}, {"from": "sh", "to": "prd", "label": "無効化", "style": "solid"}],
+     "callouts": [{"at": "prd", "tone": "ng", "text": "本番の評価も止まる"}], "cross": []},
+    {"label": "カスタムアクション", "cells": ["選べば可能", "続く", "手作業"], "ok": [true, true, false],
+     "nodes": [{"id": "ops", "svc": "user", "label": "担当者"}, {"id": "sh", "svc": "securityhub", "label": "委任管理者"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}],
+     "edges": [{"from": "ops", "to": "sh", "label": "選んで送る", "style": "solid"}, {"from": "sh", "to": "eb", "label": "アクション", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "人が選ぶ手作業"}], "cross": []},
+    {"label": "Lambda で日次更新", "cells": ["可能", "続く", "1 日遅れる"], "ok": [true, true, false],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "日次の関数"}, {"id": "sh", "svc": "securityhub", "label": "委任管理者"}],
+     "edges": [{"from": "fn", "to": "sh", "label": "検索と更新", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "取り込み時ではない"}], "cross": []},
+    {"label": "自動化ルール", "cells": ["条件で絞る", "続く", "自動で適用"], "ok": [true, true, true],
+     "nodes": [{"id": "sh", "svc": "securityhub", "label": "委任管理者"}, {"id": "dev", "svc": "aws-account", "label": "検証アカウント"}, {"id": "prd", "svc": "aws-account", "label": "本番アカウント"}],
+     "edges": [{"from": "dev", "to": "sh", "label": "SUPPRESSED", "style": "solid"}, {"from": "prd", "to": "sh", "label": "そのまま", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ok", "text": "取り込み時に自動で抑制"}], "cross": []}
+   ],
+   "review": ["「本番のアカウントでは同じコントロールの評価を続ける」を守れないのはどの方法でしょうか?", "「取り込まれた時点で」処理できるのは、人や定期実行に頼らない仕組みのどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["委任管理者のアカウントで中央設定のポリシーを作り、問題のコントロールを組織の全アカウントで無効にする構成です。", "中央設定は、組織全体で有効にする標準やコントロールをそろえ、不要なコントロールを一括で無効にするときに使います。", "コントロールを組織の全アカウントで無効にすると、本番でも評価が止まります。「本番のアカウントでは同じコントロールの評価を続ける必要があります」という要件に反します。", "自動化ルールならアカウント ID で検証用の 6 アカウントに絞って抑制できるため、本番の評価はそのまま残せます。"],
+    "1": ["委任管理者のアカウントでカスタムアクションを作り、担当者が選んだ検出結果を EventBridge に送って抑制する構成です。", "カスタムアクションは、担当者が検出結果を確認したうえで、その場で調査や修復の処理を手動で起動したいときに使います。", "毎日大量に出る検出結果を担当者が選んで送る手作業になり、「取り込まれた時点で自動的に抑制したい」という要件を満たしません。選び漏れがあれば本番の検出結果も埋もれたままです。", "自動化ルールは取り込まれた検出結果に条件で自動適用されるため、人が選ばなくても検証用アカウントの結果が抑制されます。"],
+    "2": ["委任管理者のアカウントで Lambda 関数を 1 日 1 回動かし、対象の検出結果を検索してワークフローの状態を更新する構成です。", "Lambda による定期処理は、Security Hub CSPM の機能だけでは表せない複雑な条件や、外部の情報を使った更新をするときに使います。", "抑制されるのは 1 日 1 回の実行時だけで、それまでの間は検証用の検出結果が残ります。「取り込まれた時点で自動的に」を満たさず、関数のコードや権限の保守も必要になります。", "自動化ルールは検出結果の取り込みと更新のたびに適用され、コードも不要なため、同じ抑制をすぐに、手間なく実現できます。"]
+   }
+  }
+ }
+}

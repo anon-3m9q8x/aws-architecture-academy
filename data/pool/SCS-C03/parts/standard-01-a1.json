@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S001": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "Fargate のタスクを Runtime Monitoring の自動エージェントで監視する",
+  "q": "ある物流企業は、Amazon ECS on AWS Fargate で配送管理の API を 40 個のサービスとして運用しており、Amazon GuardDuty の基本的な検出を有効にしています。同業他社でコンテナに侵入した攻撃者が暗号資産のマイニングツールを実行した事例が報告され、セキュリティチームは自社のタスク内で起きるプロセスの実行やファイルへのアクセスを監視したいと考えました。各サービスは別々の開発チームが管理しており、タスク定義の変更は依頼できません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の EKS Protection を有効にし、クラスターの監査ログを取り込ませて、タスク内で実行されたプロセスを検出結果として通知します。",
+   "Amazon Inspector の Amazon ECR 拡張スキャンを有効にし、タスクが使うコンテナイメージを継続的に評価して、実行中の不審な動きを検出します。",
+   "GuardDuty の Runtime Monitoring を有効にし、Fargate 向けにエージェントの自動管理を設定して、タスク内のプロセスやファイルの動きを監視します。",
+   "各サービスのタスク定義にサイドカーとして監視エージェントを追加し、プロセスの実行ログを Amazon CloudWatch Logs に送って分析します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) タスク内のプロセスの実行やファイルへのアクセスを監視する、(2) タスク定義を変更しない、の 2 つです。GuardDuty の Runtime Monitoring は、OS レベルのイベントを集めるセキュリティエージェントで実行時の脅威を検出します。ECS on Fargate ではエージェントの自動管理を有効にすると、GuardDuty が新しく起動するタスクにサイドカーとしてエージェントを加えるため、タスク定義を変えずに (1) と (2) を満たせます。EKS Protection は EKS の Kubernetes 監査ログを見る機能で、ECS のタスクは対象外です。Inspector の ECR 拡張スキャンはイメージの既知の脆弱性を評価するもので、実行中のプロセスは見ません。サイドカーを自分で足す方法は監視できても (2) に反します。仮にタスク定義を自由に変更でき、独自の分析基盤を持ちたいなら、自前の監視エージェントも候補になります。",
+  "why": {
+   "0": {"why": "EKS Protection は Amazon EKS の監査ログを分析する機能で、ECS のタスクは対象外です。", "mark": ["GuardDuty の EKS Protection を有効にし"]},
+   "1": {"why": "ECR の拡張スキャンはイメージの既知の脆弱性を評価するもので、実行中のプロセスやファイルの動きは監視しません。", "mark": ["Amazon ECR 拡張スキャンを有効にし"]},
+   "3": {"why": "監視はできますが、40 個のサービスのタスク定義を変更することになり、変更を依頼できない条件に反します。", "mark": ["各サービスのタスク定義にサイドカーとして監視エージェントを追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring.html", "https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-ecs-automated.html"],
+  "x": {
+   "axis": "タスク定義を変えずにタスク内の動きを見られるか",
+   "reqs": ["実行時の監視", "定義の変更なし"],
+   "choices": [
+    {"label": "EKS Protection", "cells": ["ECS は対象外", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "t1", "svc": "fargate", "label": "タスクA"}, {"id": "t2", "svc": "fargate", "label": "タスクB"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eks", "svc": "eks", "label": "EKS 監査ログ"}],
+     "edges": [{"from": "eks", "to": "gd", "label": "監査ログ", "style": "dashed"}, {"from": "t1", "to": "gd", "label": "届かない", "style": "dashed"}],
+     "callouts": [{"at": "eks", "tone": "ng", "text": "ECS のタスクは対象外"}], "cross": ["t1>gd"]},
+    {"label": "ECR 拡張スキャン", "cells": ["イメージのみ", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ecr", "svc": "ecr", "label": "イメージ"}, {"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "t1", "svc": "fargate", "label": "タスクA"}, {"id": "t2", "svc": "fargate", "label": "タスクB"}],
+     "edges": [{"from": "insp", "to": "ecr", "label": "脆弱性評価", "style": "solid"}, {"from": "ecr", "to": "t1", "label": "起動", "style": "solid"}, {"from": "ecr", "to": "t2", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "実行中の動きは見ない"}], "cross": []},
+    {"label": "Runtime Monitoring", "cells": ["プロセスを監視", "自動で追加"], "ok": [true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "t1", "svc": "fargate", "label": "タスクA"}, {"id": "t2", "svc": "fargate", "label": "タスクB"}],
+     "edges": [{"from": "gd", "to": "t1", "label": "自動で追加", "style": "dashed"}, {"from": "gd", "to": "t2", "label": "自動で追加", "style": "dashed"}, {"from": "t1", "to": "gd", "label": "実行時の情報", "style": "solid"}, {"from": "t2", "to": "gd", "label": "実行時の情報", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "定義を変えずに監視"}], "cross": []},
+    {"label": "自前のサイドカー", "cells": ["監視できる", "定義を変更"], "ok": [true, false],
+     "nodes": [{"id": "t1", "svc": "fargate", "label": "タスクA"}, {"id": "t2", "svc": "fargate", "label": "タスクB"}, {"id": "logs", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "t1", "to": "logs", "label": "実行ログ", "style": "solid"}, {"from": "t2", "to": "logs", "label": "実行ログ", "style": "solid"}],
+     "callouts": [{"at": "t1", "tone": "ng", "text": "タスク定義を変更"}], "cross": []}
+   ],
+   "review": ["実行中のコンテナの中の動きを見られる機能はどれでしょうか?", "「タスク定義の変更は依頼できません」に当てはまらない選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の EKS Protection を有効にし、クラスターの監査ログからタスク内のプロセスを検出しようとする構成です。", "EKS Protection は、Amazon EKS の Kubernetes 監査ログを分析し、API サーバーへの不審な呼び出しや危険な権限の付与を検出するときに使います。", "本問のワークロードは ECS on Fargate で、Kubernetes の監査ログはありません。また監査ログは API の操作の記録で、コンテナ内の「プロセスの実行やファイルへのアクセス」は見えません。", "Runtime Monitoring は Fargate のタスクにエージェントを自動で加え、タスク内の OS レベルの動きを直接監視します。"],
+    "1": ["Amazon Inspector の ECR 拡張スキャンで、タスクが使うコンテナイメージを継続的に評価する構成です。", "ECR 拡張スキャンは、イメージに含まれるパッケージの既知の脆弱性を見つけ、パッチを当てるべきイメージを洗い出すときに使います。", "本問で求められているのは、タスク内で起きる「プロセスの実行やファイルへのアクセス」の監視です。イメージの静的な評価では、侵入後に実行されたマイニングツールのような実行時の動きは検出できません。", "Runtime Monitoring はタスクの実行中にプロセスやファイルの動きを集め、GuardDuty が脅威として検出します。"],
+    "3": ["各サービスのタスク定義に自前の監視エージェントをサイドカーとして加え、実行ログを CloudWatch Logs に送る構成です。", "自前のサイドカーは、GuardDuty にない独自の検査をしたい場合や、自社の分析基盤にデータを集めたい場合に使います。", "本問では各サービスを別の開発チームが管理しており「タスク定義の変更は依頼できません」。40 個のサービスすべての定義を書き換える必要があり、この制約を満たしません。ログの分析の仕組みも別に作る必要があります。", "Runtime Monitoring の自動管理なら、GuardDuty が新しいタスクにエージェントを加えるため、タスク定義に手を入れずに監視を始められます。"]
+   }
+  }
+ },
+ "SCS-C03-S002": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "ノードに手を入れずに EKS Protection で API の不審な操作を検出",
+  "q": "ある動画配信企業は、Amazon EKS のクラスターを 3 つ運用し、Amazon GuardDuty の基本的な検出を有効にしています。社内監査で、Kubernetes API への匿名ユーザーからの呼び出しや、クラスター管理者の権限を与えるロールバインディングの作成を検知できていないことが指摘されました。ワーカーノードは別のプラットフォームチームが管理しており、セキュリティチームはノードにソフトウェアを導入できません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の EKS Protection を有効にし、EKS の監査ログを GuardDuty に直接取り込ませて、Kubernetes API の不審な呼び出しを検出します。",
+   "GuardDuty の Runtime Monitoring を有効にし、ノードにセキュリティエージェントを配置して、Kubernetes API の不審な呼び出しを検出します。",
+   "EKS のコントロールプレーンのログ記録で監査ログを有効にし、CloudWatch Logs に送られたログを担当者が毎週検索して確認します。",
+   "AWS Config のマネージドルールで EKS クラスターの設定を評価し、エンドポイントの公開設定が変わったときに通知して、不審な操作を検出します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) Kubernetes API への匿名の呼び出しや危険なロールバインディングの作成を検知する、(2) ノードにソフトウェアを導入しない、の 2 つです。GuardDuty の EKS Protection(EKS 監査ログのモニタリング)は、コントロールプレーンの監査ログを GuardDuty が独立したストリームで直接取り込んで分析するため、ノードには何も入れずに (1) を満たします。コントロールプレーンのログ記録を別に有効にする必要もありません。Runtime Monitoring はノードにエージェントを置くため (2) に反し、見る対象も OS レベルの動きです。監査ログを担当者が毎週検索する方法は検知が遅く、手作業に頼ります。Config のルールはクラスターの設定を評価するだけで、API の呼び出しは見ません。仮にコンテナ内のプロセスの動きまで見る必要があり、ノードへの導入も許されるなら、Runtime Monitoring を併用します。",
+  "why": {
+   "1": {"why": "Runtime Monitoring はノードにエージェントを配置する必要があり、ノードにソフトウェアを導入できない条件に反します。", "mark": ["ノードにセキュリティエージェントを配置して"]},
+   "2": {"why": "ログは残りますが、担当者が毎週検索する手作業に頼るため、不審な呼び出しの検知が遅れます。", "mark": ["担当者が毎週検索して確認します"]},
+   "3": {"why": "Config のルールはクラスターの設定を評価するだけで、Kubernetes API の呼び出しやロールバインディングの作成は見ません。", "mark": ["エンドポイントの公開設定が変わったときに通知して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/kubernetes-protection.html"],
+  "x": {
+   "axis": "ノードに何も入れずに Kubernetes API の操作を見られるか",
+   "reqs": ["API 操作の検知", "ノードに導入なし"],
+   "choices": [
+    {"label": "EKS Protection", "cells": ["監査ログを分析", "導入なし"], "ok": [true, true],
+     "nodes": [{"id": "c1", "svc": "eks", "label": "クラスターA"}, {"id": "c2", "svc": "eks", "label": "クラスターB"}, {"id": "c3", "svc": "eks", "label": "クラスターC"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "c1", "to": "gd", "label": "監査ログ", "style": "solid"}, {"from": "c2", "to": "gd", "label": "監査ログ", "style": "solid"}, {"from": "c3", "to": "gd", "label": "監査ログ", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "直接取り込んで分析"}], "cross": []},
+    {"label": "Runtime Monitoring", "cells": ["OS の動き中心", "エージェント"], "ok": [false, false],
+     "nodes": [{"id": "c1", "svc": "eks", "label": "クラスターA"}, {"id": "n1", "svc": "ec2", "label": "ノードA"}, {"id": "n2", "svc": "ec2", "label": "ノードB"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "c1", "to": "n1", "label": "ワーカー", "style": "solid"}, {"from": "c1", "to": "n2", "label": "ワーカー", "style": "solid"}, {"from": "n1", "to": "gd", "label": "実行時の情報", "style": "solid"}, {"from": "n2", "to": "gd", "label": "実行時の情報", "style": "solid"}],
+     "callouts": [{"at": "n1", "tone": "ng", "text": "ノードに導入が必要"}], "cross": []},
+    {"label": "監査ログを手で検索", "cells": ["週次で遅い", "導入なし"], "ok": [false, true],
+     "nodes": [{"id": "c1", "svc": "eks", "label": "クラスターA"}, {"id": "logs", "svc": "cwlogs", "label": "CW Logs"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "c1", "to": "logs", "label": "監査ログ", "style": "solid"}, {"from": "ops", "to": "logs", "label": "毎週検索", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "手作業で検知が遅い"}], "cross": []},
+    {"label": "Config ルール", "cells": ["設定のみ評価", "導入なし"], "ok": [false, true],
+     "nodes": [{"id": "c1", "svc": "eks", "label": "クラスターA"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "cfg", "to": "c1", "label": "設定を評価", "style": "solid"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "API 呼び出しは見ない"}], "cross": []}
+   ],
+   "review": ["Kubernetes API の操作が記録されるのはどのログでしょうか?", "そのログを、ノードに何も入れずに分析できる機能はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["GuardDuty の Runtime Monitoring を有効にし、ノードにセキュリティエージェントを置いて脅威を検出する構成です。", "Runtime Monitoring は、コンテナやホストの中のプロセスの実行、ファイルへのアクセス、ネットワーク接続など、OS レベルの動きを監視するときに使います。", "本問では「ノードにソフトウェアを導入できません」。EKS ではエージェントをアドオンとしてノードに配置するため、この制約に反します。また Kubernetes API の呼び出しを見るのは監査ログの役割です。", "EKS Protection は監査ログを GuardDuty が直接取り込むため、ノードに何も入れずに API の不審な操作を検出できます。"],
+    "2": ["コントロールプレーンのログ記録で監査ログを CloudWatch Logs に送り、担当者が毎週ログを検索する構成です。", "コントロールプレーンのログ記録は、クラスターの操作の記録を自社で保管し、調査や監査で検索できるようにするときに使います。", "監査ログ自体には匿名の呼び出しやロールバインディングの作成が記録されますが、見つけるのは担当者の週次の検索に頼ります。不審な操作から最大で 1 週間気付かず、検知の仕組みとして機能しません。", "EKS Protection は GuardDuty が監査ログを継続的に分析し、不審な操作を検出結果として自動で出します。"],
+    "3": ["AWS Config のマネージドルールで EKS クラスターの設定を評価し、エンドポイントの公開設定の変更を通知する構成です。", "Config のルールは、クラスターのエンドポイントがパブリックになっていないかなど、リソースの設定が方針に合っているかを継続的に評価するときに使います。", "本問で検知したいのは、Kubernetes API への匿名の呼び出しや「ロールバインディングの作成」という、クラスターの中での操作です。Config はリソースの設定を見るだけで、これらの操作は記録も評価もしません。", "EKS Protection は Kubernetes 監査ログを分析するため、クラスターの中の API 操作を検出できます。"]
+   }
+  }
+ },
+ "SCS-C03-S003": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "Malware Protection for S3 でアップロードされたオブジェクトを検査しタグ付け",
+  "q": "ある保険会社は、顧客が事故の写真や書類をアップロードする Amazon S3 バケットを 1 つ運用しています。アップロードされたファイルは後続の審査システムが自動で読み込みますが、マルウェアが含まれていないかを確認する仕組みがありません。セキュリティチームは、スキャン用のサーバーや独自のコードを運用せずに、新しくアップロードされたオブジェクトを検査したいと考えています。検査の結果はオブジェクトのタグで審査システムに伝える必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon GuardDuty の S3 Protection を有効にし、バケットへのデータイベントを分析させて、マルウェアを含むオブジェクトを検出結果として通知します。",
+   "Amazon Macie の機密データ検出ジョブをバケットに対して毎日実行し、検出結果をもとに、マルウェアを含むオブジェクトにタグを付けます。",
+   "S3 イベント通知で AWS Lambda 関数を起動し、関数の中でウイルス対策エンジンを使ってオブジェクトを検査して、結果をタグに付けます。",
+   "GuardDuty Malware Protection for S3 をバケットに対して有効にし、新しいオブジェクトを検査させて、検査結果をオブジェクトのタグに付けます。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 新しくアップロードされたオブジェクトのマルウェアを検査する、(2) サーバーや独自のコードを運用しない、(3) 結果をオブジェクトのタグで伝える、の 3 つです。GuardDuty Malware Protection for S3 は、保護対象に指定したバケットに新しく置かれたオブジェクトを AWS 側で自動的に検査し、設定に応じて検査結果をオブジェクトのタグに付けます。審査システムはタグを見て読み込むかを判断でき、(1)〜(3) を満たします。S3 Protection はデータイベントからアクセスの異常を見る機能で、ファイルの中身は検査しません。Macie は個人情報などの機密データを見つけるサービスで、マルウェアは対象外です。Lambda とウイルス対策エンジンの組み合わせは動きますが (2) に反します。仮に独自の検査エンジンや社内のシグネチャを使う必要があるなら、Lambda などで自前の検査を組みます。",
+  "why": {
+   "0": {"why": "S3 Protection はデータイベントからアクセスの異常を検出する機能で、オブジェクトの中身のマルウェアは検査しません。", "mark": ["バケットへのデータイベントを分析させて"]},
+   "1": {"why": "Macie は個人情報などの機密データを見つけるサービスで、マルウェアは検出しません。", "mark": ["Amazon Macie の機密データ検出ジョブ"]},
+   "2": {"why": "検査はできますが、関数とウイルス対策エンジンを自分たちで運用することになり、独自のコードを運用しない条件に反します。", "mark": ["関数の中でウイルス対策エンジンを使ってオブジェクトを検査して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/gdu-malware-protection-s3.html"],
+  "x": {
+   "axis": "コードなしで新しいオブジェクトの中身を検査できるか",
+   "reqs": ["中身の検査", "コード不要", "タグで通知"],
+   "choices": [
+    {"label": "S3 Protection", "cells": ["アクセスのみ", "不要", "付かない"], "ok": [false, true, false],
+     "nodes": [{"id": "user", "svc": null, "label": "顧客"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "user", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "s3", "to": "gd", "label": "データイベント", "style": "dashed"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "ファイルの中身は見ない"}], "cross": []},
+    {"label": "Macie の検出ジョブ", "cells": ["機密データのみ", "不要", "対象外"], "ok": [false, true, false],
+     "nodes": [{"id": "user", "svc": null, "label": "顧客"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "macie", "svc": "macie", "label": "Macie"}],
+     "edges": [{"from": "user", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "macie", "to": "s3", "label": "毎日ジョブ", "style": "dashed"}],
+     "callouts": [{"at": "macie", "tone": "ng", "text": "マルウェアは対象外"}], "cross": []},
+    {"label": "Lambda で自前検査", "cells": ["検査できる", "コードが必要", "付けられる"], "ok": [true, false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "顧客"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "fn", "svc": "lambda", "label": "検査関数"}],
+     "edges": [{"from": "user", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "s3", "to": "fn", "label": "イベント通知", "style": "solid"}, {"from": "fn", "to": "s3", "label": "タグ付け", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "エンジンの運用が必要"}], "cross": []},
+    {"label": "Malware Protection", "cells": ["自動で検査", "設定のみ", "タグを付与"], "ok": [true, true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "顧客"}, {"id": "s3", "svc": "s3", "label": "受付バケット"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "app", "svc": null, "label": "審査システム"}],
+     "edges": [{"from": "user", "to": "s3", "label": "アップロード", "style": "solid"}, {"from": "gd", "to": "s3", "label": "検査とタグ", "style": "solid"}, {"from": "app", "to": "s3", "label": "タグを確認", "style": "dashed"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "新しい物を自動で検査"}], "cross": []}
+   ],
+   "review": ["アクセスの異常を見る機能と、ファイルの中身を見る機能の違いは?", "「独自のコードを運用せずに」に当てはまらない選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の S3 Protection を有効にし、バケットへのデータイベントからマルウェアを含むオブジェクトを見つけようとする構成です。", "S3 Protection は、S3 のデータイベントを分析し、普段と違う場所からの大量の取得や不審な API の使われ方など、アクセスの異常を検出するときに使います。", "本問で求められているのは、新しくアップロードされたファイルの「マルウェアが含まれていないか」の確認です。S3 Protection はファイルの中身を検査しないため、悪意のある添付書類があっても検出できず、タグも付きません。", "Malware Protection for S3 は新しいオブジェクトの中身を検査し、結果をタグとして付けるため、審査システムがそのまま判断に使えます。"],
+    "1": ["Amazon Macie の機密データ検出ジョブを毎日実行し、その結果からマルウェアを含むオブジェクトにタグを付けようとする構成です。", "Macie は、S3 に保存された個人情報や認証情報などの機密データを見つけ、データの保護状況を把握するときに使います。", "Macie の検出結果は機密データの種類と場所で、マルウェアの有無は分かりません。また 1 日 1 回のジョブでは、アップロード直後に審査システムが読み込む前に結果を伝えられません。", "Malware Protection for S3 はアップロードされたオブジェクトごとに検査し、マルウェアの有無を結果のタグで示します。"],
+    "2": ["S3 イベント通知で Lambda 関数を起動し、関数の中でウイルス対策エンジンを使ってオブジェクトを検査し、タグを付ける構成です。", "自前の検査は、独自のシグネチャや特定のウイルス対策製品を使う方針がある場合や、検査の手順を細かく作り込みたい場合に使います。", "本問では「スキャン用のサーバーや独自のコードを運用せずに」と求められています。関数のコード、エンジンの定義ファイルの更新、大きなファイルでのタイムアウト対策などを自分たちで保守する必要があり、この条件に反します。", "Malware Protection for S3 はバケットを指定するだけで AWS が検査を行い、検査の仕組みを運用する必要がありません。"]
+   }
+  }
+ },
+ "SCS-C03-S004": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "エージェントを入れられない EC2 を Malware Protection for EC2 で検査",
+  "q": "ある製造企業は、ベンダーが提供する生産管理システムを Amazon EC2 インスタンス 20 台で運用しており、Amazon GuardDuty を有効にしています。ベンダーとの契約により、インスタンスに追加のソフトウェアやエージェントを導入することは禁止されています。最近、GuardDuty が一部のインスタンスからマルウェアに関係する不審な通信を検出しましたが、ディスク上にマルウェアが残っているかは確認できていません。不審な通信が検出されたときに、インスタンスのディスクを自動で検査する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の Runtime Monitoring を有効にし、インスタンスにセキュリティエージェントを自動で配置して、ディスク上のマルウェアを検査します。",
+   "GuardDuty Malware Protection for EC2 で GuardDuty が開始するスキャンを有効にし、検出時に EBS ボリュームをエージェントなしで検査します。",
+   "Amazon Inspector の EC2 スキャンを有効にし、インスタンスのパッケージを継続的に評価して、ディスク上に残ったマルウェアを検出させます。",
+   "AWS Systems Manager の Run Command でウイルス対策ソフトを各インスタンスに毎晩インストールし、ディスクを検査して結果を送信します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 不審な通信が検出されたときに自動でディスクを検査する、(2) インスタンスにソフトウェアやエージェントを入れない、の 2 つです。GuardDuty Malware Protection for EC2 の GuardDuty が開始するスキャンは、マルウェアを示す検出結果が出ると、対象のインスタンスの EBS ボリュームのスナップショットを取り、AWS 側でエージェントなしに検査します。インスタンスには何も入らないため (1) と (2) を満たします。Runtime Monitoring はエージェントを配置するため (2) に反し、ディスクのファイルを走査する機能でもありません。Inspector はパッケージの既知の脆弱性を評価するもので、マルウェアは検出しません。Run Command でウイルス対策ソフトを入れる方法は (2) に反します。仮に検出結果を待たずに任意の時点で検査したいなら、同じ機能のオンデマンドスキャンを使います。",
+  "why": {
+   "0": {"why": "Runtime Monitoring はインスタンスにエージェントを配置するため、エージェントの導入を禁止する契約に反します。", "mark": ["インスタンスにセキュリティエージェントを自動で配置して"]},
+   "2": {"why": "Inspector はパッケージの既知の脆弱性を評価するもので、ディスク上のマルウェアは検出しません。", "mark": ["ディスク上に残ったマルウェアを検出させます"]},
+   "3": {"why": "ウイルス対策ソフトをインスタンスに入れることになり、追加のソフトウェアを導入しない契約に反します。", "mark": ["ウイルス対策ソフトを各インスタンスに毎晩インストールし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/malware-protection.html", "https://docs.aws.amazon.com/guardduty/latest/ug/gd-initiated-malware-scan.html"],
+  "x": {
+   "axis": "何も入れずに検出をきっかけにディスクを検査できるか",
+   "reqs": ["検出時に検査", "導入なし"],
+   "choices": [
+    {"label": "Runtime Monitoring", "cells": ["プロセス監視", "エージェント"], "ok": [false, false],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "生産管理A"}, {"id": "i2", "svc": "ec2", "label": "生産管理B"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "gd", "to": "i1", "label": "エージェント", "style": "dashed"}, {"from": "gd", "to": "i2", "label": "エージェント", "style": "dashed"}],
+     "callouts": [{"at": "i1", "tone": "ng", "text": "契約で導入できない"}], "cross": []},
+    {"label": "GuardDuty が開始", "cells": ["自動で検査", "エージェント不要"], "ok": [true, true],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "生産管理A"}, {"id": "ebs", "svc": "ebs", "label": "EBS"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "i1", "to": "ebs", "label": "ボリューム", "style": "solid"}, {"from": "gd", "to": "ebs", "label": "スナップ検査", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "検出時に自動で検査"}], "cross": []},
+    {"label": "Inspector EC2", "cells": ["脆弱性のみ", "SSM を使用"], "ok": [false, true],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "生産管理A"}, {"id": "i2", "svc": "ec2", "label": "生産管理B"}, {"id": "insp", "svc": "inspector", "label": "Inspector"}],
+     "edges": [{"from": "insp", "to": "i1", "label": "脆弱性評価", "style": "solid"}, {"from": "insp", "to": "i2", "label": "脆弱性評価", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "マルウェアは見ない"}], "cross": []},
+    {"label": "Run Command", "cells": ["毎晩検査", "ソフトを導入"], "ok": [false, false],
+     "nodes": [{"id": "ssm", "svc": "ssm", "label": "Run Command"}, {"id": "i1", "svc": "ec2", "label": "生産管理A"}, {"id": "i2", "svc": "ec2", "label": "生産管理B"}],
+     "edges": [{"from": "ssm", "to": "i1", "label": "インストール", "style": "solid"}, {"from": "ssm", "to": "i2", "label": "インストール", "style": "solid"}],
+     "callouts": [{"at": "ssm", "tone": "ng", "text": "ソフトの導入が必要"}], "cross": []}
+   ],
+   "review": ["インスタンスに何も入れずにディスクの中身を調べるには、何を検査すればよいでしょうか?", "脆弱性の評価とマルウェアの検査は、それぞれどのサービスの役割でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の Runtime Monitoring を有効にし、インスタンスにセキュリティエージェントを自動で配置する構成です。", "Runtime Monitoring は、インスタンスやコンテナの中でのプロセスの実行やネットワーク接続など、実行時の動きから脅威を検出するときに使います。", "本問ではベンダーとの契約で「追加のソフトウェアやエージェントを導入することは禁止」されています。自動配置であってもエージェントがインスタンスに入るため、この制約に反します。", "Malware Protection for EC2 は EBS ボリュームのスナップショットを AWS 側で検査するため、インスタンスには何も入りません。"],
+    "2": ["Amazon Inspector の EC2 スキャンで、インスタンスのパッケージを継続的に評価する構成です。", "Inspector は、OS やアプリケーションのパッケージに既知の脆弱性がないかを評価し、パッチの優先度を決めるときに使います。", "本問で確かめたいのは、ディスク上に「マルウェアが残っているか」です。Inspector の検出結果は脆弱性(CVE)で、マルウェアのファイルは検出しません。不審な通信の検出をきっかけに検査する仕組みもありません。", "Malware Protection for EC2 は GuardDuty の検出結果をきっかけに、ボリュームのファイルをマルウェアとして検査します。"],
+    "3": ["Systems Manager の Run Command で毎晩ウイルス対策ソフトをインストールし、ディスクを検査する構成です。", "Run Command は、多数のインスタンスにコマンドやスクリプトを一斉に実行し、設定の変更やソフトウェアの配布をするときに使います。", "本問では「インスタンスに追加のソフトウェアやエージェントを導入することは禁止」されており、ウイルス対策ソフトのインストールはこれに反します。また毎晩の実行では、不審な通信を検出したときにすぐ検査できません。", "GuardDuty が開始するスキャンなら、検出結果が出た時点でインスタンスに触れずにボリュームを検査できます。"]
+   }
+  }
+ },
+ "SCS-C03-S005": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "委任管理者の自動有効化で新しいアカウントの GuardDuty を有効にする",
+  "q": "ある小売企業は、AWS Organizations で 35 個のアカウントを管理し、東京リージョンだけでワークロードを運用しています。Amazon GuardDuty は監査用アカウントを委任管理者に指定し、既存のアカウントはすべてメンバーとして有効化済みです。しかし、毎月新しく作成されるアカウントでは GuardDuty が有効になっておらず、数週間気付かなかったことがありました。新しいアカウントでは、作成後に人手をかけずに GuardDuty が有効になる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "アカウントが作成されるたびに、そのアカウントで GuardDuty を有効にし、委任管理者アカウントから招待を送って、メンバーとして承認させます。",
+   "組織の管理アカウントで GuardDuty を有効にし、管理アカウントの検出結果に、組織内のすべてのアカウントの活動が含まれるように設定します。",
+   "委任管理者アカウントの GuardDuty で組織の自動有効化を新しいアカウントに設定し、組織に加わったアカウントをメンバーとして有効にします。",
+   "AWS Config のマネージドルールで GuardDuty が有効かを毎日評価し、非準拠のアカウントを担当者に通知して、担当者が有効化します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 毎月作成される新しいアカウントで GuardDuty が有効になる、(2) 人手をかけない、の 2 つです。委任管理者アカウントの GuardDuty で組織の自動有効化を設定すると、組織に加わった新しいアカウントが自動的にメンバーとして関連付けられ、GuardDuty が有効になります。既存のアカウントはすでに有効なため、新しいアカウントを対象にすれば (1) と (2) を満たします。設定はリージョンごとですが、本問は東京リージョンだけなので 1 か所で済みます。招待による追加はアカウントごとの手作業です。管理アカウントで有効にしても、ほかのアカウントの活動は管理アカウントの検出結果に含まれません。Config のルールは未設定を見つけるだけで、有効化は担当者の手作業です。仮に既存のアカウントにも有効になっていないものが残っているなら、自動有効化の対象をすべてのアカウントにします。",
+  "why": {
+   "0": {"why": "招待と承認をアカウントごとに行う手作業で、人手をかけずに有効化する要件に反します。", "mark": ["アカウントが作成されるたびに、そのアカウントで GuardDuty を有効にし"]},
+   "1": {"why": "GuardDuty はアカウントごとに有効にするもので、管理アカウントの検出結果にほかのアカウントの活動は含まれません。", "mark": ["組織内のすべてのアカウントの活動が含まれるように設定します"]},
+   "3": {"why": "未設定のアカウントは見つかりますが、有効化は担当者の手作業のままで、人手をかけない要件に反します。", "mark": ["担当者が有効化します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html", "https://docs.aws.amazon.com/guardduty/latest/ug/set-guardduty-auto-enable-preferences.html"],
+  "x": {
+   "axis": "新しいアカウントで人手なしに有効になるのはどれか",
+   "reqs": ["新アカウント対応", "人手なし"],
+   "choices": [
+    {"label": "招待で追加", "cells": ["追加できる", "毎回手作業"], "ok": [true, false],
+     "nodes": [{"id": "admin", "svc": "guardduty", "label": "委任管理者"}, {"id": "new1", "svc": "aws-account", "label": "新アカウントA"}, {"id": "new2", "svc": "aws-account", "label": "新アカウントB"}],
+     "edges": [{"from": "admin", "to": "new1", "label": "招待", "style": "dashed"}, {"from": "admin", "to": "new2", "label": "招待", "style": "dashed"}],
+     "callouts": [{"at": "admin", "tone": "ng", "text": "アカウントごとに手作業"}], "cross": []},
+    {"label": "管理アカウントだけ", "cells": ["含まれない", "設定は一度"], "ok": [false, true],
+     "nodes": [{"id": "mgmt", "svc": "orgs", "label": "管理アカウント"}, {"id": "new1", "svc": "aws-account", "label": "新アカウントA"}, {"id": "new2", "svc": "aws-account", "label": "新アカウントB"}],
+     "edges": [{"from": "new1", "to": "mgmt", "label": "届かない", "style": "dashed"}, {"from": "new2", "to": "mgmt", "label": "届かない", "style": "dashed"}],
+     "callouts": [{"at": "mgmt", "tone": "ng", "text": "他の活動は含まれない"}], "cross": ["new1>mgmt", "new2>mgmt"]},
+    {"label": "組織の自動有効化", "cells": ["自動で有効化", "設定のみ"], "ok": [true, true],
+     "nodes": [{"id": "orgs", "svc": "orgs", "label": "組織"}, {"id": "admin", "svc": "guardduty", "label": "委任管理者"}, {"id": "new1", "svc": "aws-account", "label": "新アカウントA"}, {"id": "new2", "svc": "aws-account", "label": "新アカウントB"}],
+     "edges": [{"from": "orgs", "to": "new1", "label": "作成", "style": "solid"}, {"from": "orgs", "to": "new2", "label": "作成", "style": "solid"}, {"from": "admin", "to": "new1", "label": "自動で有効", "style": "solid"}, {"from": "admin", "to": "new2", "label": "自動で有効", "style": "solid"}],
+     "callouts": [{"at": "admin", "tone": "ok", "text": "加わった時点で有効化"}], "cross": []},
+    {"label": "Config で検出", "cells": ["見つけるだけ", "担当者が対応"], "ok": [false, false],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "new1", "svc": "aws-account", "label": "新アカウントA"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "cfg", "to": "new1", "label": "毎日評価", "style": "solid"}, {"from": "cfg", "to": "ops", "label": "通知", "style": "solid"}, {"from": "ops", "to": "new1", "label": "手で有効化", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "有効化は手作業"}], "cross": []}
+   ],
+   "review": ["組織に加わったアカウントを委任管理者が自動で扱う設定はどれでしょうか?", "未設定を「見つける」仕組みと「有効にする」仕組みの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["新しいアカウントごとに GuardDuty を有効にし、委任管理者アカウントから招待を送ってメンバーとして承認させる構成です。", "招待による追加は、Organizations に属していないアカウントや、組織の外の取引先のアカウントをメンバーにするときに使います。", "本問では毎月アカウントが作成され「作成後に人手をかけずに」有効になる必要があります。招待と承認はアカウントごとの作業で、担当者が忘れれば今回と同じ見落としが起きます。", "組織の自動有効化なら、委任管理者で一度設定するだけで、組織に加わったアカウントが自動でメンバーとして有効になります。"],
+    "1": ["組織の管理アカウントだけで GuardDuty を有効にし、組織全体の活動をその検出結果で見ようとする構成です。", "管理アカウントでの GuardDuty の操作は、組織の GuardDuty の委任管理者を指定するときに使います。管理アカウント自体の監視にも有効化は必要です。", "GuardDuty はアカウントとリージョンごとに有効にするもので、管理アカウントで有効にしても、ほかのアカウントのログは分析されません。そのような設定は存在せず、新しいアカウントは監視されないままです。", "委任管理者の自動有効化は、各アカウントで GuardDuty を有効にしたうえで、検出結果を委任管理者に集めます。"],
+    "3": ["Config のマネージドルールで各アカウントの GuardDuty の状態を毎日評価し、非準拠なら担当者に通知する構成です。", "Config のルールは、設定が方針に合っているかを継続的に評価し、外れたリソースを一覧にするときに使います。", "本問の要件は「人手をかけずに GuardDuty が有効になる」ことです。このルールは未設定のアカウントを見つけるだけで、有効化は担当者の作業として残り、通知から対応までの間は監視されません。", "組織の自動有効化は、新しいアカウントが組織に加わった時点で GuardDuty を有効にするため、検出も手作業も不要です。"]
+   }
+  }
+ }
+}

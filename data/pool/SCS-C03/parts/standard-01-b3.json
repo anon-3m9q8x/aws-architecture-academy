@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S023": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート", "date": "2026-12-11",
+  "c": "GuardDuty のオンデマンドのマルウェアスキャンで稼働中の EC2 を確認",
+  "q": "ある不動産企業のセキュリティチームは、社内からの通報を受けて、ある Amazon EC2 インスタンスにマルウェアが置かれていないかを今すぐ確認したいと考えています。このインスタンスについて、Amazon GuardDuty の検出結果はまだ出ていません。インスタンスは業務で稼働中のため、エージェントの導入や再起動は避ける必要があります。GuardDuty は組織全体ですでに有効になっています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の Malware Protection for EC2 で GuardDuty が開始するスキャンを有効にし、検出結果が出るのを待って、EBS ボリュームをスキャンします。",
+   "GuardDuty の Runtime Monitoring を有効にし、インスタンスにセキュリティエージェントを導入して、実行中のプロセスからマルウェアを検出します。",
+   "GuardDuty の Malware Protection for EC2 でオンデマンドのマルウェアスキャンを開始し、インスタンスの ARN を指定して、EBS ボリュームをスキャンします。",
+   "Amazon Inspector の EC2 スキャンを開始し、インスタンスの ARN を指定して、OS のパッケージとファイルを評価し、マルウェアを検出します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 検出結果が出ていないインスタンスを今すぐスキャンする、(2) エージェントの導入や再起動をしない、の 2 つです。GuardDuty の Malware Protection for EC2 には、GuardDuty が検出結果をきっかけに自動で始めるスキャンと、利用者がインスタンスの ARN を指定して始めるオンデマンドのスキャンがあります。オンデマンドのスキャンは EBS ボリュームのスナップショットを使うため、エージェントも再起動も不要で、(1) と (2) を満たします。GuardDuty が開始するスキャンは検出結果が出るまで始まりません。Runtime Monitoring はエージェントの導入が必要です。Inspector はパッケージの既知の脆弱性を評価するもので、マルウェアは探しません。仮に今後は不審な挙動の検出結果が出たときだけ自動でスキャンしたいなら、GuardDuty が開始するスキャンを有効にする方法が正解になります。",
+  "why": {
+   "0": {"why": "GuardDuty が開始するスキャンは検出結果をきっかけに始まるため、検出結果が出ていない今はスキャンされません。", "mark": ["検出結果が出るのを待って"]},
+   "1": {"why": "セキュリティエージェントの導入が必要で、稼働中のインスタンスにエージェントを入れない条件に反します。", "mark": ["インスタンスにセキュリティエージェントを導入して"]},
+   "3": {"why": "Inspector はパッケージの既知の脆弱性を評価するもので、マルウェアのスキャンはしません。", "mark": ["マルウェアを検出します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/on-demand-malware-scan.html", "https://docs.aws.amazon.com/guardduty/latest/ug/malware-protection.html"],
+  "x": {
+   "axis": "検出結果を待たずに、何も入れずにスキャンできるか",
+   "reqs": ["今すぐ", "マルウェア", "導入なし"],
+   "choices": [
+    {"label": "GuardDuty が開始", "cells": ["検出結果待ち", "スキャンする", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ec2", "svc": "ec2", "label": "対象サーバー"}, {"id": "ebs", "svc": "ebs", "label": "スナップショット"}],
+     "edges": [{"from": "gd", "to": "ebs", "label": "検出後に", "style": "dashed"}, {"from": "ec2", "to": "ebs", "label": "取得", "style": "dashed"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "検出結果がなく始まらない"}], "cross": []},
+    {"label": "Runtime Monitoring", "cells": ["導入後から", "挙動で検出", "エージェント要"], "ok": [false, true, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ec2", "svc": "ec2", "label": "対象サーバー"}],
+     "edges": [{"from": "ec2", "to": "gd", "label": "実行時情報", "style": "solid"}],
+     "callouts": [{"at": "ec2", "tone": "ng", "text": "エージェントの導入が必要"}], "cross": []},
+    {"label": "オンデマンドスキャン", "cells": ["すぐ開始", "スキャンする", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "sec", "svc": "user", "label": "セキュリティ"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ec2", "svc": "ec2", "label": "対象サーバー"}, {"id": "ebs", "svc": "ebs", "label": "スナップショット"}],
+     "edges": [{"from": "sec", "to": "gd", "label": "ARN を指定", "style": "solid"}, {"from": "ec2", "to": "ebs", "label": "取得", "style": "solid"}, {"from": "gd", "to": "ebs", "label": "スキャン", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "検出結果なしで開始"}], "cross": []},
+    {"label": "Inspector", "cells": ["すぐ評価", "対象外", "不要"], "ok": [true, false, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ec2", "svc": "ec2", "label": "対象サーバー"}],
+     "edges": [{"from": "insp", "to": "ec2", "label": "CVE を評価", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "マルウェアは探さない"}], "cross": []}
+   ],
+   "review": ["スキャンを始めるきっかけは、検出結果ですか、それとも利用者の操作ですか?", "「エージェントの導入や再起動は避ける」に合うのは、何を使って調べる方式でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Malware Protection for EC2 で GuardDuty が開始するスキャンを有効にし、検出結果をきっかけに EBS ボリュームを調べる構成です。", "GuardDuty が開始するスキャンは、マルウェアの存在を示す不審な通信などの検出結果が出たときに、自動でボリュームを調べたい場合に使います。", "このインスタンスには「検出結果はまだ出ていません」。きっかけとなる検出結果がない限りスキャンは始まらず、「今すぐ確認したい」という要件を満たしません。", "オンデマンドのスキャンなら、検出結果がなくてもインスタンスの ARN を指定した時点でスキャンを始められます。"],
+    "1": ["GuardDuty の Runtime Monitoring を有効にし、インスタンスにエージェントを入れてプロセスの挙動からマルウェアを見つける構成です。", "Runtime Monitoring は、稼働中のワークロードでのプロセスの実行やネットワークの接続などを継続的に監視し、実行時の脅威を検出するときに使います。", "インスタンスにセキュリティエージェントを導入するため、「エージェントの導入や再起動は避ける必要があります」に反します。導入した後の挙動しか見られず、すでに置かれたファイルを今すぐ調べることもできません。", "オンデマンドのスキャンは EBS のスナップショットを調べるため、インスタンスに何も入れずに、置かれているファイルを確認できます。"],
+    "3": ["Inspector の EC2 スキャンを開始し、インスタンスの ARN を指定してパッケージとファイルからマルウェアを探そうとする構成です。", "Inspector の EC2 スキャンは、インストールされたパッケージの既知の脆弱性やネットワークの到達可能性を継続的に評価するときに使います。", "Inspector はソフトウェアの脆弱性を評価するもので、マルウェアをスキャンする機能はありません。「マルウェアが置かれていないか」を確かめるという目的に合いません。", "GuardDuty のオンデマンドのスキャンは EBS ボリュームのファイルをマルウェアのシグネチャなどで調べるため、目的に直接合います。"]
+   }
+  }
+ }
+}

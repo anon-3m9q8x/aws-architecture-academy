@@ -1,0 +1,1520 @@
+{
+ "SCS-C03-S047": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Lambda の実行ロールに logs 権限を最小権限で付ける",
+  "q": "ある決済代行会社のセキュリティチームは、AWS Lambda の実行ロールに付いていた AWS 管理ポリシーを外し、業務に必要な DynamoDB の権限だけを書いたカスタムポリシーに置き換えました。その後、関数 settle-batch は正常に動いていますが、Amazon CloudWatch Logs のロググループ /aws/lambda/settle-batch に新しいログが 1 件も出力されなくなりました。会社の規程では、実行ロールの権限は対象のリソースに限定する必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "実行ロールに AWSLambdaBasicExecutionRole の管理ポリシーを付け直し、ロググループの作成とログストリームへの書き込みを許可して、ログの出力を再開させます。",
+   "ロググループ /aws/lambda/settle-batch のリソースポリシーで lambda.amazonaws.com に PutLogEvents を許可し、関数からの書き込みを受け付けるようにします。",
+   "実行ロールのカスタムポリシーに logs:CreateLogStream と logs:PutLogEvents を追加し、Resource をこの関数のロググループの ARN に限定して付与します。",
+   "関数の設定で AWS X-Ray のアクティブトレースを有効にし、実行ロールに X-Ray への書き込み権限を追加して、関数の呼び出しの記録を出力させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 関数のログを CloudWatch Logs に再び出力する、(2) 実行ロールの権限を対象のリソースに限定する、の 2 つです。Lambda はログを実行ロールの権限で書き込むため、管理ポリシーを外したことで logs:CreateLogStream と logs:PutLogEvents が失われました。この 2 つをカスタムポリシーに追加し、Resource を /aws/lambda/settle-batch の ARN に絞れば (1) と (2) を満たします。AWSLambdaBasicExecutionRole を付け直すとログは出ますが、Resource がすべてのロググループになり (2) に反します。ロググループのリソースポリシーは実行ロールの権限不足を補えず、X-Ray のトレースではログは出力されません。仮に権限をリソースで絞る規程がなければ、管理ポリシーを付け直す方法も正解になります。",
+  "why": {
+   "0": {
+    "why": "ログは出力されますが、管理ポリシーの Resource はすべてのロググループで、対象のリソースに限定する規程に反します。",
+    "mark": [
+     "AWSLambdaBasicExecutionRole の管理ポリシーを付け直し"
+    ]
+   },
+   "1": {
+    "why": "Lambda は実行ロールの権限でログを書き込むため、ロググループのリソースポリシーに許可を書いても解決しません。",
+    "mark": [
+     "ロググループ /aws/lambda/settle-batch のリソースポリシーで lambda.amazonaws.com に PutLogEvents を許可し"
+    ]
+   },
+   "3": {
+    "why": "X-Ray のトレースは呼び出しの経路を記録する機能で、関数のログを CloudWatch Logs に出力するものではありません。",
+    "mark": [
+     "AWS X-Ray のアクティブトレースを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ログの書き込み権限をどこに、どの範囲で置くか",
+   "reqs": [
+    "ログ出力",
+    "権限の限定"
+   ],
+   "choices": [
+    {
+     "label": "管理ポリシーを戻す",
+     "cells": [
+      "再開する",
+      "全ロググループ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "settle-batch"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "Resource が全体"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロググループ側で許可",
+     "cells": [
+      "届かない",
+      "-"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "settle-batch"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lg",
+       "tone": "ng",
+       "text": "権限の置き場所が違う"
+      }
+     ],
+     "cross": [
+      "fn>lg"
+     ]
+    },
+    {
+     "label": "カスタムで限定付与",
+     "cells": [
+      "再開する",
+      "関数の ARN"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "settle-batch"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "対象の ARN だけ許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "X-Ray を有効化",
+     "cells": [
+      "届かない",
+      "-"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "settle-batch"
+      },
+      {
+       "id": "xr",
+       "svc": "xray",
+       "label": "X-Ray"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "xr",
+       "label": "トレース",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "xr",
+       "tone": "ng",
+       "text": "ログは出力されない"
+      }
+     ],
+     "cross": [
+      "fn>lg"
+     ]
+    }
+   ],
+   "review": [
+    "Lambda がログを書き込むときに使う権限はどこに置かれていますか?",
+    "「対象のリソースに限定」に照らすと、管理ポリシーの Resource はどう見えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "外した AWS 管理ポリシーの AWSLambdaBasicExecutionRole を実行ロールに付け直し、ログの書き込みを再び許可する構成です。",
+     "この管理ポリシーは、関数を手早く動かしたいときに、ログの出力に必要な権限をまとめて与える用途に向いています。",
+     "管理ポリシーの Resource はすべてのロググループで、ロググループの作成も許可します。本問の「実行ロールの権限は対象のリソースに限定する」という規程を満たしません。",
+     "カスタムポリシーで settle-batch のロググループの ARN だけを Resource にすれば、ログの出力と権限の限定を両立できます。"
+    ],
+    "1": [
+     "ロググループのリソースポリシーで Lambda のサービスプリンシパルに PutLogEvents を許可し、ロググループ側で書き込みを受け付けようとする構成です。",
+     "ロググループのリソースポリシーは、Route 53 のクエリログなど、AWS のサービスが自分の権限でログを書き込む場合の許可に使います。",
+     "Lambda の関数のログは、関数が引き受けた実行ロールの権限で書き込まれます。実行ロールに logs の権限がない状態は変わらないため、ログは出力されないままです。",
+     "正解は権限の置き場所である実行ロールに logs の 2 つの権限を足すため、書き込みが実際に通るようになります。"
+    ],
+    "3": [
+     "関数で X-Ray のアクティブトレースを有効にし、実行ロールに X-Ray への書き込み権限を足して、呼び出しを記録する構成です。",
+     "X-Ray は、関数やほかのサービスをまたぐ呼び出しの経路と所要時間を可視化し、遅い箇所を探すときに使います。",
+     "トレースはログとは別の記録で、関数の出力するログを CloudWatch Logs に届ける役割はありません。実行ロールに logs の権限がないという原因も残ります。",
+     "正解は CloudWatch Logs への書き込みに必要な権限そのものを実行ロールに戻すため、ロググループにログが出力されます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S048": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "インターネットに出られない EC2 からのログ送信に logs のインターフェイスエンドポイント",
+  "q": "ある製薬会社は、治験データを扱う Amazon EC2 インスタンスを、インターネットへの経路がないプライベートサブネットで運用しています。セキュリティチームは各インスタンスに CloudWatch エージェントを導入し、インスタンスプロファイルに必要な logs の権限も付けましたが、Amazon CloudWatch Logs にログが届きません。エージェントのログには、エンドポイントへの接続がタイムアウトしたと記録されています。規程により、NAT ゲートウェイなどインターネットへの経路は追加できません。この問題を解決する方法を選択してください。",
+  "o": [
+   "VPC に CloudWatch Logs のインターフェイスエンドポイントを作成してプライベート DNS を有効にし、エンドポイントのセキュリティグループでインスタンスからの 443 番を許可します。",
+   "VPC に CloudWatch Logs のゲートウェイエンドポイントを作成してプライベートサブネットのルートテーブルに関連付け、エージェントの通信をエンドポイントへ向けます。",
+   "インスタンスのセキュリティグループに CloudWatch Logs のエンドポイントからの 443 番のインバウンドを許可するルールを追加し、エージェントの応答を受け付けます。",
+   "パブリックサブネットに NAT ゲートウェイを作成してプライベートサブネットのルートテーブルに経路を追加し、エージェントが公開エンドポイントへ送信できるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) プライベートサブネットのエージェントから CloudWatch Logs にログを届ける、(2) インターネットへの経路を追加しない、の 2 つです。権限はそろっており、接続のタイムアウトから送信先に到達できないことが原因です。CloudWatch Logs のインターフェイスエンドポイントを作成してプライベート DNS を有効にすれば、エージェントは設定を変えずに VPC の中からログを送れます。エンドポイントのセキュリティグループではインスタンスからの 443 番を許可します。CloudWatch Logs にゲートウェイエンドポイントはなく(S3 と DynamoDB だけ)、インスタンス側のインバウンドを開けても外へ出る経路は生まれません。NAT ゲートウェイは動きますが (2) に反します。仮にインターネットへの経路を追加してよければ、NAT ゲートウェイも解決策になります。",
+  "why": {
+   "1": {
+    "why": "CloudWatch Logs にはゲートウェイエンドポイントがなく、ゲートウェイ型は S3 と DynamoDB だけです。",
+    "mark": [
+     "CloudWatch Logs のゲートウェイエンドポイントを作成して"
+    ]
+   },
+   "2": {
+    "why": "問題は外へ出る経路がないことで、ステートフルなセキュリティグループのインバウンドを開けても到達できません。",
+    "mark": [
+     "443 番のインバウンドを許可するルールを追加し"
+    ]
+   },
+   "3": {
+    "why": "ログは届くようになりますが、インターネットへの経路を追加できないという規程に反します。",
+    "mark": [
+     "パブリックサブネットに NAT ゲートウェイを作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch-logs-and-interface-VPC.html",
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "インターネットに出ずに CloudWatch Logs へ届く経路はどれか",
+   "reqs": [
+    "ログが届く",
+    "経路を足さない"
+   ],
+   "choices": [
+    {
+     "label": "インターフェイス型",
+     "cells": [
+      "PrivateLink",
+      "VPC 内で完結"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "logs エンドポイント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "cwl",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "プライベート DNS で解決"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ゲートウェイ型",
+     "cells": [
+      "作れない",
+      "VPC 内で完結"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ゲートウェイ"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "vpce",
+       "label": "ルート",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "cwl",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "logs には存在しない"
+      }
+     ],
+     "cross": [
+      "vpce>cwl"
+     ]
+    },
+    {
+     "label": "インバウンドを開放",
+     "cells": [
+      "届かない",
+      "足さない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "インスタンスの SG"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cwl",
+       "to": "sg",
+       "label": "443 受信",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2a",
+       "to": "cwl",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "外へ出る経路がない"
+      }
+     ],
+     "cross": [
+      "ec2a>cwl"
+     ]
+    },
+    {
+     "label": "NAT ゲートウェイ",
+     "cells": [
+      "届く",
+      "経路を追加"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "nat",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "igw",
+       "label": "外部へ",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "cwl",
+       "label": "公開 EP",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "インターネット経路"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "タイムアウトは権限と経路のどちらの問題を示していますか?",
+    "ゲートウェイ型のエンドポイントが使えるサービスはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "CloudWatch Logs 向けのゲートウェイエンドポイントを作り、ルートテーブルに関連付けてエージェントの通信を流そうとする構成です。",
+     "ゲートウェイエンドポイントは、Amazon S3 と DynamoDB への通信を、ルートテーブルの経路で VPC の中から届けるときに使います。",
+     "CloudWatch Logs にはゲートウェイエンドポイントがなく、この構成はそもそも作成できません。「インターネットへの経路は追加できない」を守れても、ログは届かないままです。",
+     "正解のインターフェイスエンドポイントは CloudWatch Logs に対応しており、プライベート DNS で既存のエンドポイント名をそのまま VPC 内に向けられます。"
+    ],
+    "2": [
+     "インスタンスのセキュリティグループに、CloudWatch Logs のエンドポイントからの 443 番のインバウンドを許可する構成です。",
+     "インバウンドのルールは、外部のクライアントやロードバランサーがインスタンスへ接続してくる通信を受け付けるときに使います。",
+     "セキュリティグループはステートフルで、エージェントが始めた通信の応答は自動で許可されます。原因は外へ出る経路がないことで、インバウンドを開けても接続のタイムアウトは続きます。",
+     "正解は VPC の中に送信先を用意するため、インスタンスから外に出る経路がなくても通信が成立します。"
+    ],
+    "3": [
+     "パブリックサブネットに NAT ゲートウェイを置き、プライベートサブネットから公開エンドポイントへ送信できるようにする構成です。",
+     "NAT ゲートウェイは、プライベートサブネットのインスタンスに、外部のサービスやパッチの取得のための送信経路を与えるときに使います。",
+     "ログは届くようになりますが、本問には「NAT ゲートウェイなどインターネットへの経路は追加できない」という規程があり、この構成はそれに正面から反します。",
+     "正解は AWS PrivateLink で CloudWatch Logs に届くため、インターネットへの経路を一切作らずに済みます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S049": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "ローテーション後のファイル権限で cwagent ユーザーがログを読めない",
+  "q": "ある旅行会社は、EC2 インスタンスの予約アプリケーションのログ /var/log/booking/audit.log を、CloudWatch エージェントで Amazon CloudWatch Logs に送っています。エージェントは cwagent ユーザーで動かしています。毎晩の logrotate の実行後、ログが届かなくなり、エージェントのログにはファイルを開く権限がないと記録されていました。logrotate の設定は create 0600 root root です。最小権限の方針から、エージェントを root で動かすことは認められていません。この問題を解決する方法を選択してください。",
+  "o": [
+   "エージェントの設定ファイルの run_as_user を root に変更してエージェントを再起動し、ローテーション後に作られたファイルも読み取れるようにします。",
+   "インスタンスプロファイルのロールに logs:PutLogEvents と logs:CreateLogStream を追加し、ローテーション後のログストリームへ書き込めるようにします。",
+   "毎晩の logrotate の後に cron でエージェントを再起動するジョブを追加し、新しく作られたファイルをエージェントに読み込み直させるようにします。",
+   "logrotate の create の指定を 0640 と cwagent が属するグループに変更し、ローテーション後に作られるファイルも cwagent ユーザーが読めるようにします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) ローテーション後もログを送り続ける、(2) エージェントを root で動かさない、の 2 つです。logrotate が新しいファイルを 0600 root root で作るため、cwagent ユーザーが読めなくなったことが原因です。create の指定を 0640 と cwagent が属するグループに変えれば、新しいファイルにもグループの読み取り権限が付き、(1) と (2) を満たします。run_as_user を root にすると読めますが (2) に反します。インスタンスプロファイルの logs 権限は CloudWatch Logs への書き込みの権限で、OS のファイル権限は変わりません。再起動を足しても、ファイルが 0600 のままなら読み取りは失敗し続けます。仮に root での実行が認められていれば、run_as_user の変更でも解決します。",
+  "why": {
+   "0": {
+    "why": "ファイルは読めるようになりますが、エージェントを root で動かすことになり、最小権限の方針に反します。",
+    "mark": [
+     "run_as_user を root に変更して"
+    ]
+   },
+   "1": {
+    "why": "失敗しているのは OS のファイルの読み取りで、CloudWatch Logs への書き込み権限を足しても解決しません。",
+    "mark": [
+     "logs:PutLogEvents と logs:CreateLogStream を追加し"
+    ]
+   },
+   "2": {
+    "why": "再起動してもファイルの権限は 0600 root root のままで、cwagent ユーザーは読めません。",
+    "mark": [
+     "cron でエージェントを再起動するジョブを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/troubleshooting-CloudWatch-Agent.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "cwagent ユーザーが新しいファイルを読めるようにするのはどれか",
+   "reqs": [
+    "読み取り",
+    "root 不使用"
+   ],
+   "choices": [
+    {
+     "label": "root で実行",
+     "cells": [
+      "読める",
+      "root で動く"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "audit.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "file",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "file",
+       "label": "root で読む",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "最小権限に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "logs 権限を追加",
+     "cells": [
+      "読めない",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "file",
+       "svc": null,
+       "label": "audit.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ロール"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "file",
+       "label": "読めない",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "agent",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "送信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "原因は OS の権限"
+      }
+     ],
+     "cross": [
+      "agent>file"
+     ]
+    },
+    {
+     "label": "cron で再起動",
+     "cells": [
+      "読めない",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cron",
+       "svc": null,
+       "label": "cron"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "audit.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cron",
+       "to": "agent",
+       "label": "再起動",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "file",
+       "label": "読めない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "file",
+       "tone": "ng",
+       "text": "0600 のまま"
+      }
+     ],
+     "cross": [
+      "agent>file"
+     ]
+    },
+    {
+     "label": "create を 0640 に",
+     "cells": [
+      "グループで読む",
+      "cwagent のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "audit.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "file",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "file",
+       "label": "グループで読む",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "file",
+       "tone": "ok",
+       "text": "0640 で作成される"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エージェントのログの「権限がない」は、OS と AWS のどちらの権限を指していますか?",
+    "ローテーションのたびに作られるファイルの権限を決めているのはどこでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エージェントの設定の run_as_user を root に変え、どの権限のファイルでもエージェントが読めるようにする構成です。",
+     "run_as_user は、エージェントを動かす OS のユーザーを選ぶ設定で、読む必要のあるファイルの所有者に合わせて決めます。",
+     "root で動かせば 0600 root root のファイルも読めますが、本問には「エージェントを root で動かすことは認められていない」という最小権限の方針があり、それに反します。",
+     "正解はファイル側にグループの読み取り権限を付けるため、エージェントを cwagent ユーザーのまま動かせます。"
+    ],
+    "1": [
+     "インスタンスプロファイルのロールに logs:PutLogEvents と logs:CreateLogStream を足し、CloudWatch Logs への書き込みを許可する構成です。",
+     "これらの権限は、エージェントが CloudWatch Logs のロググループにログストリームを作り、ログを書き込むために必要です。",
+     "本問ではローテーションの前までログが届いており、エージェントのログにもファイルを開く権限がないとあります。失敗しているのは OS のファイルの読み取りで、IAM の権限を足しても変わりません。",
+     "正解は logrotate が作るファイルの権限を直すため、エージェントが読み取りから送信まで進めるようになります。"
+    ],
+    "2": [
+     "logrotate の後に cron でエージェントを再起動し、新しく作られたファイルを読み込み直させようとする構成です。",
+     "エージェントの再起動は、設定ファイルを書き換えたあとに新しい設定を反映させるときなどに使います。",
+     "再起動してもファイルの権限は 0600 root root のままで、cwagent ユーザーには読み取りの権限がありません。エージェントは同じ理由で失敗し続け、ログは届かないままです。",
+     "正解は新しいファイルの権限そのものを 0640 にするため、再起動のような追加の作業なしで読み取れます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S050": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "日付付きファイル名のログを CloudWatch エージェントのワイルドカードで追う",
+  "q": "ある物流会社は、倉庫管理パッケージを Amazon EC2 インスタンスで動かし、そのログを CloudWatch エージェントで Amazon CloudWatch Logs に送っています。パッケージのバージョンアップ後、ログの出力先が wms.log から wms-20261211.log のような日付付きのファイル名に変わり、それ以降ログが届かなくなりました。パッケージはベンダー製で、ログの出力先やファイル名の設定は変更できません。ローテーションのたびに人が設定を直す運用も避けたいと考えています。この問題を解決する方法を選択してください。",
+  "o": [
+   "パッケージの設定でログの出力先を固定のファイル名 wms.log に戻し、エージェントの file_path は変更せずにそのまま収集を続けます。",
+   "エージェントの設定の file_path を /var/log/wms/wms-*.log のワイルドカードに変更し、最も新しく更新されたファイルを収集させます。",
+   "毎日 cron でその日のファイル名を file_path に書き込むスクリプトを実行し、エージェントを再起動して新しいファイルを収集させます。",
+   "エージェントの設定の force_flush_interval を 1 秒に短くし、ログをためずに送信して、新しいファイルの内容も早く届くようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 日付付きのファイル名のログを送り続ける、(2) パッケージの設定は変えない、(3) 人が設定を直さない、の 3 つです。file_path が固定の wms.log を指したままなので、新しいファイルを見つけられていません。file_path をワイルドカードの /var/log/wms/wms-*.log にすれば、エージェントは一致するファイルのうち最も新しく更新されたものを追い、日付が変わっても設定を直す必要がありません。出力先を固定名に戻す方法は (2) に反します。cron で設定を書き換えて再起動する方法は動きますが、仕組みが増え、再起動の間の取りこぼしも起こりえます。force_flush_interval は送信の間隔で、読むファイルは変わりません。仮にパッケージの設定を変えてよければ、固定名に戻す方法も解決策になります。",
+  "why": {
+   "0": {
+    "why": "ベンダー製のパッケージで、ログの出力先やファイル名の設定は変更できないという制約に反します。",
+    "mark": [
+     "ログの出力先を固定のファイル名 wms.log に戻し"
+    ]
+   },
+   "2": {
+    "why": "毎日の書き換えと再起動の仕組みが増え、再起動の間にログを取りこぼすおそれもあります。",
+    "mark": [
+     "毎日 cron でその日のファイル名を file_path に書き込む"
+    ]
+   },
+   "3": {
+    "why": "送信の間隔を変えても、エージェントが読むファイルは wms.log のままで、新しいファイルは読まれません。",
+    "mark": [
+     "force_flush_interval を 1 秒に短くし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "名前が毎日変わるファイルをどう追い続けるか",
+   "reqs": [
+    "新ファイル収集",
+    "製品は不変",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "固定名に戻す",
+     "cells": [
+      "収集できる",
+      "設定を変更",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wms",
+       "svc": "ec2",
+       "label": "倉庫管理"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "wms.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wms",
+       "to": "file",
+       "label": "固定名",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "file",
+       "label": "読む",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wms",
+       "tone": "ng",
+       "text": "製品の設定は変えられない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ワイルドカード",
+     "cells": [
+      "最新を追う",
+      "変更なし",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wms",
+       "svc": "ec2",
+       "label": "倉庫管理"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "wms-1211.log"
+      },
+      {
+       "id": "file2",
+       "svc": null,
+       "label": "wms-1212.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wms",
+       "to": "file2",
+       "label": "日付付き",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "file2",
+       "label": "wms-*.log",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "最新のファイルを追う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "cron で書き換え",
+     "cells": [
+      "収集できる",
+      "変更なし",
+      "仕組みが増える"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cron",
+       "svc": null,
+       "label": "cron"
+      },
+      {
+       "id": "file2",
+       "svc": null,
+       "label": "wms-1212.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cron",
+       "to": "agent",
+       "label": "毎日再起動",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "file2",
+       "label": "読む",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cron",
+       "tone": "ng",
+       "text": "毎日の書き換えが必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "送信間隔を短縮",
+     "cells": [
+      "収集されない",
+      "変更なし",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "file",
+       "svc": null,
+       "label": "wms.log"
+      },
+      {
+       "id": "file2",
+       "svc": null,
+       "label": "wms-1212.log"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "file",
+       "label": "旧名を見る",
+       "style": "dashed"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "label": "1 秒ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "file2",
+       "tone": "ng",
+       "text": "新しいファイルは未読"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "file_path が指すファイルと、今ログが書かれているファイルは同じですか?",
+    "「人が設定を直す運用を避けたい」に照らすと、毎日動く仕組みはどう評価できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "パッケージの設定でログの出力先を固定の wms.log に戻し、エージェントの設定は変えずに収集を続ける構成です。",
+     "出力先を固定名にそろえる方法は、アプリケーションの設定を自分たちで管理できる場合に、収集側の設定を単純に保つ手段です。",
+     "本問のパッケージはベンダー製で、「ログの出力先やファイル名の設定は変更できない」とあります。この構成は前提となる設定変更そのものができません。",
+     "正解は収集する側のエージェントの file_path だけを変えるため、パッケージに手を入れずに済みます。"
+    ],
+    "2": [
+     "毎日 cron でその日のファイル名を file_path に書き込み、エージェントを再起動して新しいファイルを読ませる構成です。",
+     "スクリプトによる設定の書き換えは、収集する側の機能で対応できないときの、やむを得ない回避策として使われます。",
+     "動きはしますが、毎日の書き換えと再起動の仕組みを維持する必要があり、失敗すれば誰かが直すことになります。「人が設定を直す運用を避けたい」に沿わず、再起動の間の取りこぼしも起こりえます。",
+     "正解はワイルドカードで最新のファイルを自動で追うため、毎日動く追加の仕組みが要りません。"
+    ],
+    "3": [
+     "エージェントの force_flush_interval を 1 秒に短くし、ログをためずに CloudWatch Logs へ送るようにする構成です。",
+     "force_flush_interval は、ログを CloudWatch Logs に送るまでにバッファにためる時間を調整するときに使います。",
+     "送信の間隔を変えても、エージェントが読むファイルは file_path の wms.log のままです。日付付きのファイルはそもそも読まれないため、ログは届かないままです。",
+     "正解は file_path をワイルドカードにして読む対象のファイル自体を変えるため、新しいファイルのログが届くようになります。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S051": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "CloudTrail の配信先バケットポリシーを aws:SourceArn で特定の証跡に限定",
+  "q": "ある保険会社は、子会社が単独で使う AWS アカウント(Organizations には未参加)の CloudTrail の証跡を、本社のログ用アカウントの Amazon S3 バケットへ配信しようとしました。証跡の作成時に、バケットポリシーが不十分というエラー(InsufficientS3BucketPolicyException)が表示されました。本社の規程では、このバケットに書き込めるのは子会社のアカウントのうち承認した 1 つの証跡だけにする必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "バケットポリシーで子会社のアカウントのルートプリンシパルに s3:PutObject と s3:GetBucketAcl を許可し、子会社の証跡からの書き込みを受け付けます。",
+   "子会社のアカウントに s3:PutObject を許可した IAM ロールを作成して証跡に割り当て、そのロールの権限で本社のバケットへログを書き込ませます。",
+   "バケットポリシーで cloudtrail.amazonaws.com に s3:GetBucketAcl と s3:PutObject を許可し、aws:SourceArn に承認した証跡の ARN を指定します。",
+   "バケットポリシーで cloudtrail.amazonaws.com に s3:GetBucketAcl と s3:PutObject を許可し、aws:SourceAccount に子会社のアカウント ID を指定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 子会社の証跡から本社のバケットへ配信する、(2) 書き込めるのは承認した 1 つの証跡だけにする、の 2 つです。CloudTrail はサービスプリンシパル cloudtrail.amazonaws.com として書き込むため、バケットポリシーでこのプリンシパルに s3:GetBucketAcl と s3:PutObject を許可します。aws:SourceArn に承認した証跡の ARN を指定すれば、同じアカウントのほかの証跡からの書き込みは拒否され (2) を満たします。aws:SourceAccount でも配信はできますが、アカウントのどの証跡でも書き込めるため (2) に反します。アカウントのルートプリンシパルへの許可では配信できず、S3 への配信に IAM ロールを割り当てる設定もありません。仮にアカウント単位で許可すればよい規程なら、aws:SourceAccount でも正解になります。",
+  "why": {
+   "0": {
+    "why": "CloudTrail はサービスプリンシパルとして書き込むため、アカウントのルートプリンシパルを許可しても配信できません。",
+    "mark": [
+     "子会社のアカウントのルートプリンシパルに"
+    ]
+   },
+   "1": {
+    "why": "CloudTrail の S3 への配信に IAM ロールを割り当てる設定はなく、必要なのはバケットポリシーでの許可です。",
+    "mark": [
+     "IAM ロールを作成して証跡に割り当て"
+    ]
+   },
+   "3": {
+    "why": "配信はできますが、子会社のアカウントのどの証跡からでも書き込めるため、承認した 1 つの証跡に限る規程に反します。",
+    "mark": [
+     "aws:SourceAccount に子会社のアカウント ID を指定します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-s3-bucket-policy-for-cloudtrail.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "書き込む主体を誰にし、どの単位で絞るか",
+   "reqs": [
+    "配信できる",
+    "1 証跡に限定"
+   ],
+   "choices": [
+    {
+     "label": "ルートを許可",
+     "cells": [
+      "できない",
+      "-"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "子会社の証跡"
+      },
+      {
+       "id": "acct",
+       "svc": "aws-account",
+       "label": "子会社"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "本社バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acct",
+       "to": "s3",
+       "label": "許可",
+       "style": "dashed"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "書き込む主体が違う"
+      }
+     ],
+     "cross": [
+      "trail>s3"
+     ]
+    },
+    {
+     "label": "IAM ロールを割当",
+     "cells": [
+      "できない",
+      "-"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "子会社の証跡"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "書き込みロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "本社バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "trail",
+       "label": "割り当て",
+       "style": "dashed"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "その設定は存在しない"
+      }
+     ],
+     "cross": [
+      "role>trail"
+     ]
+    },
+    {
+     "label": "SourceArn で限定",
+     "cells": [
+      "できる",
+      "証跡 ARN"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "子会社の証跡"
+      },
+      {
+       "id": "trail2",
+       "svc": "cloudtrail",
+       "label": "別の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "本社バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "trail2",
+       "to": "s3",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "承認した証跡だけ許可"
+      }
+     ],
+     "cross": [
+      "trail2>s3"
+     ]
+    },
+    {
+     "label": "SourceAccount",
+     "cells": [
+      "できる",
+      "アカウント単位"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "子会社の証跡"
+      },
+      {
+       "id": "trail2",
+       "svc": "cloudtrail",
+       "label": "別の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "本社バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "trail2",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "trail2",
+       "tone": "ng",
+       "text": "別の証跡も書き込める"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudTrail がバケットに書き込むとき、プリンシパルは誰になりますか?",
+    "「承認した 1 つの証跡だけ」を表せる条件キーはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットポリシーで子会社のアカウントのルートプリンシパルに PutObject と GetBucketAcl を許可し、配信を受け付けようとする構成です。",
+     "アカウントのルートプリンシパルへの許可は、そのアカウントの IAM ユーザーやロールにクロスアカウントでアクセスさせるときに使います。",
+     "CloudTrail のログは cloudtrail.amazonaws.com のサービスプリンシパルが書き込むため、アカウントへの許可では配信のエラーは解消しません。証跡単位に絞ることもできません。",
+     "正解はサービスプリンシパルを許可したうえで aws:SourceArn で証跡を特定するため、配信と限定の両方を満たします。"
+    ],
+    "1": [
+     "子会社のアカウントに書き込み権限を持つ IAM ロールを作り、証跡に割り当ててその権限で本社のバケットへ書き込ませる構成です。",
+     "証跡に割り当てる IAM ロールは、ログを CloudWatch Logs のロググループへも送るときに、CloudTrail が引き受けるために使います。",
+     "S3 への配信に使うロールを証跡に指定する設定はなく、配信の可否は本社のバケットポリシーで決まります。InsufficientS3BucketPolicyException もバケットポリシーの不足を示しています。",
+     "正解はエラーの原因であるバケットポリシーに cloudtrail.amazonaws.com への許可を足すため、配信が成立します。"
+    ],
+    "3": [
+     "バケットポリシーで cloudtrail.amazonaws.com に書き込みを許可し、aws:SourceAccount で子会社のアカウントに絞る構成です。",
+     "aws:SourceAccount は、混乱した代理を防ぐため、サービスが特定のアカウントのためにだけ動くよう制限するときに使います。",
+     "配信はできますが、子会社のアカウントで別の証跡を作れば、その証跡も本社のバケットに書き込めます。「承認した 1 つの証跡だけ」という規程を満たしません。",
+     "正解は aws:SourceArn に証跡の ARN を指定するため、同じアカウントのほかの証跡からの書き込みを拒否できます。"
+    ]
+   }
+  }
+ }
+}

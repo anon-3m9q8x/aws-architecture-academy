@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S059": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "Insights イベントは CloudTrail-Insight の別プレフィックスに届く",
+  "q": "ある保険会社のセキュリティチームは、管理イベントを記録する CloudTrail の証跡で CloudTrail Insights の API 呼び出し量の分析を 3 か月前に有効にしました。証跡は Amazon S3 に配信され、CloudTrail のコンソールから作成した Amazon Athena のテーブルで日々の調査を行っています。コンソールの Insights の画面には異常な活動が数件表示されていますが、Athena で eventCategory が Insight のレコードを探しても 1 件も見つかりません。既存のテーブルの定義は変えずに、Insights イベントも Athena で調べられるようにする必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "証跡でデータイベントの記録を追加し、S3 の同じプレフィックスに届くレコードを増やして、既存のテーブルで Insights イベントを検索します。",
+   "Insights の分析対象を API エラー率に切り替え、エラーの増加として記録されるイベントを、既存のテーブルで Insight の種別として検索します。",
+   "S3 の CloudTrail-Insight プレフィックスを LOCATION とする Insights イベント用のテーブルを別に作成し、そのテーブルで検索します。",
+   "証跡の配信先を Insights 専用の新しいバケットに切り替え、既存のテーブルの LOCATION の下に届くようにして、同じテーブルで検索します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) Insights イベントを Athena で調べる、(2) 既存のテーブルの定義は変えない、の 2 つです。CloudTrail は Insights イベントを、管理イベントと同じバケットの AWSLogs/アカウント ID/CloudTrail-Insight/ という別のプレフィックスに配信します。コンソールから作成したテーブルの LOCATION は CloudTrail/ プレフィックスを指すため、Insights イベントは読み込まれません。CloudTrail-Insight プレフィックスを指す別のテーブルを作れば、既存のテーブルに手を加えずに検索できます。データイベントを追加しても届くのは CloudTrail/ 側のレコードで、Insights イベントの置き場所は変わりません。API エラー率に切り替えても配信先のプレフィックスは同じ CloudTrail-Insight です。配信先のバケットを変えても Insights イベントは新しいバケットの CloudTrail-Insight 側に届くうえ、既存のテーブルは古いバケットを指したままです。仮に既存のテーブルを作り直してよいなら、LOCATION を変える方法も候補になります。",
+  "why": {
+   "0": {"why": "データイベントは CloudTrail/ プレフィックスに届く通常のイベントで、Insights イベントの配信先は変わりません。", "mark": ["証跡でデータイベントの記録を追加し"]},
+   "1": {"why": "分析の種類を変えても Insights イベントは CloudTrail-Insight プレフィックスに届くため、既存のテーブルからは見えません。", "mark": ["Insights の分析対象を API エラー率に切り替え"]},
+   "3": {"why": "新しいバケットでも Insights イベントは CloudTrail-Insight 側に届き、既存のテーブルは元のバケットを指したままです。", "mark": ["証跡の配信先を Insights 専用の新しいバケットに切り替え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html"],
+  "x": {
+   "axis": "Insights イベントは S3 のどのプレフィックスに届くか",
+   "reqs": ["Insights検索", "既存定義を維持"],
+   "choices": [
+    {"label": "データイベント追加", "cells": ["置き場所が別", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "CloudTrail/"}, {"id": "ins", "svc": "s3", "label": "Insight/"}, {"id": "ath", "svc": "athena", "label": "既存テーブル"}],
+     "edges": [{"from": "ct", "to": "s3", "label": "データイベント", "style": "solid"}, {"from": "ct", "to": "ins", "label": "Insights", "style": "solid"}, {"from": "ath", "to": "s3", "label": "読込", "style": "dashed"}],
+     "callouts": [{"at": "ins", "tone": "ng", "text": "テーブルの範囲外"}], "cross": ["ath>ins"]},
+    {"label": "エラー率に切替", "cells": ["置き場所が別", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "CloudTrail/"}, {"id": "ins", "svc": "s3", "label": "Insight/"}, {"id": "ath", "svc": "athena", "label": "既存テーブル"}],
+     "edges": [{"from": "ct", "to": "ins", "label": "エラー率", "style": "solid"}, {"from": "ath", "to": "s3", "label": "読込", "style": "dashed"}],
+     "callouts": [{"at": "ins", "tone": "ng", "text": "配信先は変わらない"}], "cross": ["ath>ins"]},
+    {"label": "Insights 用テーブル", "cells": ["別テーブルで可", "変更なし"], "ok": [true, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "CloudTrail/"}, {"id": "ins", "svc": "s3", "label": "Insight/"}, {"id": "ath", "svc": "athena", "label": "既存テーブル"}, {"id": "ath2", "svc": "athena", "label": "Insights表"}],
+     "edges": [{"from": "ct", "to": "s3", "label": "管理イベント", "style": "solid"}, {"from": "ct", "to": "ins", "label": "Insights", "style": "solid"}, {"from": "ath", "to": "s3", "label": "読込", "style": "solid"}, {"from": "ath2", "to": "ins", "label": "読込", "style": "solid"}],
+     "callouts": [{"at": "ath2", "tone": "ok", "text": "別プレフィックスを読む"}], "cross": []},
+    {"label": "専用バケット", "cells": ["置き場所が別", "参照先が古い"], "ok": [false, false],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "nb", "svc": "s3", "label": "新バケット"}, {"id": "s3", "svc": "s3", "label": "旧バケット"}, {"id": "ath", "svc": "athena", "label": "既存テーブル"}],
+     "edges": [{"from": "ct", "to": "nb", "label": "配信", "style": "solid"}, {"from": "ath", "to": "s3", "label": "読込", "style": "dashed"}],
+     "callouts": [{"at": "ath", "tone": "ng", "text": "古いバケットを参照"}], "cross": ["ath>nb"]}
+   ],
+   "review": ["Insights イベントと管理イベントは同じプレフィックスに届くでしょうか?", "既存のテーブルに手を加えずに検索範囲を広げるには何を足しますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["証跡でデータイベントの記録を追加し、既存のテーブルで読み込むレコードを増やして Insights イベントを探す構成です。", "データイベントは、S3 のオブジェクト操作や Lambda の呼び出しなど、リソースの中の操作を記録したいときに有効にします。", "データイベントは管理イベントと同じ CloudTrail/ プレフィックスに届きます。Insights イベントは CloudTrail-Insight プレフィックスにあるため、既存のテーブルで検索できない状況は変わりません。", "Insights イベント用のテーブルを別に作れば、CloudTrail-Insight プレフィックスを直接読み込めます。"],
+    "1": ["Insights の分析対象を API 呼び出し量から API エラー率に切り替え、別の種類の Insights イベントを探す構成です。", "API エラー率の分析は、権限の誤りや攻撃の試行などでエラーが急増したことを検出したいときに有効にします。", "分析の種類を変えても、Insights イベントの配信先は同じ CloudTrail-Insight プレフィックスです。既存のテーブルが CloudTrail/ を指している限り、Insights イベントは見つかりません。", "問題は分析の種類ではなく置き場所なので、CloudTrail-Insight プレフィックスを読むテーブルを作るのが解決策です。"],
+    "3": ["証跡の配信先を新しいバケットに切り替え、Insights イベントを既存のテーブルの範囲に届けようとする構成です。", "配信先のバケットの変更は、保管先のアカウントや保持の方針を変えるときに行います。", "新しいバケットでも Insights イベントは CloudTrail-Insight プレフィックスに届き、既存のテーブルは元のバケットを指したままです。管理イベントの調査まで止まり、既存のテーブルの定義を変えない条件にも合いません。", "別のテーブルを作る方法なら、配信先もテーブルの定義もそのままで Insights イベントを検索できます。"]
+   }
+  }
+ },
+ "SCS-C03-S060": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "Insights を初めて有効にした直後はイベントが届くまで時間がかかる",
+  "q": "ある旅行予約サービスの企業は、本番アカウントの管理イベントを記録する証跡で、今朝初めて CloudTrail Insights の API 呼び出し量の分析を有効にしました。セキュリティエンジニアは動作を確かめるため、その 6 時間後にテスト用のスクリプトで CreateSecurityGroup を短時間に数百回呼び出しました。しかし、Insights イベントは 1 件も記録されていません。証跡の設定や配信先のバケットに誤りがないことは確認済みで、追加の費用がかかる設定変更は避ける必要があります。この状況への対応として適切なものを選択してください。",
+  "o": [
+   "Insights を初めて有効にしてから最大 36 時間はイベントが届かない場合があるため、設定はそのままにし、時間をおいて再確認します。",
+   "証跡の Insights をいったん無効にしてから再度有効にし、ベースラインを作り直してから、テスト用のスクリプトをもう一度実行します。",
+   "Insights の検出しきい値を呼び出し量の 2 倍に下げる設定を追加し、テスト用のスクリプトの呼び出しでも異常と判定されるようにします。",
+   "同じリージョンに Insights を有効にした新しい証跡を追加で作成し、二つの証跡のどちらかで Insights イベントが記録されるようにします。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) Insights イベントが出ない理由に対処する、(2) 追加の費用がかかる設定変更は避ける、の 2 つです。CloudTrail Insights は、証跡で初めて有効にしたあと、通常の呼び出し量のベースラインを作るため、異常な活動があってもイベントの配信を始めるまで最大 36 時間かかることがあります。設定に誤りがないなら、そのまま待って再確認するのが適切です。無効化と再有効化はベースラインの作成をやり直すことになり、待つ時間がかえって延びます。Insights には利用者が検出のしきい値を下げる設定はなく、ベースラインとの比較は自動で行われます。新しい証跡の追加は 2 本目の証跡の料金と Insights の料金がかかり、(2) に反するうえ、ベースラインの作成も同じく必要です。仮に 36 時間を過ぎても記録されないなら、証跡が書き込みの管理イベントを記録しているかを確認することになります。",
+  "why": {
+   "1": {"why": "無効化と再有効化はベースラインの作成をやり直すだけで、Insights イベントが届くまでの時間がかえって延びます。", "mark": ["証跡の Insights をいったん無効にしてから再度有効にし"]},
+   "2": {"why": "Insights には検出のしきい値を利用者が下げる設定はなく、ベースラインとの比較は自動で行われます。", "mark": ["Insights の検出しきい値を呼び出し量の 2 倍に下げる設定を追加し"]},
+   "3": {"why": "2 本目の証跡と Insights に追加の料金がかかり、新しい証跡でもベースラインの作成に同じ時間がかかります。", "mark": ["Insights を有効にした新しい証跡を追加で作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html"],
+  "x": {
+   "axis": "有効にした直後に Insights イベントが出ない理由は何か",
+   "reqs": ["原因に対処", "追加費用なし"],
+   "choices": [
+    {"label": "待って再確認", "cells": ["学習期間を待つ", "変更なし"], "ok": [true, true],
+     "nodes": [{"id": "api", "svc": null, "label": "テスト呼出"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "api", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "ct", "to": "s3", "label": "最大36時間後", "style": "dashed"}],
+     "callouts": [{"at": "ct", "tone": "ok", "text": "ベースライン作成中"}], "cross": []},
+    {"label": "無効化して再有効化", "cells": ["学習がやり直し", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "api", "svc": null, "label": "テスト呼出"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "api", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "ct", "to": "s3", "label": "まだ届かない", "style": "dashed"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "待ち時間が延びる"}], "cross": ["ct>s3"]},
+    {"label": "しきい値を下げる", "cells": ["その設定はない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "api", "svc": null, "label": "テスト呼出"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "api", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "ct", "to": "s3", "label": "配信", "style": "dashed"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "しきい値の設定なし"}], "cross": []},
+    {"label": "証跡を追加", "cells": ["学習は同じ", "料金が増える"], "ok": [false, false],
+     "nodes": [{"id": "api", "svc": null, "label": "テスト呼出"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "ct2", "svc": "cloudtrail", "label": "新しい証跡"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "api", "to": "ct", "label": "管理イベント", "style": "solid"}, {"from": "api", "to": "ct2", "label": "管理イベント", "style": "solid"}, {"from": "ct2", "to": "s3", "label": "配信", "style": "dashed"}],
+     "callouts": [{"at": "ct2", "tone": "ng", "text": "2 本目の料金"}], "cross": []}
+   ],
+   "review": ["Insights は異常かどうかを何と比べて判断していますか?", "有効にした直後のテストで何も出ないとき、まず疑うのは設定と時間のどちらでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Insights をいったん無効にしてから再度有効にし、ベースラインを作り直したうえでテストをやり直す構成です。", "無効化と再有効化は、分析の対象を変えたいときや、Insights の料金を一時的に止めたいときに行う操作です。", "今回の原因は、初めて有効にしたばかりでベースラインの作成が終わっていないことです。有効化をやり直すと作成も最初からになり、Insights イベントが届くまでの時間がかえって延びます。", "設定に誤りがないなら、何も変えずに最大 36 時間待って再確認するのが最短です。"],
+    "2": ["Insights に検出のしきい値を設定し、呼び出し量の 2 倍で異常と判定させようとする構成です。", "固定のしきい値で判定したい場合は、CloudWatch Logs のメトリクスフィルターとアラームを使います。", "CloudTrail Insights には利用者が検出のしきい値を指定する設定はありません。通常の呼び出し量のベースラインを自動で作り、それと比べて判定する仕組みです。", "Insights の仕組みどおり、ベースラインができるまで待てば、設定を足さずに検出が始まります。"],
+    "3": ["Insights を有効にした新しい証跡を同じリージョンに追加し、どちらかの証跡で記録させようとする構成です。", "複数の証跡は、配信先や記録するイベントを部署ごとに分けたいときに作ります。", "2 本目の証跡には管理イベントのコピーの料金と Insights の料金がかかり、追加の費用を避ける条件に反します。新しい証跡でもベースラインの作成に同じ時間がかかり、早く届くこともありません。", "既存の証跡のまま時間をおいて再確認すれば、費用を増やさずに Insights イベントを確認できます。"]
+   }
+  }
+ },
+ "SCS-C03-S061": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "Config の配信先にプレフィックスを付けたらバケットポリシーが合わない",
+  "q": "ある食品メーカーは、AWS Config の設定履歴と設定スナップショットを、ログアーカイブアカウントの Amazon S3 バケットに配信しています。バケットポリシーでは config.amazonaws.com に対し、AWSLogs/アカウント ID/Config/ の下への PutObject を許可しています。先週、保管先を整理するため配信チャネルに config-history というキープレフィックスを設定したところ、Config のコンソールに配信の失敗が表示されるようになりました。許可する範囲は Config の配信に必要な場所だけに保つ必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "ワークロードアカウントの Config 用の IAM ロールに s3:PutObject を追加し、バケットの全オブジェクトを対象にして、配信の権限を補います。",
+   "ログアーカイブアカウントのバケットでブロックパブリックアクセスを無効にし、Config からの書き込みがポリシーで拒否されないようにします。",
+   "バケットポリシーの PutObject の対象を、バケットの全体を表す arn:aws:s3:::バケット名/* に広げて、どのキーへの書き込みも許可します。",
+   "バケットポリシーの PutObject の対象を、config-history/AWSLogs/アカウント ID/Config/* に書き換えて、新しいキーへの書き込みを許可します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 配信の失敗を解消する、(2) 許可する範囲は必要な場所だけに保つ、の 2 つです。配信チャネルにキープレフィックスを設定すると、Config はプレフィックス/AWSLogs/アカウント ID/Config/ の下にオブジェクトを書き込みます。バケットポリシーの PutObject の Resource が元のパスのままだと、新しいキーへの書き込みが許可されず配信に失敗します。Resource をプレフィックス付きのパスに書き換えれば、範囲を広げずに解決できます。Config の IAM ロールに権限を足しても、別アカウントのバケットへの書き込みにはバケットポリシーの許可が必要です。ブロックパブリックアクセスはサービスプリンシパルへの許可を妨げず、無効にしても効果がないうえ公開のリスクが生じます。バケット全体を対象にすると配信は直りますが、(2) に反します。仮に範囲の制約がなければ、バケット全体への許可でも配信は再開します。",
+  "why": {
+   "0": {"why": "別アカウントのバケットへの書き込みはバケットポリシーで許可する必要があり、ロール側に足しても Resource の不一致は解消しません。", "mark": ["Config 用の IAM ロールに s3:PutObject を追加し"]},
+   "1": {"why": "ブロックパブリックアクセスはサービスプリンシパルへの許可を止めておらず、無効にしても配信は直りません。", "mark": ["ブロックパブリックアクセスを無効にし"]},
+   "2": {"why": "配信は再開しますが、どのキーへの書き込みも許可することになり、必要な場所だけに保つ条件に反します。", "mark": ["バケットの全体を表す arn:aws:s3:::バケット名/* に広げて"]}
+  },
+  "src": ["https://docs.aws.amazon.com/config/latest/developerguide/s3-bucket-policy.html"],
+  "x": {
+   "axis": "キープレフィックスを付けると書き込み先のパスはどう変わるか",
+   "reqs": ["配信を再開", "範囲は最小"],
+   "choices": [
+    {"label": "ロールに権限追加", "cells": ["ポリシーが拒否", "全オブジェクト"], "ok": [false, false],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "role", "svc": "iam-role", "label": "Config ロール"}, {"id": "s3", "svc": "s3", "label": "アーカイブ"}],
+     "edges": [{"from": "cfg", "to": "role", "label": "使用", "style": "solid"}, {"from": "cfg", "to": "s3", "label": "新しいキー", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "Resource が不一致"}], "cross": ["cfg>s3"]},
+    {"label": "BPA を無効化", "cells": ["効果なし", "公開のリスク"], "ok": [false, false],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "s3", "svc": "s3", "label": "アーカイブ"}],
+     "edges": [{"from": "cfg", "to": "s3", "label": "新しいキー", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "原因は BPA ではない"}], "cross": ["cfg>s3"]},
+    {"label": "バケット全体を許可", "cells": ["再開する", "広すぎる"], "ok": [true, false],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "s3", "svc": "s3", "label": "アーカイブ"}],
+     "edges": [{"from": "cfg", "to": "s3", "label": "どこでも可", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "全キーへ書込可"}], "cross": []},
+    {"label": "パスを書き換え", "cells": ["再開する", "必要な場所だけ"], "ok": [true, true],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "s3", "svc": "s3", "label": "アーカイブ"}],
+     "edges": [{"from": "cfg", "to": "s3", "label": "接頭辞付き", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ok", "text": "新しいパスを許可"}], "cross": []}
+   ],
+   "review": ["プレフィックスを付けると、Config が書き込むキーはどう変わりますか?", "「必要な場所だけ」に合う Resource の書き方はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ワークロードアカウントの Config 用の IAM ロールに s3:PutObject を足し、配信の権限を補おうとする構成です。", "Config のロールへの権限追加は、同じアカウントのバケットに配信する場合や、ロールの権限不足が原因の場合に行います。", "配信先は別アカウントのバケットなので、バケットポリシーで許可されていない書き込みは拒否されます。Resource が古いパスのままでは配信の失敗は続き、全オブジェクトを対象にする点も必要な場所だけに保つ条件に反します。", "バケットポリシーの Resource をプレフィックス付きのパスに直せば、範囲を広げずに配信が再開します。"],
+    "1": ["ログアーカイブアカウントのバケットでブロックパブリックアクセスを無効にし、書き込みが拒否されないようにする構成です。", "ブロックパブリックアクセスの解除は、静的ウェブサイトなど、意図して公開する必要があるバケットに限って行います。", "配信の失敗は Resource のパスの不一致によるもので、ブロックパブリックアクセスはサービスプリンシパルへの許可を止めていません。無効にしても配信は直らず、公開の設定を誤るリスクだけが増えます。", "バケットポリシーのパスをプレフィックス付きに直すことが、実際の原因への対処です。"],
+    "2": ["バケットポリシーの PutObject の対象をバケット全体に広げ、どのキーへの書き込みも許可する構成です。", "バケット全体への許可は、書き込み先のキーが決まっていない一時的な検証などで使われることがあります。", "配信は再開しますが、Config がバケットのどのキーにも書き込めるようになり、許可する範囲を Config の配信に必要な場所だけに保つという条件に反します。", "Resource を config-history/AWSLogs/アカウント ID/Config/* にすれば、同じく配信が再開し、範囲も必要な場所だけに収まります。"]
+   }
+  }
+ },
+ "SCS-C03-S062": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "API Gateway の実行ログにはアカウント設定の CloudWatch ロールが必要",
+  "q": "あるフィットネスアプリの企業は、新しく利用を始めたリージョンで Amazon API Gateway の REST API を公開しました。不正なリクエストを調べるため、ステージで CloudWatch Logs への実行ログを INFO レベルで有効にしましたが、数日たってもロググループが作成されず、ログを確認できません。バックエンドの AWS Lambda 関数は正常に応答しています。設定はリージョンごとに必要なものだけを足し、既存の Lambda 関数の権限は変更しない方針です。この問題を解決する方法を選択してください。",
+  "o": [
+   "バックエンドの Lambda 関数の実行ロールに logs:CreateLogGroup と logs:PutLogEvents を追加し、API の実行ログを書き込めるようにします。",
+   "API Gateway が引き受けられる IAM ロールを作成して CloudWatch Logs への書き込みを許可し、そのリージョンの API Gateway の設定に登録します。",
+   "CloudWatch Logs に API の名前のロググループを先に作成し、リソースポリシーで apigateway.amazonaws.com からの書き込みを許可します。",
+   "ステージで AWS X-Ray のトレースを有効にし、リクエストごとのトレースから API の実行ログを CloudWatch Logs に出力させます。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) API Gateway の実行ログを CloudWatch Logs で確認できるようにする、(2) Lambda 関数の権限は変更しない、の 2 つです。REST API の実行ログを書き込むには、API Gateway が引き受けられる信頼ポリシーと CloudWatch Logs への書き込み権限(AmazonAPIGatewayPushToCloudWatchLogs など)を持つ IAM ロールを作り、その ARN を API Gateway のアカウント設定に登録します。この設定はリージョンごとなので、新しいリージョンでは登録されていなかったことが原因です。Lambda の実行ロールは関数自身のログに使われるもので、API Gateway の実行ログには使われず、(2) にも反します。ロググループを先に作ってリソースポリシーで許可しても、API Gateway の実行ログはアカウント設定のロールで書き込む仕組みのため解決しません。X-Ray はトレースを記録する機能で、実行ログを出力しません。仮にロールがすでに登録済みなら、信頼ポリシーのプリンシパルを確認することになります。",
+  "why": {
+   "0": {"why": "Lambda の実行ロールは関数自身のログ用で API Gateway の実行ログには使われず、関数の権限を変えない方針にも反します。", "mark": ["Lambda 関数の実行ロールに logs:CreateLogGroup と logs:PutLogEvents を追加し"]},
+   "2": {"why": "REST API の実行ログはアカウント設定に登録したロールで書き込む仕組みで、ロググループのリソースポリシーでは解決しません。", "mark": ["リソースポリシーで apigateway.amazonaws.com からの書き込みを許可します"]},
+   "3": {"why": "X-Ray はリクエストのトレースを記録する機能で、CloudWatch Logs に実行ログを出力しません。", "mark": ["ステージで AWS X-Ray のトレースを有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html"],
+  "x": {
+   "axis": "API Gateway の実行ログを書き込む権限はどこに置くか",
+   "reqs": ["実行ログを確認", "Lambda は不変"],
+   "choices": [
+    {"label": "Lambda ロールに追加", "cells": ["使われない", "変更が必要"], "ok": [false, false],
+     "nodes": [{"id": "apigw", "svc": "apigw", "label": "REST API"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}, {"id": "role", "svc": "iam-role", "label": "実行ロール"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "apigw", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "fn", "to": "role", "label": "使用", "style": "solid"}, {"from": "apigw", "to": "cwl", "label": "実行ログ", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "関数のログ用の権限"}], "cross": ["apigw>cwl"]},
+    {"label": "アカウント設定に登録", "cells": ["書き込める", "変更なし"], "ok": [true, true],
+     "nodes": [{"id": "apigw", "svc": "apigw", "label": "REST API"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}, {"id": "cwrole", "svc": "iam-role", "label": "CW 用ロール"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "apigw", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "apigw", "to": "cwrole", "label": "引き受け", "style": "solid"}, {"from": "apigw", "to": "cwl", "label": "実行ログ", "style": "solid"}],
+     "callouts": [{"at": "cwrole", "tone": "ok", "text": "リージョンごとに登録"}], "cross": []},
+    {"label": "リソースポリシー", "cells": ["使われない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "apigw", "svc": "apigw", "label": "REST API"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "apigw", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "apigw", "to": "cwl", "label": "実行ログ", "style": "dashed"}],
+     "callouts": [{"at": "cwl", "tone": "ng", "text": "ロール未登録のまま"}], "cross": ["apigw>cwl"]},
+    {"label": "X-Ray を有効化", "cells": ["ログは出ない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "apigw", "svc": "apigw", "label": "REST API"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}, {"id": "xr", "svc": "xray", "label": "X-Ray"}, {"id": "cwl", "svc": "cwlogs", "label": "CW Logs"}],
+     "edges": [{"from": "apigw", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "apigw", "to": "xr", "label": "トレース", "style": "solid"}, {"from": "apigw", "to": "cwl", "label": "実行ログ", "style": "dashed"}],
+     "callouts": [{"at": "xr", "tone": "ng", "text": "トレースだけ記録"}], "cross": ["apigw>cwl"]}
+   ],
+   "review": ["実行ログを書き込むとき、API Gateway はどのロールを使いますか?", "新しいリージョンで同じ設定が要るのはなぜでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["バックエンドの Lambda 関数の実行ロールに CloudWatch Logs への書き込み権限を足し、API の実行ログを出そうとする構成です。", "Lambda の実行ロールへの logs 権限の追加は、関数自身のログが CloudWatch Logs に出ないときに行います。", "API Gateway の実行ログは、関数の実行ロールではなく、API Gateway のアカウント設定に登録したロールで書き込まれます。実行ロールを変えても実行ログは出ず、既存の Lambda 関数の権限を変更しない方針にも反します。", "API Gateway 用のロールを作ってそのリージョンの設定に登録すれば、関数に触れずに実行ログが出ます。"],
+    "2": ["API の名前のロググループを先に作り、リソースポリシーで API Gateway のサービスプリンシパルからの書き込みを許可する構成です。", "ロググループのリソースポリシーは、Route 53 のクエリログなど、リソースポリシーで書き込みを許可する方式のサービスに使います。", "REST API の実行ログは、アカウント設定に登録した IAM ロールを API Gateway が引き受けて書き込む方式です。ロールが登録されていない状態ではリソースポリシーを足しても実行ログは書き込まれません。", "原因はアカウント設定のロールの未登録なので、ロールを作って登録すれば解決します。"],
+    "3": ["ステージで X-Ray のトレースを有効にし、トレースから実行ログを CloudWatch Logs に出させようとする構成です。", "X-Ray のトレースは、API からバックエンドまでのリクエストの経路と、各区間の所要時間を調べたいときに使います。", "X-Ray はトレースのデータを記録するだけで、CloudWatch Logs に実行ログを出力しません。不正なリクエストの内容を実行ログで調べる要件は満たせず、ロールの未登録という原因も残ります。", "アカウント設定にロールを登録すれば、ステージで有効にした実行ログが CloudWatch Logs に書き込まれます。"]
+   }
+  }
+ },
+ "SCS-C03-S063": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "新しいアカウントのフローログが共有バケットの aws:SourceAccount で拒否",
+  "q": "ある物流企業は、3 つのアカウントの VPC フローログを、ネットワーク管理アカウントの 1 つの Amazon S3 バケットに直接配信しています。バケットポリシーは delivery.logs.amazonaws.com に PutObject を許可し、aws:SourceAccount で既存の 3 つのアカウント ID に限定しています。今月追加した 4 つ目のアカウントでフローログを作成したところ、状態はアクティブなのにバケットにログが届きません。ほかのアカウントからの書き込みは今後も許可しない方針です。この問題を解決する方法を選択してください。",
+  "o": [
+   "4 つ目のアカウントでフローログ用の IAM ロールを作成して s3:PutObject を許可し、フローログの設定にそのロールを指定して配信させます。",
+   "バケットポリシーから aws:SourceAccount の条件を削除し、どのアカウントのフローログもログ配信サービス経由で書き込めるようにします。",
+   "バケットポリシーの aws:SourceAccount と書き込み先のパスに 4 つ目のアカウントを追加し、そのアカウントからの配信を許可します。",
+   "バケットのオブジェクト所有者の設定を ACL 有効に戻し、4 つ目のアカウントにバケットの書き込みの ACL を付与して配信させます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 4 つ目のアカウントのフローログを配信する、(2) ほかのアカウントからの書き込みは許可しない、の 2 つです。S3 に直接配信するフローログは、ログ配信サービス(delivery.logs.amazonaws.com)がバケットに書き込み、バケットポリシーの aws:SourceAccount と Resource の AWSLogs/アカウント ID/ のパスで配信元を絞ります。4 つ目のアカウント ID が条件とパスに無いため拒否されています。両方に追加すれば、必要なアカウントだけを許可できます。S3 への配信には IAM ロールを指定する仕組みはなく、ロールを作っても解決しません。条件の削除は配信を直しますが、どのアカウントからでも書き込めるようになり (2) に反します。ACL を有効に戻すのは現在推奨されない方法で、ログ配信サービスの書き込みはバケットポリシーで判定されるため解決しません。仮にバケットが SSE-KMS で暗号化されていれば、キーポリシーも確認が必要です。",
+  "why": {
+   "0": {"why": "S3 に直接配信するフローログは IAM ロールを使わず、ログ配信サービスへのバケットポリシーの許可で判定されます。", "mark": ["フローログ用の IAM ロールを作成して s3:PutObject を許可し"]},
+   "1": {"why": "配信は再開しますが、どのアカウントのフローログも書き込めるようになり、ほかのアカウントを許可しない方針に反します。", "mark": ["aws:SourceAccount の条件を削除し"]},
+   "3": {"why": "ログ配信サービスの書き込みはバケットポリシーで判定され、ACL を戻しても条件の不一致は解消しません。", "mark": ["オブジェクト所有者の設定を ACL 有効に戻し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-s3-permissions.html"],
+  "x": {
+   "axis": "共有バケットへのフローログの配信元はどこで絞られているか",
+   "reqs": ["新規の配信", "他は拒否"],
+   "choices": [
+    {"label": "IAM ロールを指定", "cells": ["ロールは不使用", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "va", "svc": "vpc", "label": "アカウントA"}, {"id": "vd", "svc": "vpc", "label": "アカウントD"}, {"id": "role", "svc": "iam-role", "label": "D のロール"}, {"id": "s3", "svc": "s3", "label": "共有バケット"}],
+     "edges": [{"from": "va", "to": "s3", "label": "配信", "style": "solid"}, {"from": "vd", "to": "role", "label": "指定", "style": "dashed"}, {"from": "vd", "to": "s3", "label": "配信", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "S3 配信では使わない"}], "cross": ["vd>s3"]},
+    {"label": "条件を削除", "cells": ["再開する", "誰でも書ける"], "ok": [true, false],
+     "nodes": [{"id": "va", "svc": "vpc", "label": "アカウントA"}, {"id": "vd", "svc": "vpc", "label": "アカウントD"}, {"id": "vx", "svc": "vpc", "label": "外部アカウント"}, {"id": "s3", "svc": "s3", "label": "共有バケット"}],
+     "edges": [{"from": "va", "to": "s3", "label": "配信", "style": "solid"}, {"from": "vd", "to": "s3", "label": "配信", "style": "solid"}, {"from": "vx", "to": "s3", "label": "書込可", "style": "dashed"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "配信元を絞れない"}], "cross": []},
+    {"label": "条件とパスに追加", "cells": ["再開する", "D だけ追加"], "ok": [true, true],
+     "nodes": [{"id": "va", "svc": "vpc", "label": "アカウントA"}, {"id": "vd", "svc": "vpc", "label": "アカウントD"}, {"id": "s3", "svc": "s3", "label": "共有バケット"}],
+     "edges": [{"from": "va", "to": "s3", "label": "配信", "style": "solid"}, {"from": "vd", "to": "s3", "label": "配信", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ok", "text": "D の ID を許可"}], "cross": []},
+    {"label": "ACL を有効化", "cells": ["条件は不一致", "ACL が増える"], "ok": [false, false],
+     "nodes": [{"id": "va", "svc": "vpc", "label": "アカウントA"}, {"id": "vd", "svc": "vpc", "label": "アカウントD"}, {"id": "s3", "svc": "s3", "label": "共有バケット"}],
+     "edges": [{"from": "va", "to": "s3", "label": "配信", "style": "solid"}, {"from": "vd", "to": "s3", "label": "配信", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "ポリシーで拒否のまま"}], "cross": ["vd>s3"]}
+   ],
+   "review": ["S3 に直接配信するフローログで書き込むのは誰でしょうか?", "配信元のアカウントを絞っている条件はどこに書かれていますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["4 つ目のアカウントでフローログ用の IAM ロールを作り、S3 への書き込みを許可してフローログに指定する構成です。", "フローログ用の IAM ロールは、送信先が CloudWatch Logs のときに、ロググループへの書き込みのために指定します。", "S3 に直接配信するフローログではロールを指定せず、ログ配信サービスがバケットに書き込みます。バケットポリシーの aws:SourceAccount に 4 つ目のアカウントが無い限り、配信は拒否され続けます。", "バケットポリシーの条件とパスに 4 つ目のアカウントを足せば、ロールを作らずに配信が再開します。"],
+    "1": ["バケットポリシーから aws:SourceAccount の条件を外し、どのアカウントのフローログも書き込めるようにする構成です。", "条件を外した許可は、配信元を絞る必要がない単一アカウントのバケットなどで見られる書き方です。", "4 つ目のアカウントの配信は再開しますが、ログ配信サービスを経由すれば組織の外のアカウントのログまで書き込めるようになります。ほかのアカウントからの書き込みを許可しない方針に反します。", "条件に 4 つ目のアカウントを足すだけなら、配信元を既存の 3 つと新しい 1 つに限ったまま解決できます。"],
+    "3": ["バケットの ACL を有効に戻し、4 つ目のアカウントに書き込みの ACL を付けて配信させようとする構成です。", "ACL は、オブジェクトごとに所有者を分ける必要がある古い構成との互換のために残されている仕組みです。", "ログ配信サービスの書き込みはバケットポリシーの条件で判定され、aws:SourceAccount の不一致は ACL では解消しません。ACL を戻すと権限の置き場所が増え、管理も複雑になります。", "バケットポリシーの条件とパスを直す方法なら、ACL を無効にしたまま配信を許可できます。"]
+   }
+  }
+ }
+}

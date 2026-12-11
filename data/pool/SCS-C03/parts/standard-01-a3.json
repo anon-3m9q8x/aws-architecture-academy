@@ -1,0 +1,100 @@
+{
+ "SCS-C03-S011": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "新しい CVE の公開時に Inspector の継続スキャンで EC2 とイメージを再評価",
+  "q": "ある不動産情報サイトを運営する企業は、Amazon EC2 インスタンスと、Amazon ECR に保存したコンテナイメージでサービスを提供しています。外部の脆弱性診断で、古い OpenSSL を含むイメージが本番で使われ続けていたことが指摘されました。セキュリティチームは、新しい CVE が公開されたときにも、既存のインスタンスとイメージが影響を受けるかを自動で再評価したいと考えています。スキャンの日程を人が管理する運用は避ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon Inspector を有効にし、EC2 スキャンと ECR の拡張スキャンを継続スキャンに設定して、新しい CVE の公開時に自動で再評価させます。",
+   "Amazon GuardDuty の Runtime Monitoring を有効にし、インスタンスとコンテナで実行されるプロセスを監視して、脆弱なパッケージを検出させます。",
+   "GuardDuty Malware Protection for EC2 のオンデマンドスキャンを毎週実行し、EBS ボリューム上にある脆弱なパッケージを検出させます。",
+   "Amazon ECR の基本スキャンをプッシュ時のスキャンに設定し、イメージがプッシュされたときに脆弱性を評価して、結果を確認します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) EC2 インスタンスとコンテナイメージの既知の脆弱性を評価する、(2) 新しい CVE の公開時に既存のものも自動で再評価する、(3) スキャンの日程を人が管理しない、の 3 つです。Amazon Inspector は EC2 のパッケージと ECR のイメージを継続的にスキャンし、新しい CVE が脆弱性データベースに加わると対象を自動で再評価するため (1)〜(3) を満たします。GuardDuty の Runtime Monitoring は実行時の脅威の検出で、パッケージの脆弱性は評価しません。Malware Protection はマルウェアの検査で脆弱性は対象外であり、毎週の実行も人の管理です。ECR の基本スキャンはプッシュ時に評価するだけで、新しい CVE が出ても既存のイメージを再評価せず、EC2 も対象外です。仮にイメージだけをプッシュ時に一度確認すればよいなら、ECR の基本スキャンでも足ります。",
+  "why": {
+   "1": {"why": "Runtime Monitoring は実行時の不審な動きから脅威を検出する機能で、パッケージの既知の脆弱性は評価しません。", "mark": ["インスタンスとコンテナで実行されるプロセスを監視して"]},
+   "2": {"why": "Malware Protection はマルウェアを検査する機能で脆弱性は対象外のうえ、毎週の実行は人が日程を管理する運用です。", "mark": ["オンデマンドスキャンを毎週実行し"]},
+   "3": {"why": "基本スキャンはプッシュ時に評価するだけで、新しい CVE の公開時に既存のイメージを再評価せず、EC2 も対象外です。", "mark": ["イメージがプッシュされたときに脆弱性を評価して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/inspector/latest/user/scanning-resources.html", "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html"],
+  "x": {
+   "axis": "新しい CVE の公開で既存のものを自動で再評価できるか",
+   "reqs": ["脆弱性の評価", "自動で再評価", "日程管理なし"],
+   "choices": [
+    {"label": "Inspector 継続スキャン", "cells": ["EC2 とイメージ", "CVE 公開時", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "i1", "svc": "ec2", "label": "Web サーバーA"}, {"id": "i2", "svc": "ec2", "label": "Web サーバーB"}, {"id": "ecr", "svc": "ecr", "label": "イメージ"}],
+     "edges": [{"from": "insp", "to": "i1", "label": "継続評価", "style": "solid"}, {"from": "insp", "to": "i2", "label": "継続評価", "style": "solid"}, {"from": "insp", "to": "ecr", "label": "継続評価", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ok", "text": "新しい CVE で再評価"}], "cross": []},
+    {"label": "Runtime Monitoring", "cells": ["脅威の検出", "対象外", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "i1", "svc": "ec2", "label": "Web サーバーA"}, {"id": "i2", "svc": "ec2", "label": "Web サーバーB"}],
+     "edges": [{"from": "i1", "to": "gd", "label": "実行時の情報", "style": "solid"}, {"from": "i2", "to": "gd", "label": "実行時の情報", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "脆弱性は評価しない"}], "cross": []},
+    {"label": "Malware Protection", "cells": ["マルウェアのみ", "対象外", "毎週の手配"], "ok": [false, false, false],
+     "nodes": [{"id": "ops", "svc": null, "label": "担当者"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ebs", "svc": "ebs", "label": "EBS"}],
+     "edges": [{"from": "ops", "to": "gd", "label": "毎週実行", "style": "dashed"}, {"from": "gd", "to": "ebs", "label": "マルウェア", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "日程を人が管理"}], "cross": []},
+    {"label": "ECR 基本スキャン", "cells": ["イメージのみ", "プッシュ時だけ", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "dev", "svc": null, "label": "開発者"}, {"id": "ecr", "svc": "ecr", "label": "イメージ"}, {"id": "i1", "svc": "ec2", "label": "Web サーバーA"}],
+     "edges": [{"from": "dev", "to": "ecr", "label": "プッシュ", "style": "solid"}, {"from": "ecr", "to": "i1", "label": "評価されない", "style": "dashed"}],
+     "callouts": [{"at": "ecr", "tone": "ng", "text": "既存は再評価しない"}], "cross": ["ecr>i1"]}
+   ],
+   "review": ["既知の脆弱性を評価するサービスと、実行時の脅威を検出するサービスの違いは?", "「新しい CVE が公開されたときにも」に応えられるスキャンの方式はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["GuardDuty の Runtime Monitoring を有効にし、インスタンスとコンテナのプロセスを監視して脆弱なパッケージを見つけようとする構成です。", "Runtime Monitoring は、侵入後の不審なプロセスの実行や権限の昇格など、実行時の動きから脅威を検出するときに使います。", "本問で求められているのは、古い OpenSSL のような既知の脆弱性を「新しい CVE が公開されたとき」にも評価することです。Runtime Monitoring はパッケージの版と CVE を突き合わせる機能を持たず、脆弱性は見つかりません。", "Inspector はパッケージの版を CVE と照合し、新しい CVE が出るたびに既存の対象を自動で再評価します。"],
+    "2": ["GuardDuty Malware Protection for EC2 のオンデマンドスキャンを毎週実行し、EBS ボリューム上の脆弱なパッケージを見つけようとする構成です。", "Malware Protection for EC2 は、EBS ボリュームのスナップショットを検査し、ディスク上のマルウェアを見つけるときに使います。", "マルウェアの検査では、正規だが古い版の OpenSSL のような脆弱なパッケージは検出されません。また毎週の実行は「スキャンの日程を人が管理する運用」そのもので、ECR のイメージも対象外です。", "Inspector は日程の管理なしに EC2 とイメージを継続的に評価し、脆弱性の検出結果を出します。"],
+    "3": ["ECR の基本スキャンをプッシュ時のスキャンに設定し、イメージのプッシュのたびに脆弱性を評価する構成です。", "基本スキャンは、イメージを登録する時点で既知の脆弱性を一度確認し、問題のあるイメージを本番に出さないときに使います。", "本問では「新しい CVE が公開されたときにも、既存のインスタンスとイメージ」を再評価する必要があります。基本スキャンはプッシュ後に再評価せず、今回のように古いイメージが使われ続けても気付けません。EC2 も評価されません。", "Inspector の拡張スキャンはプッシュ後も継続的に評価し、EC2 のパッケージも同じ仕組みで対象にできます。"]
+   }
+  }
+ },
+ "SCS-C03-S012": {
+  "tier": "standard", "lv": 2, "d": 1, "t": "モニタリングとアラート",
+  "c": "業界提供の不審な IP の一覧を GuardDuty の脅威リストとして使う",
+  "q": "ある電力会社は、単一のアカウントで Amazon GuardDuty を有効にしています。業界の情報共有団体から、攻撃に使われている IP アドレスの一覧が毎週テキストファイルで提供されるようになりました。セキュリティチームは、Amazon EC2 インスタンスがこれらの IP アドレスと通信したときに、GuardDuty の検出結果として把握したいと考えています。新しい監視用のアプライアンスやサーバーは追加しない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "提供された一覧を GuardDuty の信頼できる IP リストとして S3 バケットから登録して有効にし、一覧の IP アドレスとの通信を検出結果にします。",
+   "提供された一覧を AWS WAF の IP セットに登録し、ウェブ ACL のルールで一致した通信をブロックして、WAF のログで通信を確認します。",
+   "GuardDuty の抑制ルールに一覧の IP アドレスを条件として登録し、一致した通信を検出結果として残して、ほかの検出結果をアーカイブします。",
+   "提供された一覧を GuardDuty の脅威リストとして S3 バケットから登録して有効にし、一覧の IP アドレスとの通信を検出結果にします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) EC2 インスタンスが一覧の IP アドレスと通信したら GuardDuty の検出結果にする、(2) 監視用のアプライアンスやサーバーを追加しない、の 2 つです。GuardDuty の脅威リストは、既知の悪意のある IP アドレスの一覧を S3 から登録して有効にすると、その IP アドレスとの通信を検出結果として出す機能で、設定だけで (1) と (2) を満たします。一覧が更新されたら同じリストを新しいファイルで更新します。信頼できる IP リストは逆に、一覧の IP アドレスとの通信を検出結果にしない機能です。WAF の IP セットはウェブ ACL を関連付けたリソースへの HTTP の要求だけが対象で、EC2 からの通信は見ません。抑制ルールは既にある検出結果を絞るだけで、新しい検出を生みません。仮に自社の診断用サーバーの通信を検出結果から外したいなら、信頼できる IP リストが正解になります。",
+  "why": {
+   "0": {"why": "信頼できる IP リストは一覧の IP アドレスとの通信を検出結果にしない機能で、要件と逆の働きをします。", "mark": ["GuardDuty の信頼できる IP リストとして"]},
+   "1": {"why": "WAF はウェブ ACL を関連付けたリソースへの HTTP の要求だけが対象で、EC2 インスタンスからの通信は見ず、GuardDuty の検出結果にもなりません。", "mark": ["AWS WAF の IP セットに登録し"]},
+   "2": {"why": "抑制ルールは既にある検出結果を絞り込むだけで、一覧の IP アドレスとの通信を新たに検出する機能はありません。", "mark": ["GuardDuty の抑制ルールに一覧の IP アドレスを条件として登録し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_upload-lists.html"],
+  "x": {
+   "axis": "一覧の IP との通信を GuardDuty の検出にできるか",
+   "reqs": ["一覧で検出", "機器の追加なし"],
+   "choices": [
+    {"label": "信頼できる IP リスト", "cells": ["検出しない", "追加なし"], "ok": [false, true],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "一覧ファイル"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "i1", "svc": "ec2", "label": "制御サーバA"}, {"id": "bad", "svc": "internet", "label": "攻撃者の IP"}],
+     "edges": [{"from": "s3", "to": "gd", "label": "信頼リスト", "style": "solid"}, {"from": "i1", "to": "bad", "label": "通信", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "一致を検出から除外"}], "cross": []},
+    {"label": "WAF の IP セット", "cells": ["HTTP のみ", "追加なし"], "ok": [false, true],
+     "nodes": [{"id": "waf", "svc": "waf", "label": "ウェブ ACL"}, {"id": "i1", "svc": "ec2", "label": "制御サーバA"}, {"id": "bad", "svc": "internet", "label": "攻撃者の IP"}],
+     "edges": [{"from": "bad", "to": "waf", "label": "HTTP 要求", "style": "solid"}, {"from": "i1", "to": "bad", "label": "見えない", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "EC2 の通信は見ない"}], "cross": ["i1>bad"]},
+    {"label": "抑制ルール", "cells": ["新たに出ない", "追加なし"], "ok": [false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "arc", "svc": null, "label": "アーカイブ"}],
+     "edges": [{"from": "gd", "to": "arc", "label": "その他を移動", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "検出は増えない"}], "cross": []},
+    {"label": "脅威リスト", "cells": ["一致で検出", "設定のみ"], "ok": [true, true],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "一覧ファイル"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "i1", "svc": "ec2", "label": "制御サーバA"}, {"id": "i2", "svc": "ec2", "label": "制御サーバB"}, {"id": "bad", "svc": "internet", "label": "攻撃者の IP"}],
+     "edges": [{"from": "s3", "to": "gd", "label": "脅威リスト", "style": "solid"}, {"from": "i1", "to": "bad", "label": "通信", "style": "solid"}, {"from": "i2", "to": "bad", "label": "通信", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "一致した通信を検出"}], "cross": []}
+   ],
+   "review": ["GuardDuty に登録できる 2 種類の IP リストは、それぞれ検出をどう変えるでしょうか?", "WAF が見る通信の向きと種類は、本問の通信と一致しているでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["提供された一覧を GuardDuty の信頼できる IP リストとして登録し、一覧の IP アドレスとの通信を検出しようとする構成です。", "信頼できる IP リストは、自社の拠点や診断用サーバーなど、安全と分かっている IP アドレスとの通信を検出結果から外すときに使います。", "本問の一覧は「攻撃に使われている IP アドレス」で、その通信を検出結果として把握する必要があります。信頼できる IP リストに入れると逆に検出されなくなり、危険な通信を見逃します。", "脅威リストとして登録すれば、一覧の IP アドレスとの通信が GuardDuty の検出結果として出ます。"],
+    "1": ["提供された一覧を AWS WAF の IP セットに登録し、ウェブ ACL で一致した通信をブロックして WAF のログで確認する構成です。", "WAF の IP セットは、CloudFront や ALB などに届く HTTP の要求を、送信元の IP アドレスで許可または拒否するときに使います。", "本問で把握したいのは「EC2 インスタンスがこれらの IP アドレスと通信したとき」です。WAF はウェブ ACL を関連付けたリソースへの HTTP の要求だけを見るため、インスタンスからの通信は対象外で、GuardDuty の検出結果にもなりません。", "GuardDuty の脅威リストはフローログや DNS ログをもとに、インスタンスと一覧の IP アドレスの通信を検出します。"],
+    "2": ["GuardDuty の抑制ルールに一覧の IP アドレスを条件として登録し、一致した検出結果だけを残す構成です。", "抑制ルールは、既知の誤検知など対応の必要がない検出結果を自動でアーカイブし、一覧を整理するときに使います。", "抑制ルールが扱えるのは、GuardDuty が既に出した検出結果だけです。一覧の IP アドレスとの通信がもともと検出結果になっていなければ残すものがなく、本問の「GuardDuty の検出結果として把握」は実現しません。", "脅威リストは検出の条件そのものに一覧を加えるため、一覧の IP アドレスとの通信が新しく検出結果になります。"]
+   }
+  }
+ }
+}

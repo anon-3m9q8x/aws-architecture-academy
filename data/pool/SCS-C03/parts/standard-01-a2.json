@@ -1,0 +1,1506 @@
+{
+ "SCS-C03-S006": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "EventBridge の前方一致で特定の種類の検出結果だけを SNS へ通知",
+  "q": "ある旅行予約サイトを運営する企業は、単一のアカウントで Amazon GuardDuty を有効にしています。セキュリティチームは、IAM ユーザーの認証情報の不正使用を示す UnauthorizedAccess:IAMUser で始まる種類の検出結果だけを、当番が購読する Amazon SNS トピックへすぐに通知したいと考えています。ほかの種類の検出結果は週に一度まとめて確認しており、当番には送りません。独自のコードを書かずに実現する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon EventBridge のルールで GuardDuty の検出結果イベントの detail.type に前方一致の条件を指定し、SNS トピックをターゲットにします。",
+   "GuardDuty の抑制ルールで UnauthorizedAccess:IAMUser で始まる検出結果を指定し、条件に合う検出結果を SNS トピックへ送信します。",
+   "GuardDuty の検出結果の更新頻度を 15 分に短くし、検出結果を S3 バケットへエクスポートして、当番がファイルを確認します。",
+   "AWS Lambda 関数を 5 分ごとに起動して GuardDuty の検出結果を一覧し、該当する種類だけを SNS トピックへ送信するように実装します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) UnauthorizedAccess:IAMUser で始まる種類だけをすぐに通知する、(2) ほかの種類は当番に送らない、(3) 独自のコードを書かない、の 3 つです。GuardDuty の検出結果は自動的に EventBridge にイベントとして送られます。ルールのイベントパターンで detail.type に prefix(前方一致)の条件を書き、SNS トピックをターゲットにすれば、設定だけで (1)〜(3) を満たします。抑制ルールは条件に合う検出結果を自動でアーカイブする機能で、通知とは逆の働きです。更新頻度は既存の検出結果の更新を送る間隔の設定で、ファイルを当番が確認する方法はすぐに通知されません。Lambda で定期的に一覧する方法は (3) に反し、最大で 5 分遅れます。仮に検出結果の内容を整形してチャットに送りたいなら、EventBridge の入力トランスフォーマーを組み合わせます。",
+  "why": {
+   "1": {
+    "why": "抑制ルールは条件に合う検出結果を自動でアーカイブする機能で、通知には使えません。",
+    "mark": [
+     "GuardDuty の抑制ルールで UnauthorizedAccess:IAMUser で始まる検出結果を指定し"
+    ]
+   },
+   "2": {
+    "why": "更新頻度は既存の検出結果の更新を送る間隔で、当番がファイルを確認する方法ではすぐに通知されません。",
+    "mark": [
+     "当番がファイルを確認します"
+    ]
+   },
+   "3": {
+    "why": "関数のコードを書いて定期的に問い合わせることになり、独自のコードを書かない条件に反します。",
+    "mark": [
+     "AWS Lambda 関数を 5 分ごとに起動して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html"
+  ],
+  "x": {
+   "axis": "種類で絞ってコードなしですぐ通知できるか",
+   "reqs": [
+    "種類で絞る",
+    "すぐに通知",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "EventBridge で前方一致",
+     "cells": [
+      "前方一致",
+      "イベントで即時",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番トピック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "一致のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "種類で絞って即通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "抑制ルール",
+     "cells": [
+      "絞れる",
+      "通知しない",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "arc",
+       "svc": null,
+       "label": "アーカイブ"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番トピック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "arc",
+       "label": "自動で移動",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "sns",
+       "label": "送れない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "arc",
+       "tone": "ng",
+       "text": "通知とは逆の働き"
+      }
+     ],
+     "cross": [
+      "gd>sns"
+     ]
+    },
+    {
+     "label": "S3 へエクスポート",
+     "cells": [
+      "手で確認",
+      "遅い",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "エクスポート"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "当番"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "s3",
+       "label": "15 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "s3",
+       "label": "ファイル確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "人が見るまで届かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で定期取得",
+     "cells": [
+      "絞れる",
+      "最大 5 分遅れ",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取得関数"
+      },
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番トピック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "gd",
+       "label": "5 分ごと",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "label": "該当のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "ポーリングのコード"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "GuardDuty の検出結果は、何もしなくてもどのサービスにイベントとして届くでしょうか?",
+    "検出結果を「隠す」機能と「知らせる」機能を取り違えていないでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "GuardDuty の抑制ルールに UnauthorizedAccess:IAMUser で始まる種類を指定し、合致した検出結果を SNS へ送ろうとする構成です。",
+     "抑制ルールは、業務上問題のないスキャナーの通信など、既知の誤検知に当たる検出結果を自動でアーカイブし、一覧を見やすくするときに使います。",
+     "抑制ルールに合致した検出結果はアーカイブされ、EventBridge にも送られなくなります。通知したい種類を指定すると、かえって当番に届かなくなり、SNS へ送る設定も抑制ルールにはありません。",
+     "EventBridge のルールなら、通知したい種類だけをイベントパターンで選び、SNS トピックへそのまま送れます。"
+    ],
+    "2": [
+     "検出結果の更新頻度を 15 分に短くし、S3 にエクスポートされたファイルを当番が確認する構成です。",
+     "S3 へのエクスポートは、検出結果を長期に保管したり、ほかの分析ツールでまとめて調べたりするときに使います。更新頻度は既存の検出結果の更新を送る間隔です。",
+     "本問では該当の検出結果を「すぐに通知」する必要があります。ファイルは当番が開くまで誰にも知らされず、種類で絞り込む作業も人に残ります。",
+     "EventBridge のルールは検出結果が出た時点でイベントとして受け取り、該当するものだけを自動で SNS に送ります。"
+    ],
+    "3": [
+     "Lambda 関数を 5 分ごとに起動し、GuardDuty の検出結果を一覧して該当する種類だけを SNS へ送る構成です。",
+     "関数による取得は、EventBridge のパターンでは表せない複雑な判定や、ほかのシステムの情報と突き合わせた判断が必要なときに使います。",
+     "本問では「独自のコードを書かずに」実現する必要があります。関数の作成と保守、取得済みの検出結果の管理が必要になり、問い合わせの間隔の分だけ通知も遅れます。",
+     "EventBridge は検出結果のイベントをそのまま受け取るため、問い合わせのコードも遅れもなく通知できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S007": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "Security Hub CSPM のクロスリージョン集約で 4 リージョンを 1 画面に",
+  "q": "ある金融サービス企業は、AWS Security Hub CSPM を東京、大阪、シンガポール、フランクフルトの 4 つのリージョンで有効にしています。現在、セキュリティアナリストはリージョンごとにコンソールを切り替えて検出結果を確認しており、確認漏れが起きています。アナリストは東京リージョンの 1 つの画面で 4 つのリージョンの検出結果をまとめて確認し、ワークフローの状態も更新したいと考えています。検出結果をコピーする独自の仕組みは作らない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon Security Lake で東京リージョンをロールアップリージョンに指定し、4 つのリージョンのログを集約して、アナリストが検出結果を更新します。",
+   "各リージョンで Amazon EventBridge のルールを作成し、検出結果のイベントを AWS Lambda 関数で東京リージョンの Security Hub CSPM に取り込みます。",
+   "各リージョンの Security Hub CSPM で同じインサイトを作成し、アナリストがリージョンを切り替えながら、インサイトの結果を順に確認します。",
+   "Security Hub CSPM のクロスリージョン集約で東京リージョンを集約リージョンに指定し、ほかの 3 つのリージョンをリンクして検出結果を集めます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 東京リージョンの 1 つの画面で 4 つのリージョンの検出結果を確認する、(2) そこでワークフローの状態を更新する、(3) コピーの仕組みを自作しない、の 3 つです。Security Hub CSPM のクロスリージョン集約は、集約リージョンを 1 つ指定してほかのリージョンをリンクすると、リンクしたリージョンの検出結果を集約リージョンへ自動で複製します。集約リージョンで更新した状態はもとのリージョンにも反映されるため、(1)〜(3) を満たします。Security Lake は生のログやデータを OCSF で集めるデータレイクで、Security Hub CSPM の検出結果の状態を更新する場ではありません。EventBridge と Lambda による取り込みは (3) に反します。リージョンごとのインサイトでは画面の切り替えが残ります。仮に検出結果だけでなくフローログなどの生ログも横断して分析したいなら、Security Lake を組み合わせます。",
+  "why": {
+   "0": {
+    "why": "Security Lake はログを集めるデータレイクで、Security Hub CSPM の検出結果の状態を 1 つの画面で更新する仕組みではありません。",
+    "mark": [
+     "アナリストが検出結果を更新します"
+    ]
+   },
+   "1": {
+    "why": "検出結果を取り込む関数を自分たちで作ることになり、コピーの仕組みを自作しない方針に反します。",
+    "mark": [
+     "AWS Lambda 関数で東京リージョンの Security Hub CSPM に取り込みます"
+    ]
+   },
+   "2": {
+    "why": "インサイトはリージョンごとに結果を出すだけで、リージョンを切り替える作業が残り、1 つの画面で確認できません。",
+    "mark": [
+     "アナリストがリージョンを切り替えながら"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/finding-aggregation.html"
+  ],
+  "x": {
+   "axis": "4 リージョンの検出結果を 1 か所で見て更新できるか",
+   "reqs": [
+    "1 画面で確認",
+    "状態の更新",
+    "自作なし"
+   ],
+   "choices": [
+    {
+     "label": "Security Lake",
+     "cells": [
+      "ログを集約",
+      "更新できない",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "osa",
+       "svc": "securityhub",
+       "label": "大阪"
+      },
+      {
+       "id": "sin",
+       "svc": "securityhub",
+       "label": "シンガポール"
+      },
+      {
+       "id": "lake",
+       "svc": "securitylake",
+       "label": "Lake"
+      }
+     ],
+     "edges": [
+      {
+       "from": "osa",
+       "to": "lake",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "sin",
+       "to": "lake",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lake",
+       "tone": "ng",
+       "text": "状態の更新はできない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EventBridge と Lambda",
+     "cells": [
+      "1 画面",
+      "可能",
+      "関数を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "osa",
+       "svc": "securityhub",
+       "label": "大阪"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取込関数"
+      },
+      {
+       "id": "tyo",
+       "svc": "securityhub",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "osa",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "tyo",
+       "label": "取り込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コピーを自作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "各リージョンのインサイト",
+     "cells": [
+      "切り替えが必要",
+      "各所で更新",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tyo",
+       "svc": "securityhub",
+       "label": "東京"
+      },
+      {
+       "id": "osa",
+       "svc": "securityhub",
+       "label": "大阪"
+      },
+      {
+       "id": "fra",
+       "svc": "securityhub",
+       "label": "フランクフルト"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "アナリスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "tyo",
+       "label": "切り替え",
+       "style": "dashed"
+      },
+      {
+       "from": "ops",
+       "to": "osa",
+       "label": "切り替え",
+       "style": "dashed"
+      },
+      {
+       "from": "ops",
+       "to": "fra",
+       "label": "切り替え",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "確認漏れが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クロスリージョン集約",
+     "cells": [
+      "東京に集約",
+      "双方向に反映",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "osa",
+       "svc": "securityhub",
+       "label": "大阪"
+      },
+      {
+       "id": "sin",
+       "svc": "securityhub",
+       "label": "シンガポール"
+      },
+      {
+       "id": "fra",
+       "svc": "securityhub",
+       "label": "フランクフルト"
+      },
+      {
+       "id": "tyo",
+       "svc": "securityhub",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "osa",
+       "to": "tyo",
+       "label": "リンク",
+       "style": "solid"
+      },
+      {
+       "from": "sin",
+       "to": "tyo",
+       "label": "リンク",
+       "style": "solid"
+      },
+      {
+       "from": "fra",
+       "to": "tyo",
+       "label": "リンク",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tyo",
+       "tone": "ok",
+       "text": "集約リージョンで一元化"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検出結果を集める仕組みと、生のログを集める仕組みの違いは?",
+    "集約先で変えた状態は、もとのリージョンでどうなるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Amazon Security Lake で東京をロールアップリージョンにし、4 つのリージョンのログを集めて検出結果を更新しようとする構成です。",
+     "Security Lake は、CloudTrail やフローログなどのログと検出結果を OCSF 形式で S3 に集め、SIEM や分析ツールから横断的に調べるときに使います。",
+     "本問ではアナリストが「ワークフローの状態も更新したい」と考えています。Security Lake は集めたデータを保存して提供するだけで、Security Hub CSPM の検出結果の状態を更新する画面や機能はありません。",
+     "クロスリージョン集約なら、東京の Security Hub CSPM で 4 つのリージョンの検出結果を確認し、その場で状態を更新できます。"
+    ],
+    "1": [
+     "各リージョンの EventBridge のルールで検出結果のイベントを受け、Lambda 関数で東京の Security Hub CSPM に取り込む構成です。",
+     "関数による転送は、検出結果を社外のチケットシステムに送るなど、AWS の機能にない連携が必要なときに使います。",
+     "本問では「検出結果をコピーする独自の仕組みは作らない方針」です。関数の作成と保守が必要なうえ、東京で更新した状態をもとのリージョンへ戻す処理まで自分たちで作ることになります。",
+     "クロスリージョン集約は設定だけで検出結果を集め、集約リージョンでの更新ももとのリージョンに反映します。"
+    ],
+    "2": [
+     "各リージョンの Security Hub CSPM に同じインサイトを作り、アナリストがリージョンを切り替えて結果を順に確認する構成です。",
+     "インサイトは、特定のリソースや重大度などで検出結果をまとめ、優先して対応すべきものを見つけるときに使います。",
+     "本問の困りごとは、リージョンを切り替えて確認しているために「確認漏れが起きています」ということです。インサイトを作っても切り替えの作業は変わらず、東京の 1 つの画面で確認する要件を満たしません。",
+     "クロスリージョン集約なら、東京の画面のインサイトやフィルターで 4 つのリージョンの検出結果をまとめて扱えます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S008": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "自動化ルールで検証用アカウントの特定コントロールの結果を抑制",
+  "q": "あるゲーム開発企業は、AWS Organizations の 50 個のアカウントで AWS Security Hub CSPM を使い、委任管理者アカウントで検出結果を管理しています。検証用の 12 個のアカウントでは、試験のために公開設定の S3 バケットを意図的に使っており、S3 のパブリックアクセスに関するコントロールの検出結果が毎日大量に届いています。本番のアカウントでは、このコントロールの検出結果を引き続き確認する必要があります。検出結果を更新するコードは書かない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "委任管理者アカウントで該当するコントロールを無効にし、すべてのアカウントでそのコントロールの評価を止めて、検出結果が作られないようにします。",
+   "委任管理者アカウントで自動化ルールを作成し、検証用アカウントの ID とコントロール ID を条件に、ワークフローの状態を SUPPRESSED にします。",
+   "Security Hub CSPM のカスタムアクションを作成し、アナリストが検証用アカウントの検出結果を毎日選択して、ワークフローの状態を更新します。",
+   "Amazon EventBridge のルールで検出結果のイベントを AWS Lambda 関数に送り、関数から BatchUpdateFindings を呼んで状態を更新します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 検証用の 12 アカウントの該当コントロールの検出結果を目立たなくする、(2) 本番のアカウントでは引き続き確認する、(3) コードを書かない、の 3 つです。Security Hub CSPM の自動化ルールは、委任管理者アカウントで条件と動作を定義すると、新しい検出結果と更新された検出結果に自動で適用されます。条件にアカウント ID とコントロール ID を指定し、ワークフローの状態を SUPPRESSED にすれば、検証用だけを抑制でき (1)〜(3) を満たします。コントロールをすべてのアカウントで無効にすると本番の評価も止まり (2) に反します。カスタムアクションは人が毎日選ぶ手作業です。EventBridge と Lambda でも同じ更新はできますが (3) に反します。仮に抑制に加えて外部のチケットシステムへの起票まで自動化するなら、EventBridge と Lambda の連携が必要になります。",
+  "why": {
+   "0": {
+    "why": "すべてのアカウントで評価を止めるため、本番のアカウントでも検出結果が作られなくなり、引き続き確認する要件に反します。",
+    "mark": [
+     "すべてのアカウントでそのコントロールの評価を止めて"
+    ]
+   },
+   "2": {
+    "why": "カスタムアクションはアナリストが検出結果を選んで実行する手作業で、毎日の作業が残ります。",
+    "mark": [
+     "アナリストが検証用アカウントの検出結果を毎日選択して"
+    ]
+   },
+   "3": {
+    "why": "状態は更新できますが、関数のコードを書いて保守することになり、コードを書かない方針に反します。",
+    "mark": [
+     "関数から BatchUpdateFindings を呼んで状態を更新します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html"
+  ],
+  "x": {
+   "axis": "検証用だけを、コードなしで自動的に抑制できるか",
+   "reqs": [
+    "検証用だけ",
+    "本番は継続",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "コントロールを無効化",
+     "cells": [
+      "全アカウント",
+      "本番も停止",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "dev1",
+       "svc": "aws-account",
+       "label": "検証A"
+      },
+      {
+       "id": "prd1",
+       "svc": "aws-account",
+       "label": "本番A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "dev1",
+       "label": "評価停止",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "prd1",
+       "label": "評価停止",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prd1",
+       "tone": "ng",
+       "text": "本番の評価も止まる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自動化ルール",
+     "cells": [
+      "ID で絞る",
+      "影響なし",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev1",
+       "svc": "aws-account",
+       "label": "検証A"
+      },
+      {
+       "id": "dev2",
+       "svc": "aws-account",
+       "label": "検証B"
+      },
+      {
+       "id": "prd1",
+       "svc": "aws-account",
+       "label": "本番A"
+      },
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev1",
+       "to": "admin",
+       "label": "SUPPRESSED",
+       "style": "solid"
+      },
+      {
+       "from": "dev2",
+       "to": "admin",
+       "label": "SUPPRESSED",
+       "style": "solid"
+      },
+      {
+       "from": "prd1",
+       "to": "admin",
+       "label": "そのまま",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ok",
+       "text": "条件で自動的に抑制"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "カスタムアクション",
+     "cells": [
+      "選べる",
+      "影響なし",
+      "毎日手作業"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "アナリスト"
+      },
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "admin",
+       "label": "毎日選択",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "人が毎日選ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EventBridge と Lambda",
+     "cells": [
+      "絞れる",
+      "影響なし",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "更新関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "admin",
+       "label": "状態を更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数の保守が必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "コントロールの評価を止めることと、検出結果の状態を変えることの違いは?",
+    "「本番のアカウントでは引き続き確認」を守れる条件の指定はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "委任管理者アカウントで該当するコントロールを無効にし、すべてのアカウントで評価を止める構成です。",
+     "コントロールの無効化は、組織として使っていないサービスに関するコントロールなど、どのアカウントでも評価する意味がないときに使います。",
+     "本問では「本番のアカウントでは、このコントロールの検出結果を引き続き確認する必要」があります。すべてのアカウントで評価を止めると、本番で公開設定のバケットができても検出されません。",
+     "自動化ルールはアカウント ID で対象を絞れるため、検証用だけを抑制し、本番の評価はそのまま残せます。"
+    ],
+    "2": [
+     "カスタムアクションを作り、アナリストが検証用アカウントの検出結果を毎日選んで状態を更新する構成です。",
+     "カスタムアクションは、アナリストが内容を見て判断したうえで、選んだ検出結果を EventBridge に送り後続の処理を始めるときに使います。",
+     "本問の検出結果は検証用の 12 アカウントから「毎日大量に」届きます。人が毎日選ぶ作業が残り、選び漏れがあれば一覧はすっきりしません。",
+     "自動化ルールなら、条件に合う検出結果が届くたびに自動で SUPPRESSED になり、人が選ぶ必要がありません。"
+    ],
+    "3": [
+     "EventBridge のルールで検出結果を Lambda 関数に送り、関数から BatchUpdateFindings を呼んで状態を変える構成です。",
+     "関数による更新は、外部の台帳との照合など、自動化ルールの条件では表せない判断が必要なときに使います。",
+     "本問では「検出結果を更新するコードは書かない方針」です。関数の作成、権限の管理、失敗時の再実行などを自分たちで保守することになります。",
+     "自動化ルールは条件と動作をコンソールで定義するだけで、同じ更新をコードなしで行えます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S009": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "回数のしきい値で通知するためメトリクスフィルターとアラームを使う",
+  "q": "ある教育サービス企業は、AWS CloudTrail のマルチリージョン証跡を有効にし、ログを Amazon CloudWatch Logs のロググループにも送信しています。セキュリティチームは、パスワードの総当たりによる不正なサインインを早く見つけるため、マネジメントコンソールへのサインインの失敗が 5 分間に 5 回以上発生したときだけ通知したいと考えています。失敗が 1 回ずつ通知されると担当者が対応しきれないため、回数のしきい値で判断する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon EventBridge のルールで ConsoleLogin の失敗イベントに一致させ、Amazon SNS トピックをターゲットにして、失敗のたびに通知します。",
+   "ロググループに ConsoleLogin の失敗に一致するメトリクスフィルターを作成し、5 分間の合計が 5 以上で CloudWatch アラームから通知します。",
+   "CloudTrail Insights を証跡で有効にし、API の呼び出し量の異常を検出させて、Insights イベントが記録されたときに担当者へ通知します。",
+   "CloudTrail のイベント履歴で ConsoleLogin の失敗を担当者が 1 時間ごとに検索し、5 分間に 5 回以上の失敗があれば通知します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) サインインの失敗が 5 分間に 5 回以上のときだけ通知する、(2) 1 回ずつの通知はしない、の 2 つです。CloudTrail のログが届くロググループにメトリクスフィルターを作り、eventName が ConsoleLogin で errorMessage が Failed authentication のイベントを数えます。そのメトリクスに期間 5 分、統計の合計、しきい値 5 以上の CloudWatch アラームを設定し、SNS で通知すれば (1) と (2) を満たします。EventBridge のルールはイベント 1 件ごとに動くため、回数で判断できません。CloudTrail Insights は普段の量との差を学習して検出する機能で、決めた回数のしきい値では判断しません。担当者の 1 時間ごとの検索は早く見つける目的に合いません。仮に失敗が 1 回でも即座に知らせる必要があるなら、EventBridge のルールが正解になります。",
+  "why": {
+   "0": {
+    "why": "EventBridge のルールはイベント 1 件ごとに動くため、失敗のたびに通知され、回数のしきい値で判断できません。",
+    "mark": [
+     "失敗のたびに通知します"
+    ]
+   },
+   "2": {
+    "why": "Insights は普段の量からの外れを学習して検出する機能で、5 分間に 5 回という決めたしきい値では判断しません。",
+    "mark": [
+     "API の呼び出し量の異常を検出させて"
+    ]
+   },
+   "3": {
+    "why": "担当者が 1 時間ごとに検索する手作業で、不正なサインインを早く見つける目的に合いません。",
+    "mark": [
+     "担当者が 1 時間ごとに検索し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html"
+  ],
+  "x": {
+   "axis": "決めた回数を超えたときだけ自動で通知できるか",
+   "reqs": [
+    "回数で判断",
+    "自動で通知"
+   ],
+   "choices": [
+    {
+     "label": "EventBridge ルール",
+     "cells": [
+      "1 件ごと",
+      "自動"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "eb",
+       "label": "失敗イベント",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "毎回",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "回数は数えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "フィルターとアラーム",
+     "cells": [
+      "5 分で 5 回",
+      "自動"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "cw",
+       "label": "失敗の件数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "5 以上",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "しきい値で判断"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail Insights",
+     "cells": [
+      "学習した基準",
+      "自動"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "ins",
+       "svc": null,
+       "label": "Insights"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ins",
+       "label": "呼び出し量",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "ops",
+       "label": "異常時",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ins",
+       "tone": "ng",
+       "text": "決めた回数では判断しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "イベント履歴を検索",
+     "cells": [
+      "人が数える",
+      "手作業"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "イベント履歴"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ct",
+       "label": "1 時間ごと",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "検索が手作業で遅い"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "イベント 1 件ごとに動く仕組みと、一定時間の件数で判断する仕組みの違いは?",
+    "「5 分間に 5 回以上」を設定できる場所はどこでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "EventBridge のルールで ConsoleLogin の失敗イベントに一致させ、SNS トピックへ送る構成です。",
+     "EventBridge のルールは、ルートユーザーのサインインのように、1 回でも起きたらすぐ知らせたいイベントを通知するときに使います。",
+     "本問では「失敗が 1 回ずつ通知されると担当者が対応しきれない」ため、5 分間に 5 回以上のときだけ通知する必要があります。ルールは件数を数えないため、失敗のたびに通知が飛びます。",
+     "メトリクスフィルターとアラームなら、失敗の件数をメトリクスにして 5 分間の合計で判断できます。"
+    ],
+    "2": [
+     "CloudTrail Insights を有効にし、API の呼び出し量の異常を検出したときに担当者へ通知する構成です。",
+     "Insights は、書き込みの API の呼び出し量やエラーの量が普段の傾向から外れたことを、しきい値を決めずに見つけたいときに使います。",
+     "本問では「5 分間に 5 回以上」という決めた回数で判断する必要があります。Insights の基準は過去の傾向から自動で学習したもので、指定した回数で通知させることはできません。",
+     "メトリクスフィルターとアラームは、決めた期間と回数をそのまましきい値として設定できます。"
+    ],
+    "3": [
+     "CloudTrail のイベント履歴で ConsoleLogin の失敗を担当者が 1 時間ごとに検索し、回数を数えて通知する構成です。",
+     "イベント履歴は、直近 90 日の管理イベントをコンソールで検索し、特定の操作の経緯を調べるときに使います。",
+     "本問の目的は不正なサインインを「早く見つける」ことです。1 時間ごとの手作業では検知が最大 1 時間遅れ、夜間や休日には検索されず、数え間違いも起きます。",
+     "メトリクスフィルターとアラームは失敗の件数を常に集計し、しきい値を超えた時点で自動で通知します。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S010": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "Security Lake で複数のログを OCSF にそろえて SIEM に提供する",
+  "q": "ある医療機器メーカーは、AWS Organizations で 25 個のアカウントを運用しています。新たに導入する外部の SIEM で脅威を分析するため、全アカウントの AWS CloudTrail の管理イベント、VPC フローログ、Amazon Route 53 Resolver のクエリログを 1 か所に集める必要があります。SIEM は OCSF 形式のデータを前提としています。セキュリティチームは、形式を変換する処理を自分たちで作りたくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS Security Hub CSPM を全アカウントで有効にして委任管理者アカウントに集約し、SIEM から検出結果を取得して分析させます。",
+   "AWS CloudTrail Lake のイベントデータストアを組織で作成し、3 種類のログを取り込んで、SIEM から SQL で検索させます。",
+   "Amazon Security Lake を委任管理者アカウントで有効にし、3 種類のログを AWS のソースとして集めて、SIEM をサブスクライバーにします。",
+   "Amazon Data Firehose で各アカウントのログを集め、AWS Lambda 関数で OCSF 形式に変換して、S3 バケットに保存します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 全アカウントの CloudTrail の管理イベント、フローログ、Resolver のクエリログを 1 か所に集める、(2) OCSF 形式で SIEM に渡す、(3) 変換処理を自作しない、の 3 つです。Amazon Security Lake は委任管理者で有効にすると、これらを AWS のソースとして各アカウントから集め、OCSF 形式に正規化して S3 に保存します。SIEM はサブスクライバーとして受け取れるため (1)〜(3) を満たします。Security Hub CSPM が集めるのは検出結果で、生のログではありません。CloudTrail Lake はフローログや Resolver のクエリログを取り込めず、OCSF でもありません。Firehose と Lambda による変換は (3) に反します。仮に CloudTrail のイベントだけを SQL で調べられればよいなら、CloudTrail Lake も候補になります。",
+  "why": {
+   "0": {
+    "why": "Security Hub CSPM が集めるのは検出結果で、フローログや Resolver のクエリログなどの生のログは集まりません。",
+    "mark": [
+     "SIEM から検出結果を取得して分析させます"
+    ]
+   },
+   "1": {
+    "why": "CloudTrail Lake は VPC フローログや Resolver のクエリログを取り込めず、OCSF 形式でも提供しません。",
+    "mark": [
+     "3 種類のログを取り込んで"
+    ]
+   },
+   "3": {
+    "why": "OCSF への変換を Lambda 関数で自作することになり、変換処理を作りたくない条件に反します。",
+    "mark": [
+     "AWS Lambda 関数で OCSF 形式に変換して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/security-lake/latest/userguide/what-is-security-lake.html",
+   "https://docs.aws.amazon.com/security-lake/latest/userguide/internal-sources.html"
+  ],
+  "x": {
+   "axis": "3 種類のログを変換なしに OCSF で渡せるか",
+   "reqs": [
+    "生ログを集約",
+    "OCSF 形式",
+    "自作なし"
+   ],
+   "choices": [
+    {
+     "label": "Security Hub CSPM",
+     "cells": [
+      "検出結果のみ",
+      "ASFF",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "hub",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "siem",
+       "svc": null,
+       "label": "SIEM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "hub",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "hub",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "siem",
+       "to": "hub",
+       "label": "取得",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hub",
+       "tone": "ng",
+       "text": "生のログは集まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail Lake",
+     "cells": [
+      "CloudTrail中心",
+      "OCSF でない",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ctl",
+       "svc": "cloudtrail",
+       "label": "CT Lake"
+      },
+      {
+       "id": "siem",
+       "svc": null,
+       "label": "SIEM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "ctl",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "ctl",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "siem",
+       "to": "ctl",
+       "label": "SQL",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ctl",
+       "tone": "ng",
+       "text": "フローログは入らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Security Lake",
+     "cells": [
+      "3 種類を集約",
+      "自動で正規化",
+      "自作なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "lake",
+       "svc": "securitylake",
+       "label": "Lake"
+      },
+      {
+       "id": "siem",
+       "svc": null,
+       "label": "SIEM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "lake",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "lake",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "lake",
+       "to": "siem",
+       "label": "OCSF",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lake",
+       "tone": "ok",
+       "text": "OCSF にそろえて提供"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Firehose と Lambda",
+     "cells": [
+      "集約できる",
+      "変換できる",
+      "関数を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "変換関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保存先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "fh",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "fn",
+       "label": "変換",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "OCSF",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "変換処理を自作"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検出結果を集める仕組みと、生のログを集める仕組みの違いは?",
+    "「形式を変換する処理を自分たちで作りたくありません」を満たすのはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Security Hub CSPM を全アカウントで有効にして委任管理者に集約し、SIEM から検出結果を取得する構成です。",
+     "Security Hub CSPM は、GuardDuty や Inspector などの検出結果とコントロールの評価結果を集め、優先度をつけて対応するときに使います。",
+     "本問で SIEM に渡したいのは、CloudTrail の管理イベント、VPC フローログ、Resolver のクエリログという「生のログ」です。Security Hub CSPM はこれらのログを集めず、検出結果の形式も OCSF ではありません。",
+     "Security Lake は 3 種類のログをそのまま集め、OCSF 形式にそろえて SIEM に提供します。"
+    ],
+    "1": [
+     "CloudTrail Lake のイベントデータストアを組織で作り、3 種類のログを取り込んで SIEM から SQL で検索させる構成です。",
+     "CloudTrail Lake は、組織の CloudTrail のイベントや Config の構成項目を長期間保存し、SQL で監査の調査をするときに使います。",
+     "VPC フローログと Resolver のクエリログはイベントデータストアに取り込めず、本問の「1 か所に集める」を満たしません。データも OCSF 形式ではないため、SIEM の前提に合いません。",
+     "Security Lake はフローログや Resolver のクエリログも AWS のソースとして集め、OCSF 形式で保存します。"
+    ],
+    "3": [
+     "Data Firehose で各アカウントのログを集め、Lambda 関数で OCSF 形式に変換して S3 に保存する構成です。",
+     "Firehose と Lambda の組み合わせは、AWS のソースにない独自のログを、決まった形式に整えてから保存するときに使います。",
+     "本問では「形式を変換する処理を自分たちで作りたくありません」。3 種類のログそれぞれの変換の実装と、OCSF の版が上がったときの追従を自分たちで続けることになります。",
+     "Security Lake は AWS のソースを自動で OCSF に正規化するため、変換処理を作る必要がありません。"
+    ]
+   }
+  }
+ }
+}
