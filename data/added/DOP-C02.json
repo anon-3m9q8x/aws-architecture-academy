@@ -5100,5 +5100,177 @@
    "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html"
   ],
   "date": "2026-12-09"
+ },
+ "DOP-C02-428": {
+  "d": 5,
+  "t": "イベントソースの管理",
+  "lv": 4,
+  "c": "EventBridge Pipes のフィルターと強化で連携コードを置換",
+  "q": "ある EC サイトでは、受注サービスが Amazon SQS キューに注文メッセージを送信し、AWS Lambda 関数がキューを読み取って会員情報 API を呼び出し、結果を AWS Step Functions のワークフローに渡しています。この Lambda 関数は、キャンセル済み注文の除外、会員情報の取得、ワークフローの起動という定型処理だけで構成されており、保守の負担が問題になっています。会員情報 API は社外の HTTPS エンドポイントで、API キーで認証します。キャンセル済み注文は後続に渡さず、その件数分の料金も発生させたくありません。ワークフローは会員情報を含む注文データを受け取る必要があります。カスタムコードを最小限にする構成はどれですか。",
+  "o": [
+   "SQS キューのメッセージを EventBridge のカスタムイベントバスに送るルールを作成し、イベントパターンでキャンセル済み注文を除外します。ルールの入力トランスフォーマーで会員情報を付加し、ワークフローを起動します。",
+   "EventBridge Pipes のソースに SQS キューを指定し、フィルターは設定せずに会員情報 API の API 送信先で強化します。キャンセル済みの判定はワークフローの最初の Choice ステートで行い、該当する注文は終了させます。",
+   "EventBridge Pipes でキャンセル済み注文をフィルターで除外し、強化に Step Functions の Standard ワークフローを指定して会員情報 API を呼び出します。その結果を、ターゲットの Step Functions のワークフローに渡します。",
+   "EventBridge Pipes のソースに SQS キューを指定し、フィルターでキャンセル済み注文を除外します。API キーの接続を使う API 送信先で会員情報を取得して強化し、その結果をターゲットの Step Functions のワークフローに渡します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "EventBridge Pipes はソースとターゲットを 1 対 1 でつなぎ、統合用のコードを減らします。フィルターを設定すると条件に一致したイベントだけがターゲットへ送られ、料金も一致したイベントについてのみ発生します。強化には Lambda 関数、API Gateway、API 送信先、Express ワークフローの Step Functions を使えます。強化は応答を待ってからターゲットを呼び出す同期呼び出しで、応答は 6 MB までです。社外の HTTPS API は API 送信先と認証情報を持つ接続で呼び出せます。",
+  "why": {
+   "0": {
+    "why": "入力トランスフォーマーはイベントの形を変えるだけで、外部 API を呼び出して会員情報を付加しません。",
+    "mark": [
+     "入力トランスフォーマーで会員情報を付加"
+    ]
+   },
+   "1": {
+    "why": "フィルターがないとキャンセル済み注文もターゲットへ送られ、その分の料金も発生します。",
+    "mark": [
+     "フィルターは設定せずに"
+    ]
+   },
+   "2": {
+    "why": "Pipes の強化に使える Step Functions は Express ワークフローだけです。",
+    "mark": [
+     "Standard ワークフローを指定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/pipes-enrichment.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html"
+  ],
+  "date": "2026-12-11"
+ },
+ "DOP-C02-429": {
+  "d": 6,
+  "t": "セキュリティコントロールの自動化",
+  "lv": 4,
+  "c": "組織の適合パックで Config ルールと修復を一括展開",
+  "q": "ある金融系グループは AWS Organizations で 120 のアカウントを運用し、セキュリティチームが管理アカウントから統制を展開しています。暗号化されていない Amazon EBS ボリュームや公開された Amazon S3 バケットを検出する AWS Config ルールと、Systems Manager Automation による修復アクションを、まとめて全アカウントに展開したいと考えています。メンバーアカウントの管理者がこのルールや修復アクションを変更できないようにする必要があります。新しいアカウントは毎月追加され、追加されたアカウントにも手作業なしで同じ統制を適用します。展開先は東京リージョンです。要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "管理アカウントから東京リージョンで PutOrganizationConformancePack を実行し、ルールと修復アクションを含むテンプレートで組織の適合パックを展開します。新しいアカウントが組織に参加すると同じ適合パックが展開されます。",
+   "各メンバーアカウントで PutConformancePack を実行するスクリプトを用意し、新しいアカウントの作成時に実行します。修復アクションは各アカウントの管理者が状況に応じて調整できるように、IAM ロールで編集を許可します。",
+   "組織の適合パックは管理アカウントの設定レコーダーで評価されるため、新しいメンバーアカウントでは AWS Config の記録を有効にしません。評価結果は管理アカウントの画面でまとめて確認します。",
+   "集約用のアカウントで AWS Config のアグリゲーターを作成し、全アカウントのルール評価を集約します。非準拠のリソースを検出したら、担当者が Systems Manager Automation で各アカウントのリソースを手動で修復します。",
+   "新しいアカウントには AWS CloudFormation StackSets の自動デプロイで、東京リージョンの AWS Config の記録を開始する設定を展開します。記録がないアカウントへの適合パックの展開は追加後 7 時間しか再試行されないためです。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "組織の適合パックは管理アカウントまたは委任管理者のアカウントから PutOrganizationConformancePack で展開し、共通の Config ルールと修復アクションを全メンバーアカウントへ配布します。管理アカウントから展開すると、メンバーアカウントはルールや修復アクションを変更できません。新しいアカウントが組織に参加すると適合パックが展開されますが、事前に AWS Config の記録が必要で、レコーダーがない場合の再試行はアカウント追加後 7 時間までです。展開はリージョン単位で行います。",
+  "why": {
+   "1": {
+    "why": "メンバーアカウントの管理者が修復アクションを変更できないという要件に反します。",
+    "mark": [
+     "IAM ロールで編集を許可"
+    ]
+   },
+   "2": {
+    "why": "組織の適合パックの展開には、各アカウントで AWS Config の記録が有効になっている必要があります。",
+    "mark": [
+     "記録を有効にしません"
+    ]
+   },
+   "3": {
+    "why": "アグリゲーターは評価結果を集約するだけで、ルールや修復を展開しません。修復も手作業になります。",
+    "mark": [
+     "手動で修復"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html"
+  ],
+  "date": "2026-12-11"
+ },
+ "DOP-C02-430": {
+  "d": 2,
+  "t": "マルチアカウント環境の管理",
+  "lv": 4,
+  "c": "サービスマネージド型 StackSets の自動デプロイと保持",
+  "q": "あるメディア企業は AWS Organizations で「本番」と「開発」の OU を運用し、全アカウントに監査用の IAM ロールと Amazon EventBridge のルールを AWS CloudFormation StackSets で配布しています。現在はセルフマネージド型のアクセス許可を使っており、新しいアカウントを作るたびに実行ロールを手作業で作成してスタックインスタンスを追加しているため、配布漏れが発生しました。今後は両方の OU に追加されたアカウントへ自動的に配布します。OU から外れたアカウントには監査用リソースを残したまま、StackSets の管理対象から外したいと考えています。最も適切な対応はどれですか。",
+  "o": [
+   "既存のセルフマネージド型の StackSet でターゲットに 2 つの OU の ID を指定し、自動デプロイを有効にします。各アカウントの実行ロールは、新規アカウントの作成手順書に作成手順を追加して用意します。",
+   "Organizations との信頼されたアクセスを有効にし、サービスマネージド型のアクセス許可で StackSet を作り直して 2 つの OU をターゲットにします。自動デプロイを有効にし、アカウントの削除時にスタックを保持する設定にします。",
+   "サービスマネージド型の StackSet で 2 つの OU をターゲットに自動デプロイを有効にし、アカウントの削除時はスタックを削除する設定にします。OU から外れたアカウントの監査用ロールは、各アカウントの管理者が再作成します。",
+   "サービスマネージド型の StackSet で、「本番」OU だけに自動デプロイを適用して「開発」OU は手動の追加にします。開発 OU に今後追加されるアカウントには、パラメータの上書きで値を事前に登録しておきます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "自動デプロイはサービスマネージド型のアクセス許可を使う StackSet で利用でき、ターゲットの組織や OU に追加されたアカウントへ自動的にスタックを展開します。サービスマネージド型では StackSets が必要な IAM ロールを作成するため、セルフマネージド型のように実行ロールを各アカウントに用意する必要はありません。アカウントがターゲット OU から外れたときにスタックとリソースを削除するか保持するかを選べ、保持したリソースは StackSet の管理から外れます。自動デプロイは StackSet 単位の設定で、OU ごとに選べません。",
+  "why": {
+   "0": {
+    "why": "自動デプロイはサービスマネージド型のアクセス許可を使う StackSet の機能です。",
+    "mark": [
+     "セルフマネージド型の StackSet で"
+    ]
+   },
+   "2": {
+    "why": "OU から外れたアカウントに監査用リソースを残すという要件に反します。",
+    "mark": [
+     "スタックを削除する設定"
+    ]
+   },
+   "3": {
+    "why": "自動デプロイは StackSet 単位で、OU ごとに選べません。パラメータの上書きも現在の対象アカウントにだけ適用されます。",
+    "mark": [
+     "「本番」OU だけに自動デプロイを適用"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html"
+  ],
+  "date": "2026-12-11"
+ },
+ "DOP-C02-431": {
+  "d": 1,
+  "t": "デプロイ戦略",
+  "lv": 4,
+  "c": "ECS ブルー/グリーンのカナリアとアラームによる自動ロールバック",
+  "q": "ある予約サービスは Amazon ECS のサービスを Application Load Balancer の背後で運用し、AWS CodeDeploy のブルー/グリーンデプロイで更新しています。前回のリリースでは、新しいタスクセットへ全トラフィックを一度に切り替えた直後に 5xx エラーが急増し、担当者が気付いて手動で戻すまで 20 分かかりました。次回からは、まず本番トラフィックの 10% だけを新しいタスクセットに送り、5 分間問題がなければ残りを切り替えます。その間に ALB の 5xx エラー率が閾値を超えたら、人の判断を待たずに元のタスクセットへトラフィックを戻します。最も適切な構成はどれですか。",
+  "o": [
+   "デプロイ設定に CodeDeployDefault.ECSLinear10PercentEvery1Minutes を指定し、5xx エラー率の CloudWatch アラームをデプロイグループに登録します。アラームの通知を受けた担当者が、新しいデプロイで以前のタスク定義を指定します。",
+   "デプロイ設定に CodeDeployDefault.ECSCanary10Percent5Minutes を指定し、AfterAllowTestTraffic フックの Lambda 関数で 5xx エラー率を確認します。本番トラフィックの切り替え中は CloudWatch アラームを登録せず、フックの結果で判断します。",
+   "デプロイ設定に CodeDeployDefault.ECSCanary10Percent5Minutes を指定します。ALB の 5xx エラー率に CloudWatch アラームを作成してデプロイグループに登録し、アラームの閾値に達したときの自動ロールバックを有効にします。",
+   "デプロイ設定に CodeDeployDefault.ECSAllAtOnce を指定し、テストリスナーで新しいタスクセットの 5xx エラー率を確認します。デプロイグループの自動ロールバックは、デプロイが失敗したときだけを対象に有効にします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "ECS 向けの CodeDeployDefault.ECSCanary10Percent5Minutes は、最初に 10% のトラフィックを移し、残りの 90% を 5 分後に移します。CloudWatch アラームはあらかじめ作成してからデプロイグループに追加し、指標が閾値を超えたときにデプロイを停止できます。自動ロールバックで「アラームのしきい値に達したとき」を有効にすると、指定したアラームの発生時にロールバックされ、ECS では置き換え先から元のタスクセットへトラフィックが戻されます。AfterAllowTestTraffic はテストリスナーのトラフィックで検証するためのフックです。",
+  "why": {
+   "0": {
+    "why": "線形の設定は 10% ずつ毎分移す方式で、戻す操作も人の判断に依存します。",
+    "mark": [
+     "担当者が、新しいデプロイで以前のタスク定義を指定"
+    ]
+   },
+   "1": {
+    "why": "テストトラフィックでの検証は本番トラフィックの切り替え前の段階で、切り替え中の異常では自動的に戻りません。",
+    "mark": [
+     "CloudWatch アラームを登録せず"
+    ]
+   },
+   "3": {
+    "why": "全トラフィックを一度に切り替えるため、10% から始めるという要件に反します。",
+    "mark": [
+     "CodeDeployDefault.ECSAllAtOnce を指定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-steps-ecs.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html"
+  ],
+  "date": "2026-12-11"
  }
 }
