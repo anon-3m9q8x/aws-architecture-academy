@@ -213,6 +213,55 @@ export function choiceDiagram(q, i) {
   return fig;
 }
 
+
+/* ---------- 補強データが無い問題の構成図(詳しい問題と同じ SVG の形で表示する) ---------- */
+const ORDER = ["actor", "edge", "compute", "data", "gov"];
+const short = (t, n) => (t && [...t].length > n ? [...t].slice(0, n).join("") + "…" : t || "");
+/**
+ * 選択肢 i の構成図データ({ label, nodes, edges, callouts, cross })。qx.js の svgDiagram で描く。
+ * 問題文の構成に、その選択肢で使うサービスを重ねて 利用者 → 入口 → 処理 → データ の順につなぐ(文章から自動作成)。
+ * reason: 正解なら判断の決め手、不正解なら外れる理由(吹き出しに出す)。図にできるサービスが 2 つ未満なら null。
+ */
+export function autoGraph(q, i, reason) {
+  const a = analyze(q);
+  if (!a.any) return null;
+  const o = a.opts[i];
+  const ids = [];
+  for (const id of [...a.base, ...o.svcs]) if (!ids.includes(id) && byId.has(id)) ids.push(id);
+  const pick = ids.slice(0, 7);
+  if (pick.filter((id) => laneOf(id) !== "actor").length < 1 || pick.length < 2) return null;
+  const by = Object.fromEntries(ORDER.map((k) => [k, []]));
+  pick.forEach((id) => by[laneOf(id)].push(id));
+  const nodes = [], edges = [];
+  const only = (id) => o.onlySvcs.has(id);
+  const added = (id) => !a.base.includes(id);
+  ORDER.forEach((k) => by[k].forEach((id) => {
+    const s = byId.get(id);
+    nodes.push({ id, svc: id === "user" || id === "onprem" || id === "internet" ? (s ? id : null) : id, label: `${added(id) ? "＋" : ""}${s ? s.name : id}${only(id) ? " ★" : ""}` });
+  }));
+  // 隣り合う列どうしをつなぐ(運用・セキュリティは処理の段から点線で)
+  let prev = null;
+  for (const k of ["actor", "edge", "compute", "data"]) {
+    if (!by[k].length) continue;
+    if (prev) by[k].forEach((id) => edges.push({ from: prev, to: id, label: "", style: "solid" }));
+    prev = by[k][0];
+  }
+  const hub = by.compute[0] || by.edge[0] || by.data[0] || by.actor[0];
+  if (hub) by.gov.forEach((id) => edges.push({ from: hub, to: id, label: "管理・監視", style: "dashed" }));
+  const correct = q.choices[i].correct;
+  const at = pick.find((id) => only(id)) || pick.find((id) => o.svcs.includes(id)) || pick[pick.length - 1];
+  const callouts = reason ? [{ at, tone: correct ? "ok" : "ng", text: short(reason, 22) }] : [];
+  return { label: short(q.choices[i].text, 20), nodes, edges, callouts, cross: [] };
+}
+/** 不正解の選択肢で、主に使うサービスの本来の使いどころ(図鑑の説明)。無ければ "" */
+export function mainPurpose(q, i) {
+  const a = analyze(q);
+  const o = a.opts[i];
+  const id = o.svcs.find((x) => o.onlySvcs.has(x)) || o.svcs[0];
+  const s = id && byId.get(id);
+  return s && s.purpose ? `${s.name}の本来の用途は「${s.purpose.replace(/。$/, "")}」です。` : "";
+}
+
 /* ---------- 切り替えの UI(設定画面のスイッチと、演習中のボタン) ---------- */
 /** 設定画面に置くスイッチ */
 export function diagramSwitch() {

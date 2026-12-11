@@ -3,9 +3,9 @@
 // 補強データが無い問題は、既存のデータ(決め手の記述・まずい度の理由)から比較表を作り、構成図は文章から自動で作る(qdiagram.js)。
 import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261211audit";
-import { diagramOn, scenarioDiagram, choiceDiagram } from "./qdiagram.js?v=20261209commands";
+import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.js?v=20261211unify";
 
-const VER = "20261211audit";
+const VER = "20261211unify";
 const cache = new Map();
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
@@ -203,20 +203,64 @@ export function fillQx(q, { top, slots, end, order, labels, sel }) {
       }
       return;
     }
+    // 補強データが無い問題も、詳しい問題と同じ形(判断軸・比較表・選択肢ごとの SVG 構成図・4 段落の解説・おさらい)で表示する
+    if (q.concept) {
+      const ax = el("p", "qx-axis");
+      ax.append(el("b", "", "判断軸"), document.createTextNode(q.concept));
+      top.append(ax);
+    }
     top.append(autoTable(q, order, labels, sel, rates, role));
+    if (!e) slots.forEach(([i, , why]) => why && autoExp(q, i, why, rates));
+    end.append(autoReview(q));
     if (!diagramOn()) return;
     const fig = scenarioDiagram(q);
-    if (fig) top.append(fig);
+    if (fig && fig.classList.contains("qd-none")) top.append(fig);
     slots.forEach(([i, slot]) => {
-      const cd = choiceDiagram(q, i);
-      if (!cd) return;
-      // 自動の図にも、正解は緑・不正解は赤の吹き出しを付ける
       const c = q.choices[i];
-      const text = c.correct ? q.concept : rates?.[i]?.[1];
-      if (text) cd.prepend(el("span", `qx-call ${c.correct ? "ok" : "ng"} inline`, `${c.correct ? "✓" : "✕"} ${text}`));
-      slot.append(cd);
+      const g = autoGraph(q, i, c.correct ? q.concept : rates?.[i]?.[1] || c.explanation);
+      if (g) {
+        const f = svgDiagram(g, c.correct);
+        f.classList.add("qx-fig-auto");
+        f.append(el("small", "qx-fig-note", "問題文と選択肢に出てくるサービスから作った図です(＋は問題文に無いサービス、★はこの選択肢だけ)。"));
+        slot.append(f);
+      }
     });
   });
+}
+
+/* ---------- 補強データが無い問題の 4 段落型・おさらい(既存の解説だけから組み立てる) ---------- */
+const firstSentence = (t) => (t ? (t.match(/^[^。]*。/) || [t])[0] : "");
+function autoExp(q, i, why, rates) {
+  const c = q.choices[i];
+  if (c.correct) return;
+  const reason = c.explanation || rates?.[i]?.[1];
+  if (!reason) return;
+  const right = q.choices.filter((x) => x.correct);
+  const diff = right.length === 1 && right[0].explanation ? right[0].explanation : firstSentence(q.explanation);
+  const paras = [
+    [PARA[0], c.text],
+    [PARA[1], mainPurpose(q, i)],
+    [PARA[2], reason],
+    [PARA[3], diff],
+  ].filter(([, t]) => t);
+  const box = el("div", "qx-exp");
+  paras.forEach(([l, t]) => {
+    const p = el("p", "qx-p");
+    p.append(el("span", "qx-p-l", l), el("span", "qx-p-t", t));
+    box.append(p);
+  });
+  why.replaceChildren(box);
+  why.className = "why-4";
+  why.hidden = false;
+}
+function autoReview(q) {
+  const rv = el("div", "qx-review");
+  rv.append(el("b", "", "📝 おさらい(答えを見ずに言えますか)"));
+  const ul = el("ul");
+  if (q.concept) ul.append(el("li", "", `「${q.concept}」で、正解の構成が要件をどう満たすか説明できますか?`));
+  ul.append(el("li", "", "不正解の選択肢が、それぞれどの要件で外れるか言えますか?"));
+  rv.append(ul);
+  return rv;
 }
 
 /* ---------- 不正解解説の 4 段落型 ---------- */

@@ -3,6 +3,11 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-11 解説の構成図と表示形式の統一
+- 解説の構成図を全問題で同じ形にした。補強データの無い問題(全体の約 95%)も、詳しい問題と同じ SVG の構成図(利用者 → 入口 → 処理 → データ の順につなぎ、運用・セキュリティは点線)で選択肢ごとに表示し、正解は緑・不正解は赤の吹き出しで決め手と外れる理由を示す。＋は問題文に無いサービス、★はその選択肢だけのサービス。
+- 解説の表示形式を、詳しく解説している問題の形式にそろえた。全問題で「判断軸」「比較表」「不正解の 4 段落(何をする構成か・本来の使いどころ・本問で合わない点・正解との差)」「おさらい」を表示する。手書きの 4 段落がない問題は、既存の解説・選択肢の理由・図鑑の用途から組み立てる。
+- 手書きの 4 段落の解説を 71 問に追加(CLF・SAA・SOA・DVA・AIF・AIB・DOP・SCS・ANS・DEA・MLA・AIP。合計 318 → 389 問)。
+
 ## 2026-12-11 試験範囲の不足論点・図鑑・コマンド演習の拡充
 - 試験ガイドの対象サービスと既存の問題を照合し、問題が 0〜1 問だった論点に 29 問を追加(CLF・SAA・DVA・SOA・AIF・AIB 各 4 問、ANS・SCS・AIP・DEA・MLA 各 1 問。各資格 1 問は「2 つ選択」)。例:AppSync のサブスクリプション、DocumentDB、VPC Lattice、Lake Formation のデータフィルタ、Internet Monitor、ARC のゾーンシフト、Config の適合パック、Bedrock のプロンプトルーティング・RAG 評価・Data Automation、Transit Gateway のマルチキャスト、Nitro Enclaves の認証、Aurora から Redshift へのゼロ ETL、SageMaker Model Cards。新規受付を終えたサービス(Kendra、App Runner など)は対象外にした。
 - サービス図鑑:X-Ray(SDK とデーモンのメンテナンスモード、OpenTelemetry への移行)、Snowball Edge(新規受付の終了と代替手段)、Nova Canvas(提供終了)を現在の状況に更新。問題で多く使うのに項目がなかった Amazon Augmented AI、AWS Encryption SDK、Amazon S3 Vectors、AWS Distro for OpenTelemetry、AWS CodeConnections を追加。
