@@ -1,0 +1,5496 @@
+{
+ "DVA-C03-S269": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CodeDeploy EC2：ファイル配置前の処理は BeforeInstall",
+  "q": "ある旅行予約サイトの開発チームは、AWS CodeDeploy で Amazon EC2 インスタンスにインプレースデプロイを行っています。新しいリビジョンのファイルがコピーされる前に、稼働中の設定ファイル一式を別のディレクトリへ退避するスクリプトを用意しました。このスクリプトは今回のリビジョンで新しく追加したもので、今回のデプロイから実行される必要があります。退避は、新しいファイルで上書きされる前に完了していなければなりません。AppSpec ファイルの hooks セクションでスクリプトを指定するライフサイクルイベントとして、適切なものを選択してください。",
+  "o": [
+   "ApplicationStop フックにスクリプトを指定し、アプリケーションを停止する処理と同じタイミングで設定ファイルを退避します。",
+   "AfterInstall フックにスクリプトを指定し、リビジョンのファイルが配置先へコピーされた直後に設定ファイルを退避します。",
+   "BeforeInstall フックにスクリプトを指定し、リビジョンのダウンロード後でファイルがコピーされる前に設定ファイルを退避します。",
+   "DownloadBundle フックにスクリプトを指定し、リビジョンを取得する処理の中で並行して設定ファイルを退避します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 今回追加したスクリプトを今回のデプロイから実行する、(2) 新しいファイルで上書きされる前に退避を終える、の 2 つです。EC2 のインプレースデプロイは ApplicationStop、DownloadBundle、BeforeInstall、Install、AfterInstall の順に進みます。BeforeInstall は今回のリビジョンの AppSpec に書いたスクリプトを、ファイルをコピーする Install の前に実行するため、(1)(2) をともに満たします。復号やバックアップのようなインストール前の作業のためのイベントです。ApplicationStop はリビジョンのダウンロード前に実行されるので、前回正常にデプロイされたリビジョンの AppSpec とスクリプトが使われ、今回追加したスクリプトは動きません。AfterInstall はコピーの後なので、退避する前に上書きが済んでいます。DownloadBundle は CodeDeploy エージェントが受け持つ予約済みのイベントで、スクリプトを指定できません。仮に新しく配置したファイルの権限や設定を書き換える処理であれば、AfterInstall が適切になります。",
+  "why": {
+   "0": {
+    "why": "ApplicationStop では前回正常にデプロイしたリビジョンのスクリプトが使われ、今回追加したスクリプトは実行されません。",
+    "mark": [
+     "ApplicationStop フックにスクリプトを指定し"
+    ]
+   },
+   "1": {
+    "why": "AfterInstall はファイルのコピー後に実行されるため、退避する前に設定ファイルが上書きされています。",
+    "mark": [
+     "コピーされた直後に設定ファイルを退避します"
+    ]
+   },
+   "3": {
+    "why": "DownloadBundle は予約済みのライフサイクルイベントで、スクリプトを指定できません。",
+    "mark": [
+     "DownloadBundle フックにスクリプトを指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+  ],
+  "x": {
+   "axis": "上書きの前に、今回追加したスクリプトを実行できるか",
+   "reqs": [
+    "今回から実行",
+    "上書き前に退避"
+   ],
+   "choices": [
+    {
+     "label": "ApplicationStop",
+     "cells": [
+      "前回の版を使用",
+      "時刻は間に合う"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "hk",
+       "svc": null,
+       "label": "停止イベント"
+      },
+      {
+       "id": "bk",
+       "svc": "ebs",
+       "label": "退避先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "ダウンロード"
+      },
+      {
+       "from": "ec2",
+       "to": "hk",
+       "style": "solid",
+       "label": "前回の版"
+      },
+      {
+       "from": "hk",
+       "to": "bk",
+       "style": "dashed",
+       "label": "退避しない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hk",
+       "tone": "ng",
+       "text": "新スクリプトは未実行"
+      }
+     ],
+     "cross": [
+      "hk>bk"
+     ]
+    },
+    {
+     "label": "AfterInstall",
+     "cells": [
+      "今回の版を使用",
+      "上書き後で遅い"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "hk",
+       "svc": null,
+       "label": "AfterInstall"
+      },
+      {
+       "id": "bk",
+       "svc": "ebs",
+       "label": "退避先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "ダウンロード"
+      },
+      {
+       "from": "ec2",
+       "to": "hk",
+       "style": "solid",
+       "label": "コピー後"
+      },
+      {
+       "from": "hk",
+       "to": "bk",
+       "style": "dashed",
+       "label": "上書き済み"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hk",
+       "tone": "ng",
+       "text": "退避前に上書き済み"
+      }
+     ],
+     "cross": [
+      "hk>bk"
+     ]
+    },
+    {
+     "label": "BeforeInstall",
+     "cells": [
+      "今回の版を使用",
+      "コピー前に実行"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "hk",
+       "svc": null,
+       "label": "配置前フック"
+      },
+      {
+       "id": "bk",
+       "svc": "ebs",
+       "label": "退避先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "ダウンロード"
+      },
+      {
+       "from": "ec2",
+       "to": "hk",
+       "style": "solid",
+       "label": "コピー前"
+      },
+      {
+       "from": "hk",
+       "to": "bk",
+       "style": "solid",
+       "label": "設定を退避"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hk",
+       "tone": "ok",
+       "text": "コピー前に今回の版"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DownloadBundle",
+     "cells": [
+      "指定できない",
+      "実行されない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "hk",
+       "svc": null,
+       "label": "取得イベント"
+      },
+      {
+       "id": "bk",
+       "svc": "ebs",
+       "label": "退避先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "ダウンロード"
+      },
+      {
+       "from": "ec2",
+       "to": "hk",
+       "style": "dashed",
+       "label": "予約済み"
+      },
+      {
+       "from": "hk",
+       "to": "bk",
+       "style": "dashed",
+       "label": "退避しない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hk",
+       "tone": "ng",
+       "text": "スクリプトを置けない"
+      }
+     ],
+     "cross": [
+      "hk"
+     ]
+    }
+   ],
+   "review": [
+    "ApplicationStop で使われるスクリプトは、どのリビジョンのものですか?",
+    "ファイルのコピーを行うイベントの前後に、どのフックがありますか?",
+    "スクリプトを指定できない予約済みのイベントはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ApplicationStop フックで、アプリケーションを止める処理と一緒に設定ファイルを退避する構成です。",
+     "ApplicationStop は、新しいリビジョンを配置する前に、稼働中のアプリケーションを穏やかに停止したい場合に使います。",
+     "このイベントはリビジョンのダウンロード前に実行されるため、前回正常にデプロイしたリビジョンの AppSpec とスクリプトが使われます。「今回のデプロイから実行される必要があります」という条件を満たせません。",
+     "正解の BeforeInstall は今回のリビジョンの AppSpec を使い、ファイルのコピー前に動くため、追加したスクリプトが今回から実行されます。"
+    ],
+    "1": [
+     "AfterInstall フックで、リビジョンのファイルを配置先へコピーした後に設定ファイルを退避する構成です。",
+     "AfterInstall は、配置した新しいファイルの権限を変えたり、設定を書き換えたりしたい場合に使います。",
+     "AfterInstall の時点で Install のコピーは終わっており、設定ファイルは新しいもので上書きされています。「新しいファイルで上書きされる前に完了」という条件を満たせません。",
+     "正解の BeforeInstall は Install の前に実行されるため、上書きされる前の設定ファイルをそのまま退避できます。"
+    ],
+    "3": [
+     "DownloadBundle フックにスクリプトを書き、リビジョンを取得する処理の中で退避を行おうとする構成です。",
+     "DownloadBundle は、CodeDeploy エージェントがリビジョンを一時的な場所へ取得するために自ら実行する予約済みのイベントです。",
+     "予約済みのイベントには hooks セクションでスクリプトを指定できないため、退避のスクリプトは実行されません。「上書きされる前に完了」も「今回のデプロイから実行」も満たせません。",
+     "正解の BeforeInstall はスクリプトを指定できるイベントで、ダウンロード後かつコピー前という必要なタイミングで実行されます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S270": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "AppSpec の permissions セクションで所有者と権限を設定",
+  "q": "ある物流会社は、AWS CodeDeploy で Amazon Linux 2023 の Amazon EC2 インスタンスへ Web アプリケーションを配置しています。配置されたファイルは所有者が root になり、アプリケーションを実行する appuser がログディレクトリに書き込めずに起動に失敗しています。運用チームは、デプロイのたびに配置先の所有者を appuser にし、設定ファイルのモードを 640 にしたいと考えています。そのために新しいフックスクリプトを追加することは避ける必要があります。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "AppSpec ファイルの permissions セクションで配置先のパスごとに owner、group、mode を指定し、配置後のファイルに適用させます。",
+   "AppSpec ファイルの hooks セクションで各スクリプトの runas に appuser を指定し、appuser の権限で配置処理を実行させます。",
+   "AfterInstall フックに chown と chmod を実行するスクリプトを追加し、ファイルの配置が終わった直後に所有者とモードを変更します。",
+   "デプロイグループのサービスロールに配置先ディレクトリへの書き込み権限を追加し、appuser がファイルへ書き込めるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 配置したファイルの所有者を appuser、設定ファイルのモードを 640 にする、(2) 新しいフックスクリプトを追加しない、の 2 つです。EC2/オンプレミス向けの AppSpec ファイルには permissions セクションがあり、object(パス)、pattern、owner、group、mode などを指定すると、CodeDeploy エージェントが Install でコピーしたファイルやディレクトリに適用します。宣言だけで済むため (2) にも反しません。なお、このセクションは Linux など Windows 以外のインスタンスで使えます。runas はフックスクリプトを実行するユーザーを決める設定で、ファイルのコピー自体はエージェントが行うので所有者は変わりません。AfterInstall の chown/chmod は動作しますが、スクリプトを追加する点が (2) に反します。サービスロールは CodeDeploy が AWS 側の操作に使う IAM ロールで、インスタンス上の OS の権限とは関係しません。仮にスクリプトを追加してよい条件であれば、AfterInstall で変更する方法も選べます。",
+  "why": {
+   "1": {
+    "why": "runas はフックスクリプトの実行ユーザーを決める設定で、コピーされたファイルの所有者は変わりません。",
+    "mark": [
+     "runas に appuser を指定し"
+    ]
+   },
+   "2": {
+    "why": "動作はしますが、新しいフックスクリプトを追加しないという制約に反します。",
+    "mark": [
+     "chown と chmod を実行するスクリプトを追加し"
+    ]
+   },
+   "3": {
+    "why": "サービスロールは AWS 側の操作のための IAM ロールで、インスタンス上のファイル権限には影響しません。",
+    "mark": [
+     "デプロイグループのサービスロールに配置先ディレクトリへの書き込み権限を追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-permissions.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+  ],
+  "x": {
+   "axis": "スクリプトを足さずに、配置ファイルの所有者を変えられるか",
+   "reqs": [
+    "所有者とモード",
+    "スクリプト不要"
+   ],
+   "choices": [
+    {
+     "label": "permissions セクション",
+     "cells": [
+      "宣言どおり適用",
+      "宣言だけで済む"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ag",
+       "svc": null,
+       "label": "エージェント"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "配置先ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ag",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ag",
+       "to": "fs",
+       "style": "solid",
+       "label": "コピー"
+      },
+      {
+       "from": "ag",
+       "to": "fs",
+       "style": "solid",
+       "label": "owner を適用"
+      },
+      {
+       "from": "ec2",
+       "to": "ag",
+       "style": "solid",
+       "label": "常駐"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fs",
+       "tone": "ok",
+       "text": "appuser と 640 を適用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "フックの runas",
+     "cells": [
+      "所有者は root",
+      "設定だけで済む"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ag",
+       "svc": null,
+       "label": "エージェント"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "配置先ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ag",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ag",
+       "to": "fs",
+       "style": "solid",
+       "label": "root でコピー"
+      },
+      {
+       "from": "ec2",
+       "to": "ag",
+       "style": "solid",
+       "label": "常駐"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fs",
+       "tone": "ng",
+       "text": "所有者は変わらない"
+      }
+     ],
+     "cross": [
+      "fs"
+     ]
+    },
+    {
+     "label": "AfterInstall の chown",
+     "cells": [
+      "変更できる",
+      "スクリプト追加"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ag",
+       "svc": null,
+       "label": "エージェント"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "配置先ファイル"
+      },
+      {
+       "id": "sc",
+       "svc": null,
+       "label": "追加スクリプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ag",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ag",
+       "to": "fs",
+       "style": "solid",
+       "label": "コピー"
+      },
+      {
+       "from": "sc",
+       "to": "fs",
+       "style": "solid",
+       "label": "chown"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sc",
+       "tone": "ng",
+       "text": "スクリプト追加が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サービスロールの権限",
+     "cells": [
+      "OS 権限と無関係",
+      "設定だけで済む"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ag",
+       "svc": null,
+       "label": "エージェント"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "配置先ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "cd",
+       "to": "ag",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "role",
+       "to": "fs",
+       "style": "dashed",
+       "label": "届かない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "ファイル権限に無関係"
+      }
+     ],
+     "cross": [
+      "role>fs"
+     ]
+    }
+   ],
+   "review": [
+    "runas が変えるのは、スクリプトとファイルのどちらでしょうか?",
+    "宣言だけで配置後のファイルに属性を付けられる AppSpec の欄は?",
+    "サービスロールはどの層の権限を扱うロールですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "hooks セクションの各スクリプトに runas を付け、appuser としてスクリプトを実行させる構成です。",
+     "runas は、フックスクリプトを root 以外の特定ユーザーで実行させたい場合に使う設定です。",
+     "ファイルのコピーはエージェントが Install で行うため、runas を変えても配置ファイルの所有者は root のままです。「配置先の所有者を appuser に」という要件を満たせません。",
+     "正解の permissions セクションは、コピーしたファイル自体に owner、group、mode を適用するため、所有者とモードを直接そろえられます。"
+    ],
+    "2": [
+     "AfterInstall フックに chown と chmod のスクリプトを追加し、配置直後に所有者とモードを変更する構成です。",
+     "AfterInstall のスクリプトは、配置後に設定の書き換えや権限の変更を自由な手順で行いたい場合に使います。",
+     "所有者とモードは変えられますが、新しいスクリプトの追加が前提です。「新しいフックスクリプトを追加することは避ける」という制約に反します。",
+     "正解の permissions セクションは AppSpec ファイルに宣言するだけで、エージェントが属性を適用するため、スクリプトを増やさずに済みます。"
+    ],
+    "3": [
+     "デプロイグループのサービスロールに、配置先ディレクトリへの書き込みを許す権限を足す構成です。",
+     "サービスロールは、CodeDeploy が Auto Scaling やロードバランサーなど AWS 側のリソースを操作する場合に使います。",
+     "IAM のロールはインスタンス上の Linux のファイル所有者やモードを変えないため、appuser の書き込み失敗は解消しません。「所有者を appuser にし」という要件を満たせません。",
+     "正解の permissions セクションは OS 上のファイル属性を直接設定するので、appuser がログディレクトリへ書き込めるようになります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S271": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "既存ファイルとの衝突を fileExistsBehavior で解消",
+  "q": "ある自治体向けシステムの開発チームは、これまで手作業でファイルを置いていた Amazon EC2 インスタンスに対し、AWS CodeDeploy で初めてデプロイを実行しました。ところが、配置先に同名のファイルがすでにあり、前回のデプロイに含まれていないという理由でデプロイが失敗しました。配置先の既存ファイルは不要で、リビジョンの内容で置き換えて問題ありません。各インスタンスにログインして既存ファイルを手作業で削除する作業は避ける必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "create-deployment で --file-exists-behavior に RETAIN を指定し、既存のファイルを残したままデプロイを最後まで進めます。",
+   "create-deployment で --ignore-application-stop-failures を指定し、配置時のエラーを無視してデプロイを続行します。",
+   "デプロイグループで自動ロールバックを有効にし、ファイルの衝突で失敗したときに前回のリビジョンへ戻るようにします。",
+   "create-deployment で --file-exists-behavior に OVERWRITE を指定し、既存のファイルをリビジョンの内容で上書きします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 既存ファイルをリビジョンの内容で置き換える、(2) インスタンスで手作業の削除をしない、の 2 つです。CodeDeploy は、配置先にあるファイルが前回正常にデプロイしたリビジョンに含まれていないと、既定(DISALLOW)ではデプロイを失敗させます。create-deployment の fileExistsBehavior(CLI では --file-exists-behavior)に OVERWRITE を指定すると、そのようなファイルをリビジョンの内容で上書きして続行するため、手作業なしで (1)(2) を満たします。RETAIN も失敗は避けられますが、既存ファイルが残りリビジョンの版が配置されないので (1) に反します。--ignore-application-stop-failures が無視するのは ApplicationStop などのイベントの失敗で、ファイルの衝突は対象外です。自動ロールバックは失敗後に前の状態へ戻す仕組みで、初回デプロイでは戻す先もなく、衝突自体を解消しません。仮に既存ファイルを残す必要がある設定ファイルであれば、RETAIN が適切になります。",
+  "why": {
+   "0": {
+    "why": "RETAIN は既存のファイルを残すため、リビジョンの内容で置き換えるという要件を満たせません。",
+    "mark": [
+     "--file-exists-behavior に RETAIN を指定し"
+    ]
+   },
+   "1": {
+    "why": "このオプションは ApplicationStop などの失敗を無視するもので、ファイルの衝突は対象外です。",
+    "mark": [
+     "--ignore-application-stop-failures を指定し"
+    ]
+   },
+   "2": {
+    "why": "自動ロールバックは失敗後に戻すだけで、ファイルの衝突を解消せず新しい内容も配置されません。",
+    "mark": [
+     "自動ロールバックを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_CreateDeployment.html",
+   "https://docs.aws.amazon.com/cli/latest/reference/deploy/create-deployment.html"
+  ],
+  "x": {
+   "axis": "衝突した既存ファイルを、手作業なしで置き換えられるか",
+   "reqs": [
+    "版で置き換え",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "RETAIN を指定",
+     "cells": [
+      "既存のまま残る",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "既存ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ec2",
+       "to": "fs",
+       "style": "dashed",
+       "label": "置き換えない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fs",
+       "tone": "ng",
+       "text": "古いファイルが残る"
+      }
+     ],
+     "cross": [
+      "ec2>fs"
+     ]
+    },
+    {
+     "label": "停止失敗を無視",
+     "cells": [
+      "衝突は対象外",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "既存ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ec2",
+       "to": "fs",
+       "style": "dashed",
+       "label": "衝突で失敗"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "衝突の失敗は残る"
+      }
+     ],
+     "cross": [
+      "ec2>fs"
+     ]
+    },
+    {
+     "label": "自動ロールバック",
+     "cells": [
+      "配置されない",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "既存ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ec2",
+       "to": "fs",
+       "style": "dashed",
+       "label": "衝突で失敗"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "戻すだけで解消しない"
+      }
+     ],
+     "cross": [
+      "ec2>fs"
+     ]
+    },
+    {
+     "label": "OVERWRITE を指定",
+     "cells": [
+      "版で上書き",
+      "手作業なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "rev",
+       "svc": "s3",
+       "label": "リビジョン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "fs",
+       "svc": "ebs",
+       "label": "既存ファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rev",
+       "to": "ec2",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ec2",
+       "to": "fs",
+       "style": "solid",
+       "label": "上書き"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fs",
+       "tone": "ok",
+       "text": "リビジョンの内容に置換"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "前回のデプロイに含まれないファイルがあると、既定ではどうなりますか?",
+    "既存ファイルを残す値と置き換える値は、それぞれ何でしょうか?",
+    "ApplicationStop の失敗を無視するオプションは、何の失敗を対象にしますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "create-deployment の --file-exists-behavior を RETAIN にし、既存ファイルを残してデプロイを続ける構成です。",
+     "RETAIN は、サーバー側で個別に調整した設定ファイルなど、既存の内容を残したい場合に使います。",
+     "失敗は避けられますが、既存ファイルが残ってリビジョンの版が配置されません。「リビジョンの内容で置き換えて問題ありません」という要件に合いません。",
+     "正解の OVERWRITE は既存ファイルをリビジョンの内容で上書きするため、手作業なしで新しい版に置き換えられます。"
+    ],
+    "1": [
+     "create-deployment に --ignore-application-stop-failures を付け、失敗を無視して続行させようとする構成です。",
+     "このオプションは、前回のリビジョンの ApplicationStop などのスクリプトが壊れていて毎回失敗する場合に使います。",
+     "対象は ApplicationStop、BeforeBlockTraffic、AfterBlockTraffic の失敗で、配置先のファイルの衝突は無視されません。「既存ファイルをリビジョンの内容で置き換える」ことにはなりません。",
+     "正解の OVERWRITE はファイルが衝突したときの扱いそのものを変えるため、デプロイが続行し新しい内容が配置されます。"
+    ],
+    "2": [
+     "デプロイグループで自動ロールバックを有効にし、失敗したら前回のリビジョンへ戻す構成です。",
+     "自動ロールバックは、デプロイの失敗やアラームの発報時に、最後に成功したリビジョンへ自動で戻したい場合に使います。",
+     "失敗の原因であるファイルの衝突は残り、新しいリビジョンは配置されません。初回のデプロイでは戻す先もなく、「リビジョンの内容で置き換え」を満たせません。",
+     "正解の OVERWRITE は衝突したファイルを上書きしてデプロイを成功させるため、戻す必要が生じません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S272": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECS ブルー/グリーン：本番切り替えを手動承認で待つ",
+  "q": "ある証券会社のシステム部門は、Amazon ECS のサービスを AWS CodeDeploy のブルー/グリーンデプロイで更新しています。新しいタスクセットが起動した後、担当者がテスト用リスナー経由で画面を確認してから、本番トラフィックを切り替えたいと考えています。担当者が 4 時間以内に切り替えを指示しなかった場合は、デプロイを止めて本番は元のタスクセットのまま残す必要があります。待ち合わせのための独自のコードは書かない方針です。この要件を満たす設定を選択してください。",
+  "o": [
+   "デプロイ設定に CodeDeployDefault.ECSCanary10Percent15Minutes を指定し、最初の 15 分間に担当者が新しいタスクセットを確認します。",
+   "デプロイグループでトラフィックの再ルーティングを待つ時間を 4 時間に指定し、時間内に担当者が再ルーティングを指示しなければ停止させます。",
+   "デプロイグループで元のタスクセットを終了するまでの待機時間を 4 時間に指定し、担当者がその間に新しいタスクセットを確認します。",
+   "BeforeAllowTraffic フックに担当者の承認を待つ Lambda 関数を指定し、承認されるまで関数の中で待機してから成功を報告します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 担当者の確認と指示があるまで本番を切り替えない、(2) 4 時間以内に指示がなければ停止して元のまま残す、(3) 独自のコードを書かない、の 3 つです。ECS のブルー/グリーンのデプロイグループでは、トラフィックの再ルーティングを「指定した時間まで待つ」設定にできます(API では deploymentReadyOption の actionOnTimeout を STOP_DEPLOYMENT、waitTimeInMinutes を 240)。デプロイは新しいタスクセットを用意した状態で待機し、担当者がコンソールの再ルーティングか ContinueDeployment で指示すると本番を切り替え、時間内に指示がなければ停止します。カナリアは時間が来れば自動で本番の一部を流すので (1) に反します。元のタスクセットの終了待ちは切り替え後の設定です。承認を待つ Lambda 関数は (3) に反し、フックの待機時間の上限にも縛られます。仮に確認を自動テストで済ませるなら、AfterAllowTestTraffic フックの関数が適切です。",
+  "why": {
+   "0": {
+    "why": "カナリアは時間が来ると担当者の指示なしに本番トラフィックを流し始めます。",
+    "mark": [
+     "CodeDeployDefault.ECSCanary10Percent15Minutes を指定し"
+    ]
+   },
+   "2": {
+    "why": "元のタスクセットの終了待ちは、本番を切り替えた後に始まる待機時間です。",
+    "mark": [
+     "元のタスクセットを終了するまでの待機時間を 4 時間に指定し"
+    ]
+   },
+   "3": {
+    "why": "承認を待つ関数は独自のコードであり、書かないという方針に反します。",
+    "mark": [
+     "担当者の承認を待つ Lambda 関数を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_DeploymentReadyOption.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-create-ecs.html"
+  ],
+  "x": {
+   "axis": "指示があるまで本番の切り替えを止めておけるか",
+   "reqs": [
+    "指示まで待つ",
+    "4 時間で停止",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "ECS カナリア",
+     "cells": [
+      "自動で一部流す",
+      "停止しない",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "10% を移行"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "本番 10%"
+      },
+      {
+       "from": "alb",
+       "to": "blue",
+       "style": "solid",
+       "label": "本番 90%"
+      },
+      {
+       "from": "op",
+       "to": "green",
+       "style": "dashed",
+       "label": "確認前に流れる"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "指示なしで本番へ"
+      }
+     ],
+     "cross": [
+      "op>green"
+     ]
+    },
+    {
+     "label": "再ルーティング待ち",
+     "cells": [
+      "指示まで待機",
+      "期限で停止",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "blue",
+       "style": "solid",
+       "label": "本番"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "テスト"
+      },
+      {
+       "from": "op",
+       "to": "cd",
+       "style": "solid",
+       "label": "再ルーティング"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "指示後に切替"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ok",
+       "text": "4 時間待って停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "元タスクの終了待ち",
+     "cells": [
+      "切替後の設定",
+      "停止しない",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "すぐ切替"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "本番"
+      },
+      {
+       "from": "cd",
+       "to": "blue",
+       "style": "solid",
+       "label": "4 時間後終了"
+      },
+      {
+       "from": "op",
+       "to": "green",
+       "style": "dashed",
+       "label": "確認は後"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "確認前に本番切替"
+      }
+     ],
+     "cross": [
+      "op>green"
+     ]
+    },
+    {
+     "label": "承認待ちの関数",
+     "cells": [
+      "関数で待つ",
+      "作り込みが要る",
+      "コードが要る"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "承認待ち関数"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "fn",
+       "style": "solid",
+       "label": "フック"
+      },
+      {
+       "from": "op",
+       "to": "fn",
+       "style": "solid",
+       "label": "承認"
+      },
+      {
+       "from": "fn",
+       "to": "cd",
+       "style": "solid",
+       "label": "結果を報告"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "切替"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "独自コードが必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "本番を切り替える前に、人の指示を待たせる設定はどこにありますか?",
+    "元のタスクセットの終了待ちは、切り替えの前後どちらで始まりますか?",
+    "時間内に指示がないとき、デプロイを止める値は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "デプロイ設定を ECSCanary10Percent15Minutes にし、本番の 10% を流している 15 分間に確認する構成です。",
+     "カナリアは、本番の一部だけを新しい版に流し、問題がなければ残りを自動で切り替えたい場合に使います。",
+     "新しいタスクセットの準備ができると本番トラフィックの 10% が流れ、15 分後には担当者の指示なしで残りも移ります。「確認してから本番トラフィックを切り替えたい」に反します。",
+     "正解の再ルーティング待ちは、担当者の指示があるまで本番を元のタスクセットに残し、期限が来れば停止します。"
+    ],
+    "2": [
+     "元のタスクセットを終了するまでの待機時間を 4 時間にし、その間に担当者が確認する構成です。",
+     "この待機時間は、切り替え後もしばらく元のタスクセットを残し、すぐ戻せるようにしたい場合に使います。",
+     "待機は本番を切り替えた後に始まるため、確認の前に利用者が新しい版を使います。「4 時間以内に指示がなければ停止して元のまま残す」も満たせません。",
+     "正解の再ルーティング待ちは切り替えの前で待機するため、確認が済むまで本番は元のタスクセットのままです。"
+    ],
+    "3": [
+     "BeforeAllowTraffic フックの Lambda 関数の中で、担当者の承認が届くまで待ってから成功を報告する構成です。",
+     "BeforeAllowTraffic のフックは、本番を切り替える前に新しいタスクセットへ自動テストを実行したい場合に使います。",
+     "承認を受け取る仕組みと待機の処理を自分で実装する必要があり、「独自のコードは書かない方針」に反します。関数の実行時間やフックの待機時間の上限にも縛られます。",
+     "正解の再ルーティング待ちはデプロイグループの設定だけで、指示の受け付けと期限での停止を CodeDeploy が行います。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S273": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "壊れた ApplicationStop を一度だけ無視してデプロイ",
+  "q": "ある出版社のチームは、AWS CodeDeploy で Amazon EC2 インスタンスにインプレースデプロイを行っています。前回成功したリビジョンの ApplicationStop スクリプトに誤りがあり、それ以降のデプロイはすべて ApplicationStop で失敗しています。新しいリビジョンでスクリプトを修正してデプロイしても、同じ箇所で失敗します。インスタンスを作り直さずに、修正済みのリビジョンを配置する必要があります。最も少ない手間でこの要件を満たす方法を選択してください。",
+  "o": [
+   "修正済みのリビジョンの AppSpec ファイルで ApplicationStop フックの timeout を延ばし、スクリプトの完了を待ってからデプロイします。",
+   "create-deployment に --ignore-application-stop-failures を指定し、修正済みのリビジョンをデプロイします。",
+   "修正済みのリビジョンの AppSpec ファイルから ApplicationStop フックを削除し、停止処理を実行しない形でデプロイします。",
+   "create-deployment で --file-exists-behavior に OVERWRITE を指定し、古いスクリプトを修正済みの内容で上書きしてデプロイします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 前回のリビジョンの壊れた ApplicationStop を越えて、修正済みのリビジョンを配置する、(2) インスタンスを作り直さず最小の手間で行う、の 2 つです。ApplicationStop はリビジョンのダウンロード前に実行されるため、前回正常にデプロイしたリビジョンの AppSpec とスクリプトが使われます。新しいリビジョンで直しても、その版が一度成功するまでは古いスクリプトが動き続けます。create-deployment の --ignore-application-stop-failures を指定すると、ApplicationStop が失敗しても次のイベントへ進むため、修正済みの版が配置され、以後は直したスクリプトが使われます。新しい版の timeout やフックの削除は、そもそも ApplicationStop で読まれないので効果がありません。OVERWRITE はファイル衝突の扱いで、ダウンロード前の ApplicationStop の失敗とは別の段階です。仮に停止処理が本当に必要で無視できない場合は、インスタンス上の古いスクリプトを直してから再デプロイします。",
+  "why": {
+   "0": {
+    "why": "ApplicationStop では前回のリビジョンの AppSpec が使われるため、新しい版の timeout は反映されません。",
+    "mark": [
+     "ApplicationStop フックの timeout を延ばし"
+    ]
+   },
+   "2": {
+    "why": "新しい版の AppSpec は ApplicationStop で読まれないため、フックを削除しても古いスクリプトが実行されます。",
+    "mark": [
+     "ApplicationStop フックを削除し"
+    ]
+   },
+   "3": {
+    "why": "ファイル衝突の扱いを変えるだけで、ダウンロード前に起きる ApplicationStop の失敗は解消しません。",
+    "mark": [
+     "--file-exists-behavior に OVERWRITE を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_CreateDeployment.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+  ],
+  "x": {
+   "axis": "前回の版のスクリプトの失敗を越えて配置できるか",
+   "reqs": [
+    "失敗を越える",
+    "作り直し不要"
+   ],
+   "choices": [
+    {
+     "label": "新しい版の timeout",
+     "cells": [
+      "読まれない",
+      "作り直し不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "old",
+       "svc": null,
+       "label": "前回の版の停止"
+      },
+      {
+       "id": "new",
+       "svc": "s3",
+       "label": "修正済みの版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "old",
+       "style": "solid",
+       "label": "実行して失敗"
+      },
+      {
+       "from": "new",
+       "to": "ec2",
+       "style": "dashed",
+       "label": "届かない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "old",
+       "tone": "ng",
+       "text": "古いスクリプトで失敗"
+      }
+     ],
+     "cross": [
+      "new>ec2"
+     ]
+    },
+    {
+     "label": "停止失敗を無視",
+     "cells": [
+      "次へ進む",
+      "作り直し不要"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "old",
+       "svc": null,
+       "label": "前回の版の停止"
+      },
+      {
+       "id": "new",
+       "svc": "s3",
+       "label": "修正済みの版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "old",
+       "style": "solid",
+       "label": "失敗を無視"
+      },
+      {
+       "from": "new",
+       "to": "ec2",
+       "style": "solid",
+       "label": "配置"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ok",
+       "text": "修正済みの版を配置"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "フックを削除",
+     "cells": [
+      "読まれない",
+      "作り直し不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "old",
+       "svc": null,
+       "label": "前回の版の停止"
+      },
+      {
+       "id": "new",
+       "svc": "s3",
+       "label": "修正済みの版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "old",
+       "style": "solid",
+       "label": "実行して失敗"
+      },
+      {
+       "from": "new",
+       "to": "ec2",
+       "style": "dashed",
+       "label": "届かない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "old",
+       "tone": "ng",
+       "text": "削除しても実行される"
+      }
+     ],
+     "cross": [
+      "new>ec2"
+     ]
+    },
+    {
+     "label": "OVERWRITE を指定",
+     "cells": [
+      "別の段階",
+      "作り直し不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "old",
+       "svc": null,
+       "label": "前回の版の停止"
+      },
+      {
+       "id": "new",
+       "svc": "s3",
+       "label": "修正済みの版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "old",
+       "style": "solid",
+       "label": "実行して失敗"
+      },
+      {
+       "from": "new",
+       "to": "ec2",
+       "style": "dashed",
+       "label": "届かない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "衝突の扱いは無関係"
+      }
+     ],
+     "cross": [
+      "new>ec2"
+     ]
+    }
+   ],
+   "review": [
+    "ApplicationStop では、どのリビジョンの AppSpec が読まれますか?",
+    "修正した版が一度成功すると、次回からは何が変わるでしょうか?",
+    "ファイルの衝突は、ApplicationStop の前後どちらで起きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "修正済みのリビジョンの AppSpec で ApplicationStop の timeout を延ばし、完了を待つ構成です。",
+     "timeout は、時間のかかるスクリプトが既定の待ち時間内に終わらず失敗する場合に延ばす設定です。",
+     "ApplicationStop で読まれるのは前回成功したリビジョンの AppSpec で、新しい版の timeout は使われません。誤ったスクリプトは失敗し続け、「修正済みのリビジョンを配置する」に届きません。",
+     "正解の --ignore-application-stop-failures は前回の版のスクリプトの失敗を越えて進むため、修正済みの版を配置できます。"
+    ],
+    "2": [
+     "修正済みのリビジョンの AppSpec から ApplicationStop フックを外し、停止処理なしでデプロイする構成です。",
+     "フックを外すのは、停止処理が不要になったアプリケーションで余計なスクリプトを動かさないようにしたい場合です。",
+     "ApplicationStop で実行されるのは前回成功したリビジョンのスクリプトなので、新しい版からフックを消しても古いスクリプトが動いて失敗します。要件の配置は進みません。",
+     "正解の --ignore-application-stop-failures は今回のデプロイで ApplicationStop の失敗を無視させるため、そのまま次のイベントへ進めます。"
+    ],
+    "3": [
+     "create-deployment の --file-exists-behavior を OVERWRITE にし、古いスクリプトを上書きしようとする構成です。",
+     "OVERWRITE は、前回のデプロイに含まれないファイルが配置先にあって衝突する場合に、上書きして進めたいときに使います。",
+     "ファイルの扱いは Install の段階の話で、その前の ApplicationStop で失敗している状態は変わりません。「修正済みのリビジョンを配置する」までデプロイが進みません。",
+     "正解の --ignore-application-stop-failures は失敗している ApplicationStop そのものを越えるため、後続のイベントへ進めます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S274": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "インプレースデプロイ中のインスタンスを ALB から外す",
+  "q": "ある通販会社は、Application Load Balancer の背後にある 6 台の Amazon EC2 インスタンスに、AWS CodeDeploy で 1 台ずつインプレースデプロイを行っています。デプロイ中のインスタンスにもリクエストが届き、アプリケーションの再起動中に利用者へ 502 エラーが返っています。更新中のインスタンスにはトラフィックを送らず、更新が終わったら再び受け付けるようにする必要があります。ロードバランサーの API を呼び出す独自のスクリプトは作らない方針です。この要件を満たす方法を選択してください。",
+  "o": [
+   "AppSpec ファイルの BlockTraffic と AllowTraffic のフックに、ターゲットの登録解除と再登録を行うスクリプトを指定します。",
+   "デプロイ設定を CodeDeployDefault.AllAtOnce に変更し、すべてのインスタンスを同時に更新して不安定な時間を短くします。",
+   "ターゲットグループのヘルスチェックの間隔としきい値を小さくし、再起動中のインスタンスが早く異常と判定されるようにします。",
+   "デプロイグループでロードバランシングを有効にしてターゲットグループを指定し、更新中のインスタンスをトラフィックから外させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 更新中のインスタンスにトラフィックを送らず、終わったら戻す、(2) ロードバランサーの API を呼ぶ独自スクリプトを作らない、の 2 つです。インプレースデプロイのデプロイグループでロードバランシングを有効にし、ターゲットグループを指定すると、CodeDeploy は各インスタンスの BlockTraffic でターゲットから登録解除し、配置が終わると AllowTraffic で再登録します。設定だけで済むため (1)(2) を満たします。BlockTraffic と AllowTraffic は CodeDeploy が行う予約済みのイベントで、スクリプトを指定できず、独自スクリプトの方針にも反します。AllAtOnce は全台が同時に再起動し、受け付けるインスタンスがなくなるので影響が広がります。ヘルスチェックを厳しくしても、異常と判定されるまでの間はリクエストが届き続け、エラーはなくなりません。仮に登録解除の前後で独自の処理を足したい場合は、BeforeBlockTraffic や AfterAllowTraffic のフックを使えます。",
+  "why": {
+   "0": {
+    "why": "BlockTraffic と AllowTraffic は予約済みのイベントでスクリプトを指定できず、独自スクリプトの方針にも反します。",
+    "mark": [
+     "BlockTraffic と AllowTraffic のフックに"
+    ]
+   },
+   "1": {
+    "why": "全台を同時に更新すると受け付けるインスタンスがなくなり、エラーがかえって広がります。",
+    "mark": [
+     "CodeDeployDefault.AllAtOnce に変更し"
+    ]
+   },
+   "2": {
+    "why": "異常と判定されるまではリクエストが届くため、更新中のエラーはなくなりません。",
+    "mark": [
+     "ヘルスチェックの間隔としきい値を小さくし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-elastic-load-balancing.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+  ],
+  "x": {
+   "axis": "更新中のインスタンスを、設定だけで ALB から外せるか",
+   "reqs": [
+    "更新中は外す",
+    "スクリプト不要"
+   ],
+   "choices": [
+    {
+     "label": "予約イベントに記述",
+     "cells": [
+      "指定できない",
+      "スクリプト前提"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "i1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "i2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "alb",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "alb",
+       "to": "i1",
+       "style": "solid",
+       "label": "届き続ける"
+      },
+      {
+       "from": "alb",
+       "to": "i2",
+       "style": "solid",
+       "label": "転送"
+      },
+      {
+       "from": "cd",
+       "to": "i1",
+       "style": "dashed",
+       "label": "記述できない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "予約済みで書けない"
+      }
+     ],
+     "cross": [
+      "cd>i1"
+     ]
+    },
+    {
+     "label": "AllAtOnce に変更",
+     "cells": [
+      "全台が止まる",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "i1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "i2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "alb",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "alb",
+       "to": "i1",
+       "style": "solid",
+       "label": "転送"
+      },
+      {
+       "from": "alb",
+       "to": "i2",
+       "style": "solid",
+       "label": "同時に再起動"
+      },
+      {
+       "from": "cd",
+       "to": "i1",
+       "style": "solid",
+       "label": "全台更新"
+      },
+      {
+       "from": "cd",
+       "to": "i2",
+       "style": "solid",
+       "label": "全台更新"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "受け付け先がなくなる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ヘルスチェック短縮",
+     "cells": [
+      "判定まで届く",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "i1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "i2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "alb",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "alb",
+       "to": "i1",
+       "style": "solid",
+       "label": "判定まで転送"
+      },
+      {
+       "from": "alb",
+       "to": "i2",
+       "style": "solid",
+       "label": "転送"
+      },
+      {
+       "from": "cd",
+       "to": "i1",
+       "style": "solid",
+       "label": "更新"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "i1",
+       "tone": "ng",
+       "text": "判定前は 502 が出る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロードバランシング有効",
+     "cells": [
+      "自動で外す",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "i1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "i2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "alb",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "alb",
+       "to": "i2",
+       "style": "solid",
+       "label": "転送"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "登録解除と再登録"
+      },
+      {
+       "from": "alb",
+       "to": "i1",
+       "style": "dashed",
+       "label": "送らない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ok",
+       "text": "更新中は自動で外す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "BlockTraffic のイベントは誰が実行するものですか?",
+    "登録解除をデプロイに任せるには、デプロイグループのどこを設定しますか?",
+    "ヘルスチェックで異常と判定されるまでの間、リクエストはどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AppSpec の BlockTraffic と AllowTraffic にスクリプトを書き、ターゲットの登録解除と再登録を自分で行う構成です。",
+     "登録解除の前後に独自の処理が必要なときは、BeforeBlockTraffic や AfterAllowTraffic など、スクリプトを指定できるフックを使います。",
+     "BlockTraffic と AllowTraffic は予約済みのイベントで、スクリプトを指定できません。ロードバランサーを操作するスクリプトを作る点も「独自のスクリプトは作らない方針」に反します。",
+     "正解はデプロイグループでロードバランシングを有効にするだけで、CodeDeploy が予約済みのイベントで登録解除と再登録を行います。"
+    ],
+    "1": [
+     "デプロイ設定を AllAtOnce にして、全インスタンスを一度に更新する構成です。",
+     "AllAtOnce は、開発環境のように停止を許容でき、できるだけ短い時間で全台を更新したい場合に使います。",
+     "全台が同時に再起動するため、その間はリクエストを受け付けるインスタンスがなくなります。「更新中のインスタンスにはトラフィックを送らず」の目的である利用者への影響の抑制に逆行します。",
+     "正解は 1 台ずつの更新を保ったまま、更新中のインスタンスだけを ALB から外すため、他のインスタンスが受け付け続けます。"
+    ],
+    "2": [
+     "ターゲットグループのヘルスチェックを短い間隔と少ない回数にし、再起動中を早く異常とみなさせる構成です。",
+     "ヘルスチェックの調整は、障害が起きたターゲットを素早く切り離したい場合に使います。",
+     "異常と判定されるまでの数回分のチェックの間はリクエストが届き続け、502 は残ります。「更新中のインスタンスにはトラフィックを送らず」を満たせません。",
+     "正解は配置を始める前に CodeDeploy が登録を解除するため、更新中のインスタンスにはリクエストが届きません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S275": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "最小正常ホスト数を FLEET_PERCENT で指定する",
+  "q": "ある動画配信会社は、Auto Scaling を使わない 8 台の Amazon EC2 インスタンスに AWS CodeDeploy でインプレースデプロイを行っています。現在は CodeDeployDefault.OneAtATime を使っていますが、1 台ずつ更新するためデプロイに時間がかかっています。利用者への影響を抑えるため、デプロイ中も常に 6 台以上のインスタンスが正常な状態で稼働している必要があります。この条件の範囲で、できるだけ多くの台数を同時に更新したいと考えています。これらの要件を満たすデプロイ設定を選択してください。",
+  "o": [
+   "minimumHealthyHosts の type を FLEET_PERCENT、value を 75 にしたカスタムデプロイ設定を作成し、デプロイグループに指定します。",
+   "minimumHealthyHosts の type を FLEET_PERCENT、value を 25 にしたカスタムデプロイ設定を作成し、デプロイグループに指定します。",
+   "定義済みの CodeDeployDefault.HalfAtATime をデプロイグループに指定し、半数ずつ更新してデプロイの時間を短縮します。",
+   "OneAtATime のまま、インスタンスを 2 つのデプロイグループに分け、それぞれのグループへ順番にデプロイを実行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) デプロイ中も 6 台以上を正常に保つ、(2) その範囲でできるだけ多く同時に更新する、の 2 つです。EC2/オンプレミスのデプロイ設定は、minimumHealthyHosts でデプロイ中に正常でなければならない最小の台数を決めます。type を FLEET_PERCENT、value を 75 にすると 8 台の 75% の 6 台を保つため、同時に 2 台ずつ更新され (1)(2) を満たします。HOST_COUNT で 6 を指定しても同じ結果になります。value の 25 は「同時に止める割合」ではなく「残す割合」なので、正常な台数が 2 台まで減ってしまいます。HalfAtATime は正常な台数を 50% の 4 台まで減らすため (1) に反します。デプロイグループを分けても順番に実行するなら 1 台ずつのままで、時間は短くなりません。仮に 7 台以上を保つ条件であれば、OneAtATime が適切です。",
+  "why": {
+   "1": {
+    "why": "value は正常に残す割合なので、25 では正常な台数が 2 台まで減ります。",
+    "mark": [
+     "value を 25 に"
+    ]
+   },
+   "2": {
+    "why": "HalfAtATime は正常な台数を半分の 4 台まで減らすため、6 台以上の条件に反します。",
+    "mark": [
+     "CodeDeployDefault.HalfAtATime を"
+    ]
+   },
+   "3": {
+    "why": "順番に実行すると 1 台ずつの更新のままで、同時に更新する台数は増えません。",
+    "mark": [
+     "それぞれのグループへ順番にデプロイを実行します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations-create.html"
+  ],
+  "x": {
+   "axis": "6 台を保ちつつ、同時更新の台数を最大にできるか",
+   "reqs": [
+    "6 台以上正常",
+    "同時に多く更新"
+   ],
+   "choices": [
+    {
+     "label": "FLEET_PERCENT 75",
+     "cells": [
+      "6 台を保つ",
+      "2 台ずつ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cfg",
+       "svc": null,
+       "label": "最小正常 75%"
+      },
+      {
+       "id": "e1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "e3",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "cfg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "cfg",
+       "to": "e1",
+       "style": "solid",
+       "label": "2 台ずつ更新"
+      },
+      {
+       "from": "cfg",
+       "to": "e2",
+       "style": "solid",
+       "label": "6 台は稼働"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "6 台を保ち 2 台ずつ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FLEET_PERCENT 25",
+     "cells": [
+      "2 台まで減る",
+      "6 台ずつ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cfg",
+       "svc": null,
+       "label": "最小正常 25%"
+      },
+      {
+       "id": "e1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "e3",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "cfg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "cfg",
+       "to": "e1",
+       "style": "solid",
+       "label": "6 台を更新"
+      },
+      {
+       "from": "cfg",
+       "to": "e2",
+       "style": "solid",
+       "label": "2 台だけ稼働"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "残す割合を取り違え"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HalfAtATime",
+     "cells": [
+      "4 台まで減る",
+      "4 台ずつ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cfg",
+       "svc": null,
+       "label": "最小正常 50%"
+      },
+      {
+       "id": "e1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "e3",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "cfg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "cfg",
+       "to": "e1",
+       "style": "solid",
+       "label": "4 台を更新"
+      },
+      {
+       "from": "cfg",
+       "to": "e2",
+       "style": "solid",
+       "label": "4 台だけ稼働"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "正常が 4 台に減る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "グループを分割",
+     "cells": [
+      "7 台を保つ",
+      "1 台ずつのまま"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "g1",
+       "svc": null,
+       "label": "グループ A"
+      },
+      {
+       "id": "g2",
+       "svc": null,
+       "label": "グループ B"
+      },
+      {
+       "id": "e1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "g1",
+       "style": "solid",
+       "label": "先に実行"
+      },
+      {
+       "from": "cd",
+       "to": "g2",
+       "style": "solid",
+       "label": "後で実行"
+      },
+      {
+       "from": "g1",
+       "to": "e1",
+       "style": "solid",
+       "label": "1 台ずつ"
+      },
+      {
+       "from": "g2",
+       "to": "e2",
+       "style": "dashed",
+       "label": "待機"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "時間は短くならない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "minimumHealthyHosts の値は、止める台数と残す台数のどちらを表しますか?",
+    "8 台のうち 6 台を保つと、同時に何台まで更新されるでしょうか?",
+    "HalfAtATime では、正常な台数は何台まで下がりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "minimumHealthyHosts を FLEET_PERCENT の 25 にしたカスタムデプロイ設定を使う構成です。",
+     "低い割合は、検証環境のように多くの台数を止めても構わず、短い時間で全体を更新したい場合に使います。",
+     "value はデプロイ中に正常に残す割合なので、25% では 8 台中 2 台しか正常に残りません。「常に 6 台以上のインスタンスが正常」を満たせません。",
+     "正解の 75 は正常に残す台数を 6 台に保つため、その範囲で 2 台ずつ同時に更新できます。"
+    ],
+    "2": [
+     "定義済みの HalfAtATime を指定し、半数ずつ更新する構成です。",
+     "HalfAtATime は、半数の停止までは許容でき、全台を 2 回に分けて素早く更新したい場合に使います。",
+     "正常な台数を最小で 50% の 4 台まで減らすため、「常に 6 台以上のインスタンスが正常」という条件に反します。",
+     "正解のカスタム設定は 75% を下回らないように更新を進めるため、6 台を保ったまま OneAtATime より速く終わります。"
+    ],
+    "3": [
+     "OneAtATime のまま、8 台を 2 つのデプロイグループに分けて順番にデプロイする構成です。",
+     "デプロイグループを分けるのは、環境や役割が異なるインスタンスに別々のリビジョンや設定でデプロイしたい場合です。",
+     "順番に実行する限り、同時に更新されるのは常に 1 台で、全体の所要時間は変わりません。「できるだけ多くの台数を同時に更新したい」を満たせません。",
+     "正解は 1 つのデプロイで 2 台ずつ更新するため、6 台を保ちつつ所要時間を短くできます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S276": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "デプロイグループのタグ指定：タググループで AND 条件",
+  "q": "ある保険会社は、AWS CodeDeploy のデプロイグループで、対象の Amazon EC2 インスタンスをタグで指定しています。同じアカウントには Environment タグが prod と stg のインスタンス、Role タグが api と batch のインスタンスが混在しています。現在の設定では、Environment=prod か Role=api のどちらかに一致するだけのインスタンスまでデプロイの対象になっています。対象は Environment が prod かつ Role が api のインスタンスだけに限る必要があります。この要件を満たすデプロイグループの設定を選択してください。",
+  "o": [
+   "1 つのタググループに Environment=prod と Role=api の 2 つのタグを並べて指定し、両方を満たすインスタンスを対象にします。",
+   "デプロイ設定を CodeDeployDefault.OneAtATime に変更し、1 台ずつ状態を確かめながら対象外のインスタンスを除いて進めます。",
+   "ec2TagSet に Environment=prod だけのタググループと Role=api だけのタググループを分けて指定し、両方に一致させます。",
+   "ロードバランシングを有効にして api 用のターゲットグループを指定し、そのターゲットグループのインスタンスだけを対象にします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) Environment=prod と Role=api の両方を持つインスタンスだけを対象にする、の 1 つで、現状は OR 条件になっていることが原因です。CodeDeploy のタグ指定では、1 つのタググループの中に並べたタグはいずれかに一致すれば対象になる OR 条件です。ec2TagSet に複数のタググループを指定すると、インスタンスは各グループのタグに 1 つ以上一致しなければならない AND 条件になります。Environment=prod と Role=api を別々のタググループに分けることで (1) を満たします。1 つのグループに並べる方法は、まさに現在の OR の状態です。OneAtATime は同時に更新する台数の設定で、どのインスタンスが対象かは変わりません。ロードバランサーの指定はトラフィックの制御のためのもので、配置対象の選び方ではありません。仮に prod か api のどちらかでよいという条件であれば、1 つのタググループで足ります。",
+  "why": {
+   "0": {
+    "why": "1 つのタググループに並べたタグは OR 条件で評価され、どちらかに一致するだけで対象になります。",
+    "mark": [
+     "1 つのタググループに Environment=prod と Role=api の 2 つのタグを並べて指定し"
+    ]
+   },
+   "1": {
+    "why": "OneAtATime は同時に更新する台数を決める設定で、対象のインスタンスは変わりません。",
+    "mark": [
+     "CodeDeployDefault.OneAtATime に変更し"
+    ]
+   },
+   "3": {
+    "why": "ロードバランサーの指定はトラフィックの制御のためで、配置対象を選ぶ設定ではありません。",
+    "mark": [
+     "api 用のターゲットグループを指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-tagging.html"
+  ],
+  "x": {
+   "axis": "2 つのタグの AND 条件で、対象を絞り込めるか",
+   "reqs": [
+    "両タグで絞る",
+    "設定で完結"
+   ],
+   "choices": [
+    {
+     "label": "1 グループに並べる",
+     "cells": [
+      "OR で評価",
+      "設定で完結"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "タググループ"
+      },
+      {
+       "id": "p",
+       "svc": "ec2",
+       "label": "prod の api"
+      },
+      {
+       "id": "s",
+       "svc": "ec2",
+       "label": "stg の api"
+      },
+      {
+       "id": "b",
+       "svc": "ec2",
+       "label": "prod の batch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "tg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "tg",
+       "to": "p",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "tg",
+       "to": "s",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "tg",
+       "to": "b",
+       "style": "solid",
+       "label": "対象"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tg",
+       "tone": "ng",
+       "text": "どちらか一致で対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OneAtATime に変更",
+     "cells": [
+      "対象は同じ",
+      "手で除外"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "タググループ"
+      },
+      {
+       "id": "p",
+       "svc": "ec2",
+       "label": "prod の api"
+      },
+      {
+       "id": "s",
+       "svc": "ec2",
+       "label": "stg の api"
+      },
+      {
+       "id": "b",
+       "svc": "ec2",
+       "label": "prod の batch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "tg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "tg",
+       "to": "p",
+       "style": "solid",
+       "label": "1 台ずつ"
+      },
+      {
+       "from": "tg",
+       "to": "s",
+       "style": "solid",
+       "label": "1 台ずつ"
+      },
+      {
+       "from": "tg",
+       "to": "b",
+       "style": "solid",
+       "label": "1 台ずつ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "対象の範囲は同じ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タググループを分割",
+     "cells": [
+      "AND で評価",
+      "設定で完結"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "2 つのグループ"
+      },
+      {
+       "id": "p",
+       "svc": "ec2",
+       "label": "prod の api"
+      },
+      {
+       "id": "s",
+       "svc": "ec2",
+       "label": "stg の api"
+      },
+      {
+       "id": "b",
+       "svc": "ec2",
+       "label": "prod の batch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "tg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "tg",
+       "to": "p",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "tg",
+       "to": "s",
+       "style": "dashed",
+       "label": "対象外"
+      },
+      {
+       "from": "tg",
+       "to": "b",
+       "style": "dashed",
+       "label": "対象外"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tg",
+       "tone": "ok",
+       "text": "両方に一致だけ対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ターゲットグループ",
+     "cells": [
+      "対象選定でない",
+      "設定で完結"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "タググループ"
+      },
+      {
+       "id": "p",
+       "svc": "ec2",
+       "label": "prod の api"
+      },
+      {
+       "id": "s",
+       "svc": "ec2",
+       "label": "stg の api"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "tg",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "tg",
+       "to": "p",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "tg",
+       "to": "s",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "登録解除"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "配置対象は絞らない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "1 つのタググループの中に並べたタグは、どう評価されますか?",
+    "複数のタググループを指定すると、条件はどう変わるでしょうか?",
+    "デプロイ設定が決めるのは、対象と速度のどちらですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "1 つのタググループに Environment=prod と Role=api を並べ、両方を満たすものを対象にしようとする構成です。",
+     "1 つのタググループに複数のタグを並べるのは、いずれかのタグを持つインスタンスをまとめて対象にしたい場合に使います。",
+     "グループ内のタグは OR 条件で評価されるため、stg の api や prod の batch も対象に入ります。「prod かつ api のインスタンスだけに限る」を満たせず、現在の状態と変わりません。",
+     "正解はタグを別々のタググループに分けるため、各グループに一致する AND 条件となり、prod の api だけが対象になります。"
+    ],
+    "1": [
+     "デプロイ設定を OneAtATime にし、1 台ずつ確かめながら対象外を除こうとする構成です。",
+     "OneAtATime は、正常なインスタンスを最大限残しながら慎重に更新したい場合に使います。",
+     "デプロイ設定は同時に更新する台数を決めるだけで、どのインスタンスが対象になるかはタグの指定で決まります。「prod かつ api のインスタンスだけに限る」は実現できず、除外も手作業になります。",
+     "正解はタググループの指定を AND 条件にするため、対象外のインスタンスが最初からデプロイに含まれません。"
+    ],
+    "3": [
+     "ロードバランシングを有効にし、api 用のターゲットグループのインスタンスだけを対象にしようとする構成です。",
+     "ロードバランサーの指定は、デプロイ中のインスタンスをトラフィックから外したり、ブルー/グリーンで切り替えたりしたい場合に使います。",
+     "ターゲットグループを指定しても配置対象はタグの指定で決まり、stg の api なども対象に残ります。「prod かつ api のインスタンスだけに限る」を満たせません。",
+     "正解は配置対象を決めるタグの評価そのものを AND に変えるため、条件に合うインスタンスだけが選ばれます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S277": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "DownloadBundle の Access Denied はインスタンスロール",
+  "q": "ある不動産会社は、AWS CodeDeploy で Amazon EC2 インスタンスにリビジョンを配置しています。リビジョンは Amazon S3 バケットに置いており、新しく起動したインスタンスへのデプロイが DownloadBundle イベントで Access Denied となって失敗しました。CodeDeploy エージェントはインスタンス上で稼働しており、デプロイグループのサービスロールには AWSCodeDeployRole ポリシーが付いています。必要な箇所だけに権限を追加して、リビジョンを取得できるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "デプロイグループのサービスロールに、リビジョンを置いたバケットに対する s3:GetObject と s3:ListBucket の権限を追加します。",
+   "バケットポリシーで codedeploy.amazonaws.com のサービスプリンシパルに、リビジョンのオブジェクトの読み取りを許可します。",
+   "インスタンスで CodeDeploy エージェントを再起動し、エージェントが使う認証情報を最新の状態に読み込み直させます。",
+   "インスタンスプロファイルの IAM ロールに、リビジョンを置いたバケットに対する s3:GetObject と s3:ListBucket の権限を追加します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) DownloadBundle の Access Denied を解消してリビジョンを取得する、(2) 必要な箇所だけに権限を足す、の 2 つです。リビジョンを S3 から取得するのはインスタンス上の CodeDeploy エージェントで、エージェントはインスタンスプロファイルの IAM ロールの認証情報を使います。そのロールにリビジョンのバケットへの読み取り権限を付けることで (1)(2) を満たします。サービスロールは CodeDeploy のサービス自身がインスタンスのタグの参照や Auto Scaling、ロードバランサーの操作に使うロールで、ダウンロードには使われません。バケットポリシーで CodeDeploy のサービスプリンシパルを許可しても、実際に取得するのはインスタンスのロールなので拒否されたままです。エージェントの再起動は、権限が足りない状態を変えません。仮にリビジョンを GitHub に置いている場合は、S3 の権限ではなく接続の設定が必要になります。",
+  "why": {
+   "0": {
+    "why": "サービスロールは CodeDeploy のサービス側の操作に使うもので、エージェントの取得には使われません。",
+    "mark": [
+     "デプロイグループのサービスロールに"
+    ]
+   },
+   "1": {
+    "why": "リビジョンを取得するのはインスタンスのロールなので、サービスプリンシパルを許可しても解消しません。",
+    "mark": [
+     "codedeploy.amazonaws.com のサービスプリンシパルに"
+    ]
+   },
+   "2": {
+    "why": "再起動しても、インスタンスのロールに読み取り権限がない状態は変わりません。",
+    "mark": [
+     "CodeDeploy エージェントを再起動し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/getting-started-create-iam-instance-profile.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/getting-started-create-service-role.html"
+  ],
+  "x": {
+   "axis": "リビジョンを取得するのは、どの認証情報か",
+   "reqs": [
+    "取得できる",
+    "必要箇所だけ"
+   ],
+   "choices": [
+    {
+     "label": "サービスロール",
+     "cells": [
+      "使われない",
+      "別の場所"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "インスタンスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "リビジョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "prof",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "style": "dashed",
+       "label": "拒否"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "取得には使われない"
+      }
+     ],
+     "cross": [
+      "prof>s3"
+     ]
+    },
+    {
+     "label": "バケットポリシー",
+     "cells": [
+      "拒否のまま",
+      "別の主体"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "インスタンスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "リビジョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "prof",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "style": "dashed",
+       "label": "拒否"
+      },
+      {
+       "from": "cd",
+       "to": "s3",
+       "style": "dashed",
+       "label": "許可しても不要"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "取得するのは別の主体"
+      }
+     ],
+     "cross": [
+      "prof>s3"
+     ]
+    },
+    {
+     "label": "エージェント再起動",
+     "cells": [
+      "拒否のまま",
+      "権限は不変"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "インスタンスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "リビジョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "prof",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "style": "dashed",
+       "label": "拒否"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "権限不足は変わらない"
+      }
+     ],
+     "cross": [
+      "prof>s3"
+     ]
+    },
+    {
+     "label": "インスタンスロール",
+     "cells": [
+      "取得できる",
+      "必要箇所だけ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "インスタンスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "リビジョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "ec2",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ec2",
+       "to": "prof",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "style": "solid",
+       "label": "読み取り"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ok",
+       "text": "エージェントが取得"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "DownloadBundle でリビジョンを取りに行くのは、誰でしょうか?",
+    "エージェントはどの IAM ロールの認証情報を使いますか?",
+    "サービスロールは、どんな操作のために CodeDeploy が使うロールですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "デプロイグループのサービスロールに、リビジョンのバケットを読み取る権限を追加する構成です。",
+     "サービスロールは、CodeDeploy がインスタンスのタグを参照したり、Auto Scaling やロードバランサーを操作したりする場合に使います。",
+     "リビジョンを取得するのはインスタンス上のエージェントで、サービスロールの権限は使われません。Access Denied は解消せず、「必要な箇所だけに権限を追加」にも合いません。",
+     "正解はエージェントが使うインスタンスプロファイルのロールに権限を付けるため、DownloadBundle で取得できるようになります。"
+    ],
+    "1": [
+     "バケットポリシーで、CodeDeploy のサービスプリンシパルにリビジョンの読み取りを許可する構成です。",
+     "サービスプリンシパルへの許可は、AWS のサービス自身がバケットを読み書きする場合に使います。",
+     "S3 にアクセスするのはインスタンスのロールの認証情報なので、サービスプリンシパルを許可しても要求は拒否されたままです。「リビジョンを取得できるように」を満たせません。",
+     "正解は実際に取得する主体であるインスタンスのロールに権限を付けるため、要求が許可されます。"
+    ],
+    "2": [
+     "インスタンスで CodeDeploy エージェントを再起動し、認証情報を読み込み直させる構成です。",
+     "エージェントの再起動は、エージェントが停止していたり、インスタンスプロファイルを後から付け替えたりした場合に使います。",
+     "インスタンスのロールに読み取り権限がない限り、何度読み込み直しても Access Denied が返ります。「リビジョンを取得できるように」を満たせません。",
+     "正解はインスタンスのロールに不足している読み取り権限そのものを追加するため、取得が成功します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S278": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "EC2 ブルー/グリーン：元の環境を 1 時間後に終了",
+  "q": "ある予約管理サービスの開発チームは、AWS CodeDeploy で Amazon EC2 Auto Scaling グループを使うブルー/グリーンデプロイを行っています。現在は切り替えが成功すると元の環境のインスタンスがすぐに終了するため、切り替え直後に問題が見つかっても元の環境で調べることができません。切り替え後も元の環境のインスタンスを 1 時間残し、その後は自動で終了させる必要があります。運用担当者が手作業でインスタンスを終了する作業は避けたいと考えています。この要件を満たす設定を選択してください。",
+  "o": [
+   "元の環境のインスタンスに対する処理を KEEP_ALIVE にし、切り替え後も元のインスタンスをデプロイグループの外で稼働させ続けます。",
+   "元の環境のインスタンスに対する処理を TERMINATE にし、terminationWaitTimeInMinutes に 60 を指定します。",
+   "deploymentReadyOption の待機時間を 60 分にし、置き換え先の環境を用意してから 1 時間後にトラフィックを切り替えます。",
+   "デプロイの種類をインプレースに変え、CodeDeployDefault.OneAtATime で 1 台ずつ更新して元の状態を長い時間残します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 切り替え後も元の環境を 1 時間残す、(2) その後は手作業なしで自動終了させる、の 2 つです。EC2 のブルー/グリーンデプロイでは、デプロイが成功した後の元の環境のインスタンスの扱いを terminateBlueInstancesOnDeploymentSuccess で決めます。action を TERMINATE、terminationWaitTimeInMinutes を 60 にすると、トラフィックの切り替え後 60 分待ってから CodeDeploy が終了させるため (1)(2) を満たします。KEEP_ALIVE は元のインスタンスをロードバランサーとデプロイグループから外したまま稼働させ続けるので、終了は手作業になり (2) に反します。deploymentReadyOption は切り替えの前にどれだけ待つかの設定で、切り替え後の元の環境は残りません。インプレースに変えると元の環境という区別がなくなり、各インスタンスが上書きされます。仮に調査が済むまで期限なく残したい条件であれば、KEEP_ALIVE が候補になります。",
+  "why": {
+   "0": {
+    "why": "KEEP_ALIVE は元のインスタンスを稼働させ続けるため、終了が手作業になります。",
+    "mark": [
+     "処理を KEEP_ALIVE にし"
+    ]
+   },
+   "2": {
+    "why": "deploymentReadyOption は切り替え前の待ち時間で、切り替え後の元の環境は残りません。",
+    "mark": [
+     "deploymentReadyOption の待機時間を 60 分にし"
+    ]
+   },
+   "3": {
+    "why": "インプレースでは各インスタンスが上書きされ、元の環境は残りません。",
+    "mark": [
+     "デプロイの種類をインプレースに変え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_BlueInstanceTerminationOption.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-create-blue-green.html"
+  ],
+  "x": {
+   "axis": "切り替え後に元の環境を残し、期限で自動終了できるか",
+   "reqs": [
+    "1 時間残す",
+    "自動で終了"
+   ],
+   "choices": [
+    {
+     "label": "KEEP_ALIVE",
+     "cells": [
+      "残り続ける",
+      "手作業で終了"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "asg",
+       "label": "元の環境"
+      },
+      {
+       "id": "green",
+       "svc": "asg",
+       "label": "置き換え先"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "本番"
+      },
+      {
+       "from": "cd",
+       "to": "blue",
+       "style": "solid",
+       "label": "外して残す"
+      },
+      {
+       "from": "op",
+       "to": "blue",
+       "style": "dashed",
+       "label": "手で終了"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "終了が手作業になる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TERMINATE と 60 分",
+     "cells": [
+      "60 分残す",
+      "自動で終了"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "asg",
+       "label": "元の環境"
+      },
+      {
+       "id": "green",
+       "svc": "asg",
+       "label": "置き換え先"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "本番"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "切替"
+      },
+      {
+       "from": "cd",
+       "to": "blue",
+       "style": "solid",
+       "label": "60 分後に終了"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "blue",
+       "tone": "ok",
+       "text": "1 時間後に自動終了"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "切り替え前の待機",
+     "cells": [
+      "切替前の待ち",
+      "すぐ終了"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "asg",
+       "label": "元の環境"
+      },
+      {
+       "id": "green",
+       "svc": "asg",
+       "label": "置き換え先"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "green",
+       "style": "solid",
+       "label": "60 分待つ"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "その後切替"
+      },
+      {
+       "from": "cd",
+       "to": "blue",
+       "style": "dashed",
+       "label": "すぐ終了"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "blue",
+       "tone": "ng",
+       "text": "切替後に残らない"
+      }
+     ],
+     "cross": [
+      "blue"
+     ]
+    },
+    {
+     "label": "インプレースに変更",
+     "cells": [
+      "元が残らない",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "e1",
+       "svc": "ec2",
+       "label": "更新中の EC2"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "稼働中の EC2"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "e2",
+       "style": "solid",
+       "label": "本番"
+      },
+      {
+       "from": "cd",
+       "to": "e1",
+       "style": "solid",
+       "label": "上書き"
+      },
+      {
+       "from": "cd",
+       "to": "e2",
+       "style": "solid",
+       "label": "順に上書き"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "元の環境がなくなる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "元の環境の扱いを決める設定は、切り替えの前と後のどちらに効きますか?",
+    "KEEP_ALIVE を選ぶと、元のインスタンスは最後にどうなりますか?",
+    "待ち時間の設定が 2 つあるとき、それぞれいつ始まるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "元の環境のインスタンスの処理を KEEP_ALIVE にし、切り替え後も稼働させ続ける構成です。",
+     "KEEP_ALIVE は、調査や比較のために元のインスタンスを期限なく残し、後で判断して扱いたい場合に使います。",
+     "元のインスタンスはデプロイグループから外れて動き続け、CodeDeploy は終了させません。「その後は自動で終了させる」と「手作業でインスタンスを終了する作業は避けたい」に反します。",
+     "正解の TERMINATE と 60 分の待機は、1 時間残した後に CodeDeploy が自動で終了させるため、手作業が要りません。"
+    ],
+    "2": [
+     "deploymentReadyOption の待機時間を 60 分にし、置き換え先を用意してから 1 時間後に切り替える構成です。",
+     "この設定は、置き換え先の環境を確認してから本番の切り替えを始めたい場合に使います。",
+     "待機するのは切り替えの前で、切り替えた後の元の環境の扱いは変わらないため、すぐに終了します。「切り替え後も元の環境のインスタンスを 1 時間残し」を満たせません。",
+     "正解の terminationWaitTimeInMinutes は切り替え後の待ち時間を決めるため、元の環境が 1 時間残ります。"
+    ],
+    "3": [
+     "デプロイの種類をインプレースに変え、OneAtATime で 1 台ずつ更新する構成です。",
+     "インプレースは、新しいインスタンスを用意せず、既存のインスタンス上でアプリケーションを入れ替えたい場合に使います。",
+     "既存のインスタンスが順に上書きされるため、切り替え後に調べられる元の環境は残りません。「元の環境のインスタンスを 1 時間残し」を満たせません。",
+     "正解はブルー/グリーンのまま元の環境の終了を 60 分遅らせるため、切り替え後も元の環境で調査できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S279": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECS ブルー/グリーン：アラーム発報で自動ロールバック",
+  "q": "ある食品宅配サービスは、Amazon ECS のサービスを AWS CodeDeploy のブルー/グリーンデプロイで更新しています。トラフィックは CodeDeployDefault.ECSLinear10PercentEvery3Minutes で段階的に移しています。先日のデプロイでは、移行中に 5xx エラーの割合の Amazon CloudWatch アラームが ALARM 状態になりましたが、移行はそのまま最後まで進みました。今後は移行中にこのアラームが発報したらデプロイを止め、自動で元のタスクセットに戻す必要があります。独自のコードを書かずにこの要件を満たす設定を選択してください。(2 つ選択)",
+  "o": [
+   "デプロイグループのアラーム設定を有効にし、5xx エラーの割合の CloudWatch アラームを監視対象として登録します。",
+   "CloudWatch アラームのアクションに Amazon SNS トピックを設定し、発報時に担当者へ通知してデプロイを止めてもらいます。",
+   "デプロイグループの自動ロールバックを有効にし、ロールバックの条件にデプロイの失敗(DEPLOYMENT_FAILURE)だけを選びます。",
+   "デプロイグループの自動ロールバックを有効にし、ロールバックの条件にアラームによる停止(DEPLOYMENT_STOP_ON_ALARM)を選びます。",
+   "デプロイ設定を CodeDeployDefault.ECSAllAtOnce に変更し、移行にかかる時間を短くしてエラーの影響を受ける時間を減らします。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) 移行中のアラームの発報でデプロイを止める、(2) 止めたら自動で元のタスクセットへ戻す、(3) 独自のコードを書かない、の 3 つです。CodeDeploy はデプロイグループに登録したアラームを移行中に監視し、ALARM になるとデプロイを停止します。これで (1) を満たします。ただし停止しただけでは元に戻らないため、自動ロールバックを有効にして条件に DEPLOYMENT_STOP_ON_ALARM を含めると、本番トラフィックが元のタスクセットへ戻り (2) を満たします。どちらも設定だけなので (3) にも合います。条件が DEPLOYMENT_FAILURE だけでは、アラームによる停止はロールバックの対象になりません。SNS で通知して止めてもらう方法は手作業で、戻す操作も残ります。ECSAllAtOnce は影響を受ける時間が短くなるだけで、全トラフィックが一度に新しい版へ移り、止めることも戻すこともしません。仮に停止だけでよく戻す判断を人がする条件であれば、アラームの登録だけで足ります。",
+  "why": {
+   "1": {
+    "why": "通知を受けた担当者が止める手作業になり、自動で元に戻す要件を満たせません。",
+    "mark": [
+     "担当者へ通知してデプロイを止めてもらいます"
+    ]
+   },
+   "2": {
+    "why": "DEPLOYMENT_FAILURE だけでは、アラームによる停止はロールバックの対象になりません。",
+    "mark": [
+     "デプロイの失敗(DEPLOYMENT_FAILURE)だけを選びます"
+    ]
+   },
+   "4": {
+    "why": "一度に全トラフィックを移すだけで、発報時に止めることも戻すこともしません。",
+    "mark": [
+     "CodeDeployDefault.ECSAllAtOnce に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/monitoring-create-alarms.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html"
+  ],
+  "x": {
+   "axis": "発報を検知して止め、元のタスクへ自動で戻せるか",
+   "reqs": [
+    "発報で停止",
+    "自動で戻す",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "アラームを登録",
+     "cells": [
+      "発報で停止",
+      "単独では戻さない",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cw",
+       "to": "cd",
+       "style": "solid",
+       "label": "発報を検知"
+      },
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "移行を停止"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "移行中"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ok",
+       "text": "発報で移行を止める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SNS で人に通知",
+     "cells": [
+      "人が止める",
+      "戻すのも手作業",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cw",
+       "to": "op",
+       "style": "solid",
+       "label": "通知"
+      },
+      {
+       "from": "op",
+       "to": "cd",
+       "style": "dashed",
+       "label": "手で停止"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "移行が続く"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "止めるのが手作業"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "失敗時だけ戻す",
+     "cells": [
+      "検知しない",
+      "停止は対象外",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cw",
+       "to": "cd",
+       "style": "dashed",
+       "label": "登録なし"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "移行が続く"
+      },
+      {
+       "from": "cd",
+       "to": "blue",
+       "style": "dashed",
+       "label": "戻さない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "停止は戻す条件外"
+      }
+     ],
+     "cross": [
+      "cd>blue"
+     ]
+    },
+    {
+     "label": "停止時に戻す",
+     "cells": [
+      "単独では不可",
+      "元へ自動で戻す",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "停止なら戻す"
+      },
+      {
+       "from": "alb",
+       "to": "blue",
+       "style": "solid",
+       "label": "元へ戻す"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "blue",
+       "tone": "ok",
+       "text": "停止で自動ロールバック"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ECSAllAtOnce",
+     "cells": [
+      "止めない",
+      "戻さない",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "blue",
+       "svc": "ecs",
+       "label": "元のタスク"
+      },
+      {
+       "id": "green",
+       "svc": "ecs",
+       "label": "新しいタスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "alb",
+       "style": "solid",
+       "label": "一度に移行"
+      },
+      {
+       "from": "alb",
+       "to": "green",
+       "style": "solid",
+       "label": "全量"
+      },
+      {
+       "from": "cw",
+       "to": "cd",
+       "style": "dashed",
+       "label": "登録なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "全量が一度に移る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アラームの発報でデプロイを止めるには、アラームをどこに登録しますか?",
+    "アラームで止まったデプロイを戻すには、ロールバックの条件に何が要りますか?",
+    "デプロイの失敗とアラームによる停止は、同じ扱いでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "CloudWatch アラームのアクションで SNS トピックに通知し、担当者が手でデプロイを止める構成です。",
+     "SNS への通知は、アラームの発報を担当者や他のシステムに素早く知らせたい場合に使います。",
+     "デプロイを止めるのも元に戻すのも人の操作になり、気付くまでの間は移行が進みます。「自動で元のタスクセットに戻す」を満たせません。",
+     "正解のアラーム登録と DEPLOYMENT_STOP_ON_ALARM の組み合わせは、CodeDeploy 自身が止めて元のタスクセットへ戻します。"
+    ],
+    "2": [
+     "自動ロールバックを有効にし、条件をデプロイの失敗(DEPLOYMENT_FAILURE)だけにする構成です。",
+     "DEPLOYMENT_FAILURE は、フックの失敗やタスクの起動失敗などでデプロイが失敗したときに戻したい場合に使います。",
+     "アラームによる停止はデプロイの失敗とは別の条件で、この設定ではロールバックされません。アラームの登録もないため、「アラームが発報したらデプロイを止め」も満たせません。",
+     "正解はアラームを登録して停止させ、DEPLOYMENT_STOP_ON_ALARM を条件に含めるため、発報時に元へ戻ります。"
+    ],
+    "4": [
+     "デプロイ設定を ECSAllAtOnce に変え、移行の時間を短くする構成です。",
+     "ECSAllAtOnce は、テストを済ませた新しい版へ全トラフィックを一度に切り替えたい場合に使います。",
+     "全トラフィックが一度に新しいタスクセットへ移るので、不具合があれば全利用者が影響を受けます。発報時に止めることも戻すこともしないため、要件を満たせません。",
+     "正解は段階的な移行を保ったまま、発報で止めて自動で戻すため、影響を一部の利用者に抑えられます。"
+    ]
+   },
+   "alone": {
+    "0": "アラームを登録すると発報時にデプロイは止まりますが、ロールバックの条件がなければ元のタスクセットへ自動では戻りません。DEPLOYMENT_STOP_ON_ALARM の設定が補います。",
+    "3": "ロールバックの条件にアラームによる停止を選んでも、デプロイグループにアラームが登録されていなければ発報を検知できず、停止も起きません。アラームの登録が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "発報の検知と停止",
+     "該当なし",
+     "該当なし",
+     "停止時に戻す",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S280": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Lambda の独自のカナリア：TimeBasedCanary の設定",
+  "q": "ある決済代行会社は、AWS CodeDeploy で AWS Lambda 関数の live エイリアスのトラフィックを新しいバージョンへ移しています。新しいバージョンには、最初にトラフィックの 20% を 15 分間流し、問題がなければ残りの 80% を一度に移す必要があります。15 分後の切り替えは、担当者の操作なしに自動で行われなければなりません。定義済みのデプロイ設定には、この割合と時間の組み合わせがありません。この要件を満たす方法を選択してください。",
+  "o": [
+   "トラフィックルーティングの種類を TimeBasedCanary、canaryPercentage を 20、canaryInterval を 15 にしたカスタムデプロイ設定を作成します。",
+   "トラフィックルーティングの種類を TimeBasedLinear、linearPercentage を 20、linearInterval を 15 にしたカスタムデプロイ設定を作成します。",
+   "定義済みの CodeDeployDefault.LambdaCanary10Percent15Minutes を指定し、最初の 15 分間はトラフィックの 10% を新しいバージョンへ流します。",
+   "update-alias の routing-config で新しいバージョンの重みを 0.2 にし、15 分後に担当者が update-alias で新しいバージョンへ切り替えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 最初の 15 分間は 20% だけを流す、(2) その後は残りの 80% を一度に、自動で移す、の 2 つです。CodeDeploy では、定義済みにない割合と間隔をカスタムデプロイ設定で作れます。Lambda 向けに trafficRoutingConfig の type を TimeBasedCanary とし、canaryPercentage を 20、canaryInterval を 15 分にすると、20% を 15 分間流した後に残りを一度に移すため (1)(2) を満たします。TimeBasedLinear は指定した割合ずつ一定間隔で増やす方式で、20% ずつ 15 分ごとに 5 回に分けて移るため、残りを一度に移す (2) に反します。定義済みの LambdaCanary10Percent15Minutes は最初の割合が 10% で (1) に合いません。エイリアスの重み付けを手で変える方法は、切り替えに担当者の操作が要ります。仮に 15 分ごとに少しずつ増やす要件であれば、TimeBasedLinear が適切です。",
+  "why": {
+   "1": {
+    "why": "TimeBasedLinear は 20% ずつ 15 分ごとに増やすため、残りを一度に移す要件に合いません。",
+    "mark": [
+     "トラフィックルーティングの種類を TimeBasedLinear"
+    ]
+   },
+   "2": {
+    "why": "定義済みの LambdaCanary10Percent15Minutes は最初に流す割合が 10% で、20% の要件に合いません。",
+    "mark": [
+     "CodeDeployDefault.LambdaCanary10Percent15Minutes を指定し"
+    ]
+   },
+   "3": {
+    "why": "重み付けを手で変えると、15 分後の切り替えに担当者の操作が必要になります。",
+    "mark": [
+     "15 分後に担当者が update-alias で新しいバージョンへ切り替えます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations-create.html",
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html"
+  ],
+  "x": {
+   "axis": "20% を 15 分流した後、残りを自動で一度に移せるか",
+   "reqs": [
+    "最初は 20%",
+    "残りを一度に",
+    "自動で切替"
+   ],
+   "choices": [
+    {
+     "label": "TimeBasedCanary",
+     "cells": [
+      "20% を 15 分",
+      "80% を一度に",
+      "自動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "v1",
+       "svc": "lambda",
+       "label": "現在の版"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "20%"
+      },
+      {
+       "from": "al",
+       "to": "v1",
+       "style": "solid",
+       "label": "80%"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "15 分後に全量"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ok",
+       "text": "15 分後に残りを移す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TimeBasedLinear",
+     "cells": [
+      "20% を 15 分",
+      "5 回に分ける",
+      "自動"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "v1",
+       "svc": "lambda",
+       "label": "現在の版"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "20% ずつ"
+      },
+      {
+       "from": "al",
+       "to": "v1",
+       "style": "solid",
+       "label": "残り"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "15 分ごと"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "残りを一度に移さない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "定義済みの 10%",
+     "cells": [
+      "10% を 15 分",
+      "90% を一度に",
+      "自動"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "v1",
+       "svc": "lambda",
+       "label": "現在の版"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "10%"
+      },
+      {
+       "from": "al",
+       "to": "v1",
+       "style": "solid",
+       "label": "90%"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "15 分後に全量"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "最初の割合が違う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "重みを手で変更",
+     "cells": [
+      "20% を流せる",
+      "手で切り替え",
+      "担当者が操作"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "v1",
+       "svc": "lambda",
+       "label": "現在の版"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "20%"
+      },
+      {
+       "from": "al",
+       "to": "v1",
+       "style": "solid",
+       "label": "80%"
+      },
+      {
+       "from": "op",
+       "to": "al",
+       "style": "dashed",
+       "label": "手で切替"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "切り替えが手作業"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "カナリアとリニアでは、移行の段数はどう違いますか?",
+    "定義済みの設定に合う組み合わせがないとき、何を作りますか?",
+    "15 分後の切り替えを人が行う方法は、どの条件に反しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "TimeBasedLinear で linearPercentage を 20、linearInterval を 15 にしたカスタムデプロイ設定を使う構成です。",
+     "TimeBasedLinear は、一定の割合ずつ一定の間隔で新しいバージョンへの流量を増やしたい場合に使います。",
+     "20% ずつ 15 分ごとに増えるため、全量の移行までに 5 段階かかります。「残りの 80% を一度に移す」という要件を満たせません。",
+     "正解の TimeBasedCanary は最初の 20% を 15 分流した後、残りの 80% を 1 回で移すため、段数が要件どおりになります。"
+    ],
+    "2": [
+     "定義済みの LambdaCanary10Percent15Minutes を使い、最初の 15 分間に 10% を流す構成です。",
+     "定義済みのカナリアは、10% を指定の時間流した後に残りを移す形がそのまま要件に合う場合に使います。",
+     "最初に流れる割合が 10% で、「最初にトラフィックの 20% を 15 分間流し」という要件と合いません。定義済みの設定では割合を変えられません。",
+     "正解のカスタムデプロイ設定は canaryPercentage に 20 を指定できるため、割合と時間の両方を要件どおりにできます。"
+    ],
+    "3": [
+     "update-alias の routing-config で新しいバージョンに 0.2 の重みを付け、15 分後に担当者が切り替える構成です。",
+     "エイリアスの重み付けは、CodeDeploy を使わずに一部のトラフィックを別のバージョンへ流して試したい場合に使います。",
+     "20% を流すことはできますが、15 分後の全量の切り替えを担当者が行うため、「担当者の操作なしに自動で行われなければなりません」に反します。",
+     "正解のカスタムデプロイ設定では CodeDeploy が時間を計って残りを移すため、担当者の操作が要りません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S281": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Lambda 向け AppSpec：版の発行と Resources の指定",
+  "q": "あるフィットネスアプリの開発チームは、AWS SAM を使わずに AWS CodeDeploy で AWS Lambda 関数のトラフィック移行を行おうとしています。関数には prod エイリアスがあり、現在はバージョン 7 を指しています。コードを更新した後、prod エイリアスのトラフィックを CodeDeploy のデプロイ設定に従って新しいコードへ段階的に移す必要があります。デプロイの内容は AppSpec ファイルで CodeDeploy に渡します。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "AppSpec ファイルの TargetVersion に $LATEST を指定し、更新した最新のコードへ prod エイリアスのトラフィックを移させます。",
+   "コードの更新後に PublishVersion で新しいバージョンを発行し、移行先として使う変更できないバージョン番号を確定させます。",
+   "update-alias で prod エイリアスの FunctionVersion を新しいバージョンに直接変更し、その後に CodeDeploy のデプロイを作成します。",
+   "AppSpec ファイルに files セクションと ApplicationStart フックを書き、新しいコードを関数へ配置してから起動させます。",
+   "AppSpec ファイルの Resources で Name、Alias に prod、CurrentVersion に 7、TargetVersion に発行したバージョン番号を指定します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) prod エイリアスのトラフィックを新しいコードへ移す、(2) CodeDeploy のデプロイ設定に従って段階的に移す、の 2 つです。Lambda のトラフィック移行は、エイリアスの重み付けを現在のバージョンから新しいバージョンへ変えていく仕組みで、移行先は発行済みのバージョン番号でなければなりません。そこで更新後に PublishVersion で版を確定し、AppSpec の Resources に関数名(Name)、エイリアス(Alias)、CurrentVersion と TargetVersion を書いて CodeDeploy に渡します。2 つがそろって (1)(2) を満たします。$LATEST はエイリアスの重み付けの対象にできず、移行先に使えません。エイリアスを先に直接変えると、その時点で全トラフィックが新しい版へ移り、段階的になりません。files セクションや ApplicationStart は EC2/オンプレミス向けの書き方です。仮に AWS SAM を使うなら、AutoPublishAlias が版の発行とエイリアスの更新を代わりに行います。",
+  "why": {
+   "0": {
+    "why": "$LATEST はエイリアスの重み付けの対象にできず、移行先のバージョンに指定できません。",
+    "mark": [
+     "TargetVersion に $LATEST を指定し"
+    ]
+   },
+   "2": {
+    "why": "エイリアスを直接変えた時点で全トラフィックが新しい版に移り、段階的な移行になりません。",
+    "mark": [
+     "FunctionVersion を新しいバージョンに直接変更し"
+    ]
+   },
+   "3": {
+    "why": "files セクションと ApplicationStart は EC2/オンプレミス向けの AppSpec の書き方です。",
+    "mark": [
+     "files セクションと ApplicationStart フックを書き"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-resources.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html"
+  ],
+  "x": {
+   "axis": "エイリアスを、発行した版へ段階的に移せるか",
+   "reqs": [
+    "新しい版へ移す",
+    "段階的に移す"
+   ],
+   "choices": [
+    {
+     "label": "TargetVersion に $LATEST",
+     "cells": [
+      "指定できない",
+      "移行が始まらない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "spec",
+       "svc": null,
+       "label": "AppSpec"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "vn",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "spec",
+       "style": "solid",
+       "label": "読む"
+      },
+      {
+       "from": "spec",
+       "to": "al",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "al",
+       "to": "vn",
+       "style": "dashed",
+       "label": "$LATEST 不可"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "spec",
+       "tone": "ng",
+       "text": "$LATEST は移行先外"
+      }
+     ],
+     "cross": [
+      "al>vn"
+     ]
+    },
+    {
+     "label": "版を発行",
+     "cells": [
+      "移行先を確定",
+      "単独では移さない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "spec",
+       "svc": null,
+       "label": "AppSpec"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "vn",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vn",
+       "to": "spec",
+       "style": "solid",
+       "label": "版番号を渡す"
+      },
+      {
+       "from": "cd",
+       "to": "spec",
+       "style": "solid",
+       "label": "読む"
+      },
+      {
+       "from": "spec",
+       "to": "al",
+       "style": "solid",
+       "label": "対象"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vn",
+       "tone": "ok",
+       "text": "変更できない版を作る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアスを直接変更",
+     "cells": [
+      "移る",
+      "一度に全量"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "spec",
+       "svc": null,
+       "label": "AppSpec"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "vn",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "al",
+       "to": "vn",
+       "style": "solid",
+       "label": "全量を直接"
+      },
+      {
+       "from": "al",
+       "to": "v7",
+       "style": "dashed",
+       "label": "外れる"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "dashed",
+       "label": "移行の余地なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "一度に全量が移る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EC2 向けの書き方",
+     "cells": [
+      "移らない",
+      "移らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "spec",
+       "svc": null,
+       "label": "AppSpec"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "vn",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "spec",
+       "style": "solid",
+       "label": "読む"
+      },
+      {
+       "from": "spec",
+       "to": "al",
+       "style": "dashed",
+       "label": "形式違い"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "spec",
+       "tone": "ng",
+       "text": "Lambda では使えない"
+      }
+     ],
+     "cross": [
+      "spec>al"
+     ]
+    },
+    {
+     "label": "Resources を指定",
+     "cells": [
+      "単独では版なし",
+      "設定に従い移行"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "spec",
+       "svc": null,
+       "label": "AppSpec"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "vn",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "spec",
+       "style": "solid",
+       "label": "読む"
+      },
+      {
+       "from": "spec",
+       "to": "al",
+       "style": "solid",
+       "label": "対象"
+      },
+      {
+       "from": "al",
+       "to": "v7",
+       "style": "solid",
+       "label": "減らす"
+      },
+      {
+       "from": "al",
+       "to": "vn",
+       "style": "solid",
+       "label": "増やす"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "spec",
+       "tone": "ok",
+       "text": "7 から新しい版へ移す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エイリアスの重み付けで指定できるのは、どんな版でしょうか?",
+    "Lambda 向けの AppSpec の Resources には、何を書きますか?",
+    "エイリアスを先に直接変えると、段階的な移行の余地は残りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AppSpec の TargetVersion に $LATEST を書き、最新のコードへトラフィックを移させようとする構成です。",
+     "$LATEST は、開発中に最新のコードをすぐ呼び出して試したい場合に使う、変更可能な版です。",
+     "エイリアスの重み付けは発行済みのバージョンの間でしか行えず、$LATEST を移行先にできません。「CodeDeploy のデプロイ設定に従って新しいコードへ段階的に移す」が始まりません。",
+     "正解はバージョンを発行してから TargetVersion にその番号を指定するため、エイリアスの重みを段階的に変えられます。"
+    ],
+    "2": [
+     "update-alias で prod エイリアスを新しいバージョンへ直接向け、その後に CodeDeploy のデプロイを作る構成です。",
+     "エイリアスの直接変更は、段階的な移行が不要で、すぐに全トラフィックを新しい版へ切り替えたい場合に使います。",
+     "変更した時点で prod エイリアスの全トラフィックが新しい版へ移るため、後からのデプロイで段階的に移す余地がありません。「段階的に移す」を満たせません。",
+     "正解はエイリアスを触らずに AppSpec で現在と移行先の版を渡すため、CodeDeploy が重みを少しずつ変えます。"
+    ],
+    "3": [
+     "AppSpec に files セクションと ApplicationStart フックを書き、コードを配置して起動させる構成です。",
+     "files と ApplicationStart は、EC2/オンプレミスのインスタンスにファイルを置き、アプリケーションを起動したい場合に使います。",
+     "Lambda 向けの AppSpec は Resources に関数とエイリアスと版を書く形式で、ファイルの配置や起動の概念がありません。「prod エイリアスのトラフィックを移す」ことができません。",
+     "正解は Lambda 向けの Resources に Name、Alias、CurrentVersion、TargetVersion を書くため、エイリアスの移行として扱われます。"
+    ]
+   },
+   "alone": {
+    "1": "バージョンを発行するだけでは、どのエイリアスをどの版からどの版へ移すかが CodeDeploy に伝わりません。Resources の指定が補います。",
+    "4": "TargetVersion に書く版番号は、事前にバージョンを発行していなければ存在しません。PublishVersion による発行が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "移行先の版を作る",
+     "該当なし",
+     "該当なし",
+     "移行の内容を渡す"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S282": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "SAM の段階的デプロイには AutoPublishAlias も必要",
+  "q": "ある学習塾向けサービスの開発チームは、AWS SAM テンプレートで AWS::Serverless::Function を定義し、Amazon API Gateway の API から呼び出しています。現在はデプロイのたびに新しいコードが全リクエストへ一度に反映されています。今後は sam deploy のたびに AWS CodeDeploy で最初の 10% のトラフィックを 5 分間だけ新しいバージョンへ流し、その後に残りを移したいと考えています。CodeDeploy のアプリケーションやデプロイグループを手作業で作ることは避ける必要があります。この要件を満たすテンプレートの変更を選択してください。",
+  "o": [
+   "関数のプロパティに DeploymentPreference だけを追加し、Type に Canary10Percent5Minutes を指定してトラフィック移行を有効にします。",
+   "関数のプロパティに AutoPublishAlias だけを追加し、live エイリアスがデプロイのたびに新しいバージョンを指すようにします。",
+   "関数のプロパティに AutoPublishAlias を追加し、さらに DeploymentPreference の Type に Canary10Percent5Minutes を指定します。",
+   "関数のプロパティに AutoPublishAlias を追加し、さらに DeploymentPreference の Type に Linear10PercentEvery1Minute を指定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 最初の 10% を 5 分間だけ新しいバージョンへ流してから残りを移す、(2) CodeDeploy のリソースを手作業で作らない、の 2 つです。AWS SAM では、AutoPublishAlias でデプロイごとにバージョンを発行してエイリアスを更新し、DeploymentPreference でそのエイリアスの移行方法を指定します。Type を Canary10Percent5Minutes にすると、SAM が CodeDeploy のアプリケーションとデプロイグループを作り、10% を 5 分流した後に残りを移すため (1)(2) を満たします。API のイベントもエイリアス経由の呼び出しになります。DeploymentPreference はエイリアスを前提にした設定なので、AutoPublishAlias がないと移行の対象がありません。AutoPublishAlias だけでは、エイリアスが一度に新しい版へ切り替わります。Linear10PercentEvery1Minute は 1 分ごとに 10% ずつ増やす方式で (1) に合いません。仮に 10 分間かけて少しずつ増やす要件であれば、Linear の種類が候補になります。",
+  "why": {
+   "0": {
+    "why": "DeploymentPreference はエイリアスを前提にした設定で、AutoPublishAlias がないと移行の対象がありません。",
+    "mark": [
+     "DeploymentPreference だけを追加し"
+    ]
+   },
+   "1": {
+    "why": "AutoPublishAlias だけではエイリアスが一度に新しい版へ切り替わり、段階的に移りません。",
+    "mark": [
+     "AutoPublishAlias だけを追加し"
+    ]
+   },
+   "3": {
+    "why": "Linear10PercentEvery1Minute は 1 分ごとに 10% ずつ増やす方式で、要件の移り方と違います。",
+    "mark": [
+     "Type に Linear10PercentEvery1Minute を指定します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html",
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-property-function-deploymentpreference.html"
+  ],
+  "x": {
+   "axis": "SAM で、エイリアスの段階的な移行を自動で組めるか",
+   "reqs": [
+    "10% を 5 分",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "DeploymentPreference のみ",
+     "cells": [
+      "対象がない",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "SAM テンプレート"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sam",
+       "to": "cd",
+       "style": "solid",
+       "label": "作成"
+      },
+      {
+       "from": "api",
+       "to": "al",
+       "style": "dashed",
+       "label": "エイリアスなし"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "dashed",
+       "label": "移行先なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "エイリアスがない"
+      }
+     ],
+     "cross": [
+      "al"
+     ]
+    },
+    {
+     "label": "AutoPublishAlias のみ",
+     "cells": [
+      "一度に全量",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "SAM テンプレート"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sam",
+       "to": "al",
+       "style": "solid",
+       "label": "版を発行"
+      },
+      {
+       "from": "api",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "一度に全量"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "段階的に移らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両方とカナリア",
+     "cells": [
+      "10% を 5 分",
+      "SAM が作成"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "SAM テンプレート"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sam",
+       "to": "cd",
+       "style": "solid",
+       "label": "作成"
+      },
+      {
+       "from": "api",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "10% を 5 分"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "その後全量"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ok",
+       "text": "10% を 5 分流して移行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両方とリニア",
+     "cells": [
+      "1 分ごとに 10%",
+      "SAM が作成"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "SAM テンプレート"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      },
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sam",
+       "to": "cd",
+       "style": "solid",
+       "label": "作成"
+      },
+      {
+       "from": "api",
+       "to": "al",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "毎分 10%"
+      },
+      {
+       "from": "al",
+       "to": "v2",
+       "style": "solid",
+       "label": "10 分で全量"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cd",
+       "tone": "ng",
+       "text": "移り方が要件と違う"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "DeploymentPreference が移行の対象にするのは、関数の何ですか?",
+    "AutoPublishAlias だけを付けたとき、エイリアスはどう切り替わりますか?",
+    "Canary と Linear で、最初の 5 分間の流量はどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数に DeploymentPreference だけを足し、Type を Canary10Percent5Minutes にする構成です。",
+     "DeploymentPreference は、AutoPublishAlias で管理しているエイリアスの移行方法やアラーム、フックを指定したい場合に使います。",
+     "トラフィック移行はエイリアスの重みを変える仕組みなので、AutoPublishAlias がないと移す対象のエイリアスとバージョンがありません。「最初の 10% のトラフィックを 5 分間だけ」流せません。",
+     "正解は AutoPublishAlias でデプロイごとに版とエイリアスを用意したうえで DeploymentPreference を指定するため、移行が成り立ちます。"
+    ],
+    "1": [
+     "関数に AutoPublishAlias だけを足し、live エイリアスがデプロイのたびに新しいバージョンを指すようにする構成です。",
+     "AutoPublishAlias だけを使うのは、版の発行とエイリアスの更新を自動にしつつ、切り替えは一度でよい場合です。",
+     "エイリアスがデプロイと同時に新しい版へ全量で切り替わるため、現状と同じく一度に反映されます。「最初の 10% のトラフィックを 5 分間だけ」を満たせません。",
+     "正解は DeploymentPreference を加えるため、SAM が作る CodeDeploy がエイリアスの重みを 10% から段階的に変えます。"
+    ],
+    "3": [
+     "AutoPublishAlias と DeploymentPreference を使い、Type を Linear10PercentEvery1Minute にする構成です。",
+     "Linear10PercentEvery1Minute は、1 分ごとに 10% ずつ流量を増やし、約 10 分で全量へ移したい場合に使います。",
+     "最初の 1 分後には 20% に増え、その後も 10% ずつ増え続けます。「最初の 10% のトラフィックを 5 分間だけ」流してから残りを移す形になりません。",
+     "正解の Canary10Percent5Minutes は 10% を 5 分間保ってから残りを一度に移すため、要件の移り方と一致します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S283": {
+  "d": 3,
+  "t": "CI/CDによるデプロイ",
+  "tier": "standard",
+  "lv": 2,
+  "c": "PreTraffic フックの関数に結果報告の権限を付ける",
+  "q": "ある航空券検索サービスは、AWS SAM の DeploymentPreference で AWS Lambda 関数を段階的にデプロイしており、Hooks の PreTraffic に検証用の Lambda 関数を指定しています。最近のデプロイは、トラフィックが移り始めないまま約 1 時間後に失敗しました。検証用の関数のログには、検証は成功したものの codedeploy:PutLifecycleEventHookExecutionStatus の呼び出しが AccessDeniedException になったと記録されています。検証の結果を AWS CodeDeploy へ正しく報告できるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "CodeDeploy のサービスロールに、codedeploy:PutLifecycleEventHookExecutionStatus を許可するポリシーを追加します。",
+   "検証用の関数のタイムアウトを最大の 15 分に延ばし、検証の結果を CodeDeploy へ報告するまでの時間に余裕を持たせます。",
+   "Hooks の PreTraffic を PostTraffic に変更し、トラフィックの移行が終わった後で検証と結果の報告を行わせます。",
+   "検証用の関数の実行ロールに、codedeploy:PutLifecycleEventHookExecutionStatus を許可するポリシーを追加します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 検証の結果を CodeDeploy へ報告できるようにする、の 1 つで、原因は報告の API 呼び出しが拒否されていることです。PreTraffic(CodeDeploy の BeforeAllowTraffic)のフック関数は、検証の後に PutLifecycleEventHookExecutionStatus で Succeeded か Failed を報告します。報告がないと CodeDeploy は結果を待ち続け、約 1 時間でフックが失敗します。API を呼ぶのは検証用の関数なので、その実行ロールに codedeploy:PutLifecycleEventHookExecutionStatus を許可すると (1) を満たします。サービスロールは CodeDeploy が関数を呼び出すときなどに使うロールで、関数からの API 呼び出しの権限にはなりません。関数のタイムアウトを延ばしても、権限がない限り拒否は変わりません。PostTraffic へ移すと、検証前に本番のトラフィックが移ってしまいます。仮にログに呼び出し自体がなければ、関数のコードが報告を行っているかを確かめます。",
+  "why": {
+   "0": {
+    "why": "API を呼ぶのは検証用の関数なので、サービスロールに許可しても拒否は解消しません。",
+    "mark": [
+     "CodeDeploy のサービスロールに"
+    ]
+   },
+   "1": {
+    "why": "タイムアウトを延ばしても、権限がない限り報告の呼び出しは拒否されたままです。",
+    "mark": [
+     "関数のタイムアウトを最大の 15 分に延ばし"
+    ]
+   },
+   "2": {
+    "why": "PostTraffic へ移すと、検証の前に本番のトラフィックが新しい版へ移ってしまいます。",
+    "mark": [
+     "PreTraffic を PostTraffic に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_PutLifecycleEventHookExecutionStatus.html",
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html"
+  ],
+  "x": {
+   "axis": "報告の API を呼ぶ主体に、権限が付いているか",
+   "reqs": [
+    "報告が通る",
+    "検証は移行前"
+   ],
+   "choices": [
+    {
+     "label": "サービスロール",
+     "cells": [
+      "拒否のまま",
+      "移行前"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "hk",
+       "svc": "lambda",
+       "label": "検証用の関数"
+      },
+      {
+       "id": "er",
+       "svc": "iam-role",
+       "label": "関数の実行ロール"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "エイリアス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "cd",
+       "to": "hk",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "hk",
+       "to": "er",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "hk",
+       "to": "cd",
+       "style": "dashed",
+       "label": "報告が拒否"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "呼ぶ主体と違う"
+      }
+     ],
+     "cross": [
+      "hk>cd"
+     ]
+    },
+    {
+     "label": "タイムアウト延長",
+     "cells": [
+      "拒否のまま",
+      "移行前"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "hk",
+       "svc": "lambda",
+       "label": "検証用の関数"
+      },
+      {
+       "id": "er",
+       "svc": "iam-role",
+       "label": "関数の実行ロール"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "エイリアス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "hk",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "hk",
+       "to": "er",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "hk",
+       "to": "cd",
+       "style": "dashed",
+       "label": "報告が拒否"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hk",
+       "tone": "ng",
+       "text": "権限不足は変わらない"
+      }
+     ],
+     "cross": [
+      "hk>cd"
+     ]
+    },
+    {
+     "label": "PostTraffic へ移す",
+     "cells": [
+      "報告は拒否",
+      "移行後になる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "hk",
+       "svc": "lambda",
+       "label": "検証用の関数"
+      },
+      {
+       "id": "er",
+       "svc": "iam-role",
+       "label": "関数の実行ロール"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "エイリアス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "先に全量移行"
+      },
+      {
+       "from": "cd",
+       "to": "hk",
+       "style": "solid",
+       "label": "後で呼び出し"
+      },
+      {
+       "from": "hk",
+       "to": "cd",
+       "style": "dashed",
+       "label": "報告が拒否"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "検証前に本番へ移る"
+      }
+     ],
+     "cross": [
+      "hk>cd"
+     ]
+    },
+    {
+     "label": "関数の実行ロール",
+     "cells": [
+      "報告が通る",
+      "移行前"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cd",
+       "svc": "codedeploy",
+       "label": "CodeDeploy"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "hk",
+       "svc": "lambda",
+       "label": "検証用の関数"
+      },
+      {
+       "id": "er",
+       "svc": "iam-role",
+       "label": "関数の実行ロール"
+      },
+      {
+       "id": "al",
+       "svc": "lambda",
+       "label": "エイリアス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cd",
+       "to": "hk",
+       "style": "solid",
+       "label": "呼び出し"
+      },
+      {
+       "from": "hk",
+       "to": "er",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "hk",
+       "to": "cd",
+       "style": "solid",
+       "label": "結果を報告"
+      },
+      {
+       "from": "cd",
+       "to": "al",
+       "style": "solid",
+       "label": "成功後に移行"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "er",
+       "tone": "ok",
+       "text": "報告の権限を付与"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "PutLifecycleEventHookExecutionStatus を呼ぶのは、どのリソースですか?",
+    "API 呼び出しの権限は、呼び出す側のどのロールで決まりますか?",
+    "報告がないとき、フックはいつどうなるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CodeDeploy のサービスロールに PutLifecycleEventHookExecutionStatus を許可するポリシーを足す構成です。",
+     "サービスロールは、CodeDeploy がフックの関数を呼び出したり、エイリアスを更新したりする場合に使うロールです。",
+     "報告の API を呼んでいるのは検証用の関数で、その権限は関数の実行ロールで決まります。サービスロールに足しても AccessDeniedException は続き、「検証の結果を正しく報告」できません。",
+     "正解は API を呼ぶ主体である検証用の関数の実行ロールに許可を付けるため、報告が受け付けられます。"
+    ],
+    "1": [
+     "検証用の関数のタイムアウトを 15 分に延ばし、報告までの時間に余裕を持たせる構成です。",
+     "タイムアウトの延長は、検証の処理そのものが時間内に終わらずに関数が途中で止まる場合に使います。",
+     "ログでは検証は成功しており、失敗しているのは権限のない API 呼び出しです。時間を延ばしても拒否は変わらず、「検証の結果を正しく報告」できません。",
+     "正解は報告の呼び出しに必要な権限を実行ロールに付けるため、関数の実行時間を変えずに報告が通ります。"
+    ],
+    "2": [
+     "Hooks を PreTraffic から PostTraffic に移し、移行後に検証と報告を行わせる構成です。",
+     "PostTraffic は、全トラフィックの移行が終わった後に統合テストなどを実行したい場合に使います。",
+     "検証の前に本番のトラフィックが新しい版へ移るうえ、報告の権限不足も残るため PostTraffic のフックも同じように失敗します。要件の報告は実現できません。",
+     "正解は PreTraffic のまま実行ロールに権限を付けるため、移行の前に検証し、その結果を報告できます。"
+    ]
+   }
+  }
+ }
+}

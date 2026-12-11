@@ -1,0 +1,3307 @@
+{
+ "DVA-C03-S001": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "非同期呼び出しの失敗時送信先(OnFailure)",
+  "q": "ある保険会社は、Amazon S3 バケットに申込書の PDF が置かれると AWS Lambda 関数が非同期で呼び出され、内容を読み取って審査システムに登録する仕組みを運用しています。まれに関数がエラーで終了し、既定の再試行でも成功しなかったイベントが失われています。調査のため、失敗したイベントの本文に加えて、実行された関数のバージョンと試行回数も Amazon SQS キューに残す必要があります。関数のコードは変更しない方針です。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "関数に DeadLetterConfig を設定して SQS キューをデッドレターキューに指定し、再試行が尽きたイベントを送ります。",
+   "関数の非同期呼び出し設定で DestinationConfig の OnSuccess に SQS キューを指定し、処理の結果を送ります。",
+   "関数の非同期呼び出し設定で DestinationConfig の OnFailure に SQS キューを指定し、失敗したイベントを送ります。",
+   "イベントソースマッピングを作成して DestinationConfig の OnFailure に SQS キューを指定し、失敗分を送ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 再試行でも失敗したイベントを SQS キューに残す、(2) 実行されたバージョンと試行回数も記録する、(3) コードを変更しない、の 3 つです。非同期呼び出しの送信先(destinations)で OnFailure に SQS キューを指定すると、Lambda は再試行が尽きたイベントを、元のリクエスト本文、関数の応答、実行されたバージョン、おおよその試行回数を含む呼び出しレコードとして送ります。設定だけで済むため (3) も満たします。デッドレターキューに届くのはイベント本文とエラー情報の属性だけで、バージョンや試行回数が残らず (2) を満たしません。OnSuccess は成功時の送り先で、失敗したイベントは届きません。イベントソースマッピングは SQS や Kinesis などをポーリングする場合の仕組みで、S3 の通知には使えません。仮に記録するのがイベント本文だけでよいなら、デッドレターキューでも要件を満たせます。",
+  "why": {
+   "0": {
+    "why": "デッドレターキューにはイベント本文は届きますが、実行されたバージョンや試行回数は記録されません。",
+    "mark": [
+     "DeadLetterConfig を設定して"
+    ]
+   },
+   "1": {
+    "why": "OnSuccess は成功した呼び出しの結果を送る設定で、失敗したイベントは送られません。",
+    "mark": [
+     "OnSuccess に SQS キューを指定し"
+    ]
+   },
+   "3": {
+    "why": "S3 からの通知は非同期呼び出しで、イベントソースマッピングはポーリング型のソースにしか使えません。",
+    "mark": [
+     "イベントソースマッピングを作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html"
+  ],
+  "x": {
+   "axis": "失敗したイベントを版と試行回数付きで残せるか",
+   "reqs": [
+    "失敗の退避",
+    "版と試行回数",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "デッドレターキュー",
+     "cells": [
+      "再試行後に退避",
+      "記録されない",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "申込書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "読取関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "style": "solid",
+       "label": "本文のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "版と回数が残らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OnSuccess 送信先",
+     "cells": [
+      "失敗は届かない",
+      "成功時のみ",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "申込書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "読取関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "style": "dashed",
+       "label": "成功時のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "失敗は送られない"
+      }
+     ],
+     "cross": [
+      "fn>q"
+     ]
+    },
+    {
+     "label": "OnFailure 送信先",
+     "cells": [
+      "再試行後に送信",
+      "レコードに含む",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "申込書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "読取関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "style": "solid",
+       "label": "呼出レコード"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ok",
+       "text": "版と試行回数を記録"
+      },
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "再試行後に送信"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ESM の OnFailure",
+     "cells": [
+      "送られない",
+      "記録されない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "申込書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "読取関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      },
+      {
+       "id": "esm",
+       "svc": null,
+       "label": "マッピング"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "style": "dashed",
+       "label": "対象外"
+      },
+      {
+       "from": "esm",
+       "to": "q",
+       "style": "dashed",
+       "label": "届かない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "esm",
+       "tone": "ng",
+       "text": "S3 の通知に使えない"
+      }
+     ],
+     "cross": [
+      "esm"
+     ]
+    }
+   ],
+   "review": [
+    "S3 からの呼び出しは同期・非同期・ポーリングのどれですか?",
+    "デッドレターキューに届く情報には何が含まれますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の DeadLetterConfig に SQS キューを指定し、再試行が尽きた非同期イベントをデッドレターキューに送る構成です。",
+     "デッドレターキューは、失敗したイベントの本文を後から再処理できるように残したい場合に使います。",
+     "要件の「実行された関数のバージョンと試行回数も」残すことができません。デッドレターキューに届くのはイベント本文とエラーの属性だけです。",
+     "正解の OnFailure 送信先は、本文・応答・実行されたバージョン・試行回数を含む呼び出しレコードを送るため、調査に必要な情報がそろいます。"
+    ],
+    "1": [
+     "非同期呼び出しの送信先のうち OnSuccess に SQS キューを指定し、成功した呼び出しの結果を送る構成です。",
+     "OnSuccess は、処理が成功したことを後続の処理に伝えたい場合に使います。",
+     "要件は「既定の再試行でも成功しなかったイベント」を残すことで、OnSuccess には失敗したイベントが送られないため要件を満たしません。",
+     "正解は同じ送信先の設定で OnFailure を指定するため、再試行が尽きたイベントだけが呼び出しレコードとしてキューに届きます。"
+    ],
+    "3": [
+     "イベントソースマッピングを作成し、その DestinationConfig の OnFailure に SQS キューを指定する構成です。",
+     "イベントソースマッピングは、Kinesis や DynamoDB Streams などを Lambda がポーリングして読む場合に使います。",
+     "本問は「S3 バケットに申込書の PDF が置かれると」非同期で呼び出される構成で、S3 の通知はイベントソースマッピングを経由しないため、この設定は効きません。",
+     "正解は関数の非同期呼び出し設定に OnFailure を指定するため、S3 から非同期で届いたイベントの失敗をそのまま記録できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S002": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "非同期呼び出しの成功時送信先で後続に通知",
+  "q": "ある不動産会社は、物件写真が Amazon S3 にアップロードされると AWS Lambda 関数が非同期で呼び出され、サムネイルを作る仕組みを運用しています。新たに、サムネイルの作成が成功した物件だけを掲載サービスへ知らせる必要が生じました。掲載サービスは Amazon EventBridge のイベントバスのルールでイベントを受け取る設計になっています。関数のコードには手を加えず、設定の変更だけで実現したいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "関数の非同期呼び出し設定で DestinationConfig の OnSuccess にイベントバスを指定し、成功した結果を送ります。",
+   "関数のコードに PutEvents の呼び出しを追加し、サムネイルの作成が終わった時点でイベントバスへ送信します。",
+   "関数の非同期呼び出し設定で DestinationConfig の OnFailure にイベントバスを指定し、処理の結果を送ります。",
+   "関数の DeadLetterConfig に Amazon SNS トピックを指定し、掲載サービスへ処理の結果を通知します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) サムネイルの作成が成功した物件だけを通知する、(2) EventBridge のイベントバスで受け取れる形にする、(3) コードを変更しない、の 3 つです。非同期呼び出しの送信先は成功時(OnSuccess)と失敗時(OnFailure)に分けて指定でき、送信先には EventBridge のイベントバスも選べます。OnSuccess にイベントバスを指定すると、成功した呼び出しの結果が設定だけでイベントとして送られ、掲載サービスのルールで受け取れます。PutEvents をコードに足す方法は動きますが (3) に反します。OnFailure とデッドレターキューはどちらも失敗時の仕組みで、成功した物件が通知されず (1) を満たしません。仮に関数が同期呼び出しで使われているなら送信先は働かないため、コード側で通知を送る方法を検討することになります。",
+  "why": {
+   "1": {
+    "why": "コードの変更が必要になり、関数のコードには手を加えないという制約に反します。",
+    "mark": [
+     "関数のコードに PutEvents の呼び出しを追加し"
+    ]
+   },
+   "2": {
+    "why": "OnFailure は失敗した呼び出しだけを送る設定で、成功した物件は通知されません。",
+    "mark": [
+     "OnFailure にイベントバスを指定し"
+    ]
+   },
+   "3": {
+    "why": "デッドレターキューには失敗したイベントしか送られず、成功した結果は届きません。",
+    "mark": [
+     "DeadLetterConfig に Amazon SNS トピックを指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html"
+  ],
+  "x": {
+   "axis": "成功した呼び出しだけを設定だけで後続へ渡せるか",
+   "reqs": [
+    "成功時に通知",
+    "イベントバス",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "OnSuccess 送信先",
+     "cells": [
+      "成功時に送信",
+      "直接指定できる",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "写真バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "掲載サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "bus",
+       "style": "solid",
+       "label": "成功時"
+      },
+      {
+       "from": "bus",
+       "to": "app",
+       "style": "solid",
+       "label": "ルール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "設定だけで送信"
+      },
+      {
+       "at": "bus",
+       "tone": "ok",
+       "text": "ルールで受信"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "コードで PutEvents",
+     "cells": [
+      "成功時に送信",
+      "直接送信",
+      "改修が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "写真バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "掲載サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "bus",
+       "style": "solid",
+       "label": "PutEvents"
+      },
+      {
+       "from": "bus",
+       "to": "app",
+       "style": "solid",
+       "label": "ルール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コードの改修が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OnFailure 送信先",
+     "cells": [
+      "失敗時のみ",
+      "直接指定できる",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "写真バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "掲載サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "bus",
+       "style": "dashed",
+       "label": "失敗時のみ"
+      },
+      {
+       "from": "bus",
+       "to": "app",
+       "style": "solid",
+       "label": "ルール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "成功は通知されない"
+      }
+     ],
+     "cross": [
+      "fn>bus"
+     ]
+    },
+    {
+     "label": "DLQ に SNS",
+     "cells": [
+      "失敗時のみ",
+      "バスを通らない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "写真バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "掲載サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "style": "dashed",
+       "label": "失敗のみ"
+      },
+      {
+       "from": "sns",
+       "to": "app",
+       "style": "solid",
+       "label": "通知"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ng",
+       "text": "成功した結果は届かない"
+      }
+     ],
+     "cross": [
+      "fn>sns"
+     ]
+    }
+   ],
+   "review": [
+    "送信先の成功時と失敗時は、それぞれ何を送りますか?",
+    "コードを変えずに後続へ知らせる手段は、関数のどの設定にありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "関数のコードに EventBridge の PutEvents 呼び出しを書き足し、処理の終わりにイベントを送る構成です。",
+     "コードからのイベント送信は、送る内容や時点を細かく制御したい場合に使います。",
+     "通知自体は実現できますが、要件の「関数のコードには手を加えず、設定の変更だけで」に反します。改修・テスト・再デプロイが必要です。",
+     "正解は非同期呼び出し設定の OnSuccess にイベントバスを指定するだけで、コードを変えずに成功した結果をイベントとして送れます。"
+    ],
+    "2": [
+     "非同期呼び出しの送信先の OnFailure にイベントバスを指定し、失敗した呼び出しのレコードを送る構成です。",
+     "OnFailure は、再試行しても失敗したイベントを調査や再処理のために退避したい場合に使います。",
+     "要件は「サムネイルの作成が成功した物件だけを」知らせることで、OnFailure には成功した呼び出しが送られず掲載サービスへ通知が届きません。",
+     "正解は OnSuccess を指定するため、成功した呼び出しの結果だけがイベントバスに届き、ルールで掲載サービスへ渡されます。"
+    ],
+    "3": [
+     "関数のデッドレターキューとして Amazon SNS トピックを指定し、失敗したイベントを通知する構成です。",
+     "デッドレターキューは、再試行が尽きた非同期イベントの本文を退避したい場合に使います。",
+     "デッドレターキューには失敗したイベントしか送られないため「成功した物件だけ」の通知はできず、EventBridge のイベントバスも経由しません。",
+     "正解は OnSuccess の送信先にイベントバスを直接指定するため、成功した結果が掲載サービスのルールで受け取れる形で届きます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S003": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "イベントの最大経過時間と失敗時送信先",
+  "q": "ある証券会社は、株価の急変を検知すると Amazon EventBridge のルールから AWS Lambda 関数を非同期で呼び出し、利用者へ通知を送っています。市場が荒れる時間帯は関数がスロットリングされ、数十分前のイベントが遅れて処理されて古い通知が届いています。発生から 5 分を超えたイベントは処理せずに捨て、捨てたイベントは後から確認できるように Amazon SQS キューに残す必要があります。これらの要件を満たす設定を選択してください。(2 つ選択)",
+  "o": [
+   "関数のタイムアウトを 300 秒に設定し、5 分を超えて実行された呼び出しが打ち切られるようにします。",
+   "関数の非同期呼び出し設定で MaximumEventAgeInSeconds を 300 に設定し、古いイベントを破棄します。",
+   "関数の非同期呼び出し設定で MaximumRetryAttempts を 0 に設定し、失敗した呼び出しを再試行しません。",
+   "関数の非同期呼び出し設定で DestinationConfig の OnFailure に SQS キューを指定し、破棄分を送ります。",
+   "SQS キューの MessageRetentionPeriod を 300 秒に設定し、5 分を超えたイベントがキューから消えるようにします。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) 発生から 5 分を超えたイベントを処理せずに捨てる、(2) 捨てたイベントを SQS キューに残す、の 2 つです。EventBridge からの呼び出しは非同期で、スロットリングされたイベントは Lambda の内部キューで待たされ、既定では最大 6 時間まで再試行されます。MaximumEventAgeInSeconds を 300 にすると、それより古いイベントは関数に渡されずに破棄され (1) を満たします。破棄されたイベントは OnFailure の送信先に送られるため、SQS キューを指定すれば (2) を満たします。2 つは役割が異なり、片方だけでは足りません。タイムアウトは実行時間の上限で待ち時間を見ず、再試行回数 0 は関数エラー時の再試行を止めるだけでスロットリング中の待機には効きません。仮に記録が不要なら、最大経過時間の設定だけで足ります。",
+  "why": {
+   "0": {
+    "why": "タイムアウトは 1 回の実行時間の上限で、待たされていたイベントの経過時間は判定しません。",
+    "mark": [
+     "タイムアウトを 300 秒に設定し"
+    ]
+   },
+   "2": {
+    "why": "再試行回数は関数エラー時の設定で、スロットリングで待っている古いイベントは処理されます。",
+    "mark": [
+     "MaximumRetryAttempts を 0 に設定し"
+    ]
+   },
+   "4": {
+    "why": "関数は SQS キューからイベントを受け取っていないため、保持期間を変えても古いイベントの処理は止まりません。",
+    "mark": [
+     "MessageRetentionPeriod を 300 秒に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html"
+  ],
+  "x": {
+   "axis": "待たされた古いイベントを捨てて記録できるか",
+   "reqs": [
+    "5分超を破棄",
+    "破棄分を記録"
+   ],
+   "choices": [
+    {
+     "label": "タイムアウト 300 秒",
+     "cells": [
+      "待ち時間を見ない",
+      "記録されない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "株価ルール"
+      },
+      {
+       "id": "iq",
+       "svc": null,
+       "label": "内部キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "通知関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "破棄記録キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "iq",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "iq",
+       "to": "fn",
+       "style": "solid",
+       "label": "古くても実行"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "待ち時間は判定しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大経過時間 300 秒",
+     "cells": [
+      "300 秒で破棄",
+      "単独では残らない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "株価ルール"
+      },
+      {
+       "id": "iq",
+       "svc": null,
+       "label": "内部キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "通知関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "破棄記録キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "iq",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "iq",
+       "to": "fn",
+       "style": "solid",
+       "label": "5 分以内のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iq",
+       "tone": "ok",
+       "text": "5 分超を破棄"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "再試行回数 0",
+     "cells": [
+      "待機分は処理",
+      "記録されない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "株価ルール"
+      },
+      {
+       "id": "iq",
+       "svc": null,
+       "label": "内部キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "通知関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "破棄記録キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "iq",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "iq",
+       "to": "fn",
+       "style": "solid",
+       "label": "古くても実行"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iq",
+       "tone": "ng",
+       "text": "待機中は破棄しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OnFailure 送信先",
+     "cells": [
+      "単独では捨てない",
+      "破棄分を送信"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "株価ルール"
+      },
+      {
+       "id": "iq",
+       "svc": null,
+       "label": "内部キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "通知関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "破棄記録キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "iq",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "iq",
+       "to": "fn",
+       "style": "solid",
+       "label": "実行"
+      },
+      {
+       "from": "iq",
+       "to": "q",
+       "style": "solid",
+       "label": "破棄分"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ok",
+       "text": "破棄したイベントを保存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "キューの保持期間",
+     "cells": [
+      "関数側に効かない",
+      "残らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "株価ルール"
+      },
+      {
+       "id": "iq",
+       "svc": null,
+       "label": "内部キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "通知関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "破棄記録キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "iq",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "iq",
+       "to": "fn",
+       "style": "solid",
+       "label": "古くても実行"
+      },
+      {
+       "from": "q",
+       "to": "fn",
+       "style": "dashed",
+       "label": "受信しない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "呼び出しの経路の外"
+      }
+     ],
+     "cross": [
+      "q>fn"
+     ]
+    }
+   ],
+   "review": [
+    "スロットリング中のイベントはどこで待ち、いつまで再試行されますか?",
+    "古さで捨てる設定と、捨てた分を受け取る設定は同じものですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数のタイムアウトを 300 秒にし、1 回の実行が 5 分を超えた時点で打ち切る構成です。",
+     "タイムアウトは、処理が止まらない関数の実行時間に上限をかけたい場合に使います。",
+     "要件の「発生から 5 分を超えたイベント」は内部キューで待った時間を含みます。タイムアウトは実行が始まってからの時間しか見ないため、古いイベントも処理されます。",
+     "正解は MaximumEventAgeInSeconds で待ち時間を含む経過時間を判定して破棄し、OnFailure の送信先で破棄分を SQS キューに残します。"
+    ],
+    "2": [
+     "非同期呼び出しの再試行回数を 0 にし、関数がエラーを返したときに再試行しない構成です。",
+     "再試行回数の設定は、二重実行を避けたい処理で関数エラー時の再実行を止めたい場合に使います。",
+     "スロットリングで待っているイベントは最大経過時間まで保持されるため、要件の「5 分を超えたイベントは処理せずに捨て」を満たせず、記録も残りません。",
+     "正解は最大経過時間を 300 秒にして古いイベントを捨て、OnFailure の送信先でその内容を SQS キューに残します。"
+    ],
+    "4": [
+     "記録用の SQS キューの MessageRetentionPeriod を 300 秒にし、5 分を超えたメッセージを消す構成です。",
+     "メッセージ保持期間は、キューに置かれたメッセージをどれだけ残すかを決めたい場合に使います。",
+     "関数は EventBridge から非同期で呼ばれ SQS キューを経由しないため、古いイベントは処理されます。要件の「捨てたイベントは後から確認できるように」も満たせません。",
+     "正解は Lambda の非同期呼び出し設定で経過時間を判定して破棄し、破棄したイベントを OnFailure の送信先として SQS キューに送ります。"
+    ]
+   },
+   "alone": {
+    "1": "最大経過時間の設定だけでは古いイベントは捨てられますが、記録が残りません。OnFailure の送信先で SQS キューに残す必要があります。",
+    "3": "OnFailure の送信先だけでは、既定の最大 6 時間まで古いイベントが処理され続けます。MaximumEventAgeInSeconds で 5 分に縮める必要があります。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "古い分の破棄",
+     "該当なし",
+     "破棄分の記録",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S004": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "非同期呼び出しの再試行回数を 0 にする",
+  "q": "ある旅行会社は、予約が確定すると Amazon SNS トピックから AWS Lambda 関数が非同期で呼び出され、外部のメール配信 API で確認メールを送る仕組みを運用しています。メール配信 API は応答に時間がかかることがあり、関数がエラーで終了すると Lambda の再試行で同じメールが 2 通、3 通と届いています。メール配信 API は重複の検出に対応していません。関数がエラーを返したときに Lambda による自動の再試行を行わないようにする必要があります。この要件を満たす設定を選択してください。",
+  "o": [
+   "関数の予約同時実行数を 1 に設定し、同じ時刻に 2 つ以上の呼び出しが実行されないようにします。",
+   "関数の非同期呼び出し設定で MaximumRetryAttempts を 0 に設定し、エラー時に再試行しないようにします。",
+   "関数のタイムアウトを短くして、メール配信 API の応答を待たずに呼び出しが早く終了するようにします。",
+   "SNS トピックのサブスクリプションに配信の再試行ポリシーを設定し、Lambda への配信を 1 回に制限します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、関数がエラーを返したときに Lambda による自動の再試行を止めることです。非同期呼び出しでは、関数がエラーを返すと Lambda が既定で最大 2 回再試行します。MaximumRetryAttempts は 0〜2 の範囲で指定でき、0 にするとエラー時の再試行が行われなくなり、同じメールが再送される原因を取り除けます。予約同時実行数を 1 にしても同時に動く数が減るだけで、エラー後の再試行は残ります。タイムアウトを短くすると応答を待たずに打ち切られる呼び出しが増え、それもエラーとして再試行の対象になります。SNS 側の配信の設定は SNS から Lambda への受け渡しを扱うもので、関数のエラーに対する Lambda の再試行は変えられません。仮に再試行を止めた後も失敗したイベントを残したいなら、OnFailure の送信先を併せて設定します。",
+  "why": {
+   "0": {
+    "why": "予約同時実行数は同時に動く数の上限で、エラー後の再試行は止まりません。",
+    "mark": [
+     "予約同時実行数を 1 に設定し"
+    ]
+   },
+   "2": {
+    "why": "タイムアウトで打ち切られた呼び出しもエラーとして再試行されるため、重複は止まりません。",
+    "mark": [
+     "タイムアウトを短くして"
+    ]
+   },
+   "3": {
+    "why": "SNS の配信の設定は Lambda への受け渡しに関するもので、関数のエラーによる Lambda の再試行は制御できません。",
+    "mark": [
+     "配信の再試行ポリシーを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html"
+  ],
+  "x": {
+   "axis": "関数エラー時の Lambda の再試行を止められるか",
+   "reqs": [
+    "再試行の停止",
+    "重複メール防止"
+   ],
+   "choices": [
+    {
+     "label": "予約同時実行数 1",
+     "cells": [
+      "再試行は残る",
+      "重複は続く"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "予約トピック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "メール関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配信 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sns",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "style": "solid",
+       "label": "送信"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "再試行は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "再試行回数 0",
+     "cells": [
+      "0 回に設定",
+      "再送されない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "予約トピック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "メール関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配信 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sns",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "style": "solid",
+       "label": "送信"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "エラー時も再試行なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タイムアウト短縮",
+     "cells": [
+      "再試行は残る",
+      "打ち切りが増える"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "予約トピック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "メール関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配信 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sns",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "style": "solid",
+       "label": "送信"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "応答前に打ち切り"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SNS の配信ポリシー",
+     "cells": [
+      "関数側に効かない",
+      "重複は続く"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "予約トピック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "メール関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配信 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sns",
+       "to": "fn",
+       "style": "solid",
+       "label": "非同期呼出"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "style": "solid",
+       "label": "送信"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ng",
+       "text": "Lambda の再試行は別"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "非同期呼び出しで関数がエラーを返すと、既定で何回再試行されますか?",
+    "同時に動く数と再試行の回数は、同じ設定で決まりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の予約同時実行数を 1 にし、同じ時刻に実行される呼び出しを 1 つに絞る構成です。",
+     "予約同時実行数は、関数の同時実行の枠を確保したり、下流を守るために上限をかけたい場合に使います。",
+     "同時に動く数が 1 になってもエラー後の再試行は行われるため、要件の「Lambda による自動の再試行を行わないように」を満たさず重複メールが続きます。",
+     "正解は MaximumRetryAttempts を 0 にするため、関数がエラーを返してもそのイベントは再び実行されません。"
+    ],
+    "2": [
+     "関数のタイムアウトを短くし、メール配信 API の応答を待たずに呼び出しを終わらせる構成です。",
+     "タイムアウトの調整は、応答しない処理で関数が長く止まらないように上限をかけたい場合に使います。",
+     "タイムアウトで打ち切られた呼び出しもエラーとして扱われ再試行されます。送信済みでも打ち切られる呼び出しが増え、要件の「自動の再試行を行わない」から遠ざかります。",
+     "正解は再試行の回数そのものを 0 にするため、タイムアウトを含むエラーで終わってもメールが再送されません。"
+    ],
+    "3": [
+     "SNS のサブスクリプションに配信の再試行の設定を加え、Lambda へのイベントの受け渡しを 1 回に制限しようとする構成です。",
+     "SNS の配信の設定は、主に HTTP/S のエンドポイントへの配信が失敗したときの再試行を調整したい場合に使います。",
+     "SNS が Lambda にイベントを渡した後の再試行は Lambda 側が行うため、要件の「関数がエラーを返したときに Lambda による自動の再試行を行わない」は SNS の設定では満たせません。",
+     "正解は Lambda の非同期呼び出し設定で MaximumRetryAttempts を 0 にし、再試行を行う側の設定を直接変えます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S005": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ランタイム変更時に直す Runtime と Handler",
+  "q": "ある物流会社は、配送状況を返す AWS Lambda 関数を Node.js で運用してきましたが、社内の方針で同じ処理を Python に書き直しました。新しいコードは lambda_function.py というファイルの lambda_handler 関数を入口とし、.zip ファイルにまとめてあります。関数名や Amazon API Gateway の統合を変えずに使い続けるため、既存の関数のコードだけを差し替えたところ、呼び出しがすべてエラーになりました。既存の関数のまま新しいコードを動かすために変更する設定を選択してください。(2 つ選択)",
+  "o": [
+   "関数の Runtime を Node.js の識別子から python3.12 に変更し、Python のランタイムで実行されるようにします。",
+   "関数の Architectures を x86_64 から arm64 に変更し、新しいコードを別の命令セットで実行できるようにします。",
+   "Python の実行環境一式を含むレイヤーを関数に追加し、Node.js のランタイムのまま Python を呼べるようにします。",
+   "関数の PackageType を Zip から Image に変更し、既存の .zip ファイルをコンテナイメージとして読み込みます。",
+   "関数の Handler を lambda_function.lambda_handler に変更し、新しいコードの入口が呼び出されるようにします。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "要件は、(1) 既存の関数を使い続ける、(2) Python で書き直したコードを lambda_function.py の lambda_handler から実行する、の 2 つです。Lambda は Runtime で決まる言語の実行環境を起動し、Handler に書かれた「ファイル名.関数名」の入口を呼び出します。コードだけを差し替えると Node.js のランタイムが以前のハンドラーを探して失敗するため、Runtime を python3.12 に、Handler を lambda_function.lambda_handler に変える必要があります。どちらか一方では実行できません。Architectures は命令セットの違いで言語は変わりません。Runtime を変えずにレイヤーで Python を持ち込んでもハンドラーは呼ばれず、PackageType は作成後に変更できません。仮にファイル名と関数名を以前のハンドラーの値と同じ名前にそろえていれば、Handler の変更は不要で Runtime の変更だけで済みます。",
+  "why": {
+   "1": {
+    "why": "命令セットを変えても言語のランタイムは Node.js のままで、Python のコードは実行できません。",
+    "mark": [
+     "Architectures を x86_64 から arm64 に変更し"
+    ]
+   },
+   "2": {
+    "why": "レイヤーにはライブラリなどを置けますが、Runtime が Node.js のままでは Python のハンドラーは呼ばれません。",
+    "mark": [
+     "Node.js のランタイムのまま Python を呼べるようにします"
+    ]
+   },
+   "3": {
+    "why": "パッケージ形式は関数の作成後に変更できず、.zip ファイルをコンテナイメージとして扱うこともできません。",
+    "mark": [
+     "PackageType を Zip から Image に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html"
+  ],
+  "x": {
+   "axis": "言語を変えたコードで直す 2 つの設定はどれか",
+   "reqs": [
+    "Python で実行",
+    "入口を呼ぶ",
+    "既存関数のまま"
+   ],
+   "choices": [
+    {
+     "label": "Runtime の変更",
+     "cells": [
+      "python3.12",
+      "単独では不可",
+      "そのまま使う"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "配送 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送状況関数"
+      },
+      {
+       "id": "code",
+       "svc": null,
+       "label": "新しいコード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "fn",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn",
+       "to": "code",
+       "style": "solid",
+       "label": "実行"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "Python の環境で起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "arm64 への変更",
+     "cells": [
+      "Node.js のまま",
+      "見つからない",
+      "そのまま使う"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "配送 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送状況関数"
+      },
+      {
+       "id": "code",
+       "svc": null,
+       "label": "新しいコード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "fn",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn",
+       "to": "code",
+       "style": "dashed",
+       "label": "実行不可"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "言語は変わらない"
+      }
+     ],
+     "cross": [
+      "fn>code"
+     ]
+    },
+    {
+     "label": "Python のレイヤー",
+     "cells": [
+      "Node.js のまま",
+      "呼ばれない",
+      "そのまま使う"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "配送 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送状況関数"
+      },
+      {
+       "id": "code",
+       "svc": null,
+       "label": "新しいコード"
+      },
+      {
+       "id": "ly",
+       "svc": null,
+       "label": "レイヤー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "fn",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "ly",
+       "to": "fn",
+       "style": "solid",
+       "label": "追加"
+      },
+      {
+       "from": "fn",
+       "to": "code",
+       "style": "dashed",
+       "label": "呼ばれない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly",
+       "tone": "ng",
+       "text": "ランタイムは変わらない"
+      }
+     ],
+     "cross": [
+      "fn>code"
+     ]
+    },
+    {
+     "label": "イメージ形式へ変更",
+     "cells": [
+      "変更できない",
+      "変更できない",
+      "作り直しが要る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "配送 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送状況関数"
+      },
+      {
+       "id": "code",
+       "svc": null,
+       "label": "新しいコード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "fn",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn",
+       "to": "code",
+       "style": "dashed",
+       "label": "読めない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "形式は後から変えられない"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "Handler の変更",
+     "cells": [
+      "単独では不可",
+      "lambda_handler",
+      "そのまま使う"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "配送 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送状況関数"
+      },
+      {
+       "id": "code",
+       "svc": null,
+       "label": "新しいコード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "fn",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn",
+       "to": "code",
+       "style": "solid",
+       "label": "入口を呼出"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "code",
+       "tone": "ok",
+       "text": "入口を正しく指定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Lambda はどの設定を見て言語の実行環境を選びますか?",
+    "ハンドラーの値はどんな形式で書かれていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "関数の Architectures を arm64 に変え、Graviton の命令セットで実行するように切り替える構成です。",
+     "アーキテクチャの変更は、arm64 向けに用意したコードでコスト効率を高めたい場合に使います。",
+     "命令セットを変えても実行環境は Node.js のままで、要件の「Python に書き直した」コードを lambda_handler から実行することはできません。",
+     "正解は Runtime を python3.12 に、Handler を lambda_function.lambda_handler に変えるため、Python の環境で正しい入口が呼ばれます。"
+    ],
+    "2": [
+     "Python の実行環境を詰めたレイヤーを作り、Node.js の関数に追加して Python を持ち込もうとする構成です。",
+     "レイヤーは、複数の関数で共通のライブラリや設定ファイルを共有したい場合に使います。",
+     "Runtime が Node.js のままでは Lambda は以前の形式のハンドラーを探すため、要件の「lambda_handler 関数を入口」とする Python のコードは呼ばれません。",
+     "正解は Runtime 自体を Python に変え、Handler で新しい入口を指定するため、追加の仕組みなしにコードが動きます。"
+    ],
+    "3": [
+     "関数の PackageType を Image に変え、既存の .zip ファイルをコンテナイメージとして読み込ませようとする構成です。",
+     "コンテナイメージ形式は、独自の依存関係や大きなパッケージをイメージとして配布したい場合に使います。",
+     "パッケージ形式は関数の作成後に変更できず、.zip ファイルもイメージにはなりません。要件の「既存の関数のまま」動かすことができません。",
+     "正解は .zip 形式のまま Runtime と Handler の 2 つの設定を変えるだけで、既存の関数と API Gateway の統合を使い続けられます。"
+    ]
+   },
+   "alone": {
+    "0": "Runtime だけを変えても、Handler が Node.js 時代の値のままでは lambda_function.py の入口が見つからずエラーになります。",
+    "4": "Handler だけを変えても、Runtime が Node.js のままでは Python のコードを実行する環境が起動しません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "実行環境の言語",
+     "該当なし",
+     "該当なし",
+     "該当なし",
+     "入口の指定"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S006": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ランタイムバージョンを以前の版に固定",
+  "q": "あるメディア企業は、記事の要約を作る AWS Lambda 関数を python3.12 ランタイムで運用しており、ランタイム管理の設定は既定の Auto のままです。ある日を境にエラーが急増し、Amazon CloudWatch Logs の INIT_START の行を比べると、ランタイムバージョンの ARN が前日までと変わっていました。原因を調べる間、ランタイムの識別子は python3.12 のまま、前日まで使われていたランタイムバージョンに戻す必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "ランタイム管理の設定で UpdateRuntimeOn を FunctionUpdate に変更し、次の更新時まで現在の版を使い続けます。",
+   "関数の Runtime を python3.11 に変更して 1 つ前の言語の版で実行し、エラーが出ない状態に戻します。",
+   "関数のコードを前日の .zip ファイルで再デプロイし、以前のランタイムバージョンで実行されるようにします。",
+   "ランタイム管理の設定で UpdateRuntimeOn を Manual にし、INIT_START の行にある前日の RuntimeVersionArn を指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) ランタイムの識別子は python3.12 のままにする、(2) 前日まで使われていたランタイムバージョンに戻す、の 2 つです。Lambda は同じ識別子の中でもセキュリティ修正などを含むランタイムバージョンを順次適用し、Auto モードでは自動で新しい版に切り替わります。ランタイム管理の設定で UpdateRuntimeOn を Manual にし、INIT_START のログ行に出ている前日の RuntimeVersionArn を指定すると、識別子を変えずに特定のランタイムバージョンに固定でき (1)(2) を満たします。FunctionUpdate は次に関数を更新する時点で最新版へ移る方式で、すでに切り替わった版は戻りません。python3.11 への変更は (1) に反し、コードの再デプロイはランタイムバージョンを選ぶ操作ではありません。仮に原因がコード側の変更にあったなら、エイリアスを以前の関数バージョンに戻すのが近道です。",
+  "why": {
+   "0": {
+    "why": "FunctionUpdate は今後の更新の時点を変えるだけで、すでに適用された新しいランタイムバージョンは前の版に戻りません。",
+    "mark": [
+     "UpdateRuntimeOn を FunctionUpdate に変更し"
+    ]
+   },
+   "1": {
+    "why": "識別子を python3.11 に変えると言語の版そのものが変わり、識別子を python3.12 のまま保つ要件に反します。",
+    "mark": [
+     "Runtime を python3.11 に変更して"
+    ]
+   },
+   "2": {
+    "why": "コードを戻しても、ランタイムバージョンは Auto の設定に従って新しい版のまま使われます。",
+    "mark": [
+     "前日の .zip ファイルで再デプロイし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/runtimes-update.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html"
+  ],
+  "x": {
+   "axis": "識別子を変えずに以前のランタイムバージョンへ戻せるか",
+   "reqs": [
+    "識別子を維持",
+    "以前の版に戻す"
+   ],
+   "choices": [
+    {
+     "label": "FunctionUpdate",
+     "cells": [
+      "python3.12",
+      "新しい版のまま"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "INIT_START"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn",
+       "style": "solid",
+       "label": "モード変更"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "solid",
+       "label": "新しい版"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "適用済みの版は戻らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "python3.11 へ変更",
+     "cells": [
+      "3.11 に変わる",
+      "別の言語の版"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "INIT_START"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn",
+       "style": "solid",
+       "label": "識別子変更"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "solid",
+       "label": "3.11 の版"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "識別子が変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "前日のコードを再デプロイ",
+     "cells": [
+      "python3.12",
+      "新しい版のまま"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "INIT_START"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn",
+       "style": "solid",
+       "label": "旧コード"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "solid",
+       "label": "新しい版"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "コードでは版を選べない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Manual で ARN 指定",
+     "cells": [
+      "python3.12",
+      "ARN で固定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "INIT_START"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "log",
+       "to": "dev",
+       "style": "solid",
+       "label": "ARN を確認"
+      },
+      {
+       "from": "dev",
+       "to": "fn",
+       "style": "solid",
+       "label": "Manual 指定"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "solid",
+       "label": "前日の版"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ok",
+       "text": "前日の版に固定"
+      },
+      {
+       "at": "log",
+       "tone": "ok",
+       "text": "版の ARN が分かる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じランタイム識別子の中で、版はいつ切り替わりますか?",
+    "以前のランタイムバージョンの ARN はどこで確認できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ランタイム管理の UpdateRuntimeOn を FunctionUpdate に変え、関数を更新したときにだけ最新の版へ移るようにする構成です。",
+     "FunctionUpdate は、ランタイムの更新をデプロイと同じ時点にそろえ、テストを通してから取り込みたい場合に使います。",
+     "すでに適用された新しいランタイムバージョンはそのまま使われ続けるため、要件の「前日まで使われていたランタイムバージョンに戻す」を満たしません。",
+     "正解は Manual を選び前日の RuntimeVersionArn を指定するため、識別子を変えずに以前の版で実行されます。"
+    ],
+    "1": [
+     "関数の Runtime を python3.11 に変え、1 つ前の言語の版で実行して問題を避ける構成です。",
+     "識別子の変更は、言語のメジャーな版を移行したいときや、サポート終了に合わせて新しい版へ移る場合に使います。",
+     "要件は「ランタイムの識別子は python3.12 のまま」戻すことで、識別子を変えると言語の版そのものが変わり、コードの互換性の確認も必要になります。",
+     "正解はランタイム管理の Manual で python3.12 の中の前日のランタイムバージョンを指定するため、識別子は変わりません。"
+    ],
+    "2": [
+     "前日の .zip ファイルで関数のコードを再デプロイし、以前と同じ状態で動かそうとする構成です。",
+     "コードの再デプロイは、アプリケーションの変更が原因の不具合をコードの面で戻したい場合に使います。",
+     "Auto モードではコードを戻してもランタイムは新しい版のまま使われるため、要件の「前日まで使われていたランタイムバージョンに戻す」を満たしません。",
+     "正解はランタイム管理の設定で版を ARN で固定するため、コードを触らずに以前のランタイムバージョンで実行できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S007": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ランタイムの更新をデプロイの時点にそろえる",
+  "q": "ある製薬会社の開発チームは、AWS CodePipeline で単体テストと結合テストを通してから AWS Lambda 関数をデプロイしています。ランタイム管理の設定が既定の Auto のため、デプロイとは関係のない時点でランタイムバージョンが切り替わり、テストを経ていない組み合わせで本番が動くことを問題視しています。セキュリティ修正を含む新しいランタイムバージョンは継続して取り込みつつ、取り込む時点をパイプラインからのデプロイにそろえたいと考えています。ランタイムを自前で管理する手間は増やしたくありません。この要件を満たす設定を選択してください。",
+  "o": [
+   "ランタイム管理の設定で UpdateRuntimeOn を FunctionUpdate にし、関数の更新時に最新のランタイムバージョンを適用します。",
+   "ランタイム管理の設定で UpdateRuntimeOn を Manual にし、現在の RuntimeVersionArn に関数を固定して使い続けます。",
+   "ランタイム管理の設定は Auto のままにして関数の予約同時実行数を設定し、更新の影響を受ける呼び出しを減らします。",
+   "Runtime を OS 専用ランタイムの provided.al2023 に変更し、言語のランタイムを含むレイヤーを自分で管理して更新します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 新しいランタイムバージョンを継続して取り込む、(2) 取り込む時点をパイプラインからのデプロイにそろえる、(3) ランタイムを自前で管理しない、の 3 つです。UpdateRuntimeOn を FunctionUpdate にすると、Lambda は関数のコードや設定が更新されたときに、その時点の最新のランタイムバージョンを適用します。パイプラインで関数を更新するたびに新しい版が入るため (1)(2) を満たし、版の管理は Lambda に任せたままなので (3) も満たします。Manual は版を固定するため新しい修正が入らず (1) に反します。予約同時実行数は版の切り替わりとは無関係で、Auto のままでは任意の時点で版が変わります。OS 専用ランタイムは言語の実行環境を自分で用意して更新する必要があり (3) に反します。仮に修正の取り込みの遅れを何より避けたいなら、Auto のまま監視を強める判断もあり得ます。",
+  "why": {
+   "1": {
+    "why": "Manual に固定すると新しいランタイムバージョンが取り込まれず、セキュリティ修正を継続して取り込む要件に反します。",
+    "mark": [
+     "現在の RuntimeVersionArn に関数を固定して使い続けます"
+    ]
+   },
+   "2": {
+    "why": "予約同時実行数は同時に動く数の設定で、Auto のままではランタイムバージョンが切り替わる時点は変わりません。",
+    "mark": [
+     "Auto のままにして関数の予約同時実行数を設定し"
+    ]
+   },
+   "3": {
+    "why": "OS 専用ランタイムでは言語のランタイムの更新を自分で管理することになり、手間を増やさない要件に反します。",
+    "mark": [
+     "言語のランタイムを含むレイヤーを自分で管理して更新します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/runtimes-update.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html"
+  ],
+  "x": {
+   "axis": "新しい版を取り込む時点をデプロイにそろえられるか",
+   "reqs": [
+    "修正の取り込み",
+    "時点をそろえる",
+    "自前管理なし"
+   ],
+   "choices": [
+    {
+     "label": "FunctionUpdate",
+     "cells": [
+      "更新時に最新",
+      "デプロイ時",
+      "Lambda が管理"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "本番関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cp",
+       "to": "fn",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "solid",
+       "label": "更新時に適用"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "デプロイ時に最新版"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Manual で固定",
+     "cells": [
+      "取り込まれない",
+      "切り替わらない",
+      "Lambda が管理"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "本番関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cp",
+       "to": "fn",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "dashed",
+       "label": "固定"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "修正が入らない"
+      }
+     ],
+     "cross": [
+      "rt>fn"
+     ]
+    },
+    {
+     "label": "Auto と予約同時実行",
+     "cells": [
+      "自動で取り込む",
+      "任意の時点",
+      "Lambda が管理"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "本番関数"
+      },
+      {
+       "id": "rt",
+       "svc": null,
+       "label": "ランタイム版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cp",
+       "to": "fn",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "rt",
+       "to": "fn",
+       "style": "solid",
+       "label": "任意の時点"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "切り替わる時点は同じ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OS 専用ランタイム",
+     "cells": [
+      "自分で更新",
+      "デプロイ時",
+      "自前で管理"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "本番関数"
+      },
+      {
+       "id": "ly",
+       "svc": null,
+       "label": "自作レイヤー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cp",
+       "to": "fn",
+       "style": "solid",
+       "label": "デプロイ"
+      },
+      {
+       "from": "ly",
+       "to": "fn",
+       "style": "solid",
+       "label": "言語の環境"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly",
+       "tone": "ng",
+       "text": "ランタイムを自前管理"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Auto・FunctionUpdate・Manual は、それぞれいつ新しい版を適用しますか?",
+    "版を固定したままにすると、セキュリティ修正はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ランタイム管理を Manual にし、いま使っている RuntimeVersionArn に関数を固定する構成です。",
+     "Manual は、新しいランタイムバージョンで不具合が出たときに一時的に以前の版へ戻したい場合に使います。",
+     "版が固定されるため新しい修正が入らず、要件の「セキュリティ修正を含む新しいランタイムバージョンは継続して取り込みつつ」に反します。",
+     "正解の FunctionUpdate は関数を更新するたびにその時点の最新版を適用するため、修正を取り込み続けながら時点をデプロイにそろえられます。"
+    ],
+    "2": [
+     "ランタイム管理は Auto のまま、関数に予約同時実行数を設定して同時に動く数を抑える構成です。",
+     "予約同時実行数は、関数の同時実行の枠を確保したり、下流の負荷に上限をかけたい場合に使います。",
+     "Auto ではデプロイと無関係な時点で版が切り替わり続けるため、要件の「取り込む時点をパイプラインからのデプロイにそろえたい」を満たしません。",
+     "正解は UpdateRuntimeOn を FunctionUpdate にするため、版の切り替わりがパイプラインによる関数の更新と同じ時点になります。"
+    ],
+    "3": [
+     "Runtime を OS 専用の provided.al2023 に変え、言語の実行環境をレイヤーとして自分で用意して更新する構成です。",
+     "OS 専用ランタイムは、Lambda が用意していない言語や独自の実行環境を使いたい場合に使います。",
+     "言語のランタイムの更新やセキュリティ修正を自分で追う必要があり、要件の「ランタイムを自前で管理する手間は増やしたくありません」に反します。",
+     "正解は Lambda が管理するランタイムのまま FunctionUpdate を選ぶため、更新の管理を任せたまま取り込む時点だけを変えられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S008": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Python 用レイヤーの .zip のフォルダ構成",
+  "q": "ある教育サービス企業は、複数の AWS Lambda 関数で使う日付処理のライブラリを Lambda レイヤーにまとめることにしました。開発者はライブラリのパッケージのフォルダをそのまま .zip ファイルの最上位に置いてレイヤーを作成し、python3.12 ランタイムの関数に追加しました。ところが関数を呼び出すと、ライブラリを import する行で ModuleNotFoundError が発生します。関数のコードは変更せずに、レイヤーのライブラリを読み込めるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "関数の実行ロールに lambda:GetLayerVersion の許可を追加し、関数がレイヤーの中身を読み込めるようにします。",
+   "ライブラリを python という名前のフォルダの下に置いて .zip ファイルを作り直し、新しいレイヤーバージョンを追加します。",
+   "関数の Handler をレイヤーが展開される /opt の下のパスに変更し、レイヤーの中から関数を起動するようにします。",
+   "関数のエフェメラルストレージを 2,048 MB に増やし、レイヤーのライブラリを展開するための容量を確保します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) レイヤーのライブラリを関数から import できる、(2) 関数のコードは変えない、の 2 つです。レイヤーの .zip ファイルは実行環境の /opt に展開され、Python のランタイムでは /opt/python と /opt/python/lib/python3.12/site-packages が検索パスに含まれます。最上位にパッケージを置くと /opt の直下に展開されて検索パスから外れるため、python フォルダの下に置いて作り直し、新しいレイヤーバージョンを関数に追加すれば (1)(2) を満たします。実行ロールの権限を足しても配置の問題は変わりません。Handler はコードの入口の指定で、ライブラリの検索とは別です。エフェメラルストレージは /tmp の容量で、レイヤーの展開先とは関係しません。仮に Node.js のランタイムなら、nodejs/node_modules の下に置く構成が同じ役割を果たします。",
+  "why": {
+   "0": {
+    "why": "実行ロールの権限不足ではなく、展開されたライブラリが Python の検索パスに入っていないことが原因です。",
+    "mark": [
+     "lambda:GetLayerVersion の許可を追加し"
+    ]
+   },
+   "2": {
+    "why": "Handler は関数のコードの入口の指定で、ライブラリが検索パスにない問題は解決しません。",
+    "mark": [
+     "Handler をレイヤーが展開される /opt の下のパスに変更し"
+    ]
+   },
+   "3": {
+    "why": "レイヤーは /opt に展開され、エフェメラルストレージの容量は import の失敗と関係しません。",
+    "mark": [
+     "エフェメラルストレージを 2,048 MB に増やし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/packaging-layers.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/chapter-layers.html"
+  ],
+  "x": {
+   "axis": "レイヤーのライブラリが検索パスに入る構成はどれか",
+   "reqs": [
+    "import できる",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールに権限追加",
+     "cells": [
+      "失敗のまま",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly",
+       "svc": null,
+       "label": "日付レイヤー"
+      },
+      {
+       "id": "opt",
+       "svc": null,
+       "label": "/opt"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "授業関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly",
+       "to": "opt",
+       "style": "solid",
+       "label": "直下に展開"
+      },
+      {
+       "from": "opt",
+       "to": "fn",
+       "style": "dashed",
+       "label": "見つからない"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "style": "solid",
+       "label": "権限追加"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "opt",
+       "tone": "ng",
+       "text": "検索パスの外のまま"
+      }
+     ],
+     "cross": [
+      "opt>fn"
+     ]
+    },
+    {
+     "label": "python フォルダに配置",
+     "cells": [
+      "検索パスに入る",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly",
+       "svc": null,
+       "label": "日付レイヤー"
+      },
+      {
+       "id": "opt",
+       "svc": null,
+       "label": "/opt"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "授業関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly",
+       "to": "opt",
+       "style": "solid",
+       "label": "/opt/python"
+      },
+      {
+       "from": "opt",
+       "to": "fn",
+       "style": "solid",
+       "label": "import"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "opt",
+       "tone": "ok",
+       "text": "検索パスに展開"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Handler を /opt に",
+     "cells": [
+      "失敗のまま",
+      "入口が壊れる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ly",
+       "svc": null,
+       "label": "日付レイヤー"
+      },
+      {
+       "id": "opt",
+       "svc": null,
+       "label": "/opt"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "授業関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly",
+       "to": "opt",
+       "style": "solid",
+       "label": "直下に展開"
+      },
+      {
+       "from": "opt",
+       "to": "fn",
+       "style": "dashed",
+       "label": "見つからない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "入口と検索は別"
+      }
+     ],
+     "cross": [
+      "opt>fn"
+     ]
+    },
+    {
+     "label": "ストレージ拡張",
+     "cells": [
+      "失敗のまま",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly",
+       "svc": null,
+       "label": "日付レイヤー"
+      },
+      {
+       "id": "opt",
+       "svc": null,
+       "label": "/opt"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "授業関数"
+      },
+      {
+       "id": "tmp",
+       "svc": null,
+       "label": "/tmp"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly",
+       "to": "opt",
+       "style": "solid",
+       "label": "直下に展開"
+      },
+      {
+       "from": "opt",
+       "to": "fn",
+       "style": "dashed",
+       "label": "見つからない"
+      },
+      {
+       "from": "tmp",
+       "to": "fn",
+       "style": "solid",
+       "label": "容量のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tmp",
+       "tone": "ng",
+       "text": "展開先とは無関係"
+      }
+     ],
+     "cross": [
+      "opt>fn"
+     ]
+    }
+   ],
+   "review": [
+    "レイヤーは実行環境のどこに展開されますか?",
+    "Python のランタイムが import のときに探すパスはどこですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の実行ロールに lambda:GetLayerVersion を足し、レイヤーの中身を読み込む権限を与えようとする構成です。",
+     "レイヤーの権限は、別のアカウントが公開したレイヤーを使うときなど、レイヤーへのアクセスを許可したい場合に使います。",
+     "レイヤーは追加された時点で /opt に展開されており、原因は配置の誤りです。要件の「レイヤーのライブラリを読み込めるように」は権限を足しても満たせません。",
+     "正解はライブラリを python フォルダの下に置いて作り直すため、展開先が Python の検索パスに入り import が成功します。"
+    ],
+    "2": [
+     "関数の Handler を /opt の下のパスに書き換え、レイヤーの中から関数を起動しようとする構成です。",
+     "Handler の設定は、関数のコードの入口となるファイル名と関数名を指定したい場合に使います。",
+     "ライブラリが検索パスにない問題は入口の指定とは別で、Handler を書き換えると本来の入口も見つからなくなり、要件を満たしません。",
+     "正解はレイヤーの .zip ファイルの構成を直すだけで、関数のコードと Handler を変えずにライブラリを読み込めます。"
+    ],
+    "3": [
+     "関数のエフェメラルストレージを 2,048 MB に増やし、ライブラリを展開する容量を確保しようとする構成です。",
+     "エフェメラルストレージの拡張は、/tmp で大きなファイルを一時的に扱いたい場合に使います。",
+     "レイヤーは /tmp ではなく /opt に展開され、ModuleNotFoundError は容量ではなく配置の問題のため、要件の「レイヤーのライブラリを読み込めるように」を満たしません。",
+     "正解は python フォルダの下にライブラリを置いた新しいレイヤーバージョンを使うため、検索パスから正しく見つかります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S009": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "レイヤーの新しいバージョンを 1 つの関数に反映",
+  "q": "ある自治体の開発チームは、住所の正規化を行う共通処理を Lambda レイヤーで配布し、5 つの AWS Lambda 関数がそのバージョン 4 を参照しています。不具合を直したコードでレイヤーのバージョン 5 を発行しましたが、住民票の受付を担う関数では修正前の動きが続いています。他の 4 つの関数は、検証が終わるまでバージョン 4 のまま使い続ける必要があります。受付の関数にだけ修正を反映する方法を選択してください。",
+  "o": [
+   "レイヤーのバージョン 4 を削除し、受付の関数が次の呼び出しから最新のレイヤーを読み込むようにします。",
+   "受付の関数の新しいバージョンを発行し、発行時点の最新のレイヤーが自動で取り込まれるようにします。",
+   "受付の関数の環境変数に参照するレイヤーのバージョン番号 5 を設定し、次の呼び出しから切り替えます。",
+   "受付の関数の設定で Layers をレイヤーのバージョン 5 の ARN に更新し、修正したレイヤーを参照させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 受付の関数だけが修正後のレイヤーを使う、(2) 他の 4 つの関数はバージョン 4 のままにする、の 2 つです。関数はレイヤーをバージョン番号付きの ARN で参照しており、新しいレイヤーバージョンを発行しても既存の関数の参照は自動では変わりません。受付の関数の Layers をバージョン 5 の ARN に更新すれば、その関数だけが修正後の内容を使い (1)(2) を満たします。バージョン 4 を削除しても参照中の関数は以前の内容で動き続けるため、受付の関数も修正前のままです。関数のバージョンを発行しても Layers の設定はその時点の値で固定され、環境変数はレイヤーの選択に使われません。仮に 5 つの関数すべてに反映するなら、各関数の Layers を順に更新するか、IaC のテンプレートでバージョンを一括で書き換えます。",
+  "why": {
+   "0": {
+    "why": "レイヤーのバージョンを削除しても参照中の関数は以前の内容で動き続け、新しいバージョンには切り替わりません。",
+    "mark": [
+     "レイヤーのバージョン 4 を削除し"
+    ]
+   },
+   "1": {
+    "why": "関数のバージョンは発行時の Layers の設定をそのまま固定するため、バージョン 4 の参照が引き継がれます。",
+    "mark": [
+     "発行時点の最新のレイヤーが自動で取り込まれる"
+    ]
+   },
+   "2": {
+    "why": "関数が使うレイヤーは Layers の設定で決まり、環境変数の値では切り替えられません。",
+    "mark": [
+     "環境変数に参照するレイヤーのバージョン番号 5 を設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/chapter-layers.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/adding-layers.html"
+  ],
+  "x": {
+   "axis": "1 つの関数だけ新しいレイヤーバージョンへ切り替えられるか",
+   "reqs": [
+    "受付に反映",
+    "他は v4 のまま"
+   ],
+   "choices": [
+    {
+     "label": "バージョン 4 を削除",
+     "cells": [
+      "反映されない",
+      "v4 で動く"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "l4",
+       "svc": null,
+       "label": "レイヤー v4"
+      },
+      {
+       "id": "l5",
+       "svc": null,
+       "label": "レイヤー v5"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "他の関数 1"
+      },
+      {
+       "id": "fc",
+       "svc": "lambda",
+       "label": "他の関数 2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "l4",
+       "to": "fa",
+       "style": "solid",
+       "label": "参照継続"
+      },
+      {
+       "from": "l4",
+       "to": "fb",
+       "style": "solid",
+       "label": "v4"
+      },
+      {
+       "from": "l4",
+       "to": "fc",
+       "style": "solid",
+       "label": "v4"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fa",
+       "tone": "ng",
+       "text": "削除後も旧内容"
+      }
+     ],
+     "cross": [
+      "l4"
+     ]
+    },
+    {
+     "label": "関数の版を発行",
+     "cells": [
+      "反映されない",
+      "v4 のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "l4",
+       "svc": null,
+       "label": "レイヤー v4"
+      },
+      {
+       "id": "l5",
+       "svc": null,
+       "label": "レイヤー v5"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "他の関数 1"
+      },
+      {
+       "id": "fc",
+       "svc": "lambda",
+       "label": "他の関数 2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "l4",
+       "to": "fa",
+       "style": "solid",
+       "label": "版に固定"
+      },
+      {
+       "from": "l5",
+       "to": "fa",
+       "style": "dashed",
+       "label": "取込なし"
+      },
+      {
+       "from": "l4",
+       "to": "fb",
+       "style": "solid",
+       "label": "v4"
+      },
+      {
+       "from": "l4",
+       "to": "fc",
+       "style": "solid",
+       "label": "v4"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fa",
+       "tone": "ng",
+       "text": "参照は v4 のまま"
+      }
+     ],
+     "cross": [
+      "l5>fa"
+     ]
+    },
+    {
+     "label": "環境変数で指定",
+     "cells": [
+      "反映されない",
+      "v4 のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "l4",
+       "svc": null,
+       "label": "レイヤー v4"
+      },
+      {
+       "id": "l5",
+       "svc": null,
+       "label": "レイヤー v5"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "他の関数 1"
+      },
+      {
+       "id": "fc",
+       "svc": "lambda",
+       "label": "他の関数 2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "l4",
+       "to": "fa",
+       "style": "solid",
+       "label": "v4"
+      },
+      {
+       "from": "l5",
+       "to": "fa",
+       "style": "dashed",
+       "label": "切替不可"
+      },
+      {
+       "from": "l4",
+       "to": "fb",
+       "style": "solid",
+       "label": "v4"
+      },
+      {
+       "from": "l4",
+       "to": "fc",
+       "style": "solid",
+       "label": "v4"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fa",
+       "tone": "ng",
+       "text": "環境変数では選べない"
+      }
+     ],
+     "cross": [
+      "l5>fa"
+     ]
+    },
+    {
+     "label": "Layers を v5 に更新",
+     "cells": [
+      "v5 を参照",
+      "v4 のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "l4",
+       "svc": null,
+       "label": "レイヤー v4"
+      },
+      {
+       "id": "l5",
+       "svc": null,
+       "label": "レイヤー v5"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "他の関数 1"
+      },
+      {
+       "id": "fc",
+       "svc": "lambda",
+       "label": "他の関数 2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "l5",
+       "to": "fa",
+       "style": "solid",
+       "label": "v5 の ARN"
+      },
+      {
+       "from": "l4",
+       "to": "fb",
+       "style": "solid",
+       "label": "v4"
+      },
+      {
+       "from": "l4",
+       "to": "fc",
+       "style": "solid",
+       "label": "v4"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fa",
+       "tone": "ok",
+       "text": "受付だけ v5 に更新"
+      },
+      {
+       "at": "fb",
+       "tone": "ok",
+       "text": "検証まで v4"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "関数はレイヤーをどの単位で参照していますか?",
+    "新しいレイヤーバージョンを発行すると、既存の関数の参照は変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "参照されているレイヤーのバージョン 4 を削除し、関数に新しいバージョンを読み込ませようとする構成です。",
+     "レイヤーのバージョンの削除は、使われなくなった古いバージョンを整理し、新しい関数に追加されないようにしたい場合に使います。",
+     "削除しても参照中の関数は以前の内容で動き続けるため、要件の「受付の関数にだけ修正を反映する」を満たしません。",
+     "正解は受付の関数の Layers をバージョン 5 の ARN に更新するため、その関数だけが修正後のレイヤーを使います。"
+    ],
+    "1": [
+     "受付の関数の新しいバージョンを発行し、その時点の最新のレイヤーが取り込まれることを期待する構成です。",
+     "関数のバージョンの発行は、コードと設定をその時点の内容で固定し、エイリアスから切り替えたい場合に使います。",
+     "発行されたバージョンは Layers の設定もそのまま固定するため、参照はバージョン 4 のままです。要件の「受付の関数にだけ修正を反映する」を満たしません。",
+     "正解は先に Layers の参照をバージョン 5 に更新するため、関数の設定そのものが修正後のレイヤーを指すようになります。"
+    ],
+    "2": [
+     "受付の関数の環境変数にレイヤーのバージョン番号 5 を入れ、参照先を切り替えようとする構成です。",
+     "環境変数は、接続先や動作の切り替えなど、コードが読み取る設定値を関数ごとに渡したい場合に使います。",
+     "関数が使うレイヤーは Layers の設定で決まり、環境変数の値では切り替わらないため、要件の「受付の関数にだけ修正を反映する」を満たしません。",
+     "正解は Layers の設定をバージョン 5 の ARN に更新するため、他の 4 つの関数に影響を与えず受付の関数だけが切り替わります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S010": {
+  "d": 1,
+  "t": "Lambdaの開発",
+  "tier": "standard",
+  "lv": 2,
+  "c": "発行済みバージョンの環境変数を変える手順",
+  "q": "あるフィットネス企業は、会員アプリの API を AWS Lambda 関数で提供し、Amazon API Gateway から prod エイリアスを呼び出しています。prod エイリアスはバージョン 7 を指しており、決済代行会社の接続先 URL は環境変数 PAYMENT_ENDPOINT で関数に渡しています。接続先が変わったため、コードは変更せずに、prod エイリアス経由の呼び出しで新しい URL が使われるようにする必要があります。この要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "UpdateFunctionConfiguration で Qualifier に 7 を指定し、バージョン 7 の環境変数 PAYMENT_ENDPOINT を直接書き換えます。",
+   "$LATEST の環境変数 PAYMENT_ENDPOINT を新しい URL に更新し、PublishVersion でバージョン 8 を発行します。",
+   "prod エイリアスの設定に環境変数 PAYMENT_ENDPOINT を追加し、エイリアス経由の呼び出しにだけ新しい URL を渡します。",
+   "API Gateway のステージ変数に新しい URL を設定し、関数の環境変数 PAYMENT_ENDPOINT の値を上書きさせます。",
+   "UpdateAlias で prod エイリアスの FunctionVersion を 8 に変更し、新しい URL を持つバージョンへ切り替えます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) コードを変えない、(2) prod エイリアス経由の呼び出しで新しい URL を使う、の 2 つです。環境変数は関数のバージョンごとの設定で、発行済みのバージョンはコードも設定も変更できません。そのため $LATEST の PAYMENT_ENDPOINT を更新して PublishVersion でバージョン 8 を発行し、UpdateAlias で prod エイリアスを 8 に向けます。新しいバージョンの作成と切り替えは役割が異なり、両方がそろって初めて (2) を満たします。バージョン 7 の設定は書き換えられず、エイリアスは環境変数を持てません。ステージ変数は API Gateway 側の値で、関数の環境変数を上書きしません。仮に切り替え後に問題が出た場合は、prod エイリアスをバージョン 7 に戻すだけで元の接続先に戻せます。",
+  "why": {
+   "0": {
+    "why": "発行済みのバージョンは設定を変更できず、UpdateFunctionConfiguration は $LATEST の設定だけを更新します。",
+    "mark": [
+     "Qualifier に 7 を指定し"
+    ]
+   },
+   "2": {
+    "why": "エイリアスは関数のバージョンを指す名前で、環境変数を持つことはできません。",
+    "mark": [
+     "prod エイリアスの設定に環境変数 PAYMENT_ENDPOINT を追加し"
+    ]
+   },
+   "3": {
+    "why": "ステージ変数は API Gateway 側の値で、関数の環境変数を上書きする仕組みはありません。",
+    "mark": [
+     "関数の環境変数 PAYMENT_ENDPOINT の値を上書きさせます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-versions.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-aliases.html"
+  ],
+  "x": {
+   "axis": "発行済みの版の環境変数を変えて本番に届けられるか",
+   "reqs": [
+    "コード変更なし",
+    "prod で新 URL"
+   ],
+   "choices": [
+    {
+     "label": "バージョン 7 を直接変更",
+     "cells": [
+      "変更なし",
+      "書き換え不可"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "al",
+       "svc": null,
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "al",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "al",
+       "to": "v7",
+       "style": "solid",
+       "label": "旧 URL"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "v7",
+       "tone": "ng",
+       "text": "発行済みは変更不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "$LATEST 更新と発行",
+     "cells": [
+      "変更なし",
+      "単独では 7 のまま"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "al",
+       "svc": null,
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "v8",
+       "svc": "lambda",
+       "label": "バージョン 8"
+      },
+      {
+       "id": "lt",
+       "svc": "lambda",
+       "label": "$LATEST"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "al",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "lt",
+       "to": "v8",
+       "style": "solid",
+       "label": "発行"
+      },
+      {
+       "from": "al",
+       "to": "v7",
+       "style": "solid",
+       "label": "まだ 7"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "v8",
+       "tone": "ok",
+       "text": "新 URL の版を作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアスに環境変数",
+     "cells": [
+      "変更なし",
+      "設定できない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "al",
+       "svc": null,
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "al",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "al",
+       "to": "v7",
+       "style": "solid",
+       "label": "旧 URL"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "エイリアスは変数を持てない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ステージ変数で上書き",
+     "cells": [
+      "変更なし",
+      "上書きされない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "al",
+       "svc": null,
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "al",
+       "style": "solid",
+       "label": "ステージ変数"
+      },
+      {
+       "from": "al",
+       "to": "v7",
+       "style": "solid",
+       "label": "旧 URL"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "関数の変数は変わらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアスを 8 へ",
+     "cells": [
+      "変更なし",
+      "8 を呼び出す"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "al",
+       "svc": null,
+       "label": "prod エイリアス"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "v8",
+       "svc": "lambda",
+       "label": "バージョン 8"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "al",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "al",
+       "to": "v8",
+       "style": "solid",
+       "label": "切り替え"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ok",
+       "text": "prod を 8 へ向ける"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "発行済みの関数バージョンの設定は後から変えられますか?",
+    "エイリアスが持っている情報は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "UpdateFunctionConfiguration にバージョン 7 を指定し、発行済みのバージョンの環境変数を直接書き換えようとする構成です。",
+     "UpdateFunctionConfiguration は、$LATEST のメモリやタイムアウト、環境変数などの設定を変えたい場合に使います。",
+     "発行済みのバージョンはコードも設定も変更できないため、要件の「prod エイリアス経由の呼び出しで新しい URL が使われる」状態は作れません。",
+     "正解は $LATEST を更新して新しいバージョンを発行し、prod エイリアスをそのバージョンに向けるため、新しい URL が本番で使われます。"
+    ],
+    "2": [
+     "prod エイリアスに環境変数を持たせ、エイリアス経由の呼び出しにだけ新しい URL を渡そうとする構成です。",
+     "エイリアスは、呼び出し元を変えずに参照先の関数バージョンを切り替えたり、重み付けで振り分けたりしたい場合に使います。",
+     "エイリアスはバージョンを指す名前で環境変数を持てないため、要件の「prod エイリアス経由の呼び出しで新しい URL が使われる」を満たしません。",
+     "正解は環境変数を持つ新しいバージョン 8 を発行し、エイリアスの指す先を 8 に変えることで、新しい URL を本番へ届けます。"
+    ],
+    "3": [
+     "API Gateway のステージ変数に新しい URL を置き、関数の環境変数を上書きさせようとする構成です。",
+     "ステージ変数は、ステージごとに統合先や呼び出す Lambda のエイリアスなどを切り替えたい場合に使います。",
+     "ステージ変数が関数の環境変数を上書きすることはなく、関数に値を読ませるにはコードの変更も必要になり、要件の「コードは変更せずに」に反します。",
+     "正解は関数側のバージョンとエイリアスの操作だけで済むため、コードを変えずに新しい URL を使わせられます。"
+    ]
+   },
+   "alone": {
+    "1": "バージョン 8 を発行しただけでは prod エイリアスはバージョン 7 を指したままで、API Gateway からの呼び出しは古い URL を使います。",
+    "4": "エイリアスの切り替えだけでは、新しい URL を持つバージョンがまだ存在しません。先に $LATEST を更新して発行する必要があります。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "新しい版の作成",
+     "該当なし",
+     "該当なし",
+     "呼び出し先の切替"
+    ]
+   }
+  }
+ }
+}

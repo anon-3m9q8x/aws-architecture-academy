@@ -1,0 +1,2728 @@
+{
+ "DVA-C03-S302": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "API Gateway の 403 とステージへのデプロイ漏れ",
+  "q": "ある旅行予約サービスの開発者は、Amazon API Gateway の REST API に、AWS Lambda 関数と統合した新しいリソース /coupons の GET メソッドをコンソールで追加しました。メソッドテストでは 200 が返りますが、prod ステージの URL を curl で呼び出すと、403 と {\"message\":\"Missing Authentication Token\"} が返ります。既存の /bookings は同じ prod ステージで正常に応答しており、どちらのメソッドも認可は NONE です。curl の呼び出しでは関数の Invocations が増えていません。/coupons を prod ステージで呼び出せるようにする方法を選択してください。",
+  "o": [
+   "メソッドの認可を AWS_IAM に変更し、呼び出し側で署名バージョン 4 の Authorization ヘッダーを付けて /coupons を呼び出します。",
+   "使用量プランと API キーを作成して prod ステージに関連付け、x-api-key ヘッダーに API キーを付けて /coupons を呼び出します。",
+   "コンソールで追加したリソースとメソッドを含む新しいデプロイを prod ステージに対して作成し、/coupons を prod に反映します。",
+   "/coupons で CORS を有効にして OPTIONS メソッドを追加し、Access-Control-Allow-Origin ヘッダーを応答に含めるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 403 Missing Authentication Token の原因を取り除く、(2) prod ステージの URL で /coupons を呼び出せるようにする、の 2 つです。REST API の変更はコンソールで保存しただけではステージに反映されず、デプロイを作成して初めて prod で呼び出せます。API Gateway は、ステージに存在しないリソースやメソッドへの要求に 403 Missing Authentication Token を返します。メソッドテストはデプロイ前の定義に対して実行されるため 200 になり、Invocations が増えないことも要求が統合まで届いていないことを示します。決め手は「コンソールで追加した」と「既存の /bookings は正常」の 2 点です。AWS_IAM への変更や API キーの追加は認証の仕組みを足すだけで、未デプロイのメソッドは prod に現れません。CORS はブラウザーのオリジン間の制御で、curl には影響しません。仮に /coupons がデプロイ済みで認可が AWS_IAM なのに署名なしで呼んでいたなら、署名の付与が正解になります。",
+  "why": {
+   "0": {
+    "why": "認可が NONE の既存メソッドは動いており、この 403 は署名不足ではなく、ステージに存在しないパスへの呼び出しで返っています。",
+    "mark": [
+     "メソッドの認可を AWS_IAM に変更し"
+    ]
+   },
+   "1": {
+    "why": "API キーを付けても未デプロイのリソースは prod に現れず、ステージに存在しないパスへの 403 は続きます。",
+    "mark": [
+     "使用量プランと API キーを作成して prod ステージに関連付け"
+    ]
+   },
+   "3": {
+    "why": "CORS はブラウザーのオリジン間の制御で、curl からの呼び出しで返る 403 とは関係しません。",
+    "mark": [
+     "CORS を有効にして OPTIONS メソッドを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/how-to-deploy-api.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-deployments.html"
+  ],
+  "x": {
+   "axis": "403 はステージに無いパスか、認証の不足か",
+   "reqs": [
+    "原因の除去",
+    "prod で呼出"
+   ],
+   "choices": [
+    {
+     "label": "AWS_IAM 認可に変更",
+     "cells": [
+      "原因と無関係",
+      "未反映のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "curl"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "prod ステージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "クーポン関数"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "SigV4 署名"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "GET 要求",
+       "style": "solid"
+      },
+      {
+       "from": "iam",
+       "to": "cl",
+       "label": "署名を付与",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "/coupons が未デプロイ"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "API キーを要求",
+     "cells": [
+      "原因と無関係",
+      "未反映のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "curl"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "prod ステージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "クーポン関数"
+      },
+      {
+       "id": "plan",
+       "svc": "apigw",
+       "label": "使用量プラン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "キー付き",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "gw",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "/coupons が未デプロイ"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "prod へデプロイ",
+     "cells": [
+      "未反映を解消",
+      "呼び出せる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "curl"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "prod ステージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "クーポン関数"
+      },
+      {
+       "id": "dep",
+       "svc": "apigw",
+       "label": "新しいデプロイ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dep",
+       "to": "gw",
+       "label": "定義を反映",
+       "style": "solid"
+      },
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "GET 要求",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "統合を呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dep",
+       "tone": "ok",
+       "text": "追加分がステージへ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CORS を有効化",
+     "cells": [
+      "ブラウザー向け",
+      "未反映のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "curl"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "prod ステージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "クーポン関数"
+      },
+      {
+       "id": "opt",
+       "svc": "apigw",
+       "label": "OPTIONS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "GET 要求",
+       "style": "solid"
+      },
+      {
+       "from": "opt",
+       "to": "gw",
+       "label": "ヘッダー追加",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ng",
+       "text": "curl には効かない"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    }
+   ],
+   "review": [
+    "メソッドテストはどの時点の API 定義に対して実行されますか?",
+    "同じステージの既存パスが動くことは、何を除外する手がかりですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "メソッドの認可を AWS_IAM に変え、呼び出し側が署名バージョン 4 で署名した要求を送る構成です。",
+     "IAM 認可は、IAM のユーザーやロールの認証情報を持つ呼び出し元だけに API を開放したい場合に使います。",
+     "本問では認可が NONE の /bookings が「同じ prod ステージで正常に応答」しており、署名の有無は 403 の原因ではありません。/coupons がステージに無いことは変わりません。",
+     "正解は新しいデプロイで /coupons を prod に反映するため、ステージに存在しないパスへの 403 が解消します。"
+    ],
+    "1": [
+     "使用量プランと API キーを作り、x-api-key ヘッダーを付けて呼び出させる構成です。",
+     "API キーと使用量プランは、取引先ごとにリクエスト数のスロットリングやクォータを管理したい場合に使います。",
+     "本問の 403 は「Missing Authentication Token」で、API キーを求める設定もしていません。キーを付けても未デプロイの /coupons は prod に現れません。",
+     "正解は追加したリソースとメソッドを含むデプロイを作成し、prod ステージで呼び出せる状態にします。"
+    ],
+    "3": [
+     "/coupons で CORS を有効にし、OPTIONS メソッドと Access-Control-Allow-Origin ヘッダーを足す構成です。",
+     "CORS の設定は、別のオリジンのブラウザーから API を呼び出したい場合に使います。",
+     "本問は「curl で呼び出す」と 403 が返る状況で、ブラウザーのオリジン間の制御は関係しません。OPTIONS を追加してもデプロイしなければ prod に反映されません。",
+     "正解はデプロイで定義を prod に反映するため、curl でもブラウザーでも /coupons を呼び出せるようになります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S303": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "API Gateway の 429：使用量プランのスロットリング",
+  "q": "ある物流会社は、Amazon API Gateway の REST API で配送状況の照会 API を取引先に提供しており、取引先ごとに API キーと使用量プランを割り当てています。取引先 A のバッチ処理だけが毎朝 429 Too Many Requests を受け取っており、同じ時間帯のほかの取引先は正常に応答を得ています。統合先の AWS Lambda 関数の Throttles メトリクスは 0 で、同時実行数にも余裕があります。取引先 A の使用量プランのレート制限は毎秒 10 リクエストで、バッチは毎秒約 40 リクエストを送ります。429 の原因に対処する方法を選択してください。",
+  "o": [
+   "取引先 A の API キーが関連付けられた使用量プランのスロットリングのレートとバーストを、バッチの送信量に合わせて引き上げます。",
+   "統合先の Lambda 関数に予約同時実行を設定して同時実行数を確保し、取引先 A のバッチの呼び出しが関数で拒否されないようにします。",
+   "prod ステージの既定のメソッドスロットリングのレートとバーストを引き上げ、ステージ全体で受け付けられるリクエスト数を増やします。",
+   "API Gateway のアカウントレベルのスロットリングのクォータ引き上げを申請し、リージョン全体で受け付けるリクエスト数を増やします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 取引先 A だけに出ている 429 の原因を特定する、(2) その原因に対処する、の 2 つです。API Gateway の 429 は、アカウント、ステージやメソッド、使用量プランのいずれかのスロットリングで返ります。本問ではほかの取引先が同じ時間帯に正常で、Lambda の Throttles も 0 なので、アカウントやステージ全体、関数側の制限ではありません。取引先 A の使用量プランは毎秒 10 件で、バッチは毎秒約 40 件を送るため、API キー単位の制限に当たっていると判断できます。そのプランのレートとバーストを引き上げれば 429 は解消します。予約同時実行は関数側の拒否への対策で、関数はそもそも拒否していません。ステージやアカウントの上限を上げても、取引先 A のプランの毎秒 10 件はそのまま残ります。仮にすべての取引先で同時に 429 が出ていたなら、ステージやアカウントのスロットリングを疑うのが先になります。",
+  "why": {
+   "1": {
+    "why": "Lambda の Throttles は 0 で関数は拒否しておらず、429 は関数に届く前の使用量プランで返っています。",
+    "mark": [
+     "統合先の Lambda 関数に予約同時実行を設定して"
+    ]
+   },
+   "2": {
+    "why": "ほかの取引先は正常でステージの上限には達しておらず、取引先 A のプランの毎秒 10 件の制限は残ります。",
+    "mark": [
+     "prod ステージの既定のメソッドスロットリング"
+    ]
+   },
+   "3": {
+    "why": "アカウント全体の上限に達していればほかの取引先も 429 になるはずで、取引先 A だけの制限は変わりません。",
+    "mark": [
+     "アカウントレベルのスロットリングのクォータ引き上げを申請し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html"
+  ],
+  "x": {
+   "axis": "429 を返しているのはどの層のスロットリングか",
+   "reqs": [
+    "原因の層",
+    "A の 429 解消"
+   ],
+   "choices": [
+    {
+     "label": "使用量プランを引き上げ",
+     "cells": [
+      "API キー単位",
+      "解消する"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pa",
+       "svc": "user",
+       "label": "取引先 A"
+      },
+      {
+       "id": "plan",
+       "svc": "apigw",
+       "label": "A の使用量プラン"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "照会 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pa",
+       "to": "gw",
+       "label": "毎秒 40 件",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "gw",
+       "label": "上限を変更",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "統合を呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "plan",
+       "tone": "ok",
+       "text": "A のキーの上限を変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "予約同時実行を設定",
+     "cells": [
+      "関数は拒否なし",
+      "429 は続く"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pa",
+       "svc": "user",
+       "label": "取引先 A"
+      },
+      {
+       "id": "plan",
+       "svc": "apigw",
+       "label": "A の使用量プラン"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "照会 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pa",
+       "to": "gw",
+       "label": "毎秒 40 件",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "gw",
+       "label": "毎秒 10 件",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "一部のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "Throttles は 0"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "ステージ上限を引き上げ",
+     "cells": [
+      "上限に未到達",
+      "429 は続く"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pa",
+       "svc": "user",
+       "label": "取引先 A"
+      },
+      {
+       "id": "plan",
+       "svc": "apigw",
+       "label": "A の使用量プラン"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "照会 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pa",
+       "to": "gw",
+       "label": "毎秒 40 件",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "gw",
+       "label": "毎秒 10 件",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "一部のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "plan",
+       "tone": "ng",
+       "text": "A のプランが残る"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "アカウント上限を申請",
+     "cells": [
+      "上限に未到達",
+      "429 は続く"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pa",
+       "svc": "user",
+       "label": "取引先 A"
+      },
+      {
+       "id": "plan",
+       "svc": "apigw",
+       "label": "A の使用量プラン"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "照会 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pa",
+       "to": "gw",
+       "label": "毎秒 40 件",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "gw",
+       "label": "毎秒 10 件",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "一部のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "plan",
+       "tone": "ng",
+       "text": "A のプランが残る"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    }
+   ],
+   "review": [
+    "ほかの取引先が同じ時間帯に正常なことは、どの層の上限を除外しますか?",
+    "Lambda の Throttles が 0 なら、429 はどこで返っていると考えられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "統合先の Lambda 関数に予約同時実行を設定し、関数が使える同時実行数を確保する構成です。",
+     "予約同時実行は、ほかの関数に同時実行数を奪われて関数がスロットリングされる場合に使います。",
+     "本問では「Throttles メトリクスは 0」で関数は拒否していません。429 は API Gateway が使用量プランの毎秒 10 件を超えた分を関数に渡す前に返しています。",
+     "正解は取引先 A のキーの使用量プランを引き上げるため、関数に届く前の 429 がなくなります。"
+    ],
+    "2": [
+     "prod ステージの既定のメソッドスロットリングを引き上げ、ステージ全体の受付量を増やす構成です。",
+     "ステージやメソッドのスロットリングは、API 全体やメソッドごとの受付量の上限を決めたい場合に使います。",
+     "本問では「ほかの取引先は正常」でステージ全体の上限には達していません。取引先 A のプランの毎秒 10 件はステージを上げても残ります。",
+     "正解は取引先 A の API キーが属するプランだけを変えるため、ほかの取引先の設定に触れずに 429 を解消します。"
+    ],
+    "3": [
+     "サービスクォータの申請で、API Gateway のアカウントレベルのスロットリングの上限を引き上げる構成です。",
+     "アカウントレベルの上限引き上げは、リージョン内のすべての API の合計がアカウントの上限に達する場合に使います。",
+     "アカウントの上限に達していれば「ほかの取引先」にも 429 が出るはずですが、本問では取引先 A だけです。プランの毎秒 10 件は変わりません。",
+     "正解は原因である取引先 A の使用量プランの値を変えるため、申請を待たずにすぐ対処できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S304": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "API Gateway の 500：Lambda の呼び出し許可の欠落",
+  "q": "ある保険会社の開発者は、AWS CloudFormation で Amazon API Gateway の REST API と AWS Lambda 関数を作成し、非プロキシ統合でつなぎました。デプロイ後に見積もり API を呼び出すと 500 Internal server error が返り、Lambda 関数の Invocations メトリクスは 0 のままです。ステージの実行ログには「Execution failed due to configuration error: Invalid permissions on Lambda function」と記録されています。コンソールで統合を作った別の API からは、同じ関数を正常に呼び出せています。500 の原因を取り除く方法を選択してください。",
+  "o": [
+   "Lambda 関数の実行ロールに lambda:InvokeFunction を許可するポリシーを追加し、関数を API Gateway から呼び出せるようにします。",
+   "統合を Lambda プロキシ統合に変更し、関数の戻り値に statusCode と文字列化した body を含めるようにして 500 を解消します。",
+   "アカウント設定に CloudWatch のログ出力ロールを登録し、API Gateway が Lambda 関数を呼び出せる権限をそのロールで付与します。",
+   "AWS::Lambda::Permission で API Gateway に関数の呼び出しを許可し、SourceArn で API を限定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 実行ログに出ている Invalid permissions の原因を特定する、(2) API Gateway から関数を呼び出せるようにする、の 2 つです。API Gateway が Lambda 関数を呼び出すには、関数のリソースベースポリシーで apigateway.amazonaws.com に lambda:InvokeFunction を許可する必要があります。コンソールで統合を作るとこの許可が自動で追加されますが、CloudFormation では AWS::Lambda::Permission を自分で定義しなければなりません。Invocations が 0 であることも、関数が一度も呼ばれていないことを示します。SourceArn に API の ARN を指定すれば、許可をこの API に限定できます。実行ロールは関数がほかのサービスを呼ぶための権限で、関数を呼ぶ側の許可にはなりません。プロキシ統合への変更は戻り値の形式の問題への対処で、呼び出しの許可は欠けたままです。ログ出力ロールは CloudWatch Logs への書き込み用です。仮に統合の credentials に IAM ロールを指定する方式なら、そのロールに lambda:InvokeFunction を許可する形でも解決できます。",
+  "why": {
+   "0": {
+    "why": "実行ロールは関数がほかのサービスを呼ぶときの権限で、API Gateway が関数を呼ぶ許可は関数のリソースベースポリシーで与えます。",
+    "mark": [
+     "Lambda 関数の実行ロールに lambda:InvokeFunction を許可するポリシーを追加し"
+    ]
+   },
+   "1": {
+    "why": "関数はまだ一度も呼ばれておらず、戻り値の形式ではなく呼び出しの許可が欠けているため、統合の種類を変えても解消しません。",
+    "mark": [
+     "統合を Lambda プロキシ統合に変更し"
+    ]
+   },
+   "2": {
+    "why": "ログ出力ロールは API Gateway が CloudWatch Logs に書き込むための設定で、Lambda 関数の呼び出しを許可しません。",
+    "mark": [
+     "CloudWatch のログ出力ロールを登録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-integrations.html"
+  ],
+  "x": {
+   "axis": "関数を呼ぶ許可はどのポリシーで与えるか",
+   "reqs": [
+    "原因の特定",
+    "関数を呼出"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールに許可",
+     "cells": [
+      "許可の場所違い",
+      "呼べない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "見積もり API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "見積もり要求",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "許可なし",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "関数が使う",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "呼ぶ側の許可でない"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "プロキシ統合に変更",
+     "cells": [
+      "形式の問題扱い",
+      "呼べない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "見積もり API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "見積もり要求",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "許可なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "許可は欠けたまま"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "ログ出力ロールを登録",
+     "cells": [
+      "ログ用の設定",
+      "呼べない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "見積もり API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "実行ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "見積もり要求",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "logs",
+       "label": "ログ出力",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "許可なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "書き込み用のロール"
+      }
+     ],
+     "cross": [
+      "gw>fn"
+     ]
+    },
+    {
+     "label": "リソースベースポリシー",
+     "cells": [
+      "許可の欠落",
+      "呼び出せる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "見積もり API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      },
+      {
+       "id": "perm",
+       "svc": "iam-policy",
+       "label": "Permission"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cl",
+       "to": "gw",
+       "label": "見積もり要求",
+       "style": "solid"
+      },
+      {
+       "from": "perm",
+       "to": "fn",
+       "label": "API に許可",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "統合を呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "perm",
+       "tone": "ok",
+       "text": "SourceArn で限定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "コンソールで統合を作ると、裏で何が自動で追加されますか?",
+    "実行ロールと関数のリソースベースポリシーは、それぞれ誰の権限ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数の実行ロールに lambda:InvokeFunction を許可するポリシーを足す構成です。",
+     "実行ロールは、関数のコードがほかのサービスや別の関数を呼び出すときに使う権限を与える場合に使います。",
+     "本問の「Invalid permissions on Lambda function」は、API Gateway が関数を呼ぶ許可がない状態です。実行ロールに足しても関数を呼ぶ側の許可にはなりません。",
+     "正解は関数のリソースベースポリシーで API Gateway に呼び出しを許可するため、統合から関数を呼び出せます。"
+    ],
+    "1": [
+     "統合を Lambda プロキシ統合に変え、戻り値を statusCode と文字列の body の形にそろえる構成です。",
+     "戻り値の形式の修正は、関数は呼ばれているのにプロキシ統合で 502 が返る場合に使います。",
+     "本問は「Invocations メトリクスは 0」で、関数はまだ一度も呼ばれていません。統合の種類を変えても呼び出しの許可は欠けたままです。",
+     "正解は呼び出しの許可そのものを足すため、統合の種類を変えずに 500 を解消できます。"
+    ],
+    "2": [
+     "API Gateway のアカウント設定に CloudWatch のログ出力ロールを登録する構成です。",
+     "ログ出力ロールは、ステージの実行ログやアクセスログを CloudWatch Logs に書き込みたい場合に使います。",
+     "実行ログはすでに記録されており、ログ出力ロールは働いています。このロールは Lambda 関数の呼び出しを許可せず、Invalid permissions は続きます。",
+     "正解は AWS::Lambda::Permission で API Gateway を許可するため、テンプレートの中で許可の欠落を補えます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S305": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "SNS から KMS 暗号化 SQS キューへの配信失敗",
+  "q": "ある EC サイトは、注文イベントを Amazon SNS トピックに発行し、在庫サービスの Amazon SQS キューにサブスクライブして配信しています。セキュリティ要件により、キューは AWS KMS の顧客管理キーによるサーバー側の暗号化を有効にして、AWS CLI で新しく作成しました。サブスクリプションは確認済みですが、発行したメッセージがキューに 1 件も届かず、SNS の NumberOfNotificationsFailed が増えています。キューのアクセスポリシーと KMS のキーポリシーは、作成時の既定のままです。顧客管理キーでの暗号化を維持したまま配信を成功させる設定はどれですか。(2 つ選択)",
+  "o": [
+   "SNS トピックの配信ステータスのログ記録で使う IAM ロールに kms:GenerateDataKey と kms:Decrypt を許可し、そのロールで配信させます。",
+   "キューのアクセスポリシーで sns.amazonaws.com に sqs:SendMessage を許可し、aws:SourceArn の条件にトピックの ARN を指定します。",
+   "キューの暗号化を AWS マネージドキーの aws/sqs に切り替え、キーポリシーを編集せずに SNS からの配信を受け付けられるようにします。",
+   "顧客管理キーのキーポリシーで sns.amazonaws.com に kms:GenerateDataKey* と kms:Decrypt を許可するステートメントを追加します。",
+   "サブスクリプションで RawMessageDelivery を有効にし、SNS のメタデータを外した本文だけを暗号化されたキューへ配信します。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) SNS からキューへの配信を成功させる、(2) 顧客管理キーでの暗号化を維持する、の 2 つです。CLI で作ったキューの既定のアクセスポリシーは所有者しか許可しないため、SNS がメッセージを送るには、キューのポリシーで sns.amazonaws.com に sqs:SendMessage を許可する必要があります。aws:SourceArn でトピックを限定すると、ほかのトピックからの送信を防げます。さらに暗号化されたキューに送るとき、SNS は顧客管理キーでデータキーを生成するため、キーポリシーで SNS に kms:GenerateDataKey* と kms:Decrypt を許可しなければなりません。どちらが欠けても配信は失敗するので、2 つを組み合わせます。配信ステータスのログ用ロールは CloudWatch Logs への書き込みに使うもので、鍵の使用者にはなりません。aws/sqs はキーポリシーを編集できず SNS に使用を許可できないうえ、要件 (2) にも反します。RawMessageDelivery は本文の形式を変えるだけです。仮にコンソールでキューをサブスクライブしていれば、キューのポリシーは自動で追加され、キーポリシーだけが残る原因になります。",
+  "why": {
+   "0": {
+    "why": "配信ステータスのログ用ロールは CloudWatch Logs への書き込みに使われ、キューの暗号化キーを使う主体にはなりません。",
+    "mark": [
+     "配信ステータスのログ記録で使う IAM ロール"
+    ]
+   },
+   "2": {
+    "why": "aws/sqs のキーポリシーは編集できず SNS に使用を許可できないうえ、顧客管理キーを維持する要件にも反します。",
+    "mark": [
+     "AWS マネージドキーの aws/sqs に切り替え"
+    ]
+   },
+   "4": {
+    "why": "本文の形式を変えるだけで、キューへの送信許可とキーの使用許可がない状態は変わりません。",
+    "mark": [
+     "RawMessageDelivery を有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html",
+   "https://docs.aws.amazon.com/sns/latest/dg/subscribe-sqs-queue-to-sns-topic.html",
+   "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html"
+  ],
+  "x": {
+   "axis": "SNS が暗号化キューに送るには何の許可が要るか",
+   "reqs": [
+    "送信の許可",
+    "鍵の使用許可",
+    "CMK を維持"
+   ],
+   "choices": [
+    {
+     "label": "ログ用ロールに KMS 許可",
+     "cells": [
+      "許可なし",
+      "主体が違う",
+      "維持する"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "注文サービス"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "顧客管理キー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ログ用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tp",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "q",
+       "label": "配信失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "key",
+       "label": "使われない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "CloudWatch Logs 用"
+      }
+     ],
+     "cross": [
+      "tp>q"
+     ]
+    },
+    {
+     "label": "キューのアクセスポリシー",
+     "cells": [
+      "SNS に許可",
+      "別の設定で補う",
+      "維持する"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "注文サービス"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "顧客管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tp",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "q",
+       "label": "SendMessage",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "key",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ok",
+       "text": "トピックからの送信を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws/sqs に切り替え",
+     "cells": [
+      "許可なし",
+      "編集できない",
+      "維持しない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "注文サービス"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/sqs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tp",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "q",
+       "label": "配信失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "q",
+       "to": "key",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "キーポリシー編集不可"
+      }
+     ],
+     "cross": [
+      "tp>q"
+     ]
+    },
+    {
+     "label": "キーポリシーで SNS 許可",
+     "cells": [
+      "別の設定で補う",
+      "SNS に許可",
+      "維持する"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "注文サービス"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "顧客管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tp",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "key",
+       "label": "データキー生成",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "q",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "SNS が鍵を使える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RawMessageDelivery",
+     "cells": [
+      "許可なし",
+      "許可なし",
+      "維持する"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "注文サービス"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "顧客管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tp",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "q",
+       "label": "配信失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tp",
+       "tone": "ng",
+       "text": "形式を変えるだけ"
+      }
+     ],
+     "cross": [
+      "tp>q"
+     ]
+    }
+   ],
+   "review": [
+    "SNS が暗号化されたキューに送るとき、鍵を使うのは誰ですか?",
+    "CLI で作ったキューには、SNS からの送信を許すポリシーが入っていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SNS の配信ステータスのログ記録用 IAM ロールに KMS の権限を足し、そのロールで配信させようとする構成です。",
+     "配信ステータスのログ用ロールは、SNS が配信の成否を CloudWatch Logs に書き込みたい場合に使います。",
+     "このロールはキューへの配信で鍵を使う主体にはならず、「キューのアクセスポリシーと KMS のキーポリシーは既定のまま」という原因はどちらも残ります。",
+     "正解はキューのアクセスポリシーとキーポリシーの両方で SNS を許可するため、送信と暗号化がどちらも成功します。"
+    ],
+    "2": [
+     "キューの暗号化を AWS マネージドキー aws/sqs に切り替える構成です。",
+     "aws/sqs は、鍵の管理を AWS に任せ、同じアカウントの利用者だけでキューを使う場合に使います。",
+     "aws/sqs のキーポリシーは編集できず SNS に使用を許可できません。さらに「顧客管理キーでの暗号化を維持」という要件にも反します。",
+     "正解は顧客管理キーのキーポリシーに SNS を加えるため、暗号化の方式を変えずに配信を成功させます。"
+    ],
+    "4": [
+     "サブスクリプションで RawMessageDelivery を有効にし、SNS の JSON の外枠を外して本文だけを配信する構成です。",
+     "RawMessageDelivery は、受け取る側が SNS のメタデータを解析せず本文だけを使いたい場合に使います。",
+     "本文の形式を変えても、キューへの送信許可と鍵の使用許可がない状態は変わらず、NumberOfNotificationsFailed は増え続けます。",
+     "正解は欠けている 2 つの許可を補うため、本文の形式に関係なく配信が成功します。"
+    ]
+   },
+   "alone": {
+    "1": "キューのアクセスポリシーだけでは、SNS が送信を許されても顧客管理キーを使えず配信は失敗します。キーポリシーでの許可が補います。",
+    "3": "キーポリシーだけでは、SNS が鍵を使えてもキューのアクセスポリシーが送信を許さず拒否されます。sqs:SendMessage の許可が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "送信の許可",
+     "該当なし",
+     "鍵の使用許可",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S306": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "VPC 内 Lambda から DynamoDB へのタイムアウト",
+  "q": "ある医療機関の開発者は、Amazon RDS for PostgreSQL に接続するため、AWS Lambda 関数を VPC のプライベートサブネットに接続しました。すると、同じ関数で行っていた Amazon DynamoDB テーブルへの PutItem が応答を返さなくなり、関数は「Task timed out after 15.00 seconds」で終了するようになりました。RDS への接続は正常で、VPC には NAT ゲートウェイもインターネットゲートウェイもありません。セキュリティ方針により、VPC からインターネットへの経路は作れません。DynamoDB への書き込みを再開させる方法を選択してください。",
+  "o": [
+   "関数の実行ロールに dynamodb:PutItem を許可するポリシーを追加し、テーブルへの書き込みが拒否されないようにします。",
+   "DynamoDB のゲートウェイ VPC エンドポイントを作成し、関数が接続するプライベートサブネットのルートテーブルに関連付けます。",
+   "関数のセキュリティグループのインバウンドルールで HTTPS の 443 番ポートを許可し、DynamoDB からの応答を受け取れるようにします。",
+   "関数のタイムアウトを 15 秒から 60 秒に延ばし、DynamoDB の応答に時間がかかっても書き込みが完了するまで待てるようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) VPC に接続した関数から DynamoDB に書き込めるようにする、(2) インターネットへの経路は作らない、の 2 つです。VPC に接続した Lambda 関数の通信は VPC の中から出るため、NAT ゲートウェイもエンドポイントもなければ DynamoDB のパブリックなエンドポイントに届かず、応答のないままタイムアウトします。DynamoDB のゲートウェイ VPC エンドポイントを作成してサブネットのルートテーブルに関連付けると、DynamoDB 宛ての通信がインターネットを経由せずに届き、両方の要件を満たします。決め手は、エラーが拒否ではなく「応答がないままのタイムアウト」である点です。実行ロールの権限不足なら AccessDeniedException がすぐ返ります。セキュリティグループはステートフルで、送信した通信の応答は自動で許可されます。タイムアウトを延ばしても経路がない以上、待つ時間が長くなるだけです。仮にインターネットへの経路が許されるなら、パブリックサブネットの NAT ゲートウェイ経由でも通信できます。",
+  "why": {
+   "0": {
+    "why": "権限不足なら AccessDeniedException がすぐ返るはずで、応答がないままのタイムアウトは通信経路がないことを示します。",
+    "mark": [
+     "dynamodb:PutItem を許可するポリシーを追加し"
+    ]
+   },
+   "2": {
+    "why": "セキュリティグループはステートフルで応答は自動で許可され、DynamoDB へ向かう経路がないことは解決しません。",
+    "mark": [
+     "インバウンドルールで HTTPS の 443 番ポートを許可し"
+    ]
+   },
+   "3": {
+    "why": "経路がない以上、待ち時間を延ばしても応答は返らず、タイムアウトまでの時間が長くなるだけです。",
+    "mark": [
+     "タイムアウトを 15 秒から 60 秒に延ばし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-ddb.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html"
+  ],
+  "x": {
+   "axis": "拒否ではなく無応答のとき、何が欠けているか",
+   "reqs": [
+    "DynamoDB に届く",
+    "外部経路なし"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールに権限",
+     "cells": [
+      "経路がない",
+      "経路は作らない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sub",
+       "svc": "subnet",
+       "label": "プライベート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "監査テーブル"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "rds",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "経路なし",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "拒否は起きていない"
+      }
+     ],
+     "cross": [
+      "fn>ddb"
+     ]
+    },
+    {
+     "label": "ゲートウェイエンドポイント",
+     "cells": [
+      "VPC から届く",
+      "経路は作らない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sub",
+       "svc": "subnet",
+       "label": "プライベート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "監査テーブル"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ゲートウェイ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "rds",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "vpce",
+       "label": "ルート",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ddb",
+       "label": "PutItem",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "ルートテーブルで経路"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG のインバウンド許可",
+     "cells": [
+      "経路がない",
+      "経路は作らない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sub",
+       "svc": "subnet",
+       "label": "プライベート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "監査テーブル"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "関数の SG"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "rds",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "経路なし",
+       "style": "dashed"
+      },
+      {
+       "from": "sg",
+       "to": "fn",
+       "label": "443 を許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "応答は元から許可"
+      }
+     ],
+     "cross": [
+      "fn>ddb"
+     ]
+    },
+    {
+     "label": "タイムアウトを延長",
+     "cells": [
+      "経路がない",
+      "経路は作らない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sub",
+       "svc": "subnet",
+       "label": "プライベート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "監査テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "rds",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "経路なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "待つ時間が延びるだけ"
+      }
+     ],
+     "cross": [
+      "fn>ddb"
+     ]
+    }
+   ],
+   "review": [
+    "権限不足と経路の欠落では、エラーの出方がどう違いますか?",
+    "VPC に接続した関数の通信は、どこを通って AWS のサービスに届きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の実行ロールに dynamodb:PutItem を許可するポリシーを足す構成です。",
+     "実行ロールへの権限の追加は、AccessDeniedException で書き込みが拒否される場合に使います。",
+     "本問は VPC に接続した直後から「応答を返さなくなり」タイムアウトしており、拒否の応答は返っていません。権限を足しても DynamoDB に届く経路はできません。",
+     "正解はゲートウェイ VPC エンドポイントでサブネットから DynamoDB への経路を作るため、インターネットを使わずに書き込めます。"
+    ],
+    "2": [
+     "関数のセキュリティグループのインバウンドルールで 443 番ポートを開く構成です。",
+     "インバウンドルールの追加は、ほかのリソースから関数の ENI に接続を受ける必要がある場合に使います。",
+     "セキュリティグループはステートフルで、関数から送った通信の応答は自動で通ります。「NAT ゲートウェイもインターネットゲートウェイもない」ため、DynamoDB に向かう経路がないことが原因です。",
+     "正解はルートテーブルにエンドポイントへの経路を足すため、送った要求が DynamoDB に届き応答も戻ります。"
+    ],
+    "3": [
+     "関数のタイムアウトを 15 秒から 60 秒に延ばし、応答を長く待つ構成です。",
+     "タイムアウトの延長は、下流の処理が遅いだけで、待てば応答が返る場合に使います。",
+     "本問は VPC から DynamoDB に届く経路がないため、いくら待っても応答は返りません。「インターネットへの経路は作れません」という方針の中で経路を作る手段が要ります。",
+     "正解はゲートウェイ VPC エンドポイントで経路を足すため、タイムアウトを変えずに書き込みが完了します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S307": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "インターフェイスエンドポイントへの接続タイムアウト",
+  "q": "ある不動産会社の AWS Lambda 関数は VPC のプライベートサブネットに接続されており、起動時に AWS Secrets Manager から外部 API の認証情報を取得します。インターネットへの経路は持たない方針のため、Secrets Manager のインターフェイス VPC エンドポイントをプライベート DNS 名を有効にして作成しました。関数のログでは、Secrets Manager の名前がエンドポイントのプライベート IP アドレスに解決されていますが、GetSecretValue の接続がタイムアウトします。エンドポイントには、インバウンドルールのないセキュリティグループを関連付けています。関数が秘密情報を取得できるようにする方法を選択してください。",
+  "o": [
+   "VPC に NAT ゲートウェイを作成し、プライベートサブネットのルートテーブルで 0.0.0.0/0 の宛先を NAT ゲートウェイに向けます。",
+   "関数の実行ロールに secretsmanager:GetSecretValue と kms:Decrypt を許可し、取得の要求が拒否されないようにします。",
+   "エンドポイントのセキュリティグループに、関数のセキュリティグループからの HTTPS(TCP 443)を許可するインバウンドルールを追加します。",
+   "エンドポイントのプライベート DNS 名を無効にし、関数のコードでエンドポイント固有の DNS 名を接続先として指定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) VPC 内の関数から Secrets Manager の秘密情報を取得する、(2) インターネットへの経路は持たない、の 2 つです。インターフェイス VPC エンドポイントはサブネットに ENI を置き、関連付けたセキュリティグループで受け付ける通信を決めます。本問では名前がプライベート IP に解決されているので DNS は正しく、インバウンドルールがないためにエンドポイントが関数からの 443 番の接続を受け付けず、タイムアウトしています。関数のセキュリティグループからの HTTPS を許可すれば、両方の要件を満たして取得できます。NAT ゲートウェイはインターネットへの経路を作るため方針に反します。権限不足なら拒否の応答がすぐ返るはずで、接続のタイムアウトとは症状が違います。名前の解決はすでに正しく、固有の DNS 名に変えても同じセキュリティグループで遮られます。仮に名前がパブリックな IP に解決されていたなら、プライベート DNS 名の設定を見直すのが先になります。",
+  "why": {
+   "0": {
+    "why": "インターネットへの経路は持たない方針に反し、エンドポイントへの接続がセキュリティグループで遮られている原因も残ります。",
+    "mark": [
+     "NAT ゲートウェイを作成し"
+    ]
+   },
+   "1": {
+    "why": "権限不足なら AccessDeniedException がすぐ返るはずで、接続のタイムアウトはネットワークで遮られていることを示します。",
+    "mark": [
+     "secretsmanager:GetSecretValue と kms:Decrypt を許可し"
+    ]
+   },
+   "3": {
+    "why": "名前はすでにプライベート IP に解決されており、接続先の名前を変えても同じセキュリティグループで遮られます。",
+    "mark": [
+     "プライベート DNS 名を無効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/vpc-endpoint-overview.html"
+  ],
+  "x": {
+   "axis": "名前解決は正しいのに接続できない原因はどこか",
+   "reqs": [
+    "接続の成立",
+    "外部経路なし"
+   ],
+   "choices": [
+    {
+     "label": "NAT ゲートウェイを追加",
+     "cells": [
+      "SG で遮断",
+      "外部経路を作る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取得関数"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "インターフェイス"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "秘密情報"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "エンドポイント SG"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "443 遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "sm",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "nat",
+       "label": "外部経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "方針に反する"
+      }
+     ],
+     "cross": [
+      "fn>ep"
+     ]
+    },
+    {
+     "label": "実行ロールに権限",
+     "cells": [
+      "SG で遮断",
+      "経路は作らない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取得関数"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "インターフェイス"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "秘密情報"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "エンドポイント SG"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "443 遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "sm",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "拒否は起きていない"
+      }
+     ],
+     "cross": [
+      "fn>ep"
+     ]
+    },
+    {
+     "label": "エンドポイント SG で許可",
+     "cells": [
+      "443 が通る",
+      "経路は作らない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取得関数"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "インターフェイス"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "秘密情報"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "エンドポイント SG"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "HTTPS 443",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "ep",
+       "label": "関数 SG を許可",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "sm",
+       "label": "GetSecret",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ok",
+       "text": "インバウンドを追加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "固有 DNS 名に変更",
+     "cells": [
+      "SG で遮断",
+      "経路は作らない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取得関数"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "インターフェイス"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "秘密情報"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "エンドポイント SG"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "443 遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "sm",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "名前は既に正しい"
+      }
+     ],
+     "cross": [
+      "fn>ep"
+     ]
+    }
+   ],
+   "review": [
+    "名前がプライベート IP に解決されることは、どの層を正常と判断させますか?",
+    "エンドポイントの ENI に入る通信を決めているのは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "NAT ゲートウェイを作り、プライベートサブネットからインターネット経由で Secrets Manager に接続する構成です。",
+     "NAT ゲートウェイは、プライベートサブネットのリソースから外部の API やサービスに出ていく必要がある場合に使います。",
+     "「インターネットへの経路は持たない方針」に反します。さらにプライベート DNS 名により名前はエンドポイントに解決されるため、SG で遮られる接続はそのままです。",
+     "正解はエンドポイントの SG に 443 のインバウンドを足すため、インターネットを使わずに取得できます。"
+    ],
+    "1": [
+     "関数の実行ロールに secretsmanager:GetSecretValue と kms:Decrypt を許可する構成です。",
+     "実行ロールへの権限の追加は、取得の要求が AccessDeniedException で拒否される場合に使います。",
+     "本問は「接続がタイムアウト」しており、要求がサービスに届いていません。権限は要求が届いた後の判定なので、遮られた接続は変わりません。",
+     "正解はエンドポイントの SG で関数からの HTTPS を許可するため、要求がサービスに届くようになります。"
+    ],
+    "3": [
+     "プライベート DNS 名を無効にし、エンドポイント固有の DNS 名をコードで指定する構成です。",
+     "固有の DNS 名は、プライベート DNS 名を使えない VPC から特定のエンドポイントを指定したい場合に使います。",
+     "本問では名前は「エンドポイントのプライベート IP アドレスに解決」されており、DNS は正しく動いています。接続先の名前を変えても同じ SG で遮られます。",
+     "正解は遮っている SG のインバウンドルールを直すため、コードを変えずに接続が成立します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S308": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "SQS バッチの処理時間と Lambda のタイムアウト",
+  "q": "ある出版社は、Amazon SQS 標準キューの原稿変換ジョブを AWS Lambda 関数で処理しています。イベントソースマッピングはバッチサイズ 100 件、バッチウィンドウ 5 秒で、関数のタイムアウトは 60 秒、1 件の変換には約 1 秒かかります。キューが混む時間帯だけ関数のログに「Task timed out after 60.00 seconds」が出て、変換済みの原稿が何度も再変換されています。関数のタイムアウトは社内規定により 60 秒から延ばせません。原因に対処する方法を選択してください。",
+  "o": [
+   "イベントソースマッピングのバッチサイズを 40 件程度に下げ、1 回の呼び出しの処理が 60 秒以内に終わるようにします。",
+   "キューの可視性タイムアウトを関数のタイムアウトの 6 倍の 360 秒に延ばし、処理中のバッチが再受信されないようにします。",
+   "イベントソースマッピングで ReportBatchItemFailures を有効にし、処理できなかったメッセージだけをキューに戻します。",
+   "イベントソースマッピングの MaximumConcurrency を引き上げ、混雑時に多くの関数を並行して動かして処理を速めます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 混雑時のタイムアウトと再変換の原因に対処する、(2) 関数のタイムアウトは 60 秒のまま変えない、の 2 つです。混雑時はバッチが上限の 100 件まで埋まり、1 件約 1 秒なので 1 回の呼び出しに約 100 秒かかり、60 秒でタイムアウトします。タイムアウトした呼び出しのバッチは削除されず、可視性タイムアウトの後に変換済みの分も含めて丸ごと再配信されます。空いている時間帯はバッチが小さいので症状が出ないことも、件数と処理時間の掛け算が原因であることを示します。バッチサイズを 40 件程度に下げれば 1 回の処理が 60 秒に収まり、要件 (2) も守れます。可視性タイムアウトを延ばしても処理が 60 秒を超えることは変わりません。ReportBatchItemFailures は関数が応答を返したときに働くもので、タイムアウトでは応答が返りません。並行数を増やしても 1 回が受け取る件数は変わりません。仮にタイムアウトを延ばせるなら、バッチ全体の処理時間より長く設定する方法も選べます。",
+  "why": {
+   "1": {
+    "why": "可視性タイムアウトを延ばしても 1 回の処理に約 100 秒かかることは変わらず、タイムアウトしたバッチは丸ごと戻ります。",
+    "mark": [
+     "可視性タイムアウトを関数のタイムアウトの 6 倍の 360 秒に延ばし"
+    ]
+   },
+   "2": {
+    "why": "関数がタイムアウトすると応答そのものが返らないため、部分バッチ応答は使われずバッチ全体が再処理されます。",
+    "mark": [
+     "ReportBatchItemFailures を有効にし"
+    ]
+   },
+   "3": {
+    "why": "並行数を増やしても 1 回の呼び出しが受け取る件数は 100 件のままで、各呼び出しのタイムアウトは解消しません。",
+    "mark": [
+     "MaximumConcurrency を引き上げ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html"
+  ],
+  "x": {
+   "axis": "1 回の呼び出しの処理時間は何で決まるか",
+   "reqs": [
+    "60 秒に収まる",
+    "再変換を防ぐ",
+    "上限は 60 秒"
+   ],
+   "choices": [
+    {
+     "label": "バッチサイズを下げる",
+     "cells": [
+      "約 40 秒",
+      "丸ごと戻らない",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "ESM"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "変換関数"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "変換済み原稿"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "esm",
+       "label": "ポーリング",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "40 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "変換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "esm",
+       "tone": "ok",
+       "text": "件数 × 1 秒を短く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "可視性タイムアウト延長",
+     "cells": [
+      "約 100 秒",
+      "丸ごと戻る",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "ESM"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "変換関数"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "変換済み原稿"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "esm",
+       "label": "ポーリング",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "100 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "途中で停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "60 秒を超えたまま"
+      }
+     ],
+     "cross": [
+      "fn>out"
+     ]
+    },
+    {
+     "label": "ReportBatchItemFailures",
+     "cells": [
+      "約 100 秒",
+      "丸ごと戻る",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "ESM"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "変換関数"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "変換済み原稿"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "esm",
+       "label": "ポーリング",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "100 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "途中で停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "応答が返らない"
+      }
+     ],
+     "cross": [
+      "fn>out"
+     ]
+    },
+    {
+     "label": "MaximumConcurrency",
+     "cells": [
+      "約 100 秒",
+      "丸ごと戻る",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "esm",
+       "svc": "lambda",
+       "label": "ESM"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "変換関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "変換関数 2"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "変換済み原稿"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "esm",
+       "label": "ポーリング",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn",
+       "label": "100 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "esm",
+       "to": "fn2",
+       "label": "100 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "途中で停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "1 回の件数は同じ"
+      }
+     ],
+     "cross": [
+      "fn>out"
+     ]
+    }
+   ],
+   "review": [
+    "混雑時と空いている時間帯で、1 回のバッチの件数はどう違いますか?",
+    "関数がタイムアウトしたとき、バッチのメッセージはどう扱われますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "キューの可視性タイムアウトを 360 秒に延ばし、処理中のメッセージが早く再受信されないようにする構成です。",
+     "可視性タイムアウトの延長は、関数が処理を終える前にメッセージが見える状態に戻って重複する場合に使います。",
+     "本問の再変換は、1 回の処理が約 100 秒かかり「60.00 seconds」でタイムアウトすることが原因です。可視性タイムアウトを延ばしても、失敗したバッチが丸ごと戻るのが遅れるだけです。",
+     "正解はバッチサイズを下げて 1 回の処理を 60 秒に収めるため、タイムアウトそのものが起きなくなります。"
+    ],
+    "2": [
+     "イベントソースマッピングで部分バッチ応答を有効にし、失敗した ID だけをキューに戻す構成です。",
+     "部分バッチ応答は、関数が正常に終わり、一部のメッセージだけ処理に失敗したことを返せる場合に使います。",
+     "本問は関数が「Task timed out」で止まり、応答を返せません。応答がなければ部分バッチ応答は使われず、変換済みの分もまとめて再配信されます。",
+     "正解は 1 回の処理を 60 秒以内に収めるため、関数が最後まで終わって削除まで進みます。"
+    ],
+    "3": [
+     "MaximumConcurrency を引き上げ、同時に動く関数の数を増やす構成です。",
+     "最大同時実行数の設定は、キューの処理の並列度を上げたり、下流を守るために抑えたりする場合に使います。",
+     "並行数を増やしても、各呼び出しが受け取るのは「バッチサイズ 100 件」のままで、1 回の処理が 60 秒を超えることは変わりません。",
+     "正解は 1 回が受け取る件数を減らすため、各呼び出しがタイムアウトの前に処理を終えられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S309": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "DynamoDB の書き込みスロットリングと GSI の容量",
+  "q": "あるフィットネスアプリは、プロビジョンドモードの Amazon DynamoDB テーブルにトレーニング記録を書き込んでいます。テーブルには、利用者ごとに記録日で検索するためのグローバルセカンダリインデックス(GSI)があり、GSI の WCU は作成時の値のまま見直していません。利用者が増えた朝の時間帯に、PutItem が ProvisionedThroughputExceededException で失敗するようになりました。テーブル本体の ConsumedWriteCapacityUnits はプロビジョニングした WCU の 40% 程度にとどまり、GSI 名をディメンションに持つ WriteThrottleEvents が増えています。原因に対処する方法を選択してください。",
+  "o": [
+   "テーブル本体のプロビジョンド WCU を 2 倍に引き上げ、ベーステーブルへの書き込みの余裕を増やしてスロットリングを防ぎます。",
+   "テーブルの前に DynamoDB Accelerator(DAX)クラスターを置き、書き込みをキャッシュ経由に切り替えて DynamoDB の負荷を下げます。",
+   "ベーステーブルのパーティションキーに乱数のサフィックスを付けて書き込みを分散し、ホットパーティションを解消します。",
+   "GSI のプロビジョンド WCU をテーブル本体と同じ程度まで引き上げ、インデックスへの書き込みがスロットリングされないようにします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 本体に余裕があるのに PutItem が失敗する原因を特定する、(2) その原因に対処する、の 2 つです。GSI を持つテーブルに書き込むと、DynamoDB はインデックスにも書き込みを伝えるため、GSI 側にも WCU を消費します。プロビジョンドモードで GSI の WCU が足りないと、GSI への書き込みがスロットリングされ、その結果として本体への PutItem も ProvisionedThroughputExceededException で失敗します。本体の消費が 40% で、GSI 名のディメンションで WriteThrottleEvents が増えていることが、GSI の容量不足を示す決め手です。GSI の WCU を本体と同じ程度まで引き上げれば解消します。本体の WCU を上げても、足りないのは GSI のままです。DAX は読み取りのキャッシュで、書き込みはそのまま DynamoDB と GSI に届きます。本体のキーを分散しても、本体はスロットリングしていません。仮に本体のメトリクスでスロットリングが出ていて消費が偏っていたなら、キーの分散を検討する場面になります。",
+  "why": {
+   "0": {
+    "why": "本体の消費は 40% で余裕があり、スロットリングしているのは GSI なので、本体の WCU を上げても解消しません。",
+    "mark": [
+     "テーブル本体のプロビジョンド WCU を 2 倍に引き上げ"
+    ]
+   },
+   "1": {
+    "why": "DAX は読み取りを速めるキャッシュで、書き込みはそのまま DynamoDB と GSI に届くため、GSI の容量不足は残ります。",
+    "mark": [
+     "DynamoDB Accelerator(DAX)クラスターを置き"
+    ]
+   },
+   "2": {
+    "why": "本体の消費は 40% で、スロットリングの指標が出ているのは GSI であり、本体のキーの分散は原因に当たりません。",
+    "mark": [
+     "乱数のサフィックスを付けて書き込みを分散し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html"
+  ],
+  "x": {
+   "axis": "本体に余裕があるのにスロットリングする原因はどこか",
+   "reqs": [
+    "原因の特定",
+    "PutItem の成功"
+   ],
+   "choices": [
+    {
+     "label": "本体の WCU を 2 倍",
+     "cells": [
+      "本体扱い",
+      "GSI が不足"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "記録 API"
+      },
+      {
+       "id": "tb",
+       "svc": "dynamodb",
+       "label": "記録テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "日付 GSI"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tb",
+       "label": "PutItem",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "gsi",
+       "label": "伝搬が詰まる",
+       "style": "dashed"
+      },
+      {
+       "from": "gsi",
+       "to": "cw",
+       "label": "スロットル",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tb",
+       "tone": "ng",
+       "text": "本体は 40% で余裕"
+      }
+     ],
+     "cross": [
+      "tb>gsi"
+     ]
+    },
+    {
+     "label": "DAX を前に置く",
+     "cells": [
+      "キャッシュ扱い",
+      "GSI が不足"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "記録 API"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tb",
+       "svc": "dynamodb",
+       "label": "記録テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "日付 GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "dax",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tb",
+       "label": "そのまま書く",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "gsi",
+       "label": "伝搬が詰まる",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ng",
+       "text": "書き込みは減らない"
+      }
+     ],
+     "cross": [
+      "tb>gsi"
+     ]
+    },
+    {
+     "label": "本体のキーを分散",
+     "cells": [
+      "本体扱い",
+      "GSI が不足"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "記録 API"
+      },
+      {
+       "id": "tb",
+       "svc": "dynamodb",
+       "label": "記録テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "日付 GSI"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tb",
+       "label": "PutItem",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "gsi",
+       "label": "伝搬が詰まる",
+       "style": "dashed"
+      },
+      {
+       "from": "gsi",
+       "to": "cw",
+       "label": "スロットル",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tb",
+       "tone": "ng",
+       "text": "本体は詰まっていない"
+      }
+     ],
+     "cross": [
+      "tb>gsi"
+     ]
+    },
+    {
+     "label": "GSI の WCU を引き上げ",
+     "cells": [
+      "GSI の不足",
+      "成功する"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "記録 API"
+      },
+      {
+       "id": "tb",
+       "svc": "dynamodb",
+       "label": "記録テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "日付 GSI"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tb",
+       "label": "PutItem",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "gsi",
+       "label": "伝搬",
+       "style": "solid"
+      },
+      {
+       "from": "gsi",
+       "to": "cw",
+       "label": "正常",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ok",
+       "text": "本体と同程度の WCU"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "GSI への書き込みが詰まると、本体への書き込みはどうなりますか?",
+    "どのディメンションでスロットリングが出ているかは、何を教えてくれますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "テーブル本体のプロビジョンド WCU を 2 倍に引き上げる構成です。",
+     "本体の WCU の引き上げは、本体の消費がプロビジョニングした値に近づいてスロットリングしている場合に使います。",
+     "本問では本体の消費は「40% 程度」で余裕があり、スロットリングは「GSI 名をディメンションに持つ」メトリクスに出ています。本体を上げても GSI の不足は残ります。",
+     "正解は不足している GSI の WCU を引き上げるため、インデックスへの伝搬が詰まらず PutItem が成功します。"
+    ],
+    "1": [
+     "テーブルの前に DAX クラスターを置き、書き込みを DAX 経由にする構成です。",
+     "DAX は、同じ項目を繰り返し読む処理の読み取りの遅延を短くしたい場合に使います。",
+     "DAX はライトスルーで、書き込みはそのまま DynamoDB に届き、GSI にも伝わります。GSI の WCU が「作成時の値のまま」不足していることは変わりません。",
+     "正解は GSI の WCU そのものを増やすため、書き込みの経路を変えずにスロットリングを解消します。"
+    ],
+    "2": [
+     "本体のパーティションキーに乱数のサフィックスを付け、書き込みを多くのパーティションに散らす構成です。",
+     "キーの分散は、特定のキーに書き込みが集中して本体の一部のパーティションがスロットリングする場合に使います。",
+     "本問は本体の消費が「40% 程度」で、スロットリングは GSI に出ています。本体のキーを変えても GSI の WCU 不足は解消せず、読み取りも複雑になります。",
+     "正解は GSI の WCU を本体と同じ程度にするため、キーの設計を変えずに失敗をなくせます。"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,3126 @@
+{
+ "DVA-C03-S103": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Cognito オーソライザーと ID トークンのクレーム",
+  "q": "ある旅行予約サービスの開発チームは、Amazon API Gateway の REST API(Lambda プロキシ統合)を Amazon Cognito ユーザープールの COGNITO_USER_POOLS オーソライザーで保護しています。メソッドに認可スコープは設定していません。予約確認メールを送るため、バックエンドの AWS Lambda 関数で利用者のメールアドレスを取得する必要があります。関数からユーザープールへの API 呼び出しは増やさない方針です。クライアントが送るトークンと、関数が email を読み取る場所の組み合わせを選択してください。",
+  "o": [
+   "クライアントはアクセストークンを Authorization ヘッダーで送り、関数はイベントの requestContext.authorizer.claims から email を読み取ります。",
+   "クライアントはアクセストークンを Authorization ヘッダーで送り、関数はそのトークンで GetUser を呼び出して UserAttributes から email を読み取ります。",
+   "クライアントは ID トークンを Authorization ヘッダーで送り、関数はイベントの requestContext.authorizer.claims から email を読み取ります。",
+   "クライアントはリフレッシュトークンを Authorization ヘッダーで送り、関数はトークンを Base64 でデコードして中の email を読み取ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 関数で利用者の email を受け取る、(2) 関数からユーザープールへの API 呼び出しを増やさない、の 2 つです。COGNITO_USER_POOLS オーソライザーは、メソッドに認可スコープがない場合、送られたトークンを ID トークンとして検証します。ID トークンには email などのユーザー属性がクレームとして含まれ、検証済みのクレームは Lambda プロキシ統合のイベントの requestContext.authorizer.claims に入るため、関数はそこから email を読み取れます。アクセストークンは API の認可のためのトークンで、sub、username、scope、cognito:groups などは持ちますが email は含まないため、claims を見ても値がありません。GetUser で属性を取り直す方法は動きますが、リクエストごとに Cognito への呼び出しが増え (2) に反します。リフレッシュトークンは新しいトークンを得るためのもので、中身を読める JWT ではなく、オーソライザーでも検証できません。仮にメソッドにカスタムスコープを設定して認可する必要があるなら、送るのはアクセストークンになり、email は別の方法で渡す設計が必要です。",
+  "why": {
+   "0": {
+    "why": "アクセストークンには email のクレームが含まれないため、claims から email を読み取れません。",
+    "mark": [
+     "アクセストークンを Authorization ヘッダーで送り"
+    ]
+   },
+   "1": {
+    "why": "GetUser をリクエストごとに呼ぶと関数からユーザープールへの API 呼び出しが増え、方針に反します。",
+    "mark": [
+     "そのトークンで GetUser を呼び出して"
+    ]
+   },
+   "3": {
+    "why": "リフレッシュトークンは新しいトークンの取得に使うもので、オーソライザーで検証できず email も読み取れません。",
+    "mark": [
+     "リフレッシュトークンを Authorization ヘッダーで送り",
+     "Base64 でデコードして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-integrate-with-cognito.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-id-token.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html"
+  ],
+  "x": {
+   "axis": "追加の呼び出しなしで email を渡せるトークンはどれか",
+   "reqs": [
+    "email の取得",
+    "追加呼び出しなし"
+   ],
+   "choices": [
+    {
+     "label": "アクセストークン+claims",
+     "cells": [
+      "email が無い",
+      "呼び出しなし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "アクセストークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "up",
+       "label": "署名を検証",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "claims",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "claims に email なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "GetUser で取り直す",
+     "cells": [
+      "取得できる",
+      "毎回 API を呼ぶ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "アクセストークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "up",
+       "label": "GetUser",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "毎回ユーザープールを呼ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ID トークン+claims",
+     "cells": [
+      "claims にある",
+      "呼び出しなし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "ID トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "up",
+       "label": "署名を検証",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "claims",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "claims から email"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リフレッシュトークン",
+     "cells": [
+      "読めない",
+      "呼び出しなし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "リフレッシュ",
+       "style": "dashed"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "検証できず拒否"
+      }
+     ],
+     "cross": [
+      "user>api"
+     ]
+    }
+   ],
+   "review": [
+    "メソッドに認可スコープが無いとき、オーソライザーはトークンを何として扱うか?",
+    "ID トークンとアクセストークンでは、含まれるクレームがどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "アクセストークンを送り、オーソライザーが渡す requestContext.authorizer.claims から email を読み取ろうとする構成です。",
+     "アクセストークンは、カスタムスコープでメソッドを認可したい場合や、利用者本人の属性を操作する API を呼ぶ場合に使います。",
+     "アクセストークンには sub、username、scope、cognito:groups などは入りますが email は入らないため、「利用者のメールアドレスを取得する」要件を満たせません。",
+     "正解は ID トークンを送るため、ユーザー属性の email がクレームとして検証され、関数は claims からそのまま読み取れます。"
+    ],
+    "1": [
+     "アクセストークンを受け取った関数が、そのトークンで GetUser を呼び出し、返された属性から email を取り出す構成です。",
+     "GetUser は、利用者本人の最新の属性をユーザープールから確実に取得したい場合に使います。",
+     "email は取得できますが、リクエストのたびに関数からユーザープールへの呼び出しが発生し、「API 呼び出しは増やさない方針」に反します。",
+     "正解は ID トークンのクレームとして email が届くため、関数は追加の呼び出しをせずにイベントから読み取れます。"
+    ],
+    "3": [
+     "リフレッシュトークンを API に送り、関数でトークンを Base64 でデコードして email を取り出そうとする構成です。",
+     "リフレッシュトークンは、期限が切れた ID トークンとアクセストークンをサインインし直さずに取り直したい場合に使います。",
+     "リフレッシュトークンは中身を読める JWT ではなく、オーソライザーでも検証できないため、リクエストが拒否され「メールアドレスを取得する」ことができません。",
+     "正解は ID トークンを送るため、オーソライザーで署名を検証したうえで email のクレームが関数に渡ります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S104": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "リフレッシュトークンでトークンを更新する",
+  "q": "ある学習塾向けのタブレットアプリは、Amazon Cognito ユーザープールの InitiateAuth を USER_PASSWORD_AUTH で呼び出してサインインし、取得したトークンで Amazon API Gateway の API を呼び出しています。アクセストークンの有効期限は 1 時間で、授業中に期限が切れるたびに利用者がパスワードを入力し直しています。アプリクライアントにクライアントシークレットはなく、リフレッシュトークンは端末の安全な領域に保存しています。パスワードを端末に保存することは禁止されています。パスワードを再入力させずに新しいアクセストークンを取得する方法を選択してください。",
+  "o": [
+   "期限が近づいたら InitiateAuth の AuthFlow に REFRESH_TOKEN_AUTH を指定し、保存したリフレッシュトークンを渡して新しいトークンを受け取ります。",
+   "初回のサインインで入力されたパスワードを端末に保存しておき、期限が近づいたら InitiateAuth を USER_PASSWORD_AUTH で呼び出し直します。",
+   "期限が近づいたら、保存しているリフレッシュトークンを Authorization ヘッダーに入れて API を呼び出し、API Gateway に検証させて処理を続けます。",
+   "期限が近づいたら Amazon Cognito ID プールの GetCredentialsForIdentity を呼び出し、返された一時的な認証情報をアクセストークンとして送ります。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) パスワードを再入力させずに新しいアクセストークンを得る、(2) パスワードを端末に保存しない、の 2 つです。ユーザープールのサインインで受け取ったリフレッシュトークンを使い、InitiateAuth を AuthFlow=REFRESH_TOKEN_AUTH、AuthParameters の REFRESH_TOKEN にその値を指定して呼び出すと、新しい ID トークンとアクセストークンが返ります。パスワードは不要で、リフレッシュトークンの有効期限内であれば利用者の操作なしで更新を続けられるため、両方の要件を満たします。クライアントシークレットのないアプリクライアントなので SECRET_HASH も不要です。パスワードを保存して再サインインする方法は (2) に反します。リフレッシュトークンは API の認可には使えず、オーソライザーで拒否されます。ID プールの一時的な認証情報は AWS の署名に使うもので、ユーザープールのアクセストークンの代わりにはなりません。仮にアプリクライアントにクライアントシークレットがあるなら、AuthParameters に SECRET_HASH も加えて呼び出します。",
+  "why": {
+   "1": {
+    "why": "パスワードを端末に保存する方法は、保存を禁止する方針に反します。",
+    "mark": [
+     "パスワードを端末に保存しておき"
+    ]
+   },
+   "2": {
+    "why": "リフレッシュトークンは API の認可に使うトークンではなく、オーソライザーの検証で拒否されます。",
+    "mark": [
+     "リフレッシュトークンを Authorization ヘッダーに入れて"
+    ]
+   },
+   "3": {
+    "why": "ID プールの一時的な認証情報は AWS の署名に使うもので、アクセストークンの代わりにはなりません。",
+    "mark": [
+     "一時的な認証情報をアクセストークンとして送ります"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html",
+   "https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_InitiateAuth.html"
+  ],
+  "x": {
+   "axis": "パスワードなしで新しいアクセストークンを得る手段はどれか",
+   "reqs": [
+    "再入力なし",
+    "パスワード非保存",
+    "API で使える"
+   ],
+   "choices": [
+    {
+     "label": "REFRESH_TOKEN_AUTH",
+     "cells": [
+      "操作なしで更新",
+      "保存しない",
+      "新しいトークン"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "タブレット"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "授業 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "リフレッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "up",
+       "to": "user",
+       "label": "新トークン",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "アクセストークン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "up",
+       "tone": "ok",
+       "text": "パスワードなしで更新"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パスワードを保存",
+     "cells": [
+      "操作なしで更新",
+      "端末に保存",
+      "新しいトークン"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "タブレット"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "授業 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "保存した値",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "アクセストークン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "パスワードを端末に保存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リフレッシュを API へ",
+     "cells": [
+      "更新されない",
+      "保存しない",
+      "拒否される"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "タブレット"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "授業 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "リフレッシュ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "認可に使えず拒否"
+      }
+     ],
+     "cross": [
+      "user>api"
+     ]
+    },
+    {
+     "label": "ID プールの認証情報",
+     "cells": [
+      "取得はできる",
+      "保存しない",
+      "トークンでない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "タブレット"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "授業 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "資格情報取得",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "認証情報",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "アクセストークンではない"
+      }
+     ],
+     "cross": [
+      "user>api"
+     ]
+    }
+   ],
+   "review": [
+    "リフレッシュトークンは、どの API のどの認証フローに渡すか?",
+    "ユーザープールのトークンと ID プールの認証情報は、それぞれ何に使うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "最初に入力されたパスワードを端末に保存しておき、期限が近づくたびに USER_PASSWORD_AUTH でサインインし直す構成です。",
+     "USER_PASSWORD_AUTH は、利用者が入力したパスワードでサインインさせる最初の認証に使います。",
+     "利用者の再入力はなくなりますが、「パスワードを端末に保存することは禁止されています」という方針に反します。",
+     "正解はサインイン時に受け取ったリフレッシュトークンで更新するため、パスワードを保存せずに新しいトークンを得られます。"
+    ],
+    "2": [
+     "リフレッシュトークンをそのまま Authorization ヘッダーに入れ、API Gateway のオーソライザーに検証させる構成です。",
+     "リフレッシュトークンは、Cognito に渡して新しい ID トークンとアクセストークンを発行してもらう場合に使います。",
+     "リフレッシュトークンは API の認可に使える JWT ではないため、オーソライザーで拒否され「新しいアクセストークンを取得する」ことにもなりません。",
+     "正解はリフレッシュトークンを InitiateAuth に渡し、返された新しいアクセストークンで API を呼び出します。"
+    ],
+    "3": [
+     "ID プールの GetCredentialsForIdentity で一時的な AWS 認証情報を取得し、それをアクセストークンとして API に送る構成です。",
+     "ID プールの認証情報は、アプリから DynamoDB や S3 などの AWS サービスへ SigV4 で署名して直接アクセスする場合に使います。",
+     "一時的な認証情報はユーザープールのアクセストークンではないため、API Gateway のオーソライザーで検証できず「新しいアクセストークンを取得する」要件を満たしません。",
+     "正解はユーザープールの REFRESH_TOKEN_AUTH フローで、オーソライザーが検証できる新しいアクセストークンを取得します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S105": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "サーバー間連携のクライアント認証情報グラント",
+  "q": "ある物流会社は、夜間に動く集計バッチ(Amazon ECS のタスク)から、Amazon API Gateway の REST API を呼び出して配送実績を登録しています。API は Amazon Cognito ユーザープールの COGNITO_USER_POOLS オーソライザーで保護されており、ユーザープールにはドメインを設定済みです。バッチには操作する利用者がいないため、人のアカウントを作らずにトークンを取得する必要があります。また、登録用のメソッドは登録の権限を表すスコープを持つトークンだけを受け付ける必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "バッチ専用の利用者をユーザープールに作成してパスワードを AWS Secrets Manager に保存し、USER_PASSWORD_AUTH でトークンを取得します。",
+   "リソースサーバーに shipments/write スコープを定義し、クライアントシークレット付きのアプリクライアントでクライアント認証情報グラントを有効にします。",
+   "Amazon Cognito ID プールで未認証の ID を有効にし、バッチは GetCredentialsForIdentity で得た一時的な認証情報で API を呼び出します。",
+   "登録用のメソッドの認可スコープに shipments/write を設定して API を再デプロイし、バッチはトークンエンドポイントで得たアクセストークンを送ります。",
+   "登録用のメソッドで API キーを必須にして使用量プランに関連付け、バッチは x-api-key ヘッダーで API キーを送って登録を行います。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) 人のアカウントを作らずにバッチがトークンを取得する、(2) 登録の権限を表すスコープを持つトークンだけを受け付ける、の 2 つです。ユーザープールのリソースサーバーにカスタムスコープ shipments/write を定義し、クライアントシークレットを持つアプリクライアントでクライアント認証情報グラントとそのスコープを許可すると、バッチはトークンエンドポイント(/oauth2/token)に grant_type=client_credentials を送り、スコープ入りのアクセストークンを得られます。これで (1) を満たします。さらにメソッドの認可スコープに shipments/write を設定すると、オーソライザーはトークンをアクセストークンとして扱い、スコープを含まないトークンを拒否するため (2) を満たします。2 つは発行側と受け付け側の役割で、どちらかだけでは足りません。専用の利用者を作る方法は (1) に反し、未認証の ID の認証情報や API キーはオーソライザーのスコープ判定の対象になりません。仮に API の認可が AWS_IAM なら、バッチはタスクロールの認証情報で SigV4 署名する方法が適します。",
+  "why": {
+   "0": {
+    "why": "バッチ専用の利用者を作る方法は、人のアカウントを作らないという要件に反します。",
+    "mark": [
+     "バッチ専用の利用者をユーザープールに作成して"
+    ]
+   },
+   "2": {
+    "why": "未認証の ID の認証情報はユーザープールのトークンではなく、スコープでの認可にも使えません。",
+    "mark": [
+     "未認証の ID を有効にし"
+    ]
+   },
+   "4": {
+    "why": "API キーは使用量の管理に使うもので、スコープによる権限の判定はできません。",
+    "mark": [
+     "API キーを必須にして使用量プランに関連付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-define-resource-servers.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-integrate-with-cognito.html"
+  ],
+  "x": {
+   "axis": "利用者なしで発行し、スコープで受け付けを絞れるか",
+   "reqs": [
+    "人を作らない",
+    "スコープで制限"
+   ],
+   "choices": [
+    {
+     "label": "専用の利用者",
+     "cells": [
+      "利用者を作る",
+      "スコープ判定なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "集計バッチ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "up",
+       "label": "パスワード",
+       "style": "solid"
+      },
+      {
+       "from": "batch",
+       "to": "api",
+       "label": "ID トークン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "up",
+       "tone": "ng",
+       "text": "人のアカウントを作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クライアント認証情報",
+     "cells": [
+      "シークレットで発行",
+      "スコープ入り"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "集計バッチ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "up",
+       "label": "シークレット",
+       "style": "solid"
+      },
+      {
+       "from": "up",
+       "to": "batch",
+       "label": "アクセストークン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "up",
+       "tone": "ok",
+       "text": "スコープ付きで発行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ID プールの未認証 ID",
+     "cells": [
+      "人は作らない",
+      "トークンでない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "集計バッチ"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "idp",
+       "label": "資格情報取得",
+       "style": "solid"
+      },
+      {
+       "from": "batch",
+       "to": "api",
+       "label": "認証情報",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "オーソライザーが拒否"
+      }
+     ],
+     "cross": [
+      "batch>api"
+     ]
+    },
+    {
+     "label": "メソッドに認可スコープ",
+     "cells": [
+      "発行は別途",
+      "スコープを要求"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "集計バッチ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "api",
+       "label": "アクセストークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "up",
+       "label": "スコープ確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "スコープ無しを拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "API キーを必須",
+     "cells": [
+      "人は作らない",
+      "スコープ判定なし"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "集計バッチ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "api",
+       "label": "x-api-key",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "権限を判定できない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "利用者がいない処理は、どのグラントでトークンを得るか?",
+    "メソッドに認可スコープを設定すると、オーソライザーの扱いはどう変わるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バッチ専用の利用者をユーザープールに作り、Secrets Manager に置いたパスワードでサインインしてトークンを得る構成です。",
+     "USER_PASSWORD_AUTH は、人が自分のパスワードでサインインするアプリの認証に使います。",
+     "トークンは得られますが、「人のアカウントを作らずにトークンを取得する」要件に反し、パスワードの管理も増えます。",
+     "正解はアプリクライアント自身のシークレットでクライアント認証情報グラントを使うため、利用者を作らずにトークンを得られます。"
+    ],
+    "2": [
+     "ID プールで未認証の ID を有効にし、バッチが一時的な AWS 認証情報を取得して API を呼び出す構成です。",
+     "未認証の ID は、サインインしない利用者に限られた AWS リソースへのアクセスを与えたい場合に使います。",
+     "得られるのは AWS の認証情報でユーザープールのトークンではないため、COGNITO_USER_POOLS オーソライザーで検証できず「スコープを持つトークンだけを受け付ける」こともできません。",
+     "正解はユーザープールからスコープ入りのアクセストークンを発行し、メソッド側でそのスコープを要求します。"
+    ],
+    "4": [
+     "登録用のメソッドで API キーを必須にし、使用量プランに関連付けたキーをバッチに持たせる構成です。",
+     "API キーと使用量プランは、取引先ごとにスロットリングやクォータを設けたい場合に使います。",
+     "API キーは認可の仕組みではなく、「登録の権限を表すスコープを持つトークンだけを受け付ける」判定ができません。",
+     "正解はメソッドの認可スコープでアクセストークンのスコープを確認するため、権限のないトークンを拒否できます。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独ではスコープ入りのトークンを発行できますが、メソッドがスコープを要求しないため、スコープを持たないトークンも受け付けてしまいます。",
+    "3": "メソッドにスコープを設定しても、人のアカウントなしでそのスコープを含むアクセストークンを発行する手段がなく、バッチはトークンを得られません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "トークンの発行",
+     "該当なし",
+     "スコープの要求",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S106": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ID プールのゲストアクセスと未認証ロール",
+  "q": "ある美術館の展示ガイドアプリは、Amazon Cognito ID プールで取得した一時的な認証情報を使い、Amazon S3 バケットから作品の音声解説を直接ダウンロードしています。現在はユーザープールでサインインした会員だけが認証情報を取得できます。来館者がサインインせずに音声解説を聞けるようにしつつ、同じバケットの会員向け記事のプレフィックスには会員だけがアクセスできるようにする必要があります。アプリに長期のアクセスキーを埋め込むことは禁止されています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "バケットポリシーでバケット全体を誰でも読み取れるように公開し、会員向け記事はアプリの画面でサインインした会員にだけ表示します。",
+   "S3 の読み取り専用の IAM ユーザーを作成してアクセスキーをアプリに組み込み、サインインしていない来館者はそのキーで音声解説を取得します。",
+   "来館者には共通のゲスト用アカウントでユーザープールにサインインさせ、会員と同じ認証済みロールで音声解説を取得させます。",
+   "ID プールでゲストアクセスを有効にし、未認証ロールには音声解説のプレフィックスへの s3:GetObject だけを許可して取得させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) サインインしない来館者も音声解説を取得できる、(2) 会員向け記事は会員だけがアクセスできる、(3) 長期のアクセスキーを埋め込まない、の 3 つです。ID プールでゲストアクセス(未認証の ID)を有効にすると、サインインしていないアプリにも未認証ロールの一時的な認証情報が発行されます。未認証ロールのポリシーで音声解説のプレフィックスへの s3:GetObject だけを許可すれば (1) を満たし、会員向け記事は認証済みロールにだけ許可したままなので (2) も保てます。認証情報は一時的なものなので (3) にも合います。バケット全体の公開は画面で隠しても記事を直接取得でき (2) に反します。IAM ユーザーのアクセスキーを組み込む方法は (3) に反します。共通のゲスト用アカウントは会員と同じ認証済みロールを受け取るため、会員向け記事にもアクセスでき (2) に反します。仮に来館者にも利用者ごとの記録を残す必要があるなら、ゲストアクセスではなく個別のサインインを求める設計を検討します。",
+  "why": {
+   "0": {
+    "why": "バケット全体を公開すると、会員向け記事も誰でも直接取得できてしまいます。",
+    "mark": [
+     "バケット全体を誰でも読み取れるように公開し"
+    ]
+   },
+   "1": {
+    "why": "IAM ユーザーのアクセスキーをアプリに組み込むことは、長期のキーの埋め込みを禁じる方針に反します。",
+    "mark": [
+     "アクセスキーをアプリに組み込み"
+    ]
+   },
+   "2": {
+    "why": "共通のゲスト用アカウントは会員と同じ認証済みロールを受け取り、会員向け記事にもアクセスできてしまいます。",
+    "mark": [
+     "会員と同じ認証済みロールで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/identity-pools.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/iam-roles.html"
+  ],
+  "x": {
+   "axis": "サインインなしの利用者に最小限の権限を渡せるか",
+   "reqs": [
+    "未サインイン可",
+    "会員記事を保護",
+    "長期キーなし"
+   ],
+   "choices": [
+    {
+     "label": "バケットを公開",
+     "cells": [
+      "誰でも取得",
+      "直接取得できる",
+      "キー不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "来館者"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "展示バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "s3",
+       "label": "匿名で取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "会員記事も公開される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM ユーザーのキー",
+     "cells": [
+      "キーで取得",
+      "権限は絞れる",
+      "キーを埋め込む"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "来館者"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "展示バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "s3",
+       "label": "アクセスキー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "長期キーを埋め込む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "共通ゲストアカウント",
+     "cells": [
+      "サインインで取得",
+      "会員と同じ権限",
+      "一時的な認証"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "来館者"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "展示バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "共通アカウント",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "認証済み",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "s3",
+       "label": "会員記事も可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "idp",
+       "tone": "ng",
+       "text": "認証済みロールを付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ゲストアクセス",
+     "cells": [
+      "未認証で取得",
+      "認証済みだけ",
+      "一時的な認証"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "来館者"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "展示バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "未認証の ID",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "s3",
+       "label": "音声解説のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "idp",
+       "tone": "ok",
+       "text": "未認証ロールで最小権限"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "サインインしない利用者に一時的な認証情報を渡すには、ID プールの何を使うか?",
+    "未認証ロールと認証済みロールで、権限をどう分けるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットポリシーでバケット全体を匿名で読み取れるようにし、会員向け記事はアプリの画面表示だけで出し分ける構成です。",
+     "バケットの公開は、Web サイトの静的ファイルのように誰が読んでもよい内容を配信したい場合に使います。",
+     "画面で隠しても会員向け記事は URL で直接取得できるため、「会員向け記事のプレフィックスには会員だけがアクセスできる」要件を満たしません。",
+     "正解は未認証ロールに音声解説のプレフィックスだけを許可するため、会員向け記事は認証済みロールにしか許可されません。"
+    ],
+    "1": [
+     "S3 の読み取り専用の IAM ユーザーを作り、そのアクセスキーをアプリに組み込んで来館者に使わせる構成です。",
+     "IAM ユーザーのアクセスキーは、AWS の外にあるサーバーなど一時的な認証情報を使えない環境から長期的にアクセスする場合に使います。",
+     "アプリからキーを取り出されると悪用され続けるおそれがあり、「長期のアクセスキーを埋め込むことは禁止されています」という方針に反します。",
+     "正解は ID プールのゲストアクセスで一時的な認証情報を配るため、アプリに長期のキーを持たせません。"
+    ],
+    "2": [
+     "来館者に共通のゲスト用アカウントでユーザープールにサインインさせ、ID プールの認証済みロールで音声解説を取得させる構成です。",
+     "ユーザープールのサインインは、利用者を個別に識別して会員向けの機能を提供したい場合に使います。",
+     "共通アカウントでも会員と同じ認証済みロールが割り当てられ、「会員向け記事のプレフィックスには会員だけがアクセスできる」要件を満たしません。",
+     "正解はサインインしない来館者に未認証ロールを割り当てるため、会員とは別の最小限の権限で音声解説だけを取得させられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S107": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ID プールの認証情報と API Gateway の IAM 認可",
+  "q": "ある農業機器メーカーの点検アプリは、Amazon Cognito ID プールから一時的な AWS 認証情報を取得し、Amazon DynamoDB に点検記録を書き込んでいます。新たに Amazon API Gateway の REST API で点検結果の集計機能を公開し、ID プールの認証済みの利用者だけが呼び出せるようにします。新しいトークンの仕組みやオーソライザー用の関数は追加しない方針です。この要件を満たす方法を選択してください。",
+  "o": [
+   "メソッドに COGNITO_USER_POOLS オーソライザーを設定し、アプリは ID プールで取得したアクセスキーとセッショントークンを Authorization ヘッダーで送ります。",
+   "メソッドの認可を AWS_IAM に設定して認証済みロールに execute-api:Invoke を許可し、アプリは一時的な認証情報でリクエストに SigV4 署名します。",
+   "メソッドで API キーを必須にして使用量プランに関連付け、ID プールで認証できた利用者にだけアプリを通じて API キーを配布します。",
+   "認証済みロールに API の apigateway:GET を許可し、アプリは ID プールの一時的な認証情報でリクエストに署名してから集計の API を呼び出します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ID プールの認証済みの利用者だけが API を呼び出せる、(2) 新しいトークンの仕組みやオーソライザー用の関数を追加しない、の 2 つです。メソッドの認可を AWS_IAM にすると、API Gateway は SigV4 署名を検証し、署名した認証情報のポリシーで execute-api:Invoke が許可されているかを判定します。ID プールの認証済みロールにこの API の ARN への execute-api:Invoke を許可し、アプリがすでに持つ一時的な認証情報で署名すれば、追加の仕組みなしで (1)(2) を満たします。COGNITO_USER_POOLS オーソライザーはユーザープールの JWT を検証するもので、AWS の認証情報は受け付けません。API キーは認可の仕組みではなく、配布したキーが漏れると誰でも呼び出せます。apigateway:GET は API の設定を読み取る管理用の権限で、API の呼び出しには execute-api:Invoke が必要です。仮に利用者がユーザープールのトークンしか持たない構成なら、COGNITO_USER_POOLS オーソライザーが候補になります。",
+  "why": {
+   "0": {
+    "why": "COGNITO_USER_POOLS オーソライザーはユーザープールの JWT を検証するもので、AWS の認証情報は受け付けません。",
+    "mark": [
+     "COGNITO_USER_POOLS オーソライザーを設定し"
+    ]
+   },
+   "2": {
+    "why": "API キーは認可の仕組みではなく、キーが漏れると認証済みでない人も呼び出せます。",
+    "mark": [
+     "API キーを必須にして使用量プランに関連付け"
+    ]
+   },
+   "3": {
+    "why": "apigateway:GET は API の設定を読む管理用の権限で、API の呼び出しには execute-api:Invoke が必要です。",
+    "mark": [
+     "API の apigateway:GET を許可し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-control-access-using-iam-policies-to-invoke-api.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/iam-roles.html"
+  ],
+  "x": {
+   "axis": "ID プールの認証情報で API の呼び出しを認可できるか",
+   "reqs": [
+    "認証済みだけ",
+    "仕組みを足さない"
+   ],
+   "choices": [
+    {
+     "label": "Cognito オーソライザー",
+     "cells": [
+      "検証できない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "点検アプリ"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "集計 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "資格情報取得",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "キーを送る",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "JWT ではなく拒否"
+      }
+     ],
+     "cross": [
+      "user>api"
+     ]
+    },
+    {
+     "label": "AWS_IAM+SigV4",
+     "cells": [
+      "ロールで判定",
+      "既存の認証情報"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "点検アプリ"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "認証済みロール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "集計 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "資格情報取得",
+       "style": "solid"
+      },
+      {
+       "from": "idp",
+       "to": "role",
+       "label": "ロール",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "SigV4 署名",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "Invoke 権限で判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "API キーを配布",
+     "cells": [
+      "漏れると誰でも",
+      "キーを配る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "点検アプリ"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "集計 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "資格情報取得",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "x-api-key",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "認可にならない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "apigateway:GET",
+     "cells": [
+      "呼び出せない",
+      "権限を追加"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "点検アプリ"
+      },
+      {
+       "id": "idp",
+       "svc": "cognito",
+       "label": "ID プール"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "認証済みロール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "集計 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idp",
+       "label": "資格情報取得",
+       "style": "solid"
+      },
+      {
+       "from": "idp",
+       "to": "role",
+       "label": "ロール",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "署名",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "Invoke の権限がない"
+      }
+     ],
+     "cross": [
+      "user>api"
+     ]
+    }
+   ],
+   "review": [
+    "AWS の認証情報で API を呼ぶとき、メソッドの認可タイプは何にするか?",
+    "API の呼び出しと API の管理では、必要なアクションがどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "メソッドに COGNITO_USER_POOLS オーソライザーを付け、ID プールで得たアクセスキーとセッショントークンをヘッダーで送る構成です。",
+     "COGNITO_USER_POOLS オーソライザーは、ユーザープールが発行した ID トークンやアクセストークンで API を保護したい場合に使います。",
+     "このオーソライザーは JWT の署名を検証するため、AWS の一時的な認証情報は受け付けず、「認証済みの利用者だけが呼び出せる」状態を作れません。",
+     "正解は AWS_IAM で SigV4 署名を検証するため、ID プールの一時的な認証情報をそのまま使って認可できます。"
+    ],
+    "2": [
+     "メソッドで API キーを必須にし、ID プールで認証できた利用者にだけアプリ経由でキーを配る構成です。",
+     "API キーと使用量プランは、利用者ごとの呼び出しの量を制限・計測したい場合に使います。",
+     "API キーは認可の仕組みではなく、配ったキーが漏れると「認証済みの利用者だけが呼び出せる」ことを保てません。",
+     "正解は認証済みロールの IAM ポリシーで execute-api:Invoke を判定するため、一時的な認証情報を持つ利用者だけが呼び出せます。"
+    ],
+    "3": [
+     "認証済みロールに apigateway:GET を許可し、一時的な認証情報で署名して集計の API を呼び出す構成です。",
+     "apigateway:GET などの apigateway のアクションは、API の定義やステージの設定を読み書きする管理操作を許可したい場合に使います。",
+     "API の呼び出しに必要なのは execute-api:Invoke で、管理用の権限だけでは「認証済みの利用者だけが呼び出せる」ように許可できず、呼び出しは拒否されます。",
+     "正解はメソッドを AWS_IAM にし、認証済みロールに execute-api:Invoke を許可するため、署名した呼び出しが通ります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S108": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "複数の値で判定する REQUEST 型 Lambda オーソライザー",
+  "q": "ある電子書籍の配信会社は、取引先の書店システムから呼ばれる Amazon API Gateway の REST API を運用しています。書店システムは、配信会社が発行した署名付きの文字列を X-Store-Token ヘッダーに、店舗コードをクエリ文字列 store に入れて送ります。認可では、トークンの検証に加えて、そのトークンが送られてきた店舗コードに発行されたものかを照合する必要があります。トークンは Amazon Cognito が発行したものではありません。この要件を満たすオーソライザーの構成を選択してください。",
+  "o": [
+   "REQUEST 型の Lambda オーソライザーを作成し、ID ソースに X-Store-Token ヘッダーとクエリ文字列 store を指定して、関数で両方を照合します。",
+   "TOKEN 型の Lambda オーソライザーを作成し、トークンのソースに X-Store-Token ヘッダーを指定して、関数でトークンと店舗コードを照合します。",
+   "COGNITO_USER_POOLS オーソライザーを作成し、トークンのソースに X-Store-Token ヘッダーを指定して、店舗コードはバックエンドで照合します。",
+   "メソッドリクエストで X-Store-Token ヘッダーとクエリ文字列 store を必須にし、リクエストバリデーターで両方が送られているかを検証します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 独自に発行したトークンを検証する、(2) トークンとクエリ文字列の店舗コードの対応を照合する、の 2 つです。REQUEST 型の Lambda オーソライザーは、ヘッダー、クエリ文字列、ステージ変数、コンテキスト変数を ID ソースとして指定でき、関数にはそれらの値を含むリクエストの情報が渡されます。X-Store-Token と store を ID ソースにすれば、関数でトークンの署名を検証し、発行先の店舗コードと照合して IAM ポリシーを返せるため両方を満たします。TOKEN 型は 1 つのヘッダーの値だけを authorizationToken として受け取るため、クエリ文字列の店舗コードを見られず (2) を満たせません。COGNITO_USER_POOLS オーソライザーはユーザープールの JWT しか検証できず (1) に合いません。リクエストバリデーターは値の有無や形式を確認するだけで、トークンの正当性は判定しません。仮にトークンが 1 つのヘッダーだけで完結し、店舗コードもトークンの中に含まれているなら、TOKEN 型でも要件を満たせます。",
+  "why": {
+   "1": {
+    "why": "TOKEN 型の関数には指定した 1 つのヘッダーの値しか渡らず、クエリ文字列の店舗コードと照合できません。",
+    "mark": [
+     "TOKEN 型の Lambda オーソライザーを作成し"
+    ]
+   },
+   "2": {
+    "why": "COGNITO_USER_POOLS オーソライザーはユーザープールが発行したトークンしか検証できません。",
+    "mark": [
+     "COGNITO_USER_POOLS オーソライザーを作成し"
+    ]
+   },
+   "3": {
+    "why": "リクエストバリデーターは値が送られているかを確認するだけで、トークンの正当性は判定しません。",
+    "mark": [
+     "リクエストバリデーターで両方が送られているかを検証します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-lambda-authorizer-input.html"
+  ],
+  "x": {
+   "axis": "トークンとクエリ文字列を合わせて判定できるか",
+   "reqs": [
+    "独自トークン",
+    "店舗コード照合"
+   ],
+   "choices": [
+    {
+     "label": "REQUEST 型",
+     "cells": [
+      "関数で検証",
+      "両方を受け取る"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "store",
+       "svc": "user",
+       "label": "書店システム"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "配信関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "store",
+       "to": "api",
+       "label": "ヘッダー+store",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "両方を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "許可後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auth",
+       "tone": "ok",
+       "text": "トークンと店舗を照合"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TOKEN 型",
+     "cells": [
+      "関数で検証",
+      "店舗コード不明"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "store",
+       "svc": "user",
+       "label": "書店システム"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "配信関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "store",
+       "to": "api",
+       "label": "ヘッダー+store",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "トークンのみ",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "許可後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auth",
+       "tone": "ng",
+       "text": "store が渡らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Cognito オーソライザー",
+     "cells": [
+      "検証できない",
+      "後段で照合"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "store",
+       "svc": "user",
+       "label": "書店システム"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "配信関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "store",
+       "to": "api",
+       "label": "独自トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "JWT でなく拒否"
+      }
+     ],
+     "cross": [
+      "api>be"
+     ]
+    },
+    {
+     "label": "リクエストバリデーター",
+     "cells": [
+      "有無だけ確認",
+      "照合しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "store",
+       "svc": "user",
+       "label": "書店システム"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "配信関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "store",
+       "to": "api",
+       "label": "ヘッダー+store",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "有無のみ確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "偽のトークンも通る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "TOKEN 型と REQUEST 型では、関数に渡る値がどう違うか?",
+    "値の有無の確認と、値の正当性の判定はどこで行うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "TOKEN 型の Lambda オーソライザーで X-Store-Token ヘッダーを受け取り、関数でトークンと店舗コードを照合しようとする構成です。",
+     "TOKEN 型は、Bearer トークンのように 1 つのヘッダーの値だけで認可を判断できる場合に使います。",
+     "関数に渡るのは指定したヘッダーの値だけで、クエリ文字列は渡らないため「送られてきた店舗コードに発行されたものかを照合する」ことができません。",
+     "正解は REQUEST 型でヘッダーとクエリ文字列の両方を ID ソースにするため、関数で 2 つの値を突き合わせられます。"
+    ],
+    "2": [
+     "COGNITO_USER_POOLS オーソライザーで X-Store-Token ヘッダーを検証し、店舗コードの照合はバックエンドに任せる構成です。",
+     "COGNITO_USER_POOLS オーソライザーは、Cognito ユーザープールが発行した ID トークンやアクセストークンで API を保護したい場合に使います。",
+     "トークンは「Amazon Cognito が発行したものではありません」ので、このオーソライザーでは署名を検証できず、すべての呼び出しが拒否されます。",
+     "正解は Lambda オーソライザーの関数で独自のトークンを検証するため、発行元を問わず照合のロジックを実装できます。"
+    ],
+    "3": [
+     "メソッドリクエストでヘッダーとクエリ文字列を必須にし、リクエストバリデーターで両方が送られているかを確認する構成です。",
+     "リクエストバリデーターは、必須のパラメータや本文の形式が欠けたリクエストをバックエンドに届く前に 400 で返したい場合に使います。",
+     "値が送られていることしか確認しないため、偽造されたトークンも通ってしまい「トークンの検証」と「店舗コードとの照合」のどちらも満たせません。",
+     "正解は REQUEST 型の Lambda オーソライザーでトークンの署名と発行先を検証し、IAM ポリシーで許可か拒否を返します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S109": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Lambda オーソライザーの context で値を渡す",
+  "q": "ある不動産管理会社の REST API は、Amazon API Gateway の TOKEN 型 Lambda オーソライザーで独自のトークンを検証し、バックエンドは Lambda プロキシ統合の AWS Lambda 関数です。現在はバックエンドの関数もトークンを受け取って解析し直し、物件のオーナー ID を取り出しています。オーソライザーで判明したオーナー ID をバックエンドに渡し、二重の解析をやめる必要があります。クライアントが送る内容は変えない方針です。この要件を満たす方法を選択してください。",
+  "o": [
+   "オーソライザーの応答の usageIdentifierKey にオーナー ID を設定し、バックエンドの関数はイベントの headers からその値を読み取ります。",
+   "オーソライザーが返す IAM ポリシーの Condition にオーナー ID を書き、バックエンドの関数はイベントの body からポリシーを読み取ります。",
+   "オーソライザーの応答の context にオーナー ID を入れて返し、バックエンドの関数はイベントの requestContext.authorizer から読み取ります。",
+   "ゲートウェイレスポンスにオーナー ID を入れたヘッダーを追加し、バックエンドの関数はイベントの headers からその値を読み取ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) オーソライザーで判明したオーナー ID をバックエンドに渡す、(2) クライアントが送る内容は変えない、の 2 つです。Lambda オーソライザーは principalId と policyDocument に加えて、文字列・数値・真偽値を値に持つ context のマップを返せます。Lambda プロキシ統合では、この値がイベントの requestContext.authorizer に入るため、バックエンドの関数はトークンを解析し直さずにオーナー ID を読み取れ、クライアント側の変更も不要です。usageIdentifierKey は使用量プランで API キーを特定するための値で、ヘッダーとしてバックエンドに渡る仕組みではありません。IAM ポリシーは API Gateway が呼び出しを許可するかの判定に使うもので、リクエストの本文には入りません。ゲートウェイレスポンスは API Gateway がクライアントに返すエラー応答を整えるもので、バックエンドへのリクエストには影響しません。仮にバックエンドが非プロキシ統合なら、マッピングテンプレートで $context.authorizer のキーを統合リクエストに渡します。",
+  "why": {
+   "0": {
+    "why": "usageIdentifierKey は使用量プランで API キーを特定する値で、バックエンドにヘッダーとして渡る仕組みではありません。",
+    "mark": [
+     "usageIdentifierKey にオーナー ID を設定し"
+    ]
+   },
+   "1": {
+    "why": "IAM ポリシーは呼び出しを許可するかの判定に使われ、イベントの body には入りません。",
+    "mark": [
+     "IAM ポリシーの Condition にオーナー ID を書き"
+    ]
+   },
+   "3": {
+    "why": "ゲートウェイレスポンスはクライアントに返すエラー応答の設定で、バックエンドへのリクエストに値を足せません。",
+    "mark": [
+     "ゲートウェイレスポンスにオーナー ID を入れたヘッダーを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-lambda-authorizer-output.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html"
+  ],
+  "x": {
+   "axis": "オーソライザーの判定結果を後段へ渡す場所はどこか",
+   "reqs": [
+    "ID を後段へ",
+    "クライアント不変"
+   ],
+   "choices": [
+    {
+     "label": "usageIdentifierKey",
+     "cells": [
+      "渡らない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "管理アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "物件関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "検証",
+       "style": "solid"
+      },
+      {
+       "from": "auth",
+       "to": "be",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "be",
+       "tone": "ng",
+       "text": "headers に値がない"
+      }
+     ],
+     "cross": [
+      "auth>be"
+     ]
+    },
+    {
+     "label": "ポリシーの Condition",
+     "cells": [
+      "渡らない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "管理アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "物件関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "検証",
+       "style": "solid"
+      },
+      {
+       "from": "auth",
+       "to": "be",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "be",
+       "tone": "ng",
+       "text": "body に入らない"
+      }
+     ],
+     "cross": [
+      "auth>be"
+     ]
+    },
+    {
+     "label": "context で返す",
+     "cells": [
+      "authorizer に入る",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "管理アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "物件関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "検証",
+       "style": "solid"
+      },
+      {
+       "from": "auth",
+       "to": "api",
+       "label": "context",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "オーナー ID",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "be",
+       "tone": "ok",
+       "text": "解析せずに読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ゲートウェイレスポンス",
+     "cells": [
+      "エラー応答のみ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "管理アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "物件関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "検証",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "user",
+       "label": "エラー時",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "後段に値を足せない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "オーソライザーが principalId と policyDocument 以外に返せるものは何か?",
+    "プロキシ統合のイベントで、オーソライザーの結果はどこに入るか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "オーソライザーの応答の usageIdentifierKey にオーナー ID を入れ、バックエンドがヘッダーから読み取ろうとする構成です。",
+     "usageIdentifierKey は、API キーのソースをオーソライザーにして、使用量プランで利用者ごとの API キーを特定させたい場合に使います。",
+     "この値は使用量プランの API キーとして扱われ、ヘッダーとしてバックエンドに渡らないため「オーナー ID をバックエンドに渡す」ことができません。",
+     "正解は context のマップで値を返すため、プロキシ統合の requestContext.authorizer からオーナー ID をそのまま読み取れます。"
+    ],
+    "1": [
+     "オーソライザーが返す IAM ポリシーの Condition にオーナー ID を書き、バックエンドが body から取り出そうとする構成です。",
+     "オーソライザーが返す IAM ポリシーは、どのメソッドの呼び出しを許可または拒否するかを API Gateway に伝える場合に使います。",
+     "ポリシーは API Gateway の許可の判定に使われるだけでリクエストの本文には入らず、「オーナー ID をバックエンドに渡す」ことになりません。",
+     "正解は判定用のポリシーとは別に context でオーナー ID を返すため、バックエンドは requestContext.authorizer から読み取れます。"
+    ],
+    "3": [
+     "ゲートウェイレスポンスにオーナー ID のヘッダーを追加し、バックエンドの関数がヘッダーから読み取ろうとする構成です。",
+     "ゲートウェイレスポンスは、認可の失敗などで API Gateway がクライアントに返す 4xx や 5xx の応答の形を整えたい場合に使います。",
+     "設定が効くのはクライアントへのエラー応答だけで、バックエンドへのリクエストには値が加わらず「二重の解析をやめる」ことができません。",
+     "正解はオーソライザーの context を使うため、許可されたリクエストに判定結果のオーナー ID が付いてバックエンドに届きます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S110": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "HTTP API の JWT オーソライザーと Cognito",
+  "q": "あるフィットネスジムの会員アプリは、Amazon Cognito ユーザープールでサインインし、新しく作る Amazon API Gateway の HTTP API で予約機能を呼び出します。HTTP API では、会員アプリのアプリクライアントが取得したトークンだけを受け付け、トークン検証のためのコードは書かない方針です。開発者は REST API と同じ COGNITO_USER_POOLS オーソライザーを作ろうとしましたが、HTTP API では選べませんでした。この要件を満たすオーソライザーの設定を選択してください。",
+  "o": [
+   "JWT オーソライザーを作成し、発行者 URL にユーザープールの JWKS の URL、対象者に会員アプリのアプリクライアント ID を指定します。",
+   "Lambda オーソライザーを作成し、関数でトークンの署名をユーザープールの JWKS で検証して、簡易レスポンスで isAuthorized を返します。",
+   "JWT オーソライザーを作成し、発行者 URL にユーザープールの発行者の URL、対象者にユーザープール ID を指定してルートに設定します。",
+   "JWT オーソライザーを作成し、発行者 URL に cognito-idp のユーザープールの発行者の URL、対象者にアプリクライアント ID を指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 会員アプリのアプリクライアントが取得したトークンだけを受け付ける、(2) 検証のコードを書かない、の 2 つです。HTTP API には COGNITO_USER_POOLS 型がなく、Cognito のトークンは JWT オーソライザーで検証します。発行者 URL には https://cognito-idp.{リージョン}.amazonaws.com/{ユーザープール ID} を指定し、API Gateway はそこから公開鍵を取得して署名と iss を確認します。対象者には会員アプリのアプリクライアント ID を指定すると、ID トークンの aud やアクセストークンの client_id が一致するものだけを受け付けるため (1) を満たし、コードも不要です。JWKS の URL を発行者に指定するとトークンの iss と一致しません。対象者にユーザープール ID を指定すると、aud や client_id と一致せずトークンが拒否されます。Lambda オーソライザーは動きますが検証コードを書くことになり (2) に反します。仮にトークンの検証に加えてデータベースの値で可否を判定する必要があるなら、Lambda オーソライザーが候補になります。",
+  "why": {
+   "0": {
+    "why": "発行者 URL に JWKS の URL を指定すると、トークンの iss と一致せず検証に失敗します。",
+    "mark": [
+     "発行者 URL にユーザープールの JWKS の URL"
+    ]
+   },
+   "1": {
+    "why": "Lambda オーソライザーでは署名の検証コードを自分で書くことになり、コードを書かない方針に反します。",
+    "mark": [
+     "関数でトークンの署名をユーザープールの JWKS で検証して"
+    ]
+   },
+   "2": {
+    "why": "対象者はトークンの aud や client_id と照合されるため、ユーザープール ID ではトークンが一致しません。",
+    "mark": [
+     "対象者にユーザープール ID を指定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html"
+  ],
+  "x": {
+   "axis": "HTTP API で Cognito のトークンをコードなしで検証できるか",
+   "reqs": [
+    "自アプリだけ",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "発行者に JWKS の URL",
+     "cells": [
+      "iss が不一致",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "会員アプリ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "iss と一致しない"
+      }
+     ],
+     "cross": [
+      "api>be"
+     ]
+    },
+    {
+     "label": "Lambda オーソライザー",
+     "cells": [
+      "関数で判定",
+      "検証コードが要る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "会員アプリ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検証関数"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "検証を依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "許可後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "検証コードを書く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "対象者にプール ID",
+     "cells": [
+      "全トークン拒否",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "会員アプリ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "aud と一致しない"
+      }
+     ],
+     "cross": [
+      "api>be"
+     ]
+    },
+    {
+     "label": "発行者 URL+クライアント ID",
+     "cells": [
+      "client_id 照合",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "会員アプリ"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "be",
+       "svc": "lambda",
+       "label": "予約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "up",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "be",
+       "label": "許可後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "署名と対象者を検証"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "JWT オーソライザーの発行者と対象者は、トークンのどのクレームと照合されるか?",
+    "HTTP API で Cognito のトークンを検証するとき、どのオーソライザーの型を選ぶか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "JWT オーソライザーの発行者 URL に、ユーザープールの /.well-known/jwks.json の URL を指定する構成です。",
+     "JWKS の URL は、トークンの署名を検証するための公開鍵を自分のコードで取得したい場合に使います。",
+     "発行者 URL はトークンの iss と照合されるため、JWKS の URL では一致せず、「会員アプリのアプリクライアントが取得したトークン」も拒否されます。",
+     "正解は発行者 URL にユーザープールの発行者の URL を指定するため、iss が一致し、公開鍵も API Gateway が自動で取得します。"
+    ],
+    "1": [
+     "Lambda オーソライザーの関数でユーザープールの JWKS を取得して署名を検証し、簡易レスポンスで可否を返す構成です。",
+     "Lambda オーソライザーは、トークンの検証に加えてデータベースの値など独自の条件で可否を判定したい場合に使います。",
+     "トークンの検証はできますが、署名や期限を確認するコードを自分で書いて保守することになり、「検証のためのコードは書かない方針」に反します。",
+     "正解は JWT オーソライザーに発行者と対象者を設定するだけで、署名・期限・対象者の検証を API Gateway が行います。"
+    ],
+    "2": [
+     "JWT オーソライザーの発行者 URL は正しく指定し、対象者にユーザープール ID を指定する構成です。",
+     "対象者は、トークンを受け付けるアプリクライアントを限定したい場合に、そのアプリクライアント ID を指定するために使います。",
+     "対象者は ID トークンの aud やアクセストークンの client_id と照合されるため、ユーザープール ID では「会員アプリのアプリクライアントが取得したトークン」と一致しません。",
+     "正解は対象者にアプリクライアント ID を指定するため、会員アプリが取得したトークンだけを受け付けられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S111": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Cognito の JWT を JWKS で自前検証する",
+  "q": "ある保険代理店の見積もりサービスは、Application Load Balancer の背後の Amazon ECS で動く Java アプリケーションで、クライアントから Amazon Cognito ユーザープールのアクセストークンを受け取ります。アプリケーション自身でトークンを検証する必要があり、リクエストごとに Cognito の API を呼び出すことは避けたいと考えています。改ざんされたトークンや、別のユーザープールが発行したトークンは拒否しなければなりません。この要件を満たす検証方法を選択してください。",
+  "o": [
+   "トークンのペイロードを Base64URL でデコードし、exp が現在時刻より後で token_use が access であれば有効なトークンとして受け付けます。",
+   "ユーザープールの /.well-known/jwks.json の公開鍵をキャッシュして署名を検証し、exp、iss、client_id、token_use も確認します。",
+   "アプリクライアントのクライアントシークレットを共通鍵として HMAC で署名を検証し、exp と client_id が想定どおりかを確認します。",
+   "リクエストごとにアクセストークンで GetUser を呼び出し、エラーにならなければ有効なトークンとして受け付けて処理を続けます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 改ざんされたトークンを拒否する、(2) 別のユーザープールが発行したトークンを拒否する、(3) リクエストごとに Cognito の API を呼ばない、の 3 つです。Cognito のトークンは RS256 で署名された JWT で、公開鍵はユーザープールの /.well-known/jwks.json で公開されています。公開鍵をキャッシュして kid に対応する鍵で署名を検証すれば (1) を満たし、iss がそのユーザープールの URL であることを確かめれば (2) を満たします。exp で期限、client_id で発行先のアプリクライアント、token_use でトークンの種類も確認し、API 呼び出しも不要なので (3) に合います。ペイロードのデコードだけでは署名を見ないため、書き換えたトークンも通ります。署名は公開鍵方式で、クライアントシークレットでは検証できません。GetUser による確認は (3) に反します。仮に Java 以外の Node.js で実装するなら、AWS が公開している JWT 検証用のライブラリを使うと同じ確認を少ないコードで行えます。",
+  "why": {
+   "0": {
+    "why": "ペイロードをデコードするだけでは署名を確認しないため、改ざんされたトークンも受け付けてしまいます。",
+    "mark": [
+     "ペイロードを Base64URL でデコードし"
+    ]
+   },
+   "2": {
+    "why": "Cognito のトークンは RS256 の公開鍵方式で署名されており、クライアントシークレットでは検証できません。",
+    "mark": [
+     "クライアントシークレットを共通鍵として HMAC で"
+    ]
+   },
+   "3": {
+    "why": "リクエストごとに GetUser を呼ぶ方法は、Cognito の API を毎回呼び出すことを避ける要件に反します。",
+    "mark": [
+     "リクエストごとにアクセストークンで GetUser を呼び出し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html"
+  ],
+  "x": {
+   "axis": "署名と発行元を API 呼び出しなしで確かめられるか",
+   "reqs": [
+    "改ざんを拒否",
+    "他プールを拒否",
+    "毎回呼ばない"
+   ],
+   "choices": [
+    {
+     "label": "デコードだけ",
+     "cells": [
+      "署名を見ない",
+      "iss を見ない",
+      "呼ばない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "見積もり画面"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "見積もりサービス"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "svc",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ng",
+       "text": "書き換えても通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "JWKS で署名を検証",
+     "cells": [
+      "公開鍵で検証",
+      "iss を確認",
+      "鍵をキャッシュ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "見積もり画面"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "見積もりサービス"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "svc",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "up",
+       "label": "公開鍵を取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ok",
+       "text": "署名と iss を検証"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "シークレットで HMAC",
+     "cells": [
+      "検証できない",
+      "client_id のみ",
+      "呼ばない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "見積もり画面"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "見積もりサービス"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "svc",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ng",
+       "text": "RS256 を検証できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "毎回 GetUser",
+     "cells": [
+      "Cognito が判定",
+      "他プールは失敗",
+      "毎回呼ぶ"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "見積もり画面"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "見積もりサービス"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "svc",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "up",
+       "label": "毎回 GetUser",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ng",
+       "text": "リクエストごとに呼ぶ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Cognito のトークンの署名は、どこで公開されている鍵で確かめるか?",
+    "別のユーザープールのトークンを見分けるには、どのクレームを見るか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "トークンのペイロードを Base64URL でデコードし、exp と token_use の値だけを見て受け付ける構成です。",
+     "ペイロードのデコードは、署名を検証したあとのトークンからクレームの値を取り出したい場合に使います。",
+     "署名を確認しないため、利用者が書き換えたトークンや自作したトークンも通り、「改ざんされたトークン」「別のユーザープールが発行したトークン」を拒否できません。",
+     "正解は JWKS の公開鍵で署名を検証し、iss も確認するため、改ざんや別のユーザープールのトークンを拒否できます。"
+    ],
+    "2": [
+     "アプリクライアントのクライアントシークレットを共通鍵にして HMAC で署名を確認し、exp と client_id を見る構成です。",
+     "クライアントシークレットは、トークンエンドポイントでアプリクライアントを認証したり SECRET_HASH を計算したりする場合に使います。",
+     "Cognito のトークンは RS256 の秘密鍵で署名されているため HMAC では検証が成り立たず、「改ざんされたトークン」を正しく見分けられません。",
+     "正解はユーザープールが公開する JWKS の公開鍵で署名を検証するため、Cognito が発行したトークンかを確実に判定できます。"
+    ],
+    "3": [
+     "リクエストのたびにアクセストークンで GetUser を呼び出し、成功したら有効なトークンとみなす構成です。",
+     "GetUser は、アクセストークンを持つ利用者が自分の最新の属性を取得したい場合に使います。",
+     "Cognito がトークンを確認するので無効なトークンは失敗しますが、「リクエストごとに Cognito の API を呼び出すことは避けたい」という要件に反します。",
+     "正解は公開鍵をキャッシュしてアプリケーション内で署名とクレームを検証するため、Cognito への呼び出しが不要です。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S112": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ALB の authenticate-cognito アクション",
+  "q": "ある自治体の職員向けポータルは、Application Load Balancer の背後の Amazon EC2 で動く既存の Web アプリケーションです。職員のアカウントは Amazon Cognito ユーザープールで管理しており、サインインしていない利用者をアプリケーションに到達させない必要があります。アプリケーションのコードにはサインイン処理を追加しない方針です。ALB には証明書を設定した HTTPS リスナーがあります。この要件を満たす構成を選択してください。",
+  "o": [
+   "HTTPS リスナーのルールに authenticate-cognito アクションを追加してユーザープールとアプリクライアントを指定し、その後に転送アクションを置きます。",
+   "HTTP リスナーを新しく作成して authenticate-cognito アクションを追加し、HTTPS リスナーからそのリスナーへリダイレクトさせて認証します。",
+   "ALB の前に Amazon API Gateway の REST API を置いて COGNITO_USER_POOLS オーソライザーを設定し、ブラウザのアクセスを API 経由にします。",
+   "ALB に AWS WAF のウェブ ACL を関連付け、Authorization ヘッダーの有無を調べるルールで、ヘッダーのないリクエストをブロックします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) サインインしていない利用者をアプリケーションに到達させない、(2) アプリケーションのコードにサインイン処理を追加しない、の 2 つです。ALB の HTTPS リスナーのルールに authenticate-cognito アクションを置くと、未認証のブラウザはユーザープールのサインイン画面にリダイレクトされ、認証後に ALB がセッション Cookie を発行してから転送アクションでターゲットへ渡します。認証は ALB が行い、アプリケーションには利用者の情報が x-amzn-oidc-data などのヘッダーで届くため、コードの変更なしで両方を満たします。認証アクションは HTTPS リスナーでしか使えないため、HTTP リスナーに置く構成は成り立ちません。API Gateway の COGNITO_USER_POOLS オーソライザーはトークンを付けて呼ぶクライアントを前提とし、ブラウザのサインイン画面への誘導やトークンの付与はアプリケーション側の実装が必要です。WAF のルールはヘッダーの有無を見るだけで、トークンの正当性を確認できません。仮に社内の IdP で認証するなら、authenticate-oidc アクションを使います。",
+  "why": {
+   "1": {
+    "why": "ALB の認証アクションは HTTPS リスナーでしか使えないため、HTTP リスナーには設定できません。",
+    "mark": [
+     "HTTP リスナーを新しく作成して"
+    ]
+   },
+   "2": {
+    "why": "COGNITO_USER_POOLS オーソライザーはトークンを付けて呼ぶクライアントが前提で、ブラウザのサインイン処理をアプリ側で作る必要があります。",
+    "mark": [
+     "COGNITO_USER_POOLS オーソライザーを設定し"
+    ]
+   },
+   "3": {
+    "why": "WAF のルールはヘッダーの有無を見るだけで、サインイン済みかどうかを確かめられません。",
+    "mark": [
+     "Authorization ヘッダーの有無を調べるルールで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html"
+  ],
+  "x": {
+   "axis": "コードを変えずに未サインインの到達を防げるか",
+   "reqs": [
+    "未サインイン遮断",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "HTTPS で認証アクション",
+     "cells": [
+      "ALB で認証",
+      "ALB が処理"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "職員"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ポータル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "up",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "認証後に転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ok",
+       "text": "未認証は認証画面へ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HTTP で認証アクション",
+     "cells": [
+      "設定できない",
+      "ALB が処理"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "職員"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "up",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ポータル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "HTTP",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "up",
+       "label": "認証",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "HTTPS でしか使えない"
+      }
+     ],
+     "cross": [
+      "alb>up"
+     ]
+    },
+    {
+     "label": "API Gateway を前段に",
+     "cells": [
+      "トークン前提",
+      "サインインを実装"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "職員"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ポータル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "トークン必要",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "alb",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "サインイン処理が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "WAF でヘッダー確認",
+     "cells": [
+      "有無だけ確認",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "職員"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "AWS WAF"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ポータル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "リクエスト",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "alb",
+       "label": "通過",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "偽のヘッダーも通る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ALB の認証アクションを使えるのは、どのプロトコルのリスナーか?",
+    "認証済みの利用者の情報は、ターゲットにどのような形で届くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "新しい HTTP リスナーに authenticate-cognito アクションを置き、HTTPS リスナーからそこへリダイレクトさせる構成です。",
+     "HTTP リスナーのリダイレクトは、HTTP で来たアクセスを HTTPS に切り替えたい場合に使います。",
+     "authenticate-cognito などの認証アクションは HTTPS リスナーでしか使えないため、この構成は作れず「サインインしていない利用者をアプリケーションに到達させない」ことができません。",
+     "正解は既存の HTTPS リスナーのルールに認証アクションを置くため、ALB が認証してから転送します。"
+    ],
+    "2": [
+     "ALB の前に API Gateway の REST API を置き、COGNITO_USER_POOLS オーソライザーでアクセスを制限する構成です。",
+     "COGNITO_USER_POOLS オーソライザーは、トークンを取得済みのモバイルアプリや SPA から呼ばれる API を保護したい場合に使います。",
+     "ブラウザを Cognito のサインイン画面に誘導し、取得したトークンを付けて呼ぶ処理をアプリケーション側に作る必要があり、「コードにはサインイン処理を追加しない方針」に反します。",
+     "正解は ALB の認証アクションがサインイン画面への誘導とセッションの管理を行うため、アプリケーションのコードを変えずに済みます。"
+    ],
+    "3": [
+     "ALB に AWS WAF のウェブ ACL を付け、Authorization ヘッダーがないリクエストをブロックする構成です。",
+     "AWS WAF は、SQL インジェクションや不正な送信元など、リクエストの特徴に基づいて攻撃を防ぎたい場合に使います。",
+     "ヘッダーの有無は確認できても中身がサインイン済みのものかは確かめられず、偽のヘッダーで通れるため「サインインしていない利用者をアプリケーションに到達させない」ことになりません。",
+     "正解は ALB がユーザープールで利用者を認証し、認証済みのセッションだけをターゲットに転送します。"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,1964 @@
+{
+ "DVA-C03-S319": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "X-Ray トレースマップで fault の発生元を特定",
+  "q": "ある旅行予約サイトは、Amazon ECS で動く予約・在庫・料金・通知の 4 つのマイクロサービスで構成され、予約サービスが他の 3 つを同期的に呼び出しています。各サービスは AWS X-Ray にトレースを送信しており、ログはサービスごとに別の Amazon CloudWatch Logs ロググループに出力されています。昨夜から予約 API の一部が 5xx を返していますが、予約サービスのログには下流の呼び出しが失敗したことしか記録されていません。どの下流サービスで障害(fault)が起きているかを最も早く特定する方法を選択してください。",
+  "o": [
+   "CloudWatch Logs Insights で予約サービスのロググループだけを選び、ERROR を含む行を時刻順に並べて下流の失敗の傾向を確認します。",
+   "AWS CloudTrail のイベント履歴で ECS サービスへの API 呼び出しを検索し、エラーコードが記録された呼び出しの送信元を確認します。",
+   "X-Ray のトレースマップで予約サービスから延びる下流のノードを開き、fault の割合が高いノードとその応答時間の分布を確認します。",
+   "各 ECS サービスの CPUUtilization と MemoryUtilization のメトリクスを並べ、使用率が最も高いサービスを障害の発生元と判断します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 予約サービスから呼ばれる 3 つの下流のうちどこで fault が出ているかを特定する、(2) 最も早く特定する、の 2 つです。X-Ray のトレースマップは、トレースに含まれるサービスをノード、呼び出しをエッジとして描き、ノードごとに正常・エラー(4xx)・fault(5xx)・スロットリングの割合を色分けして表示します。予約サービスから延びるノードのうち fault の割合が高いものを選べば、応答時間の分布や該当するトレースまでそのまま絞り込めるため、サービスごとに分かれたログを突き合わせる必要がありません。予約サービスのログだけでは、下流のどこが失敗したかが記録されていないため (1) を満たせません。CloudTrail が記録するのは AWS API の呼び出しで、サービス間の HTTP 呼び出しは対象外です。CPU やメモリの使用率は負荷を示すだけで、5xx の発生元とは一致しません。仮に X-Ray を導入しておらず各サービスのログに相関 ID が出力されているなら、Logs Insights で複数のロググループを横断して検索する方法が候補になります。",
+  "why": {
+   "0": {
+    "why": "予約サービスのログには下流のどこが失敗したかが記録されておらず、発生元を特定できません。",
+    "mark": [
+     "予約サービスのロググループだけを選び"
+    ]
+   },
+   "1": {
+    "why": "CloudTrail は AWS API の呼び出しを記録するもので、サービス間の HTTP 呼び出しの失敗は記録されません。",
+    "mark": [
+     "AWS CloudTrail のイベント履歴で ECS サービスへの API 呼び出しを検索し"
+    ]
+   },
+   "3": {
+    "why": "リソースの使用率は負荷の大きさを示すだけで、どのサービスが 5xx を返しているかとは一致しません。",
+    "mark": [
+     "使用率が最も高いサービスを障害の発生元と判断します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html",
+   "https://docs.aws.amazon.com/xray/latest/devguide/aws-xray.html"
+  ],
+  "x": {
+   "axis": "呼び出しの連鎖のどこで fault が出ているかを特定できるか",
+   "reqs": [
+    "下流の特定",
+    "調査の速さ"
+   ],
+   "choices": [
+    {
+     "label": "予約サービスのログ検索",
+     "cells": [
+      "失敗先が残らない",
+      "時刻で並べるのみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "rsv",
+       "svc": "ecs",
+       "label": "予約サービス"
+      },
+      {
+       "id": "inv",
+       "svc": "ecs",
+       "label": "在庫サービス"
+      },
+      {
+       "id": "prc",
+       "svc": "ecs",
+       "label": "料金サービス"
+      },
+      {
+       "id": "ntf",
+       "svc": "ecs",
+       "label": "通知サービス"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "予約のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rsv",
+       "style": "solid",
+       "label": "予約 API"
+      },
+      {
+       "from": "rsv",
+       "to": "inv",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "prc",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "ntf",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "cwl",
+       "style": "solid",
+       "label": "ERROR 行"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwl",
+       "tone": "ng",
+       "text": "下流の名前が不明"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail イベント履歴",
+     "cells": [
+      "HTTP 呼出は対象外",
+      "検索は速い"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "rsv",
+       "svc": "ecs",
+       "label": "予約サービス"
+      },
+      {
+       "id": "inv",
+       "svc": "ecs",
+       "label": "在庫サービス"
+      },
+      {
+       "id": "prc",
+       "svc": "ecs",
+       "label": "料金サービス"
+      },
+      {
+       "id": "ntf",
+       "svc": "ecs",
+       "label": "通知サービス"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "イベント履歴"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rsv",
+       "style": "solid",
+       "label": "予約 API"
+      },
+      {
+       "from": "rsv",
+       "to": "inv",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "prc",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "ntf",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "ct",
+       "to": "rsv",
+       "style": "dashed",
+       "label": "API 記録なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "サービス間呼出は記録外"
+      }
+     ],
+     "cross": [
+      "ct>rsv"
+     ]
+    },
+    {
+     "label": "X-Ray トレースマップ",
+     "cells": [
+      "fault 率で色分け",
+      "1 画面で特定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "rsv",
+       "svc": "ecs",
+       "label": "予約サービス"
+      },
+      {
+       "id": "inv",
+       "svc": "ecs",
+       "label": "在庫サービス"
+      },
+      {
+       "id": "prc",
+       "svc": "ecs",
+       "label": "料金サービス"
+      },
+      {
+       "id": "ntf",
+       "svc": "ecs",
+       "label": "通知サービス"
+      },
+      {
+       "id": "xr",
+       "svc": "xray",
+       "label": "トレースマップ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rsv",
+       "style": "solid",
+       "label": "予約 API"
+      },
+      {
+       "from": "rsv",
+       "to": "inv",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "prc",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "ntf",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "xr",
+       "style": "solid",
+       "label": "トレース"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "xr",
+       "tone": "ok",
+       "text": "fault 率の高いノード"
+      },
+      {
+       "at": "inv",
+       "tone": "ok",
+       "text": "応答分布まで確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CPU・メモリの比較",
+     "cells": [
+      "負荷と障害は別",
+      "グラフ比較のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "rsv",
+       "svc": "ecs",
+       "label": "予約サービス"
+      },
+      {
+       "id": "inv",
+       "svc": "ecs",
+       "label": "在庫サービス"
+      },
+      {
+       "id": "prc",
+       "svc": "ecs",
+       "label": "料金サービス"
+      },
+      {
+       "id": "ntf",
+       "svc": "ecs",
+       "label": "通知サービス"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "使用率グラフ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rsv",
+       "style": "solid",
+       "label": "予約 API"
+      },
+      {
+       "from": "rsv",
+       "to": "inv",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "prc",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "rsv",
+       "to": "ntf",
+       "style": "solid",
+       "label": "同期呼出"
+      },
+      {
+       "from": "cw",
+       "to": "inv",
+       "style": "solid",
+       "label": "使用率"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "5xx の発生元と不一致"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "サービス間の HTTP 呼び出しの成否を記録しているのはどの仕組みか?",
+    "予約サービスのログだけで下流の失敗先は分かるか?",
+    "トレースマップのノードの色は何の割合を表しているか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CloudWatch Logs Insights で予約サービスのロググループだけを検索し、ERROR を含む行を時刻順に並べて傾向を見る構成です。",
+     "Logs Insights は、保存済みのログから条件に合う行を抽出したり件数を集計したりしたい場合に使います。",
+     "問題文では予約サービスのログに「下流の呼び出しが失敗したこと」しか記録されていないため、どの下流サービスで fault が起きているかを特定できません。",
+     "正解は X-Ray のトレースマップで下流のノードごとの fault の割合を比べるため、ログに失敗先がなくても発生元を特定できます。"
+    ],
+    "1": [
+     "AWS CloudTrail のイベント履歴で ECS サービスへの API 呼び出しを検索し、エラーコードの付いた呼び出しを探す構成です。",
+     "CloudTrail は、誰がいつどの AWS API を呼び出したかを確認したい場合に使います。",
+     "サービス間の HTTP 呼び出しは AWS API ではないため CloudTrail に記録されず、「どの下流サービスで障害が起きているか」を確認できません。",
+     "正解は X-Ray がサービス間の呼び出しをトレースとして記録し、トレースマップで fault の多いノードを示すため、発生元を直接確認できます。"
+    ],
+    "3": [
+     "各 ECS サービスの CPUUtilization と MemoryUtilization を並べ、使用率が最も高いサービスを発生元とみなす構成です。",
+     "リソースの使用率は、タスク数やタスクのサイズが足りているかを判断したい場合に使います。",
+     "使用率が高いことと 5xx を返していることは別の事象で、問題文の「どの下流サービスで障害(fault)が起きているか」の判断材料になりません。",
+     "正解は X-Ray のトレースマップで呼び出しごとの fault の割合を見るため、負荷ではなく失敗そのものから発生元を特定できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S320": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Latency と IntegrationLatency の差で遅延箇所を特定",
+  "q": "ある保険会社は、Amazon API Gateway の REST API に TOKEN タイプの Lambda オーソライザーを設定し、バックエンドの AWS Lambda 関数を Lambda プロキシ統合で呼び出しています。先週から利用者の体感する応答時間が約 800 ミリ秒長くなったという報告がありますが、バックエンド関数の Duration メトリクスは以前と変わっていません。API キャッシュは有効にしていません。遅延がバックエンドの統合の外側で発生していることを、Amazon CloudWatch のメトリクスで確かめる方法を選択してください。",
+  "o": [
+   "ステージの Latency と IntegrationLatency を同じ期間で並べ、両者の差が広がっていればオーソライザーを含むゲートウェイ側の遅延と判断します。",
+   "バックエンド関数の Duration の Average を 1 分間隔で表示し、値が 800 ミリ秒増えた時間帯を探して遅延の発生した箇所を判断します。",
+   "ステージの Count と 4XXError を並べ、リクエスト数に対する 4xx の割合が上がった時間帯を探して遅延の発生した箇所を判断します。",
+   "ステージの CacheHitCount と CacheMissCount を並べ、キャッシュのヒット率が下がった時間帯を探して遅延の発生した箇所を判断します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 遅延がバックエンドの統合の外側にあることを確かめる、(2) CloudWatch のメトリクスで確かめる、の 2 つです。API Gateway の Latency は、リクエストを受け取ってから応答を返すまでの全体の時間で、IntegrationLatency はバックエンドへ要求を中継してから応答を受け取るまでの時間です。Latency から IntegrationLatency を引いた差は、Lambda オーソライザーの呼び出しなどゲートウェイ側で使われた時間を表すため、差が約 800 ミリ秒広がっていれば統合の外側に原因があると判断できます。Duration はバックエンド関数の実行時間だけを測るため、すでに変化がないと分かっている値を見直しても統合の外側は見えません。4XXError はエラーの件数で、時間の内訳は分かりません。API キャッシュは有効にしていないため、キャッシュのメトリクスは判断材料になりません。仮に差が広がっていなければ、IntegrationLatency の内訳を X-Ray のトレースで確認する段階に進みます。",
+  "why": {
+   "1": {
+    "why": "Duration はバックエンド関数の実行時間だけを測るため、統合の外側で増えた時間は表れません。",
+    "mark": [
+     "バックエンド関数の Duration の Average を 1 分間隔で表示し"
+    ]
+   },
+   "2": {
+    "why": "4XXError はエラーの件数を表すもので、応答時間のどこに時間がかかったかは分かりません。",
+    "mark": [
+     "ステージの Count と 4XXError を並べ"
+    ]
+   },
+   "3": {
+    "why": "キャッシュのメトリクスは API キャッシュの動作を示すもので、API キャッシュを使っていない本問では判断材料になりません。",
+    "mark": [
+     "ステージの CacheHitCount と CacheMissCount を並べ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-metrics-and-dimensions.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-use-lambda-authorizer.html"
+  ],
+  "x": {
+   "axis": "どの 2 つの値の差がゲートウェイ側の時間を表すか",
+   "reqs": [
+    "統合外の切り分け",
+    "メトリクスで確認"
+   ],
+   "choices": [
+    {
+     "label": "Latency と統合の差",
+     "cells": [
+      "差が外側の時間",
+      "標準メトリクス"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "バックエンド関数"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "2 つの遅延"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "apigw",
+       "to": "auth",
+       "style": "solid",
+       "label": "認可"
+      },
+      {
+       "from": "apigw",
+       "to": "fn",
+       "style": "solid",
+       "label": "プロキシ統合"
+      },
+      {
+       "from": "apigw",
+       "to": "cw",
+       "style": "solid",
+       "label": "Latency"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "差が統合の外側"
+      },
+      {
+       "at": "auth",
+       "tone": "ok",
+       "text": "認可の時間を含む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Duration の平均",
+     "cells": [
+      "関数の中だけ",
+      "標準メトリクス"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "バックエンド関数"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Duration"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "apigw",
+       "to": "auth",
+       "style": "solid",
+       "label": "認可"
+      },
+      {
+       "from": "apigw",
+       "to": "fn",
+       "style": "solid",
+       "label": "プロキシ統合"
+      },
+      {
+       "from": "fn",
+       "to": "cw",
+       "style": "solid",
+       "label": "実行時間"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "統合の外側は見えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "4XXError の割合",
+     "cells": [
+      "件数で時間不明",
+      "標準メトリクス"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "バックエンド関数"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "4XXError"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "apigw",
+       "to": "auth",
+       "style": "solid",
+       "label": "認可"
+      },
+      {
+       "from": "apigw",
+       "to": "fn",
+       "style": "solid",
+       "label": "プロキシ統合"
+      },
+      {
+       "from": "apigw",
+       "to": "cw",
+       "style": "solid",
+       "label": "エラー数"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "時間の内訳がない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "キャッシュのヒット率",
+     "cells": [
+      "キャッシュ未使用",
+      "標準メトリクス"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "バックエンド関数"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "キャッシュ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "apigw",
+       "to": "auth",
+       "style": "solid",
+       "label": "認可"
+      },
+      {
+       "from": "apigw",
+       "to": "fn",
+       "style": "solid",
+       "label": "プロキシ統合"
+      },
+      {
+       "from": "apigw",
+       "to": "cw",
+       "style": "dashed",
+       "label": "値が出ない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "API キャッシュは無効"
+      }
+     ],
+     "cross": [
+      "apigw>cw"
+     ]
+    }
+   ],
+   "review": [
+    "Latency と IntegrationLatency はそれぞれどこからどこまでを測っているか?",
+    "オーソライザーの実行時間はどちらの値に含まれるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "バックエンド関数の Duration の Average を 1 分間隔で表示し、800 ミリ秒増えた時間帯から遅延の箇所を判断する構成です。",
+     "Duration は、関数のコードの実行時間が延びていないかを確かめたい場合に使います。",
+     "問題文では Duration が「以前と変わっていません」と分かっており、統合の外側で増えた時間は関数の実行時間に表れないため、遅延の箇所を確かめられません。",
+     "正解は Latency と IntegrationLatency の差を見るため、関数の外側でゲートウェイが使った時間を直接読み取れます。"
+    ],
+    "2": [
+     "ステージの Count と 4XXError を並べ、4xx の割合が上がった時間帯から遅延の箇所を判断する構成です。",
+     "4XXError は、クライアント側のエラーがどれくらい発生しているかを把握したい場合に使います。",
+     "エラーの件数は応答時間の内訳を示さないため、「遅延がバックエンドの統合の外側で発生していること」を確かめる材料になりません。",
+     "正解は全体の時間と統合の時間の 2 つの遅延のメトリクスを比べるため、どこで時間が増えたかを切り分けられます。"
+    ],
+    "3": [
+     "ステージの CacheHitCount と CacheMissCount を並べ、キャッシュのヒット率が下がった時間帯から遅延の箇所を判断する構成です。",
+     "キャッシュのメトリクスは、API キャッシュが有効なステージでキャッシュの効き具合を確かめたい場合に使います。",
+     "問題文では「API キャッシュは有効にしていません」とあり、キャッシュのメトリクスからは遅延の箇所を判断できません。オーソライザーの結果キャッシュとは別の機能です。",
+     "正解は Latency と IntegrationLatency の差を見るため、キャッシュの有無にかかわらずゲートウェイ側の時間を確認できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S321": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Logs Insights の @initDuration でコールドスタートを集計",
+  "q": "ある配車アプリの開発チームは、Python で書いた AWS Lambda 関数をメモリ 1,024 MB で運用しています。深夜から早朝にかけて一部のリクエストだけ応答が 2〜3 秒遅くなるという報告があり、コールドスタートが原因ではないかと考えています。関数のログは既定のテキスト形式で Amazon CloudWatch Logs に出力されており、過去 2 週間分が保存されています。時間帯ごとのコールドスタートの回数と初期化にかかった時間を、保存済みのログから集計する方法を選択してください。",
+  "o": [
+   "ロググループに INIT_START の文字列で照合するメトリクスフィルターを作成し、作成されたメトリクスを時間帯ごとのグラフにして回数を確認します。",
+   "AWS X-Ray のサンプリングルールで固定レートを 100% に変更し、トレースの Initialization サブセグメントを時間帯ごとに数えます。",
+   "CloudWatch の ConcurrentExecutions メトリクスの Maximum を時間帯ごとに表示し、値が増えた回数をコールドスタートの回数とみなします。",
+   "Logs Insights で REPORT 行のうち @initDuration を持つ行に絞り、count(*) と avg(@initDuration) を bin(1h) ごとに集計します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 時間帯ごとのコールドスタートの回数と初期化の時間を集計する、(2) 保存済みのログを対象にする、の 2 つです。Lambda は呼び出しごとにログへ REPORT 行を出力し、新しい実行環境で初期化が行われた呼び出しだけに Init Duration が付きます。Logs Insights はこの値を @initDuration という項目として自動で認識するため、REPORT 行のうち @initDuration があるものに絞り、bin(1h) ごとに件数と平均を stats で集計すれば、過去 2 週間分から時間帯ごとの回数と初期化の時間が一度に得られます。メトリクスフィルターは作成した後に届いたログだけを数えるため (2) を満たせません。X-Ray のサンプリングを変えても記録されるのはこれからのトレースです。ConcurrentExecutions は同時に動いている実行環境の数で、増えた回数がコールドスタートの回数とは一致しません。仮に今後も継続して監視したいなら、この集計とは別にメトリクスフィルターやアラームを用意する方法が候補になります。",
+  "why": {
+   "0": {
+    "why": "メトリクスフィルターは作成後に取り込まれたログだけを数えるため、保存済みの 2 週間分は集計できません。",
+    "mark": [
+     "INIT_START の文字列で照合するメトリクスフィルターを作成し"
+    ]
+   },
+   "1": {
+    "why": "サンプリングルールを変えても対象になるのは今後のリクエストで、過去 2 週間のコールドスタートは集計できません。",
+    "mark": [
+     "サンプリングルールで固定レートを 100% に変更し"
+    ]
+   },
+   "2": {
+    "why": "ConcurrentExecutions は同時に動く実行環境の数で、増えた回数はコールドスタートの回数と一致しません。",
+    "mark": [
+     "値が増えた回数をコールドスタートの回数とみなします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html"
+  ],
+  "x": {
+   "axis": "保存済みのログから初期化の回数と時間を数えられるか",
+   "reqs": [
+    "回数と時間",
+    "保存済みが対象"
+   ],
+   "choices": [
+    {
+     "label": "メトリクスフィルター",
+     "cells": [
+      "回数のみ",
+      "作成後のみ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配車の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "fn",
+       "to": "cwl",
+       "style": "solid",
+       "label": "REPORT 行"
+      },
+      {
+       "from": "cwl",
+       "to": "cw",
+       "style": "dashed",
+       "label": "作成後だけ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "過去 2 週間が対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "X-Ray サンプリング 100%",
+     "cells": [
+      "記録できる",
+      "今後のみ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配車の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "xr",
+       "svc": "xray",
+       "label": "トレース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "fn",
+       "to": "cwl",
+       "style": "solid",
+       "label": "REPORT 行"
+      },
+      {
+       "from": "fn",
+       "to": "xr",
+       "style": "solid",
+       "label": "今後の分"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "xr",
+       "tone": "ng",
+       "text": "過去分は記録なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ConcurrentExecutions",
+     "cells": [
+      "回数と一致せず",
+      "過去も見える"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配車の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "同時実行数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "fn",
+       "to": "cwl",
+       "style": "solid",
+       "label": "REPORT 行"
+      },
+      {
+       "from": "fn",
+       "to": "cw",
+       "style": "solid",
+       "label": "同時実行数"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "初期化の回数ではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "REPORT 行の集計",
+     "cells": [
+      "件数と平均を集計",
+      "保存済みを検索"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配車の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "li",
+       "svc": "cwlogs",
+       "label": "クエリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "style": "solid",
+       "label": "リクエスト"
+      },
+      {
+       "from": "fn",
+       "to": "cwl",
+       "style": "solid",
+       "label": "REPORT 行"
+      },
+      {
+       "from": "cwl",
+       "to": "li",
+       "style": "solid",
+       "label": "初期化の時間"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "li",
+       "tone": "ok",
+       "text": "bin(1h) で時間帯別"
+      },
+      {
+       "at": "cwl",
+       "tone": "ok",
+       "text": "2 週間分が対象"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Init Duration はどの呼び出しの REPORT 行に付くか?",
+    "メトリクスフィルターは過去のログに対しても働くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ロググループに INIT_START を照合するメトリクスフィルターを作り、生成されたメトリクスを時間帯ごとにグラフで確認する構成です。",
+     "メトリクスフィルターは、これから届くログを継続的に数えてアラームにつなげたい場合に使います。",
+     "メトリクスフィルターは作成後に取り込まれたログだけが対象で、問題文の「保存済みのログから集計する」を満たせません。初期化の時間も得られません。",
+     "正解は Logs Insights で保存済みの REPORT 行を検索するため、過去 2 週間分の回数と初期化の時間をすぐに集計できます。"
+    ],
+    "1": [
+     "X-Ray のサンプリングルールで固定レートを 100% にし、トレースの Initialization サブセグメントを時間帯ごとに数える構成です。",
+     "サンプリングルールは、記録するリクエストの割合を調整してトレースの量と費用を管理したい場合に使います。",
+     "ルールを変えて記録されるのはこれからのリクエストだけで、「過去 2 週間分」の「保存済みのログから集計する」という要件を満たせません。",
+     "正解は関数がすでに出力している REPORT 行の @initDuration を集計するため、新たな記録を待たずに過去分を分析できます。"
+    ],
+    "2": [
+     "ConcurrentExecutions の Maximum を時間帯ごとに表示し、値が増えた回数をコールドスタートの回数とみなす構成です。",
+     "ConcurrentExecutions は、同時実行数が上限に近づいていないかを把握したい場合に使います。",
+     "同時実行数の増加と初期化の発生は一対一に対応せず、「コールドスタートの回数と初期化にかかった時間」を正しく数えられません。",
+     "正解は初期化が行われた呼び出しだけに付く @initDuration で数えるため、回数と時間を正確に集計できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S322": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Logs Insights の parse で非構造化ログをパス別に集計",
+  "q": "ある物流会社は、Amazon EC2 上の Java アプリケーションのアクセスログを Amazon CloudWatch エージェントで CloudWatch Logs に送っています。ログは時刻・送信元 IP・メソッド・パス・ステータス・処理時間を空白で区切った 1 行のテキストで、JSON ではありません。昨日の 14 時台に 5xx の応答が急増したため、どのパスで 5xx が多く発生したかを件数の多い順に確認する必要があります。保存済みのログを対象に、追加の仕組みを作らずに調べる方法を選択してください。",
+  "o": [
+   "Logs Insights で filter @message like /500/ を指定して結果を 100 件表示し、表示された行のパスを目視で数えて件数の多い順に並べます。",
+   "Logs Insights の parse で @message からパスとステータスを取り出し、5xx だけを filter で残して stats count(*) by でパス別に集計します。",
+   "Logs Insights で stats count(*) by @logStream を実行し、ログストリームごとの件数が最も多いものを 5xx の多いパスと判断します。",
+   "ロググループに 5xx のステータスで照合するメトリクスフィルターを作成し、パスをディメンションに指定したメトリクスを作って件数を比べます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 5xx が多いパスを件数の多い順に確認する、(2) 保存済みのログを追加の仕組みなしで調べる、の 2 つです。ログが JSON ではないため、Logs Insights は空白区切りのパスやステータスを項目として自動では認識しません。parse コマンドでワイルドカードのパターンを指定すると、@message から各値を名前付きの項目として取り出せます。取り出したステータスで 5xx に絞り、stats count(*) by でパスごとに数えて sort で並べれば、14 時台の時間範囲に対して一度のクエリで結果が得られます。@message like /500/ は処理時間などに含まれる 500 にも一致し、ほかの 5xx を落とすうえ、100 件の表示を目で数えるのでは全体の件数が分かりません。ログストリームはエージェントの送信元の単位で、パスとは関係ありません。メトリクスフィルターは作成後のログだけを数えるため、昨日の急増は集計できません。仮に今後の 5xx をパスごとに継続して監視したいなら、アプリケーションを JSON 出力に変える方法も候補になります。",
+  "why": {
+   "0": {
+    "why": "文字列の 500 に一致させると処理時間の値も拾い、ほかの 5xx も落ちるうえ、目視では全体の件数が分かりません。",
+    "mark": [
+     "filter @message like /500/ を指定して結果を 100 件表示し"
+    ]
+   },
+   "2": {
+    "why": "ログストリームは送信元の単位で、ストリームごとの件数はパスごとの 5xx の件数を表しません。",
+    "mark": [
+     "stats count(*) by @logStream を実行し"
+    ]
+   },
+   "3": {
+    "why": "メトリクスフィルターは作成後に取り込まれたログだけを数えるため、昨日の急増は集計できません。",
+    "mark": [
+     "メトリクスフィルターを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html"
+  ],
+  "x": {
+   "axis": "テキストのログから項目を取り出して集計できるか",
+   "reqs": [
+    "パス別の件数",
+    "保存済みが対象"
+   ],
+   "choices": [
+    {
+     "label": "like /500/ と目視",
+     "cells": [
+      "誤一致と取りこぼし",
+      "保存済みを検索"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "li",
+       "svc": "cwlogs",
+       "label": "クエリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "style": "solid",
+       "label": "テキスト"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "cwl",
+       "to": "li",
+       "style": "solid",
+       "label": "100 件だけ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "li",
+       "tone": "ng",
+       "text": "全体の件数が不明"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "parse と stats",
+     "cells": [
+      "パス別に集計",
+      "保存済みを検索"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "li",
+       "svc": "cwlogs",
+       "label": "クエリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "style": "solid",
+       "label": "テキスト"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "cwl",
+       "to": "li",
+       "style": "solid",
+       "label": "parse"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "li",
+       "tone": "ok",
+       "text": "パスとステータス抽出"
+      },
+      {
+       "at": "cwl",
+       "tone": "ok",
+       "text": "昨日分も対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ログストリーム別の件数",
+     "cells": [
+      "パスと無関係",
+      "保存済みを検索"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "li",
+       "svc": "cwlogs",
+       "label": "クエリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "style": "solid",
+       "label": "テキスト"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "cwl",
+       "to": "li",
+       "style": "solid",
+       "label": "@logStream"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "li",
+       "tone": "ng",
+       "text": "送信元の単位で集計"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メトリクスフィルター",
+     "cells": [
+      "パス別は作れる",
+      "作成後のみ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "style": "solid",
+       "label": "テキスト"
+      },
+      {
+       "from": "agent",
+       "to": "cwl",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "cwl",
+       "to": "cw",
+       "style": "dashed",
+       "label": "作成後だけ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "昨日の急増は対象外"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "JSON ではないログの値を項目として扱うにはどのコマンドが要るか?",
+    "メトリクスフィルターは作成前のログを数えるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Logs Insights で @message に 500 を含む行を 100 件表示し、表示された行のパスを目視で数えて並べる構成です。",
+     "文字列の一致による絞り込みは、特定のメッセージを含むログを素早く探したい場合に使います。",
+     "500 という文字列は処理時間などにも一致し、502 や 503 は落ちます。100 件の表示を目で数えても「件数の多い順に確認する」ための全体の件数は得られません。",
+     "正解は parse で取り出したステータスで 5xx を正しく絞り、stats で全件を集計するため、パスごとの件数を正確に並べられます。"
+    ],
+    "2": [
+     "Logs Insights で stats count(*) by @logStream を実行し、件数の多いログストリームを 5xx の多いパスとみなす構成です。",
+     "ログストリーム別の集計は、どのインスタンスや送信元からのログが多いかを確認したい場合に使います。",
+     "ログストリームはエージェントの送信元の単位で、「どのパスで 5xx が多く発生したか」とは対応しません。ステータスでの絞り込みもありません。",
+     "正解は @message からパスとステータスを取り出して集計するため、パスごとの 5xx の件数を直接求められます。"
+    ],
+    "3": [
+     "5xx のステータスで照合するメトリクスフィルターを作り、パスをディメンションにしたメトリクスで件数を比べる構成です。",
+     "メトリクスフィルターは、これから届くログを数え続けてグラフやアラームに使いたい場合に使います。",
+     "メトリクスフィルターは作成後に取り込まれたログだけを数えるため、「保存済みのログ」にある昨日の急増は集計できず、仕組みも追加になります。",
+     "正解は Logs Insights のクエリだけで保存済みのログを集計するため、追加の仕組みなしに昨日の状況を調べられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S323": {
+  "d": 4,
+  "t": "根本原因分析",
+  "tier": "standard",
+  "lv": 2,
+  "c": "非同期の処理をまたぐ相関 ID の伝播とログ検索",
+  "q": "あるネット銀行の振込処理は、Amazon API Gateway から呼ばれる受付用の AWS Lambda 関数が Amazon SQS キューにメッセージを送り、そのキューをイベントソースとする実行用の関数が後続を処理する構成です。利用者から振込が反映されないと問い合わせがあった際、2 つの関数のログを手作業で突き合わせるのに時間がかかっています。ログは関数ごとに別の CloudWatch Logs ロググループにあり、どちらも JSON 形式です。1 件の振込に関するログを両方の関数から一度に取り出せるようにする必要があります。これらの要件を満たす方法を選択してください。(2 つ選択)",
+  "o": [
+   "実行用の関数で context の awsRequestId をログに出力し、受付用の関数のログと同じ ID で検索できるようにします。",
+   "受付用の関数で振込ごとに相関 ID を生成し、SQS のメッセージ属性に設定して送信し、実行用の関数でそれを受け取ります。",
+   "API Gateway のアクセスログに $context.requestId を出力し、その値を両方の関数のロググループで検索できるようにします。",
+   "2 つのロググループを 1 つのロググループにまとめ、ログストリーム名に振込の受付時刻を含めて時刻で突き合わせます。",
+   "両方の関数で相関 ID を JSON ログの項目として出力し、Logs Insights で 2 つのロググループを選んで filter で相関 ID を指定します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) 非同期でつながる 2 つの関数のログを 1 件の振込で結び付ける、(2) 両方のロググループから一度に取り出す、の 2 つです。受付用の関数で振込ごとに相関 ID を作り、SQS のメッセージ属性に載せて送れば、実行用の関数はイベントのレコードから同じ ID を受け取れるため (1) の伝播を担います。さらに両方の関数がその ID を JSON ログの項目として出力すれば、Logs Insights で 2 つのロググループを同時に選び、filter で 1 つの値を指定するだけで時系列に並べられ、(2) を満たします。伝播だけでは検索の手段がなく、検索だけでは実行用の関数に ID が届かないため、2 つを組み合わせます。awsRequestId は呼び出しごとに Lambda が付ける値で、関数をまたぐと別の値になります。API Gateway のリクエスト ID は、コードで渡さない限り SQS の先には届きません。時刻での突き合わせは同時刻の振込を区別できません。仮に X-Ray でトレースしているなら、トレース ID を手がかりに処理の流れを確認する方法も補助になります。",
+  "why": {
+   "0": {
+    "why": "awsRequestId は呼び出しごとに Lambda が付ける値で、受付用と実行用の関数では別の値になります。",
+    "mark": [
+     "context の awsRequestId をログに出力し"
+    ]
+   },
+   "2": {
+    "why": "API Gateway のリクエスト ID はコードで渡さない限り SQS の先の実行用の関数には届かず、検索に使えません。",
+    "mark": [
+     "その値を両方の関数のロググループで検索できるようにします"
+    ]
+   },
+   "3": {
+    "why": "時刻での突き合わせは同じ時刻に受け付けた別の振込を区別できず、1 件のログを確実に取り出せません。",
+    "mark": [
+     "振込の受付時刻を含めて時刻で突き合わせます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs-logformat.html"
+  ],
+  "x": {
+   "axis": "ID を後段へ渡す手段と横断検索の手段がそろうか",
+   "reqs": [
+    "ID の伝播",
+    "横断検索"
+   ],
+   "choices": [
+    {
+     "label": "awsRequestId を出力",
+     "cells": [
+      "関数ごとに別値",
+      "検索はできる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "振込 API"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "受付の関数"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "振込キュー"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "実行の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "実行のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "振込"
+      },
+      {
+       "from": "apigw",
+       "to": "fn1",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn1",
+       "to": "sqs",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "sqs",
+       "to": "fn2",
+       "style": "solid",
+       "label": "ポーリング"
+      },
+      {
+       "from": "fn2",
+       "to": "cwl",
+       "style": "solid",
+       "label": "別の ID"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "受付と ID が一致せず"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メッセージ属性で伝播",
+     "cells": [
+      "後段に届く",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "振込 API"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "受付の関数"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "振込キュー"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "実行の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "振込"
+      },
+      {
+       "from": "apigw",
+       "to": "fn1",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn1",
+       "to": "sqs",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "sqs",
+       "to": "fn2",
+       "style": "solid",
+       "label": "ポーリング"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sqs",
+       "tone": "ok",
+       "text": "属性で相関 ID を運ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "API の requestId",
+     "cells": [
+      "後段に届かない",
+      "検索はできる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "振込 API"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "受付の関数"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "振込キュー"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "実行の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "振込"
+      },
+      {
+       "from": "apigw",
+       "to": "fn1",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn1",
+       "to": "sqs",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "sqs",
+       "to": "fn2",
+       "style": "solid",
+       "label": "ポーリング"
+      },
+      {
+       "from": "apigw",
+       "to": "cwl",
+       "style": "solid",
+       "label": "requestId"
+      },
+      {
+       "from": "sqs",
+       "to": "fn2",
+       "style": "dashed",
+       "label": "ID なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "ID が届かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロググループの統合",
+     "cells": [
+      "時刻で代用",
+      "目視の突合"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "振込 API"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "受付の関数"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "振込キュー"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "実行の関数"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "統合ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "振込"
+      },
+      {
+       "from": "apigw",
+       "to": "fn1",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn1",
+       "to": "sqs",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "sqs",
+       "to": "fn2",
+       "style": "solid",
+       "label": "ポーリング"
+      },
+      {
+       "from": "fn1",
+       "to": "cwl",
+       "style": "solid",
+       "label": "ログ"
+      },
+      {
+       "from": "fn2",
+       "to": "cwl",
+       "style": "solid",
+       "label": "ログ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwl",
+       "tone": "ng",
+       "text": "同時刻を区別できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "JSON 項目と横断検索",
+     "cells": [
+      "単独では不足",
+      "2 つを同時検索"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "振込 API"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "受付の関数"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "振込キュー"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "実行の関数"
+      },
+      {
+       "id": "cwl1",
+       "svc": "cwlogs",
+       "label": "受付のログ"
+      },
+      {
+       "id": "cwl2",
+       "svc": "cwlogs",
+       "label": "実行のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "apigw",
+       "style": "solid",
+       "label": "振込"
+      },
+      {
+       "from": "apigw",
+       "to": "fn1",
+       "style": "solid",
+       "label": "呼出"
+      },
+      {
+       "from": "fn1",
+       "to": "sqs",
+       "style": "solid",
+       "label": "送信"
+      },
+      {
+       "from": "sqs",
+       "to": "fn2",
+       "style": "solid",
+       "label": "ポーリング"
+      },
+      {
+       "from": "fn1",
+       "to": "cwl1",
+       "style": "solid",
+       "label": "相関 ID"
+      },
+      {
+       "from": "fn2",
+       "to": "cwl2",
+       "style": "solid",
+       "label": "相関 ID"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwl1",
+       "tone": "ok",
+       "text": "filter で一度に抽出"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "非同期の境目を越えて値を運べるのはメッセージのどの部分か?",
+    "Logs Insights は一度に複数のロググループを検索できるか?",
+    "Lambda のリクエスト ID は関数をまたいで同じ値になるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "実行用の関数で context の awsRequestId をログに出し、受付用の関数のログと同じ ID で検索しようとする構成です。",
+     "awsRequestId は、1 つの関数の 1 回の呼び出しに関するログ行をまとめて探したい場合に使います。",
+     "awsRequestId は呼び出しごとに Lambda が付ける値で、受付用と実行用で別の値になるため、「1 件の振込に関するログを両方の関数から」取り出せません。",
+     "正解は受付時に作った相関 ID をメッセージ属性で運び、両方のログに同じ値を出すため、2 つの関数のログを 1 つの値で結べます。"
+    ],
+    "2": [
+     "API Gateway のアクセスログに $context.requestId を出し、その値で両方の関数のロググループを検索しようとする構成です。",
+     "アクセスログのリクエスト ID は、API Gateway が受けた個々のリクエストを特定したい場合に使います。",
+     "この値はコードで受け渡さない限り SQS の先の実行用の関数には届かず、実行用の関数のログに現れないため、「両方の関数から一度に取り出せる」ようになりません。",
+     "正解は相関 ID をメッセージ属性に載せて実行用の関数まで運ぶため、後段のログにも同じ値を出力できます。"
+    ],
+    "3": [
+     "2 つのロググループを 1 つにまとめ、ログストリーム名に受付時刻を含めて時刻で突き合わせる構成です。",
+     "ロググループの集約は、関連するログをまとめて保持期間や権限を一括で管理したい場合に使います。",
+     "時刻での突き合わせは、同じ時刻に受け付けた別の振込を区別できず、「1 件の振込に関するログ」を確実に取り出せません。手作業の突き合わせも残ります。",
+     "正解は振込ごとに一意の相関 ID で結ぶため、時刻が重なっても対象の振込のログだけを抽出できます。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では実行用の関数まで ID は届くものの、ログを横断して検索する手段がなく、JSON 項目として出力して Logs Insights で検索する選択肢が補います。",
+    "4": "この選択肢単独では検索の手段はあるものの、非同期の境目を越えて ID が実行用の関数に届かず、メッセージ属性で相関 ID を運ぶ選択肢が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "ID の伝播",
+     "該当なし",
+     "該当なし",
+     "横断検索"
+    ]
+   }
+  }
+ }
+}

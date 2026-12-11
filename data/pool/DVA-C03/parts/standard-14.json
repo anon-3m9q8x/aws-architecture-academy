@@ -1,0 +1,5066 @@
+{
+ "DVA-C03-S220": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECR タグの不変化：コミット ID をイメージタグに使う",
+  "q": "ある旅行予約サービスの開発チームは、AWS CodeBuild でコンテナイメージをビルドし、Amazon ECR のリポジトリへ push しています。以前 latest タグが上書きされ、どのイメージが本番で動いていたかを追えなくなったため、リポジトリのタグの不変化(IMMUTABLE)を有効にしました。その直後から、ビルドのたびに同じ latest タグで push する処理が ImageTagAlreadyExistsException で失敗しています。タグの不変化は維持したまま、ビルドごとに push を成功させ、イメージとソースの対応を追えるようにする必要があります。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "push の前に batch-delete-image で既存の latest タグのイメージを削除し、同じ latest タグで新しいイメージを push し直します。",
+   "リポジトリのタグの変更可能性を MUTABLE に戻し、push の直後に同じイメージへコミット ID のタグも追加で付けておきます。",
+   "buildspec で環境変数 CODEBUILD_RESOLVED_SOURCE_VERSION の値をイメージタグに使い、コミットごとに異なるタグで push します。",
+   "ライフサイクルポリシーで latest タグのイメージを push の 1 日後に期限切れにし、翌日以降のビルドで同じタグを再利用します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) タグの不変化を維持する、(2) ビルドごとに push を成功させる、(3) イメージとソースの対応を追える、の 3 つです。IMMUTABLE のリポジトリでは、すでに存在するタグと同じタグでの push が拒否されるため、ビルドごとに一意のタグを付けることが前提になります。CodeBuild の環境変数 CODEBUILD_RESOLVED_SOURCE_VERSION にはビルドしたソースのコミット ID が入るので、これをタグにすれば push は毎回成功し、タグから元のコミットを直接たどれます。既存のイメージを削除して latest を付け直す方法は push こそ通りますが、以前のイメージが消えて (3) を満たせません。MUTABLE に戻す方法は (1) に反します。ライフサイクルポリシーは期限切れの処理が 24 時間以内に行われるだけで、同じ日の再ビルドは失敗し続け、タグからソースもたどれません。仮にソースが Git ではなくコミット ID を得られないなら、CODEBUILD_BUILD_NUMBER のようにビルドごとに一意な値をタグにしても (2) は満たせます。",
+  "why": {
+   "0": {
+    "why": "既存のイメージを削除すると過去に動いていたイメージが失われ、イメージとソースの対応を追えなくなります。",
+    "mark": [
+     "batch-delete-image で既存の latest タグのイメージを削除し"
+    ]
+   },
+   "1": {
+    "why": "MUTABLE に戻すとタグの不変化を維持するという条件に反し、latest の上書きが再び起こります。",
+    "mark": [
+     "タグの変更可能性を MUTABLE に戻し"
+    ]
+   },
+   "3": {
+    "why": "ライフサイクルポリシーは削除の時刻を保証せず、同じ日の再ビルドは失敗し続け、タグからソースもたどれません。",
+    "mark": [
+     "latest タグのイメージを push の 1 日後に期限切れにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html",
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html"
+  ],
+  "x": {
+   "axis": "不変化を保ったまま毎回 push でき、ソースを追えるか",
+   "reqs": [
+    "不変化の維持",
+    "push の成功",
+    "ソース追跡"
+   ],
+   "choices": [
+    {
+     "label": "旧イメージを削除",
+     "cells": [
+      "IMMUTABLE のまま",
+      "削除後なら成功",
+      "旧版が消える"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git コミット"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "style": "solid",
+       "label": "ソース"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "latest"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "旧イメージが消える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "MUTABLE に戻す",
+     "cells": [
+      "不変化を解除",
+      "上書きで成功",
+      "上書きで消える"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git コミット"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "style": "solid",
+       "label": "ソース"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "上書き"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "不変化を解除"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "コミット ID をタグに",
+     "cells": [
+      "IMMUTABLE のまま",
+      "毎回別のタグ",
+      "タグ=コミット"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git コミット"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "本番サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "style": "solid",
+       "label": "コミット ID"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "一意のタグ"
+      },
+      {
+       "from": "ecr",
+       "to": "ecs",
+       "style": "solid",
+       "label": "タグで参照"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "毎回異なるタグ"
+      },
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "タグからコミットへ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "期限切れで再利用",
+     "cells": [
+      "IMMUTABLE のまま",
+      "当日は失敗",
+      "タグで追えない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git コミット"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "style": "solid",
+       "label": "ソース"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "dashed",
+       "label": "latest"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "削除時刻は不定"
+      }
+     ],
+     "cross": [
+      "cb>ecr"
+     ]
+    }
+   ],
+   "review": [
+    "IMMUTABLE のリポジトリで同じタグを push すると何が起きますか?",
+    "ビルドごとに必ず変わり、ソースに結び付く値は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "push の前に既存の latest のイメージを削除し、空いたタグ名で新しいイメージを push し直す構成です。",
+     "イメージの削除は、不要になった古いイメージを整理して保管量を減らしたい場合に使います。",
+     "削除後なら push は通りますが、以前本番で動いていたイメージが失われ、「イメージとソースの対応を追えるようにする」という要件を満たせません。",
+     "正解はコミット ID を毎回のタグにするため、過去のイメージを消さずに push が成功し、タグからソースへたどれます。"
+    ],
+    "1": [
+     "タグの変更可能性を MUTABLE に戻し、latest の上書きを許したうえでコミット ID のタグも付ける構成です。",
+     "MUTABLE は、開発用のリポジトリなどでタグの付け替えを許したい場合に使います。",
+     "「タグの不変化は維持したまま」という条件に反し、latest が再び上書きされて追跡の問題も戻ります。",
+     "正解は IMMUTABLE を保ったまま、コミットごとに一意のタグで push するので、上書き自体が起こりません。"
+    ],
+    "3": [
+     "ライフサイクルポリシーで latest のイメージを 1 日後に期限切れにし、同じタグを翌日以降に使い回す構成です。",
+     "ライフサイクルポリシーは、古いイメージやタグなしのイメージを自動で整理したい場合に使います。",
+     "期限切れの処理は時刻が保証されず、同じ日の再ビルドは失敗し続けます。「ビルドごとに push を成功させ」という要件を満たせず、タグからソースもたどれません。",
+     "正解はビルドのたびに異なるタグを付けるため、削除を待たずに毎回 push が成功します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S221": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECR の push 時スキャンと EventBridge による通知",
+  "q": "ある医療機器メーカーのソフトウェア部門は、Amazon ECR のプライベートリポジトリに検査装置向けのコンテナイメージを push しています。現在は担当者が週に 1 度コンソールで手動のスキャンを実行して結果を確認しており、深刻度 CRITICAL の脆弱性を含むイメージに数日気付かないことがありました。新しいイメージが push されたら自動でスキャンし、CRITICAL の検出があればチームのメールアドレスへ通知する必要があります。結果を定期的に取りに行く仕組みは自作しない方針です。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "レジストリの基本スキャン設定で push 時のスキャンを有効にし、ECR Image Scan のイベントを EventBridge ルールで捕捉して SNS トピックへ送ります。",
+   "レジストリの基本スキャン設定で push 時のスキャンを有効にし、ライフサイクルポリシーで CRITICAL を含むイメージを検出して SNS トピックへ送ります。",
+   "EventBridge Scheduler で毎時 Lambda 関数を起動し、DescribeImageScanFindings で結果を取得して CRITICAL があれば SNS へ送ります。",
+   "リポジトリポリシーで CRITICAL を含むイメージの BatchGetImage を拒否し、拒否された記録を CloudTrail から SNS トピックへ送ります。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) push されたら自動でスキャンする、(2) CRITICAL の検出をメールで通知する、(3) 結果を取りに行く仕組みを自作しない、の 3 つです。Amazon ECR の基本スキャンはレジストリの設定で push 時のスキャン(SCAN_ON_PUSH)を有効にでき、スキャンが終わると detail-type が ECR Image Scan のイベントが Amazon EventBridge に送られます。イベントには深刻度ごとの件数が含まれるので、ルールで CRITICAL がある場合に絞り、Amazon SNS のメールのサブスクリプションへ届ければ 3 つを満たせます。ライフサイクルポリシーはタグや経過日数でイメージを期限切れにする機能で、スキャン結果を条件にできません。定期的に Lambda 関数で結果を取得する方法は動きますが、(3) に反し、通知も最大 1 時間遅れます。リポジトリポリシーはスキャン結果を条件にプルを拒否できません。仮に OS パッケージに加えてプログラミング言語のパッケージの脆弱性も継続的に調べたいなら、Amazon Inspector による拡張スキャンへ切り替えることになります。",
+  "why": {
+   "1": {
+    "why": "ライフサイクルポリシーはタグや経過日数でイメージを期限切れにする機能で、スキャン結果を条件にした検出や通知はできません。",
+    "mark": [
+     "ライフサイクルポリシーで CRITICAL を含むイメージを検出して"
+    ]
+   },
+   "2": {
+    "why": "定期的に結果を取りに行く関数を自作することになり、方針に反するうえ、通知が最大 1 時間遅れます。",
+    "mark": [
+     "毎時 Lambda 関数を起動し、DescribeImageScanFindings で結果を取得して"
+    ]
+   },
+   "3": {
+    "why": "リポジトリポリシーではスキャン結果を条件にできず、push 時のスキャンも有効にならないため、検出も通知もできません。",
+    "mark": [
+     "CRITICAL を含むイメージの BatchGetImage を拒否し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-basic.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/ecr-eventbridge.html"
+  ],
+  "x": {
+   "axis": "push を起点にスキャンし、結果を待たずに通知できるか",
+   "reqs": [
+    "自動スキャン",
+    "重大の通知",
+    "自作しない"
+   ],
+   "choices": [
+    {
+     "label": "スキャンイベントを通知",
+     "cells": [
+      "push 時に実行",
+      "ルールで絞込",
+      "マネージド連携"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "codebuild",
+       "label": "イメージ push"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "team",
+       "svc": "user",
+       "label": "チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "ecr",
+       "to": "eb",
+       "style": "solid",
+       "label": "Image Scan"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "style": "solid",
+       "label": "CRITICAL"
+      },
+      {
+       "from": "sns",
+       "to": "team",
+       "style": "solid",
+       "label": "メール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "push 時に自動スキャン"
+      },
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "CRITICAL で絞り込み"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ライフサイクルで検出",
+     "cells": [
+      "push 時に実行",
+      "結果を条件不可",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "codebuild",
+       "label": "イメージ push"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "team",
+       "svc": "user",
+       "label": "チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "ecr",
+       "to": "sns",
+       "style": "dashed",
+       "label": "検出"
+      },
+      {
+       "from": "sns",
+       "to": "team",
+       "style": "solid",
+       "label": "メール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "結果を条件にできない"
+      }
+     ],
+     "cross": [
+      "ecr>sns"
+     ]
+    },
+    {
+     "label": "定期取得の関数",
+     "cells": [
+      "手動のまま",
+      "毎時に通知",
+      "関数を自作"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取得関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "team",
+       "svc": "user",
+       "label": "チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "fn",
+       "style": "solid",
+       "label": "毎時"
+      },
+      {
+       "from": "fn",
+       "to": "ecr",
+       "style": "solid",
+       "label": "結果を取得"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "style": "solid",
+       "label": "CRITICAL"
+      },
+      {
+       "from": "sns",
+       "to": "team",
+       "style": "solid",
+       "label": "メール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "取得処理の自作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ポリシーで拒否",
+     "cells": [
+      "実行されない",
+      "結果を条件不可",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "codebuild",
+       "label": "イメージ push"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "team",
+       "svc": "user",
+       "label": "チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "ecr",
+       "to": "sns",
+       "style": "dashed",
+       "label": "拒否の記録"
+      },
+      {
+       "from": "sns",
+       "to": "team",
+       "style": "solid",
+       "label": "メール"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "結果で拒否できない"
+      }
+     ],
+     "cross": [
+      "ecr>sns"
+     ]
+    }
+   ],
+   "review": [
+    "スキャンの完了は、どのサービスにイベントとして届きますか?",
+    "ライフサイクルポリシーのルールに指定できる条件は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "push 時のスキャンを有効にし、ライフサイクルポリシーで CRITICAL を含むイメージを見つけて通知しようとする構成です。",
+     "ライフサイクルポリシーは、タグの接頭辞や push からの日数、イメージの数でイメージを自動的に期限切れにしたい場合に使います。",
+     "ルールの条件にスキャン結果を指定できないため、「CRITICAL の検出があればチームのメールアドレスへ通知する」という要件を満たせません。",
+     "正解はスキャン完了のイベントを EventBridge で受け、CRITICAL の件数がある場合だけ SNS へ送ります。"
+    ],
+    "2": [
+     "EventBridge Scheduler で毎時関数を起動し、DescribeImageScanFindings でスキャン結果を取りに行く構成です。",
+     "定期取得は、イベントを発行しない仕組みから結果を集めたい場合に使う方法です。",
+     "「定期的に取りに行く仕組みは自作しない」という方針に反し、push 時のスキャン自体も有効にならず、通知は最大 1 時間遅れます。",
+     "正解は push 時に ECR がスキャンし、完了のイベントがそのまま EventBridge に届くので、取得処理を書く必要がありません。"
+    ],
+    "3": [
+     "リポジトリポリシーで CRITICAL を含むイメージのプルを拒否し、拒否の記録から通知しようとする構成です。",
+     "リポジトリポリシーは、どのプリンシパルにどの ECR の操作を許すかを決めたい場合に使います。",
+     "ポリシーの条件にスキャン結果は使えず、push 時のスキャンも行われないため、「自動でスキャン」と「CRITICAL の通知」をどちらも満たせません。",
+     "正解はレジストリのスキャン設定で push 時に自動でスキャンし、結果のイベントを EventBridge から SNS へ渡します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S222": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CodeBuild から ECR への push：権限とログイン",
+  "q": "ある物流企業の開発者は、AWS CodeBuild のプロジェクトで Docker イメージをビルドし、同じアカウントの Amazon ECR リポジトリ shipment-api へ push する処理を作成しています。docker build は成功しますが、post_build フェーズの docker push が no basic auth credentials というエラーで失敗します。CodeBuild のサービスロールには、まだ ECR 関連の権限を何も付けていません。長期のアクセスキーをビルド環境に置かずに push を成功させる必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "ECR のリポジトリポリシーで CodeBuild のサービスロールに ecr:GetAuthorizationToken を許可し、ログインの権限をリポジトリ側で与えます。",
+   "サービスロールに Resource が * の ecr:GetAuthorizationToken と、shipment-api への PutImage などのレイヤーの送信の権限を付けます。",
+   "IAM ユーザーのアクセスキーを Secrets Manager に保存し、buildspec の env で読み込んで aws configure に設定してからログインします。",
+   "buildspec の pre_build で aws ecr get-login-password の出力を docker login の --password-stdin に渡し、レジストリへログインします。",
+   "CodeBuild のプロジェクトを VPC に接続し、ECR 用のインターフェイス VPC エンドポイントを経由して push するように変更します。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) push を成功させる、(2) 長期のアクセスキーをビルド環境に置かない、の 2 つです。no basic auth credentials は Docker にレジストリの認証情報がないことを示します。まずサービスロールに ecr:GetAuthorizationToken を付けます。この操作はレジストリ単位の操作でリソースを絞れないので Resource は * にし、push に使う PutImage や InitiateLayerUpload などはリポジトリの ARN に絞ります。そのうえで pre_build で get-login-password の出力を docker login に渡すと、Docker がトークンでログインし、push が通ります。2 つはどちらが欠けても失敗します。リポジトリポリシーではレジストリ単位の GetAuthorizationToken を許可できません。アクセスキーを Secrets Manager に置く方法は長期の認証情報を使い続けることになり (2) に反します。VPC エンドポイントは通信経路を変えるだけで認証の問題を解決しません。仮に別アカウントのリポジトリへ push するなら、相手のリポジトリポリシーで push の操作を許可することも必要です。",
+  "why": {
+   "0": {
+    "why": "GetAuthorizationToken はレジストリ単位の操作で、リポジトリポリシーでは許可できず、ログインもできません。",
+    "mark": [
+     "リポジトリポリシーで CodeBuild のサービスロールに ecr:GetAuthorizationToken を許可し"
+    ]
+   },
+   "2": {
+    "why": "IAM ユーザーのアクセスキーは長期の認証情報で、保存先を変えても「長期のアクセスキーを置かない」という条件に反します。",
+    "mark": [
+     "IAM ユーザーのアクセスキーを Secrets Manager に保存し"
+    ]
+   },
+   "4": {
+    "why": "VPC エンドポイントは通信の経路を変えるだけで、Docker クライアントに認証情報がない問題は解決しません。",
+    "mark": [
+     "ECR 用のインターフェイス VPC エンドポイントを経由して push する"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-push.html"
+  ],
+  "x": {
+   "axis": "Docker が一時的な認証情報で ECR にログインできるか",
+   "reqs": [
+    "push の成功",
+    "長期キー不要"
+   ],
+   "choices": [
+    {
+     "label": "リポジトリポリシー",
+     "cells": [
+      "許可できない",
+      "キー不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "shipment-api"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "role",
+       "to": "ecr",
+       "style": "dashed",
+       "label": "トークン要求"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "レジストリ単位の操作"
+      }
+     ],
+     "cross": [
+      "role>ecr"
+     ]
+    },
+    {
+     "label": "ロールに権限を付与",
+     "cells": [
+      "ログインも必要",
+      "一時認証情報"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "shipment-api"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "role",
+       "to": "ecr",
+       "style": "solid",
+       "label": "トークンと push"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "Resource * でトークン"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセスキーを保存",
+     "cells": [
+      "push は可能",
+      "長期キーを使用"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "アクセスキー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "shipment-api"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "cb",
+       "style": "solid",
+       "label": "キーを読込"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ng",
+       "text": "長期の認証情報"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "get-login-password",
+     "cells": [
+      "権限も必要",
+      "一時認証情報"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "shipment-api"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "ログイン"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "トークンでログイン"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "VPC エンドポイント",
+     "cells": [
+      "認証は未解決",
+      "キー不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "shipment-api"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "vpce",
+       "style": "solid",
+       "label": "経路"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "style": "dashed",
+       "label": "push"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "経路だけが変わる"
+      }
+     ],
+     "cross": [
+      "vpce>ecr"
+     ]
+    }
+   ],
+   "review": [
+    "no basic auth credentials は、どの層の問題を示していますか?",
+    "GetAuthorizationToken の Resource を特定のリポジトリに絞れますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ECR のリポジトリポリシーに CodeBuild のロールを書き、GetAuthorizationToken をリポジトリ側から許可しようとする構成です。",
+     "リポジトリポリシーは、別アカウントや特定のプリンシパルにイメージの push や pull を許したい場合に使います。",
+     "GetAuthorizationToken はレジストリ単位の操作でリポジトリポリシーの対象にならず、「push を成功させる」ためのログインができません。",
+     "正解はサービスロールの IAM ポリシーで Resource を * にしてトークンの取得を許し、push の操作はリポジトリに絞ります。"
+    ],
+    "2": [
+     "IAM ユーザーのアクセスキーを Secrets Manager に置き、ビルドのたびに読み込んで AWS CLI に設定する構成です。",
+     "Secrets Manager は、データベースのパスワードなどアプリケーションが使う秘密情報を安全に保管したい場合に使います。",
+     "保管場所を変えてもアクセスキー自体は長期の認証情報であり、「長期のアクセスキーをビルド環境に置かずに」という条件に反します。",
+     "正解はサービスロールの一時的な認証情報からトークンを取得するため、アクセスキーを一切発行せずに push できます。"
+    ],
+    "4": [
+     "ビルド環境を VPC に接続し、ECR へのインターフェイス VPC エンドポイントを通して push する構成です。",
+     "VPC エンドポイントは、インターネットに出られないサブネットから ECR へ通信させたい場合に使います。",
+     "エラーは Docker クライアントに認証情報がないことによるもので、経路を変えても「push を成功させる」ことはできません。",
+     "正解はロールへの権限付与と get-login-password によるログインで、Docker に有効なトークンを渡します。"
+    ]
+   },
+   "alone": {
+    "1": "権限を付けるだけでは Docker クライアントがレジストリの認証情報を持たず、push は同じエラーになります。get-login-password によるログインが補います。",
+    "3": "ログインのコマンドだけでは、サービスロールに GetAuthorizationToken と push の権限がなく拒否されます。サービスロールへの権限付与が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "権限の付与",
+     "該当なし",
+     "Docker のログイン",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S223": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CodeBuild の特権モードで Docker イメージをビルド",
+  "q": "ある不動産情報サイトの開発チームは、AWS CodeBuild のマネージド型イメージ(Amazon Linux の標準イメージ)を使うプロジェクトで、Dockerfile からアプリケーションのコンテナイメージを作成しようとしています。build フェーズで docker build を実行すると、Cannot connect to the Docker daemon というエラーで即座に失敗します。サービスロールには Amazon ECR への push に必要な権限がすでに付与されており、ログインの処理も buildspec に記述済みです。使っているビルド環境のイメージは変えずに、docker build を実行できるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "サービスロールに ecr:BatchCheckLayerAvailability などの権限を追加し、Docker デーモンからレジストリへ接続できるようにします。",
+   "プロジェクトのコンピューティングタイプを大きいものに変更し、Docker デーモンの起動に必要なメモリと vCPU を確保します。",
+   "プロジェクトのタイムアウトを延長し、Docker デーモンの起動が完了するまで build フェーズの開始を待たせるようにします。",
+   "ビルドプロジェクトの環境設定で特権モード(privilegedMode)を有効にし、ビルドコンテナ内で Docker デーモンを動かします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) docker build を実行できるようにする、(2) ビルド環境のイメージは変えない、の 2 つです。Cannot connect to the Docker daemon は、ビルドコンテナの中で Docker デーモンが動いていないことを示します。CodeBuild で Docker イメージをビルドするには、プロジェクトの環境設定で特権モード(privilegedMode)を有効にする必要があり、有効にするとマネージド型イメージのままビルドコンテナ内でデーモンが動き、docker build が実行できます。イメージを変えずに設定 1 つで済むので (2) も満たします。ECR の権限はレジストリとの通信で使うもので、デーモンに接続できない問題とは層が違い、権限もすでに付与済みです。コンピューティングタイプを大きくしてもデーモンは起動しません。タイムアウトの延長は待つ時間が延びるだけで、エラーは即座に起きているため効果がありません。仮に AWS Lambda のコンピューティングを使うプロジェクトであれば Docker のビルドに対応しないため、EC2 のコンピューティングを選ぶ必要があります。",
+  "why": {
+   "0": {
+    "why": "ECR の権限はレジストリとの通信に使うもので、ビルドコンテナ内でデーモンが動いていない問題は解決しません。",
+    "mark": [
+     "ecr:BatchCheckLayerAvailability などの権限を追加し"
+    ]
+   },
+   "1": {
+    "why": "コンピューティングタイプを大きくしても、特権モードが無効なままではビルドコンテナ内でデーモンが起動しません。",
+    "mark": [
+     "コンピューティングタイプを大きいものに変更し"
+    ]
+   },
+   "2": {
+    "why": "エラーは即座に起きており、待ち時間を延ばしてもデーモンが動いていない状態は変わりません。",
+    "mark": [
+     "プロジェクトのタイムアウトを延長し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/sample-docker.html",
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/change-project.html"
+  ],
+  "x": {
+   "axis": "ビルドコンテナ内で Docker デーモンが動くか",
+   "reqs": [
+    "ビルド実行",
+    "イメージ維持"
+   ],
+   "choices": [
+    {
+     "label": "ECR 権限を追加",
+     "cells": [
+      "デーモン未起動",
+      "イメージ維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド環境"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "dk",
+       "svc": null,
+       "label": "Docker デーモン"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "cb",
+       "to": "dk",
+       "style": "dashed",
+       "label": "接続"
+      },
+      {
+       "from": "role",
+       "to": "ecr",
+       "style": "solid",
+       "label": "権限"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dk",
+       "tone": "ng",
+       "text": "デーモンが動かない"
+      }
+     ],
+     "cross": [
+      "cb>dk"
+     ]
+    },
+    {
+     "label": "計算資源を増やす",
+     "cells": [
+      "デーモン未起動",
+      "イメージ維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド環境"
+      },
+      {
+       "id": "dk",
+       "svc": null,
+       "label": "Docker デーモン"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "dk",
+       "style": "dashed",
+       "label": "接続"
+      },
+      {
+       "from": "dk",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "特権モードが無効"
+      }
+     ],
+     "cross": [
+      "cb>dk"
+     ]
+    },
+    {
+     "label": "タイムアウト延長",
+     "cells": [
+      "即時に失敗",
+      "イメージ維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド環境"
+      },
+      {
+       "id": "dk",
+       "svc": null,
+       "label": "Docker デーモン"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "dk",
+       "style": "dashed",
+       "label": "待機"
+      },
+      {
+       "from": "dk",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dk",
+       "tone": "ng",
+       "text": "待っても起動しない"
+      }
+     ],
+     "cross": [
+      "cb>dk"
+     ]
+    },
+    {
+     "label": "特権モードを有効化",
+     "cells": [
+      "デーモンが動作",
+      "設定 1 つ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド環境"
+      },
+      {
+       "id": "dk",
+       "svc": null,
+       "label": "Docker デーモン"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "dk",
+       "style": "solid",
+       "label": "ビルド"
+      },
+      {
+       "from": "dk",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "privilegedMode"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エラーの文面は、権限と実行環境のどちらの問題を示していますか?",
+    "Docker デーモンを動かすために、ビルド環境に何が許されている必要がありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "サービスロールに ECR のレイヤー確認などの権限を足し、レジストリへの接続を広げようとする構成です。",
+     "ECR の権限は、ビルドしたイメージをレジストリへ push したり pull したりするときに必要になります。",
+     "エラーはビルドコンテナ内に Docker デーモンがないことが原因で、権限はすでに付与済みです。権限を足しても「docker build を実行できるようにする」ことはできません。",
+     "正解は特権モードを有効にしてビルドコンテナ内でデーモンを動かすため、docker build がそのまま実行できます。"
+    ],
+    "1": [
+     "コンピューティングタイプを大きくし、Docker デーモンのための CPU とメモリを増やそうとする構成です。",
+     "コンピューティングタイプの変更は、ビルドの処理が重く時間がかかる場合やメモリ不足の場合に使います。",
+     "資源不足ではなく特権モードが無効なことが原因で、大きくしても「docker build を実行できるようにする」ことはできません。",
+     "正解は環境設定の privilegedMode を有効にし、同じイメージのままビルドコンテナ内でデーモンを動かします。"
+    ],
+    "2": [
+     "プロジェクトのタイムアウトを延ばし、Docker デーモンの起動を待ってから build フェーズを進めようとする構成です。",
+     "タイムアウトの延長は、テストや依存関係の取得が長く、ビルドが時間切れで止まる場合に使います。",
+     "エラーは「即座に失敗」しており、デーモンがそもそも起動しない状態なので、待つ時間を延ばしても解決しません。",
+     "正解は特権モードでデーモンを起動できる環境にするため、待ち時間に関係なく docker build が動きます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S224": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECR ライフサイクルポリシーを適用前にプレビュー",
+  "q": "あるゲーム開発会社は、Amazon ECR のリポジトリ matchmaker に 2,000 個を超えるイメージを保存しており、保管コストを下げるためにライフサイクルポリシーを導入する予定です。ルールには、release- で始まるタグのイメージを最新の 50 個だけ残す条件と、タグなしのイメージを push から 7 日で期限切れにする条件を入れます。期限切れで削除されたイメージは元に戻せないため、本番で参照しているイメージが対象に含まれないかを、適用する前に確認する必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "ライフサイクルポリシーをリポジトリに適用し、翌日に CloudTrail の記録を確認して、実際に削除されたイメージを特定します。",
+   "ライフサイクルポリシーのプレビューを実行して、適用した場合に期限切れになるイメージの一覧を確認してから、ポリシーを保存します。",
+   "リポジトリのタグの不変化を有効にしてからライフサイクルポリシーを適用し、タグ付きのイメージが削除の対象から外れるようにします。",
+   "各ルールの rulePriority を大きな値にしてライフサイクルポリシーを適用し、削除の実行を遅らせて、その間に対象を確認します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 削除の対象を確認する、(2) それを適用の前に行う、の 2 つです。Amazon ECR のライフサイクルポリシーにはプレビューの機能があり、StartLifecyclePolicyPreview でルールを評価させると、適用した場合に期限切れになるイメージの一覧を GetLifecyclePolicyPreview やコンソールで確認できます。プレビューではイメージは削除されないので、本番で参照中のイメージが含まれていればルールを直してから保存でき、2 つを満たします。適用後に CloudTrail で確認する方法は、すでに削除が終わった後の確認になり (2) に反します。タグの不変化はタグの上書きを防ぐ設定で、ライフサイクルポリシーによる期限切れからイメージを守りません。rulePriority はルールを評価する順番を決める値で、削除の実行を遅らせる効果はありません。仮に本番のタグに prod- のような共通の接頭辞があるなら、release- のルールより優先度の高いルールで対象を整理することも併せて検討します。",
+  "why": {
+   "0": {
+    "why": "適用した後の記録を見る方法で、削除が終わってからの確認になり、適用前に確認するという要件を満たせません。",
+    "mark": [
+     "ライフサイクルポリシーをリポジトリに適用し、翌日に CloudTrail の記録を確認して"
+    ]
+   },
+   "2": {
+    "why": "タグの不変化はタグの上書きを防ぐ設定で、ライフサイクルポリシーによる期限切れの対象からイメージを外しません。",
+    "mark": [
+     "タグ付きのイメージが削除の対象から外れる"
+    ]
+   },
+   "3": {
+    "why": "rulePriority はルールを評価する順番を決める値で、削除の実行を遅らせる設定ではありません。",
+    "mark": [
+     "削除の実行を遅らせて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_StartLifecyclePolicyPreview.html"
+  ],
+  "x": {
+   "axis": "削除を起こさずに対象を事前に確認できるか",
+   "reqs": [
+    "対象の確認",
+    "適用前"
+   ],
+   "choices": [
+    {
+     "label": "適用後に記録を確認",
+     "cells": [
+      "削除後に判明",
+      "適用後"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "lp",
+       "svc": "ecr",
+       "label": "ライフサイクル"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "matchmaker"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "操作の記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "lp",
+       "style": "solid",
+       "label": "適用"
+      },
+      {
+       "from": "lp",
+       "to": "ecr",
+       "style": "solid",
+       "label": "期限切れ"
+      },
+      {
+       "from": "ecr",
+       "to": "ct",
+       "style": "solid",
+       "label": "記録"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "戻せない削除の後"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プレビューで確認",
+     "cells": [
+      "一覧で確認",
+      "削除しない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "lp",
+       "svc": "ecr",
+       "label": "ライフサイクル"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "matchmaker"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "lp",
+       "style": "solid",
+       "label": "プレビュー"
+      },
+      {
+       "from": "lp",
+       "to": "ecr",
+       "style": "solid",
+       "label": "評価のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lp",
+       "tone": "ok",
+       "text": "対象を一覧で確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タグの不変化",
+     "cells": [
+      "対象は不明",
+      "適用後"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "lp",
+       "svc": "ecr",
+       "label": "ライフサイクル"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "matchmaker"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "lp",
+       "style": "solid",
+       "label": "適用"
+      },
+      {
+       "from": "lp",
+       "to": "ecr",
+       "style": "solid",
+       "label": "期限切れ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "期限切れは防げない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "優先度で遅らせる",
+     "cells": [
+      "対象は不明",
+      "すぐ実行"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "lp",
+       "svc": "ecr",
+       "label": "ライフサイクル"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "matchmaker"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "lp",
+       "style": "solid",
+       "label": "適用"
+      },
+      {
+       "from": "lp",
+       "to": "ecr",
+       "style": "solid",
+       "label": "期限切れ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lp",
+       "tone": "ng",
+       "text": "評価順で遅延しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "期限切れになったイメージを元に戻す方法はありますか?",
+    "rulePriority は何を決めるための値でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ポリシーを先に適用し、翌日に CloudTrail の記録から削除されたイメージを確かめる構成です。",
+     "CloudTrail の記録は、誰がいつどの操作をしたかを後から監査したい場合に使います。",
+     "記録を見る時点で削除はすでに終わっており、「適用する前に確認する」という要件を満たせません。期限切れのイメージは元に戻せません。",
+     "正解はプレビューでルールを評価させるだけなので、何も削除せずに対象の一覧を確認してから保存できます。"
+    ],
+    "2": [
+     "タグの不変化を有効にし、タグ付きのイメージを期限切れから守ろうとする構成です。",
+     "タグの不変化は、同じタグでの push による上書きを防ぎ、タグとイメージの対応を固定したい場合に使います。",
+     "不変化の設定はライフサイクルポリシーの期限切れには影響せず、本番のイメージが対象に入っても「適用する前に確認」できません。",
+     "正解はプレビューで期限切れになるイメージを一覧にし、ルールを直してから適用できます。"
+    ],
+    "3": [
+     "各ルールの rulePriority を大きくして、削除の実行を遅らせようとする構成です。",
+     "rulePriority は、複数のルールがあるときにどの順番で評価するかを決めたい場合に使います。",
+     "値を大きくしても評価の順番が変わるだけで削除は遅れず、「適用する前に確認する」という要件を満たせません。",
+     "正解はプレビューを使うので、適用の前にルールの結果を確かめ、問題があれば直してから保存できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S225": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECR のプルスルーキャッシュで Docker Hub の制限を回避",
+  "q": "ある教育サービス企業は、AWS CodeBuild のビルドで Docker Hub の公式イメージ(node や nginx)をベースイメージとして毎回取得しています。ビルドの回数が増えたことで Docker Hub から toomanyrequests というレート制限のエラーが返り、ビルドが失敗することが増えました。ベースイメージは Docker Hub での更新を手作業なしで取り込みたく、イメージを手動でコピーする運用は避ける方針です。AWS のサービスを使ってビルドの失敗をなくす必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "Docker Hub から取得したイメージを Amazon ECR のリポジトリへ手動で push し、Dockerfile の FROM をそのリポジトリの URI に書き換えます。",
+   "CodeBuild のプロジェクトで Docker レイヤーのローカルキャッシュを有効にし、同じホストでのビルドではベースイメージを再取得しないようにします。",
+   "Docker Hub の認証情報を Secrets Manager に保存して ECR のプルスルーキャッシュのルールを作成し、FROM をキャッシュの URI に変えます。",
+   "ECR のレジストリでレプリケーションを設定して、Docker Hub の公式イメージを ECR のリポジトリへ自動で複製させるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) レート制限によるビルドの失敗をなくす、(2) Docker Hub の更新を手作業なしで取り込む、(3) 手動のコピーを避ける、の 3 つです。Amazon ECR のプルスルーキャッシュは、上流のレジストリのイメージを初回の pull で自分のプライベートレジストリにキャッシュし、以後は ECR から返します。Docker Hub を上流にするには、名前が ecr-pullthroughcache/ で始まる AWS Secrets Manager のシークレットに Docker Hub の認証情報を保存してルールに指定します。キャッシュは上流と定期的に同期されるので (2) を満たし、Dockerfile の FROM を変えるだけで (1)(3) も満たせます。手動で push する方法は (3) に反し、更新も取り込めません。ローカルキャッシュは同じホストで続けてビルドされた場合にだけ効き、取得をなくす保証がありません。レプリケーションは ECR のレジストリ間でイメージを複製する機能で、Docker Hub を複製元にできません。仮にベースイメージが Amazon ECR Public にあるなら、認証情報なしで ECR Public を上流とするルールを作れます。",
+  "why": {
+   "0": {
+    "why": "手動でコピーして push する運用は方針に反し、Docker Hub での更新も手作業なしでは取り込めません。",
+    "mark": [
+     "ECR のリポジトリへ手動で push し"
+    ]
+   },
+   "1": {
+    "why": "ローカルキャッシュは同じホストで続けてビルドされた場合にだけ効き、Docker Hub からの取得をなくす保証がありません。",
+    "mark": [
+     "同じホストでのビルドではベースイメージを再取得しない"
+    ]
+   },
+   "3": {
+    "why": "レプリケーションは ECR のレジストリ間でイメージを複製する機能で、Docker Hub を複製元に指定できません。",
+    "mark": [
+     "Docker Hub の公式イメージを ECR のリポジトリへ自動で複製させる"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache-creating-secret.html"
+  ],
+  "x": {
+   "axis": "上流のイメージを ECR に自動でキャッシュできるか",
+   "reqs": [
+    "失敗をなくす",
+    "更新の取込み",
+    "手動コピーなし"
+   ],
+   "choices": [
+    {
+     "label": "手動で ECR へ push",
+     "cells": [
+      "Hub 取得は減る",
+      "手作業が必要",
+      "手動でコピー"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      },
+      {
+       "id": "hub",
+       "svc": "internet",
+       "label": "Docker Hub"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "hub",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ops",
+       "to": "ecr",
+       "style": "dashed",
+       "label": "手動 push"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "FROM"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "手作業でコピー"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ローカルキャッシュ",
+     "cells": [
+      "保証されない",
+      "自動で取得",
+      "コピー不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "hub",
+       "svc": "internet",
+       "label": "Docker Hub"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "hub",
+       "style": "solid",
+       "label": "毎回取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "同じホスト限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プルスルーキャッシュ",
+     "cells": [
+      "ECR から取得",
+      "上流と同期",
+      "ルールで自動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ptc",
+       "svc": "ecr",
+       "label": "キャッシュ"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "Hub 認証情報"
+      },
+      {
+       "id": "hub",
+       "svc": "internet",
+       "label": "Docker Hub"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ptc",
+       "style": "solid",
+       "label": "FROM"
+      },
+      {
+       "from": "ptc",
+       "to": "sec",
+       "style": "solid",
+       "label": "認証情報"
+      },
+      {
+       "from": "ptc",
+       "to": "hub",
+       "style": "solid",
+       "label": "初回と同期"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ptc",
+       "tone": "ok",
+       "text": "ECR にキャッシュ"
+      },
+      {
+       "at": "sec",
+       "tone": "ok",
+       "text": "Hub の認証情報"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "レプリケーション",
+     "cells": [
+      "複製できない",
+      "複製できない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "hub",
+       "svc": "internet",
+       "label": "Docker Hub"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "hub",
+       "to": "ecr",
+       "style": "dashed",
+       "label": "複製"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "FROM"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hub",
+       "tone": "ng",
+       "text": "複製元にできない"
+      }
+     ],
+     "cross": [
+      "hub>ecr"
+     ]
+    }
+   ],
+   "review": [
+    "レート制限を受けているのは、どのレジストリからの取得でしょうか?",
+    "ECR のレプリケーションで複製元に指定できるのは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Docker Hub のイメージを担当者が取得し、自社の ECR リポジトリへ手動で push してから使う構成です。",
+     "手動のコピーは、一度だけ固定のイメージを取り込み、以後は更新しない場合に使えます。",
+     "「イメージを手動でコピーする運用は避ける」という方針に反し、Docker Hub の更新も担当者が気付くまで取り込まれません。",
+     "正解はプルスルーキャッシュのルールが上流から自動で取得と同期を行うため、手作業なしで ECR から取得できます。"
+    ],
+    "1": [
+     "CodeBuild の Docker レイヤーのローカルキャッシュを有効にし、ホストに残ったレイヤーを再利用する構成です。",
+     "ローカルキャッシュは、短い間隔で続くビルドの時間を少しでも縮めたい場合に使います。",
+     "キャッシュが効くのは同じホストでビルドされたときだけで、Docker Hub への取得は残り、「ビルドの失敗をなくす」ことを保証できません。",
+     "正解は取得先を ECR のキャッシュに変えるため、Docker Hub へ毎回取得しに行くこと自体がなくなります。"
+    ],
+    "3": [
+     "ECR のレジストリでレプリケーションを設定し、Docker Hub のイメージを複製させようとする構成です。",
+     "レプリケーションは、ECR のイメージを別のリージョンや別のアカウントの ECR へ自動で複製したい場合に使います。",
+     "複製元にできるのは ECR のレジストリだけで、Docker Hub は指定できず、レート制限の問題も解決しません。",
+     "正解はプルスルーキャッシュで Docker Hub を上流に指定するので、外部のレジストリのイメージを ECR に取り込めます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S226": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECS タスク定義：プライベートレジストリの認証",
+  "q": "ある保険代理店のシステム部門は、Amazon ECS on AWS Fargate で稼働させるコンテナのイメージを、取引先が運営するプライベートなコンテナレジストリから取得する必要があります。このレジストリはユーザー名とパスワードで認証する方式で、現在はタスクの起動時に CannotPullContainerError が発生しています。認証情報をタスク定義やイメージの中に平文で書くことは社内規定で禁止されています。ECS の標準の機能を使って、このレジストリからイメージを取得できるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "認証情報を Secrets Manager のシークレットに保存し、コンテナ定義の repositoryCredentials に ARN を指定して、タスク実行ロールに読み取りを許可します。",
+   "認証情報を Secrets Manager のシークレットに保存し、コンテナ定義の repositoryCredentials に ARN を指定して、タスクロールに読み取りを許可します。",
+   "認証情報をコンテナ定義の environment にユーザー名とパスワードとして設定し、コンテナの起動時に docker login を実行してから取得させます。",
+   "取引先のレジストリを Amazon ECR のプルスルーキャッシュの上流として登録し、タスク定義の image をキャッシュ側のリポジトリの URI に変更します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 取引先のプライベートレジストリからイメージを取得する、(2) 認証情報を平文で書かない、(3) ECS の標準の機能を使う、の 3 つです。ECS ではコンテナ定義の repositoryCredentials の credentialsParameter に AWS Secrets Manager のシークレットの ARN を指定すると、イメージの取得時にその認証情報でレジストリへログインします。イメージの取得はタスクの起動前に ECS のエージェントが行うので、シークレットを読む権限(secretsmanager:GetSecretValue、独自の KMS キーなら kms:Decrypt も)はタスク実行ロールに付けます。これで 3 つを満たせます。タスクロールはコンテナ内のアプリケーションが使うロールで、取得時の認証には使われません。environment に書く方法は平文になり (2) に反し、コンテナの起動前に行われる取得にも間に合いません。プルスルーキャッシュの上流に指定できるのは対応済みの特定のレジストリだけで、取引先の任意のレジストリは登録できません。仮にイメージが Amazon ECR にあれば、repositoryCredentials は不要で、タスク実行ロールの ECR の権限だけで取得できます。",
+  "why": {
+   "1": {
+    "why": "タスクロールはコンテナ内のアプリケーションが使うロールで、起動前のイメージの取得では使われません。",
+    "mark": [
+     "タスクロールに読み取りを許可します"
+    ]
+   },
+   "2": {
+    "why": "環境変数に書くと平文になり規定に反し、イメージの取得はコンテナの起動前に行われるため間に合いません。",
+    "mark": [
+     "environment にユーザー名とパスワードとして設定し"
+    ]
+   },
+   "3": {
+    "why": "プルスルーキャッシュの上流に指定できるのは対応済みの特定のレジストリだけで、取引先の任意のレジストリは登録できません。",
+    "mark": [
+     "Amazon ECR のプルスルーキャッシュの上流として登録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/private-auth.html",
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html"
+  ],
+  "x": {
+   "axis": "イメージの取得時に、どのロールで認証情報を読むか",
+   "reqs": [
+    "イメージ取得",
+    "平文にしない",
+    "ECS の標準"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールで読む",
+     "cells": [
+      "起動前に認証",
+      "シークレット",
+      "repositoryCred"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ex",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "認証情報"
+      },
+      {
+       "id": "reg",
+       "svc": "internet",
+       "label": "取引先レジストリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "ex",
+       "style": "solid",
+       "label": "取得時"
+      },
+      {
+       "from": "ex",
+       "to": "sec",
+       "style": "solid",
+       "label": "読み取り"
+      },
+      {
+       "from": "ecs",
+       "to": "reg",
+       "style": "solid",
+       "label": "認証して取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ex",
+       "tone": "ok",
+       "text": "取得時に使うロール"
+      },
+      {
+       "at": "sec",
+       "tone": "ok",
+       "text": "平文で書かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タスクロールで読む",
+     "cells": [
+      "取得で使わない",
+      "シークレット",
+      "repositoryCred"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "tr",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "認証情報"
+      },
+      {
+       "id": "reg",
+       "svc": "internet",
+       "label": "取引先レジストリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "tr",
+       "style": "solid",
+       "label": "実行中"
+      },
+      {
+       "from": "tr",
+       "to": "sec",
+       "style": "solid",
+       "label": "読み取り"
+      },
+      {
+       "from": "ecs",
+       "to": "reg",
+       "style": "dashed",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tr",
+       "tone": "ng",
+       "text": "取得時に使われない"
+      }
+     ],
+     "cross": [
+      "ecs>reg"
+     ]
+    },
+    {
+     "label": "環境変数に記載",
+     "cells": [
+      "起動前に未設定",
+      "平文で記載",
+      "独自のログイン"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "reg",
+       "svc": "internet",
+       "label": "取引先レジストリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "reg",
+       "style": "dashed",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecs",
+       "tone": "ng",
+       "text": "平文の認証情報"
+      }
+     ],
+     "cross": [
+      "ecs>reg"
+     ]
+    },
+    {
+     "label": "プルスルーキャッシュ",
+     "cells": [
+      "上流に登録不可",
+      "設定次第",
+      "ECR の機能"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ptc",
+       "svc": "ecr",
+       "label": "キャッシュ"
+      },
+      {
+       "id": "reg",
+       "svc": "internet",
+       "label": "取引先レジストリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "ptc",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ptc",
+       "to": "reg",
+       "style": "dashed",
+       "label": "上流"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ptc",
+       "tone": "ng",
+       "text": "任意の上流は不可"
+      }
+     ],
+     "cross": [
+      "ptc>reg"
+     ]
+    }
+   ],
+   "review": [
+    "イメージの取得は、タスクのどの段階で誰が行いますか?",
+    "タスクロールとタスク実行ロールは、それぞれ誰が使いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "認証情報を Secrets Manager に置き repositoryCredentials に指定するが、読み取りの権限をタスクロールに付ける構成です。",
+     "タスクロールは、コンテナ内のアプリケーションが S3 や DynamoDB などの AWS のサービスを呼び出す場合に使います。",
+     "イメージの取得はコンテナの起動前に ECS のエージェントが行い、タスクロールは使われないため、「レジストリからイメージを取得」できません。",
+     "正解はシークレットの読み取りをタスク実行ロールに許可するので、取得時の認証に認証情報が使われます。"
+    ],
+    "2": [
+     "コンテナ定義の environment にユーザー名とパスワードを書き、起動時に docker login を実行させる構成です。",
+     "environment は、接続先の URL やログレベルなど機密でない設定値をアプリケーションに渡したい場合に使います。",
+     "「平文で書くことは禁止」という規定に反し、イメージの取得はコンテナの起動前なので、コンテナ内のログインでは取得に間に合いません。",
+     "正解はシークレットの ARN を repositoryCredentials に指定し、取得時に ECS が認証情報を使ってログインします。"
+    ],
+    "3": [
+     "取引先のレジストリを ECR のプルスルーキャッシュの上流にし、タスクは ECR のキャッシュから取得する構成です。",
+     "プルスルーキャッシュは、Docker Hub など ECR が対応している公開や SaaS のレジストリのイメージを ECR に取り込みたい場合に使います。",
+     "上流に指定できるのは対応済みの特定のレジストリだけで、取引先が運営する任意のレジストリは登録できず、「イメージを取得」できません。",
+     "正解は ECS の repositoryCredentials を使うので、任意のプライベートレジストリから認証して取得できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S227": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "imagedefinitions.json の name とコンテナ名",
+  "q": "ある飲食チェーンの開発チームは、AWS CodePipeline にソース、AWS CodeBuild によるビルド、Amazon ECS の標準のデプロイアクションの 3 つのステージを組んでいます。CodeBuild は新しいイメージを Amazon ECR に push した後、imagedefinitions.json を出力アーティファクトとして次のステージへ渡しています。ところがデプロイのステージが、タスク定義に該当するコンテナが見つからないという理由で失敗します。タスク定義のコンテナ名は web-app で、ファイルの name には ECR のリポジトリ名である menu-service が書かれていました。この問題を解決する方法を選択してください。",
+  "o": [
+   "buildspec で imagedefinitions.json の代わりに imageDetail.json を出力し、ImageURI のキーにイメージの URI を書いて渡します。",
+   "imagedefinitions.json の imageUri に、タグではなくダイジェストを付けたイメージの URI を書き、name はリポジトリ名のままにします。",
+   "ECS のデプロイアクションの設定で対象のタスク定義のファミリー名を menu-service に変更し、ファイルの name と一致させます。",
+   "buildspec で imagedefinitions.json の name にタスク定義のコンテナ名 web-app を書き、imageUri に push したイメージの URI を書きます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) ECS の標準のデプロイアクションでデプロイを成功させる、(2) そのために失敗の原因である名前の不一致を解消する、の 2 つです。標準のデプロイアクションは imagedefinitions.json の各要素の name をタスク定義のコンテナ名と照合し、一致したコンテナの image を imageUri に置き換えた新しいリビジョンでサービスを更新します。そのため name にはリポジトリ名ではなくコンテナ名 web-app を書く必要があり、buildspec を直せば 2 つを満たします。imageDetail.json は CodeDeploy を使う ECS のブルー/グリーンのデプロイアクションが読むファイルで、標準のデプロイアクションでは使えません。imageUri をダイジェスト指定にしても照合に使う name が違うままなので失敗は続きます。照合の対象はタスク定義のファミリー名ではなくコンテナ名なので、ファミリー名を変えても解決しません。仮にブルー/グリーンのデプロイアクションへ移行するなら、imageDetail.json に加えてタスク定義と AppSpec のファイルも用意します。",
+  "why": {
+   "0": {
+    "why": "imageDetail.json はブルー/グリーンのデプロイアクションが読むファイルで、標準のデプロイアクションでは使えません。",
+    "mark": [
+     "imagedefinitions.json の代わりに imageDetail.json を出力し"
+    ]
+   },
+   "1": {
+    "why": "照合に使う name がリポジトリ名のままなので、ダイジェストで指定してもコンテナが見つからない失敗は続きます。",
+    "mark": [
+     "name はリポジトリ名のままにします"
+    ]
+   },
+   "2": {
+    "why": "照合の対象はタスク定義のファミリー名ではなくコンテナ名なので、ファミリー名を変えても一致しません。",
+    "mark": [
+     "タスク定義のファミリー名を menu-service に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/file-reference.html",
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-ECS.html"
+  ],
+  "x": {
+   "axis": "デプロイアクションは name を何と照合するか",
+   "reqs": [
+    "標準アクション",
+    "名前の一致"
+   ],
+   "choices": [
+    {
+     "label": "imageDetail.json",
+     "cells": [
+      "読まれない",
+      "照合されない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "f",
+       "svc": null,
+       "label": "定義ファイル"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "デプロイ"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "f",
+       "style": "solid",
+       "label": "出力"
+      },
+      {
+       "from": "f",
+       "to": "dep",
+       "style": "dashed",
+       "label": "渡す"
+      },
+      {
+       "from": "dep",
+       "to": "ecs",
+       "style": "solid",
+       "label": "更新"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "f",
+       "tone": "ng",
+       "text": "別のアクション用"
+      }
+     ],
+     "cross": [
+      "f>dep"
+     ]
+    },
+    {
+     "label": "ダイジェスト指定",
+     "cells": [
+      "標準のまま",
+      "リポジトリ名"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "f",
+       "svc": null,
+       "label": "定義ファイル"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "デプロイ"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "f",
+       "style": "solid",
+       "label": "出力"
+      },
+      {
+       "from": "f",
+       "to": "dep",
+       "style": "solid",
+       "label": "渡す"
+      },
+      {
+       "from": "dep",
+       "to": "ecs",
+       "style": "dashed",
+       "label": "更新"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "f",
+       "tone": "ng",
+       "text": "name が不一致"
+      }
+     ],
+     "cross": [
+      "dep>ecs"
+     ]
+    },
+    {
+     "label": "ファミリー名を変更",
+     "cells": [
+      "標準のまま",
+      "照合の対象外"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "f",
+       "svc": null,
+       "label": "定義ファイル"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "デプロイ"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "f",
+       "style": "solid",
+       "label": "出力"
+      },
+      {
+       "from": "f",
+       "to": "dep",
+       "style": "solid",
+       "label": "渡す"
+      },
+      {
+       "from": "dep",
+       "to": "ecs",
+       "style": "dashed",
+       "label": "更新"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dep",
+       "tone": "ng",
+       "text": "照合はコンテナ名"
+      }
+     ],
+     "cross": [
+      "dep>ecs"
+     ]
+    },
+    {
+     "label": "name をコンテナ名に",
+     "cells": [
+      "標準のまま",
+      "web-app で一致"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "menu-service"
+      },
+      {
+       "id": "f",
+       "svc": null,
+       "label": "定義ファイル"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "デプロイ"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "cb",
+       "to": "f",
+       "style": "solid",
+       "label": "出力"
+      },
+      {
+       "from": "f",
+       "to": "dep",
+       "style": "solid",
+       "label": "渡す"
+      },
+      {
+       "from": "dep",
+       "to": "ecs",
+       "style": "solid",
+       "label": "新リビジョン"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "f",
+       "tone": "ok",
+       "text": "name=コンテナ名"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "imagedefinitions.json と imageDetail.json は、どのアクションが読みますか?",
+    "タスク定義のどの名前が、ファイルの name と照合されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "buildspec で imageDetail.json を出力し、ImageURI のキーにイメージの URI を書いて渡す構成です。",
+     "imageDetail.json は、CodeDeploy を使う ECS のブルー/グリーンのデプロイアクションにイメージの URI を渡したい場合に使います。",
+     "「ECS の標準のデプロイアクション」は imagedefinitions.json を読むので、このファイルを渡してもデプロイは成功しません。",
+     "正解は imagedefinitions.json のまま name をコンテナ名に直すので、標準のデプロイアクションが該当コンテナの image を置き換えられます。"
+    ],
+    "1": [
+     "imageUri をダイジェスト付きの URI に変え、name はリポジトリ名のまま残す構成です。",
+     "ダイジェストでの指定は、タグの付け替えに影響されず同じイメージを確実にデプロイしたい場合に使います。",
+     "失敗の原因は name とコンテナ名の不一致で、name が menu-service のままでは「コンテナが見つからない」失敗が続きます。",
+     "正解は name を web-app に直すので、デプロイアクションが照合に成功し、imageUri のイメージでサービスを更新します。"
+    ],
+    "2": [
+     "デプロイアクション側でタスク定義のファミリー名を menu-service に変え、ファイルの name に合わせる構成です。",
+     "ファミリー名は、タスク定義のリビジョンをまとめて管理する名前を決めたい場合に使います。",
+     "name の照合先はファミリー名ではなくコンテナ名なので、ファミリー名を変えても「該当するコンテナが見つからない」失敗は解消しません。",
+     "正解はファイルの name をコンテナ名 web-app にそろえるため、照合が成功してデプロイが進みます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S228": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECR のクロスリージョンレプリケーション",
+  "q": "あるメディア配信企業は、東京リージョンの Amazon ECR に AWS CodeBuild でイメージを push し、東京と大阪の両リージョンの Amazon ECS で同じイメージを使うことになりました。大阪のタスクが東京のリポジトリからイメージを取得すると、リージョン間のデータ転送が発生し、東京のリージョンに障害があると大阪でも新しいタスクを起動できません。ビルドの処理に大阪への push を追加する改修は避けたい方針です。push されたイメージが大阪のレジストリにも自動で用意されるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "buildspec の post_build に大阪リージョンの ECR へのログインと docker push を追加し、同じイメージを 2 つのリージョンへ送ります。",
+   "東京のプライベートレジストリでレプリケーションの設定を作成し、対象のリポジトリのフィルターと送信先の大阪リージョンを指定します。",
+   "東京のリポジトリのリポジトリポリシーで大阪のタスク実行ロールに pull を許可し、大阪の ECS から東京のイメージを直接取得させます。",
+   "東京のリポジトリでタグの不変化を有効にし、大阪の ECS のタスク定義からはダイジェストを指定して東京のイメージを取得させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) push されたイメージを大阪のレジストリにも自動で用意する、(2) ビルドの処理は改修しない、の 2 つです。Amazon ECR のレプリケーションはレジストリ単位の設定で、送信先のリージョン(やアカウント)と、リポジトリ名の接頭辞による対象のフィルターを指定します。設定後に東京へ push されたイメージは大阪の同名のリポジトリへ自動で複製されるので、大阪の ECS は同じリージョンの ECR から取得でき、東京の障害時も大阪でタスクを起動できます。ビルドは東京へ push するだけのままなので 2 つを満たします。post_build に大阪への push を足す方法は動きますが (2) に反します。リポジトリポリシーで pull を許可しても取得先は東京のままで、データ転送も障害時の問題も残ります。タグの不変化とダイジェストの指定は同じイメージを確実に使うための設定で、大阪にイメージを用意しません。仮に設定より前に push 済みのイメージも大阪で必要なら、それらは改めて push し直す必要があります。",
+  "why": {
+   "0": {
+    "why": "動きはしますが、ビルドの処理に大阪への push を追加する改修は避けるという方針に反します。",
+    "mark": [
+     "post_build に大阪リージョンの ECR へのログインと docker push を追加し"
+    ]
+   },
+   "2": {
+    "why": "取得先は東京のリポジトリのままなので、リージョン間のデータ転送も東京の障害時の影響も残ります。",
+    "mark": [
+     "大阪の ECS から東京のイメージを直接取得させます"
+    ]
+   },
+   "3": {
+    "why": "タグの不変化とダイジェストの指定は同じイメージを確実に使うための設定で、大阪にイメージを用意しません。",
+    "mark": [
+     "タグの不変化を有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry-settings-examples.html"
+  ],
+  "x": {
+   "axis": "ビルドを変えずに、大阪のレジストリへ自動で複製できるか",
+   "reqs": [
+    "大阪に用意",
+    "ビルド無改修"
+   ],
+   "choices": [
+    {
+     "label": "2 か所へ push",
+     "cells": [
+      "大阪に push",
+      "buildspec 改修"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "tk",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "osk",
+       "svc": "ecr",
+       "label": "大阪の ECR"
+      },
+      {
+       "id": "eo",
+       "svc": "ecs",
+       "label": "大阪の ECS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "tk",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "cb",
+       "to": "osk",
+       "style": "solid",
+       "label": "追加の push"
+      },
+      {
+       "from": "osk",
+       "to": "eo",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "ビルドの改修が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "レプリケーション",
+     "cells": [
+      "自動で複製",
+      "push は東京のみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "tk",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "osk",
+       "svc": "ecr",
+       "label": "大阪の ECR"
+      },
+      {
+       "id": "et",
+       "svc": "ecs",
+       "label": "東京の ECS"
+      },
+      {
+       "id": "eo",
+       "svc": "ecs",
+       "label": "大阪の ECS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "tk",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "tk",
+       "to": "osk",
+       "style": "solid",
+       "label": "自動で複製"
+      },
+      {
+       "from": "tk",
+       "to": "et",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "osk",
+       "to": "eo",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tk",
+       "tone": "ok",
+       "text": "レジストリの設定"
+      },
+      {
+       "at": "osk",
+       "tone": "ok",
+       "text": "大阪から取得"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京から直接 pull",
+     "cells": [
+      "東京のまま",
+      "改修なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "tk",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "eo",
+       "svc": "ecs",
+       "label": "大阪の ECS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "tk",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "tk",
+       "to": "eo",
+       "style": "solid",
+       "label": "リージョン間"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tk",
+       "tone": "ng",
+       "text": "障害時に取得不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "不変化とダイジェスト",
+     "cells": [
+      "東京のまま",
+      "改修なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "tk",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "eo",
+       "svc": "ecs",
+       "label": "大阪の ECS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "tk",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "tk",
+       "to": "eo",
+       "style": "solid",
+       "label": "ダイジェスト"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eo",
+       "tone": "ng",
+       "text": "大阪に複製されない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "大阪の ECS がイメージを取得する先は、どのリージョンのレジストリですか?",
+    "ビルドの処理を変えずに複製するには、どこに設定を置きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "buildspec の post_build で大阪の ECR にもログインして push し、2 つのリージョンへ同じイメージを送る構成です。",
+     "ビルドからの複数回の push は、送信先ごとに異なるタグを付けたいなど、ビルド側で制御が必要な場合に使います。",
+     "大阪にイメージは用意できますが、「ビルドの処理に大阪への push を追加する改修は避けたい」という方針に反します。",
+     "正解はレジストリのレプリケーションで ECR が複製するため、ビルドは東京へ push するだけのままで済みます。"
+    ],
+    "2": [
+     "東京のリポジトリポリシーで大阪のタスク実行ロールに pull を許可し、大阪から東京のイメージを直接取得させる構成です。",
+     "リポジトリポリシーは、別アカウントのプリンシパルにリポジトリへの pull や push を許可したい場合に使います。",
+     "取得先は東京のままなので、データ転送も東京の障害時に起動できない問題も残り、「大阪のレジストリにも自動で用意」できません。",
+     "正解は大阪のレジストリへイメージを複製するため、大阪の ECS は同じリージョンから取得できます。"
+    ],
+    "3": [
+     "東京のリポジトリでタグの不変化を有効にし、大阪のタスク定義からダイジェスト指定で東京のイメージを取得させる構成です。",
+     "タグの不変化とダイジェストの指定は、どの環境でも確実に同じイメージを使いたい場合に使います。",
+     "どちらもイメージの置き場所を変えないため、「大阪のレジストリにも自動で用意」という要件を満たせません。",
+     "正解はレプリケーションで大阪のレジストリへ複製するので、取得先そのものが大阪になります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S229": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CodeArtifact の認証トークンをビルドごとに取得",
+  "q": "ある製薬会社の開発チームは、社内向けの npm パッケージを AWS CodeArtifact のリポジトリで管理し、AWS CodeBuild のビルドで npm install を実行しています。開発者が手元で取得した認証トークンをリポジトリ内の .npmrc に書き込んでコミットしたところ、翌日からビルドが 401 Unauthorized で失敗するようになりました。トークンをソースコードに残さず、ビルドのたびに有効な認証で CodeArtifact からパッケージを取得できるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "トークンの有効期限を最大の 12 時間にして取得し直し、.npmrc に書き込んで再度コミットして、期限が切れるたびに更新します。",
+   "CodeArtifact のリポジトリポリシーで匿名のプリンシパルに ReadFromRepository を許可し、.npmrc からトークンを削除します。",
+   "buildspec の pre_build で aws codeartifact login --tool npm を実行し、サービスロールにトークン取得の権限を付けます。",
+   "CodeBuild の環境変数に開発者の IAM アクセスキーを設定し、npm install の実行時に CodeArtifact へ署名付きで接続させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) トークンをソースコードに残さない、(2) ビルドのたびに有効な認証で取得する、の 2 つです。CodeArtifact の認証トークンには有効期限があり(既定で 12 時間、最大も 12 時間)、コミットしたトークンは翌日には失効します。buildspec の pre_build で aws codeartifact login --tool npm を実行すると、その時点のサービスロールの権限で新しいトークンを取得し、ビルド環境の .npmrc にリポジトリのエンドポイントとトークンを設定します。サービスロールには codeartifact:GetAuthorizationToken と sts:GetServiceBearerToken、GetRepositoryEndpoint と ReadFromRepository を許可します。トークンは毎回作られビルド環境の中だけにあるので 2 つを満たします。期限を延ばして再コミットする方法は (1) に反し、12 時間ごとに手作業が要ります。CodeArtifact は認証のない取得を受け付けないので、匿名のプリンシパルを許可しても取得できません。npm は IAM の署名で接続しないうえ、長期のアクセスキーを使う点でも不適切です。仮に開発者の手元で使う場合も、同じコマンドで都度トークンを取得します。",
+  "why": {
+   "0": {
+    "why": "トークンをソースコードに残すことになり、12 時間ごとの更新とコミットの手作業も続きます。",
+    "mark": [
+     ".npmrc に書き込んで再度コミットして"
+    ]
+   },
+   "1": {
+    "why": "CodeArtifact は認証のない取得を受け付けないため、匿名のプリンシパルを許可してもパッケージは取得できません。",
+    "mark": [
+     "匿名のプリンシパルに ReadFromRepository を許可し"
+    ]
+   },
+   "3": {
+    "why": "npm は IAM の署名で接続しないため取得できず、開発者の長期のアクセスキーをビルド環境に置く点でも不適切です。",
+    "mark": [
+     "開発者の IAM アクセスキーを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codeartifact/latest/ug/npm-auth.html",
+   "https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html"
+  ],
+  "x": {
+   "axis": "ビルドのたびに一時的なトークンを取得できるか",
+   "reqs": [
+    "ソースに残さない",
+    "毎回有効な認証"
+   ],
+   "choices": [
+    {
+     "label": "期限を延ばして再コミット",
+     "cells": [
+      "ソースに残る",
+      "12 時間で失効"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "git",
+       "svc": null,
+       "label": ".npmrc"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ca",
+       "svc": "codeartifact",
+       "label": "npm リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "git",
+       "style": "solid",
+       "label": "トークン"
+      },
+      {
+       "from": "git",
+       "to": "cb",
+       "style": "solid",
+       "label": "コミット"
+      },
+      {
+       "from": "cb",
+       "to": "ca",
+       "style": "dashed",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "git",
+       "tone": "ng",
+       "text": "ソースにトークン"
+      }
+     ],
+     "cross": [
+      "cb>ca"
+     ]
+    },
+    {
+     "label": "匿名で許可",
+     "cells": [
+      "トークン不要",
+      "認証されない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ca",
+       "svc": "codeartifact",
+       "label": "npm リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ca",
+       "style": "dashed",
+       "label": "認証なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ca",
+       "tone": "ng",
+       "text": "匿名は受け付けない"
+      }
+     ],
+     "cross": [
+      "cb>ca"
+     ]
+    },
+    {
+     "label": "login を毎回実行",
+     "cells": [
+      "ビルド内のみ",
+      "毎回新しく取得"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ca",
+       "svc": "codeartifact",
+       "label": "npm リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "role",
+       "to": "ca",
+       "style": "solid",
+       "label": "トークン取得"
+      },
+      {
+       "from": "cb",
+       "to": "ca",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "pre_build で login"
+      },
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "一時的な認証情報"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセスキーで署名",
+     "cells": [
+      "キーを環境に",
+      "npm は署名なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ca",
+       "svc": "codeartifact",
+       "label": "npm リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ca",
+       "style": "dashed",
+       "label": "署名付き"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "長期のキーを使用"
+      }
+     ],
+     "cross": [
+      "cb>ca"
+     ]
+    }
+   ],
+   "review": [
+    "CodeArtifact の認証トークンは、いつまで有効でしょうか?",
+    "サービスロールの権限からトークンを得るコマンドは、どのフェーズで実行しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "有効期限を最大にしたトークンを取得し直し、.npmrc に書いて再度コミットする構成です。",
+     "期限の長いトークンは、手元で長時間の作業を続ける開発者が何度もログインしたくない場合に使います。",
+     "トークンが再びソースコードに残り、「トークンをソースコードに残さず」という要件に反します。最大でも 12 時間で失効し、更新の手作業も続きます。",
+     "正解はビルドのたびにサービスロールの権限でトークンを取得するため、ソースには何も残さずに毎回有効な認証で取得できます。"
+    ],
+    "1": [
+     "リポジトリポリシーで匿名のプリンシパルに読み取りを許可し、トークンなしで取得しようとする構成です。",
+     "リポジトリポリシーは、別のアカウントのプリンシパルにリポジトリの読み取りや公開を許可したい場合に使います。",
+     "CodeArtifact は認証のない要求を受け付けないので、匿名を許可しても「有効な認証で CodeArtifact からパッケージを取得」できません。",
+     "正解は codeartifact login で正規のトークンを取得し、.npmrc に設定してから npm install を実行します。"
+    ],
+    "3": [
+     "CodeBuild の環境変数に開発者のアクセスキーを入れ、npm install から署名付きで接続させようとする構成です。",
+     "アクセスキーは、AWS の外にある一部のツールから AWS の API を呼ぶ場合などに限って使われる長期の認証情報です。",
+     "npm は IAM の署名で接続しないため取得できず、開発者の長期のキーをビルド環境に置くことになります。",
+     "正解はサービスロールの一時的な認証情報からトークンを取得するので、長期のキーを使わずに npm が接続できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S230": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CodeArtifact のパッケージオリジンコントロール",
+  "q": "ある金融系スタートアップは、AWS CodeArtifact のリポジトリ app-libs で、社内で公開している npm パッケージ ledger-utils を管理しています。app-libs には、公開の npm レジストリへの外部接続を持つリポジトリが上流として設定されており、社外のパッケージもこの経路で取得しています。公開レジストリに同じ名前のパッケージが登録されると、上流からその版が取り込まれる危険があると指摘されました。社外のパッケージは今後も上流から取得しつつ、ledger-utils だけは上流からの取り込みを防ぐ必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "app-libs から上流のリポジトリの設定を削除し、社外のパッケージは開発者が個別に取得して app-libs へ公開します。",
+   "app-libs のリポジトリポリシーで codeartifact:ReadFromRepository を拒否し、上流からの取り込みを止めます。",
+   "app-libs で ledger-utils のパッケージオリジンコントロールを publish は BLOCK、upstream は ALLOW に設定します。",
+   "app-libs で ledger-utils のパッケージオリジンコントロールを publish は ALLOW、upstream は BLOCK に設定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 社外のパッケージは上流から取得を続ける、(2) ledger-utils だけは上流からの取り込みを防ぐ、の 2 つです。CodeArtifact のパッケージオリジンコントロールは、パッケージごとに新しい版の入り方を publish(直接の公開)と upstream(上流からの取り込み)の 2 つで ALLOW か BLOCK に設定します。ledger-utils を publish は ALLOW、upstream は BLOCK にすれば、社内からの公開は続けられ、公開レジストリに同名のパッケージが現れても取り込まれません。設定はパッケージ単位なので、他のパッケージの上流からの取得には影響せず 2 つを満たします。上流の設定を削除すると (1) を満たせず手作業も増えます。リポジトリポリシーで読み取りを拒否すると利用者がリポジトリ全体を使えなくなります。publish を BLOCK、upstream を ALLOW にする逆の設定は、社内からの公開を止めて上流からの取り込みを許すので、防ぎたい経路が開いたままです。仮に同じ方針を名前空間の多数のパッケージにまとめて適用したいなら、パッケージグループのオリジン設定を使う方法もあります。",
+  "why": {
+   "0": {
+    "why": "上流の設定を削除すると社外のパッケージも上流から取得できなくなり、要件に反して手作業も増えます。",
+    "mark": [
+     "上流のリポジトリの設定を削除し"
+    ]
+   },
+   "1": {
+    "why": "リポジトリポリシーで読み取りを拒否すると、ledger-utils だけでなくリポジトリ全体が使えなくなります。",
+    "mark": [
+     "codeartifact:ReadFromRepository を拒否し"
+    ]
+   },
+   "2": {
+    "why": "逆の設定で、社内からの公開を止める一方、防ぎたい上流からの取り込みは許したままになります。",
+    "mark": [
+     "publish は BLOCK、upstream は ALLOW に設定します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codeartifact/latest/ug/package-origin-controls.html",
+   "https://docs.aws.amazon.com/codeartifact/latest/ug/repos-upstream.html"
+  ],
+  "x": {
+   "axis": "パッケージ単位で上流からの取り込みだけを止められるか",
+   "reqs": [
+    "社外は上流から",
+    "ledger は遮断"
+   ],
+   "choices": [
+    {
+     "label": "上流の設定を削除",
+     "cells": [
+      "取得できない",
+      "取り込まない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "app",
+       "svc": "codeartifact",
+       "label": "app-libs"
+      },
+      {
+       "id": "up",
+       "svc": "codeartifact",
+       "label": "上流リポジトリ"
+      },
+      {
+       "id": "pub",
+       "svc": "internet",
+       "label": "公開 npm"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "app",
+       "style": "solid",
+       "label": "install"
+      },
+      {
+       "from": "app",
+       "to": "up",
+       "style": "dashed",
+       "label": "上流"
+      },
+      {
+       "from": "up",
+       "to": "pub",
+       "style": "solid",
+       "label": "外部接続"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "社外も取得不可"
+      }
+     ],
+     "cross": [
+      "app>up"
+     ]
+    },
+    {
+     "label": "読み取りを拒否",
+     "cells": [
+      "使えない",
+      "取り込まない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "app",
+       "svc": "codeartifact",
+       "label": "app-libs"
+      },
+      {
+       "id": "up",
+       "svc": "codeartifact",
+       "label": "上流リポジトリ"
+      },
+      {
+       "id": "pub",
+       "svc": "internet",
+       "label": "公開 npm"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "app",
+       "style": "solid",
+       "label": "install"
+      },
+      {
+       "from": "app",
+       "to": "up",
+       "style": "dashed",
+       "label": "上流"
+      },
+      {
+       "from": "up",
+       "to": "pub",
+       "style": "solid",
+       "label": "外部接続"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "全体が使えない"
+      }
+     ],
+     "cross": [
+      "dev>app"
+     ]
+    },
+    {
+     "label": "publish を BLOCK",
+     "cells": [
+      "上流から取得",
+      "取り込まれる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "app",
+       "svc": "codeartifact",
+       "label": "app-libs"
+      },
+      {
+       "id": "up",
+       "svc": "codeartifact",
+       "label": "上流リポジトリ"
+      },
+      {
+       "id": "pub",
+       "svc": "internet",
+       "label": "公開 npm"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "app",
+       "style": "solid",
+       "label": "install"
+      },
+      {
+       "from": "app",
+       "to": "up",
+       "style": "solid",
+       "label": "上流"
+      },
+      {
+       "from": "up",
+       "to": "pub",
+       "style": "solid",
+       "label": "外部接続"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "上流からの経路が開く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "upstream を BLOCK",
+     "cells": [
+      "上流から取得",
+      "パッケージ単位"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "app",
+       "svc": "codeartifact",
+       "label": "app-libs"
+      },
+      {
+       "id": "up",
+       "svc": "codeartifact",
+       "label": "上流リポジトリ"
+      },
+      {
+       "id": "pub",
+       "svc": "internet",
+       "label": "公開 npm"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "app",
+       "style": "solid",
+       "label": "install"
+      },
+      {
+       "from": "app",
+       "to": "up",
+       "style": "solid",
+       "label": "上流"
+      },
+      {
+       "from": "up",
+       "to": "pub",
+       "style": "solid",
+       "label": "外部接続"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "ledger だけ遮断"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "publish と upstream は、それぞれどの経路で入る版を指しますか?",
+    "設定の単位はリポジトリ全体とパッケージのどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "app-libs から上流のリポジトリを外し、社外のパッケージは開発者が個別に取得して公開する構成です。",
+     "上流を持たない構成は、外部のパッケージを一切使わず、承認した版だけを手で登録したい場合に使います。",
+     "「社外のパッケージは今後も上流から取得しつつ」という要件を満たせず、取得と公開の手作業も増えます。",
+     "正解は ledger-utils のパッケージ単位で upstream を BLOCK にするため、他のパッケージは上流から取得を続けられます。"
+    ],
+    "1": [
+     "リポジトリポリシーで ReadFromRepository を拒否し、上流からの取り込みを止めようとする構成です。",
+     "リポジトリポリシーは、どのプリンシパルにリポジトリの読み取りや公開を許すかを決めたい場合に使います。",
+     "読み取りの拒否はリポジトリ全体に効くため、利用者が社外のパッケージも ledger-utils も取得できなくなります。",
+     "正解はパッケージオリジンコントロールで ledger-utils の上流からの取り込みだけを止め、読み取りは今まで通り許します。"
+    ],
+    "2": [
+     "ledger-utils のオリジンコントロールを publish は BLOCK、upstream は ALLOW にする構成です。",
+     "この組み合わせは、上流にしか存在しない社外のパッケージを、誤って社内から公開されないようにしたい場合に使います。",
+     "上流からの取り込みを許したままなので、「ledger-utils だけは上流からの取り込みを防ぐ」という要件を満たせず、社内からの公開も止まります。",
+     "正解は publish を ALLOW、upstream を BLOCK にするので、社内からの公開を続けながら上流の同名パッケージを遮断できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S231": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "buildspec の artifacts：base-directory で基点を変える",
+  "q": "ある出版社の開発チームは、AWS CodeBuild で静的サイトをビルドし、その出力アーティファクトを AWS CodePipeline の Amazon S3 のデプロイアクションでバケットへ展開しています。ビルドの結果は dist ディレクトリの下に、index.html と assets/ などのサブディレクトリとして作られます。現在の buildspec の artifacts は files に dist/**/* だけを指定しており、バケットには dist/index.html のように dist/ の付いたキーで配置されています。サブディレクトリの構成は保ったまま、dist の中身がバケットの直下に置かれるようにする必要があります。この要件を満たす buildspec の変更を選択してください。",
+  "o": [
+   "artifacts の base-directory に dist を指定し、files には **/* を指定して、dist の中を基点にアーティファクトを作ります。",
+   "artifacts の discard-paths に yes を指定し、files は dist/**/* のままにして、ファイルのパスを取り除いて出力します。",
+   "artifacts の name に dist を指定し、files は dist/**/* のままにして、アーティファクトの名前を dist にそろえます。",
+   "secondary-artifacts に dist という識別子を追加し、files に dist/**/* を指定して、別のアーティファクトとして出力します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) dist の中身をバケットの直下に置く、(2) サブディレクトリの構成は保つ、の 2 つです。buildspec の artifacts の base-directory を指定すると、files のパスはそのディレクトリを基点に解釈され、アーティファクトの中の相対パスからも base-directory の部分が外れます。base-directory を dist、files を **/* にすれば、アーティファクトには index.html や assets/ がそのままの階層で入り、S3 のデプロイアクションで展開するとバケットの直下に配置されて 2 つを満たします。discard-paths を yes にするとすべてのパスが取り除かれ、assets/ の下のファイルも直下に平らに並ぶため (2) に反し、同名のファイルがあれば衝突します。name はアーティファクトの名前を決める設定で、中のパスは変わりません。secondary-artifacts は複数の出力アーティファクトを作るための設定で、files が dist/**/* のままでは同じく dist/ が付きます。仮にサブディレクトリがなく、すべてのファイルが dist の直下にあるだけなら、discard-paths でも直下に置けます。",
+  "why": {
+   "1": {
+    "why": "discard-paths はすべてのパスを取り除くため、assets/ などのサブディレクトリの構成が失われます。",
+    "mark": [
+     "discard-paths に yes を指定し"
+    ]
+   },
+   "2": {
+    "why": "name はアーティファクトの名前を決める設定で、アーティファクトの中のファイルのパスは変わりません。",
+    "mark": [
+     "アーティファクトの名前を dist にそろえます"
+    ]
+   },
+   "3": {
+    "why": "secondary-artifacts は出力を増やす設定で、files が dist/**/* のままでは中のパスに dist/ が付いたままです。",
+    "mark": [
+     "secondary-artifacts に dist という識別子を追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html",
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-S3Deploy.html"
+  ],
+  "x": {
+   "axis": "アーティファクト内のパスの基点をどこに置くか",
+   "reqs": [
+    "直下に配置",
+    "階層を保つ"
+   ],
+   "choices": [
+    {
+     "label": "base-directory",
+     "cells": [
+      "dist/ が外れる",
+      "assets/ を維持"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "art",
+       "svc": "s3",
+       "label": "アーティファクト"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "S3 デプロイ"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "art",
+       "style": "solid",
+       "label": "zip"
+      },
+      {
+       "from": "art",
+       "to": "dep",
+       "style": "solid",
+       "label": "入力"
+      },
+      {
+       "from": "dep",
+       "to": "web",
+       "style": "solid",
+       "label": "展開"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "art",
+       "tone": "ok",
+       "text": "dist を基点に格納"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "discard-paths",
+     "cells": [
+      "直下に並ぶ",
+      "階層が消える"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "art",
+       "svc": "s3",
+       "label": "アーティファクト"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "S3 デプロイ"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "art",
+       "style": "solid",
+       "label": "zip"
+      },
+      {
+       "from": "art",
+       "to": "dep",
+       "style": "solid",
+       "label": "入力"
+      },
+      {
+       "from": "dep",
+       "to": "web",
+       "style": "solid",
+       "label": "展開"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "art",
+       "tone": "ng",
+       "text": "サブディレクトリ消失"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "name を変更",
+     "cells": [
+      "dist/ が残る",
+      "階層は維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "art",
+       "svc": "s3",
+       "label": "アーティファクト"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "S3 デプロイ"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "art",
+       "style": "solid",
+       "label": "zip"
+      },
+      {
+       "from": "art",
+       "to": "dep",
+       "style": "solid",
+       "label": "入力"
+      },
+      {
+       "from": "dep",
+       "to": "web",
+       "style": "solid",
+       "label": "展開"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "web",
+       "tone": "ng",
+       "text": "dist/ 付きのキー"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "secondary-artifacts",
+     "cells": [
+      "dist/ が残る",
+      "階層は維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "art",
+       "svc": "s3",
+       "label": "アーティファクト"
+      },
+      {
+       "id": "dep",
+       "svc": "codepipeline",
+       "label": "S3 デプロイ"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "art",
+       "style": "solid",
+       "label": "zip"
+      },
+      {
+       "from": "art",
+       "to": "dep",
+       "style": "solid",
+       "label": "入力"
+      },
+      {
+       "from": "dep",
+       "to": "web",
+       "style": "solid",
+       "label": "展開"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "web",
+       "tone": "ng",
+       "text": "dist/ 付きのキー"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アーティファクトの中の相対パスを決めるのは、どの設定でしょうか?",
+    "discard-paths を使うと assets/ の下のファイルはどこに置かれますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "files を dist/**/* のままにし、discard-paths でアーティファクトの中のパスをすべて取り除く構成です。",
+     "discard-paths は、ビルドの出力がディレクトリの階層を持たず、ファイルだけをまとめて渡したい場合に使います。",
+     "assets/ の下のファイルまで直下に平らに並ぶため、「サブディレクトリの構成は保ったまま」という要件を満たせず、同名のファイルは衝突します。",
+     "正解は base-directory で基点だけを dist に移すので、dist/ が外れても階層はそのまま残ります。"
+    ],
+    "2": [
+     "artifacts の name に dist を指定し、出力アーティファクトの名前を変える構成です。",
+     "name は、アーティファクトをバケットに保存するときの名前を決めたい場合に使います。",
+     "名前を変えても中のファイルのパスは dist/index.html のままで、「dist の中身がバケットの直下に置かれる」ようになりません。",
+     "正解は base-directory で dist を基点にするため、アーティファクトの中のパスから dist/ が外れます。"
+    ],
+    "3": [
+     "secondary-artifacts に dist という識別子を足し、もう 1 つの出力アーティファクトとして出す構成です。",
+     "secondary-artifacts は、1 回のビルドからアプリケーションとテンプレートなど複数の出力を別々に渡したい場合に使います。",
+     "出力の数が増えるだけで、files が dist/**/* のままでは中のパスに dist/ が付き、「バケットの直下」に置かれません。",
+     "正解は 1 つのアーティファクトのまま base-directory を dist にし、中身を直下の階層で格納します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S232": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "buildspec の exported-variables と名前空間",
+  "q": "ある物流 IoT 企業は、AWS CodePipeline のビルドのアクションで AWS CodeBuild がコンテナイメージを作り、コミット ID の先頭 8 文字をタグにして Amazon ECR へ push しています。後続のアクションでも同じタグの値を使ってデプロイの設定を作りたいのですが、現在はタグの値をファイルに書き出し、後続のアクションで読み込み直す処理を自作しています。この処理をやめ、パイプラインの機能で、ビルドのアクションで決めたタグの値を後続のアクションの設定から参照できるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "buildspec の env の variables に IMAGE_TAG を定義し、後続のアクションの設定から #{variables.IMAGE_TAG} の形で参照します。",
+   "buildspec の env の exported-variables に IMAGE_TAG を指定し、ビルドのアクションに名前空間を付けて後続から #{名前空間.IMAGE_TAG} で参照します。",
+   "buildspec の env の parameter-store に IMAGE_TAG を指定して Parameter Store へ書き込み、後続のアクションで同じパラメータを読み込みます。",
+   "buildspec の artifacts の name に IMAGE_TAG の値を指定し、後続のアクションの設定から出力アーティファクトの名前として参照します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ビルドで決めたタグの値を後続のアクションの設定から参照する、(2) 自作の受け渡しをやめパイプラインの機能を使う、の 2 つです。buildspec の env の exported-variables に環境変数の名前を挙げると、ビルドの終了時の値が CodeBuild のアクションの出力変数になります。パイプラインでそのアクションに名前空間(例: BuildVariables)を付ければ、後続のアクションの設定に #{BuildVariables.IMAGE_TAG} と書いて値を参照でき、2 つを満たします。env の variables はビルドの中だけで使う環境変数を定義する場所で、パイプラインには渡りません。#{variables.名前} の形はパイプラインのレベルの変数を参照する書き方で、ビルドが決めた値を受け取るものではありません。env の parameter-store は Parameter Store から値を読み込んで環境変数にする設定で、書き込みには使えません。artifacts の name はアーティファクトの名前を決めるだけで、変数として参照できません。仮に値が機密情報なら、出力変数はコンソールや履歴に表示されるため、この方法で渡すべきではありません。",
+  "why": {
+   "0": {
+    "why": "env の variables はビルドの中だけで使う環境変数で、パイプラインの後続のアクションには渡りません。",
+    "mark": [
+     "env の variables に IMAGE_TAG を定義し"
+    ]
+   },
+   "2": {
+    "why": "env の parameter-store は Parameter Store から値を読み込む設定で、パラメータへの書き込みには使えません。",
+    "mark": [
+     "Parameter Store へ書き込み"
+    ]
+   },
+   "3": {
+    "why": "artifacts の name はアーティファクトの名前を決める設定で、後続のアクションから変数として参照できません。",
+    "mark": [
+     "出力アーティファクトの名前として参照します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html",
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/reference-variables.html"
+  ],
+  "x": {
+   "axis": "ビルドの値をパイプラインの変数として出力できるか",
+   "reqs": [
+    "後続から参照",
+    "自作しない"
+   ],
+   "choices": [
+    {
+     "label": "env の variables",
+     "cells": [
+      "渡らない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "nx",
+       "svc": "codepipeline",
+       "label": "後続アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "cb",
+       "to": "nx",
+       "style": "dashed",
+       "label": "値"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "ビルド内だけの変数"
+      }
+     ],
+     "cross": [
+      "cb>nx"
+     ]
+    },
+    {
+     "label": "exported-variables",
+     "cells": [
+      "名前空間で参照",
+      "標準の機能"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "nx",
+       "svc": "codepipeline",
+       "label": "後続アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "style": "solid",
+       "label": "push"
+      },
+      {
+       "from": "cb",
+       "to": "nx",
+       "style": "solid",
+       "label": "出力変数"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "値を出力変数に"
+      },
+      {
+       "at": "nx",
+       "tone": "ok",
+       "text": "名前空間で参照"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "parameter-store",
+     "cells": [
+      "書き込めない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Parameter Store"
+      },
+      {
+       "id": "nx",
+       "svc": "codepipeline",
+       "label": "後続アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ssm",
+       "style": "dashed",
+       "label": "書込み"
+      },
+      {
+       "from": "ssm",
+       "to": "nx",
+       "style": "solid",
+       "label": "読込み"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "読み込み専用の設定"
+      }
+     ],
+     "cross": [
+      "cb>ssm"
+     ]
+    },
+    {
+     "label": "artifacts の name",
+     "cells": [
+      "変数ではない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーティファクト"
+      },
+      {
+       "id": "nx",
+       "svc": "codepipeline",
+       "label": "後続アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "s3",
+       "style": "solid",
+       "label": "出力"
+      },
+      {
+       "from": "s3",
+       "to": "nx",
+       "style": "dashed",
+       "label": "名前"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "名前は参照できない"
+      }
+     ],
+     "cross": [
+      "s3>nx"
+     ]
+    }
+   ],
+   "review": [
+    "ビルドの中の環境変数を、パイプラインへ出力するのはどの設定ですか?",
+    "後続のアクションは、どの名前を手がかりに出力変数を参照しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "buildspec の env の variables に IMAGE_TAG を書き、後続から #{variables.IMAGE_TAG} で参照しようとする構成です。",
+     "env の variables は、ビルドの中のコマンドで使う固定の環境変数を定義したい場合に使います。",
+     "この変数はビルドの外に出ず、#{variables.名前} はパイプラインのレベルの変数の書き方なので、「後続のアクションの設定から参照」できません。",
+     "正解は exported-variables で値を出力変数にし、アクションの名前空間を付けて後続から参照します。"
+    ],
+    "2": [
+     "env の parameter-store に IMAGE_TAG を書き、Parameter Store を介して値を受け渡そうとする構成です。",
+     "env の parameter-store は、Parameter Store に保存済みの設定値をビルドの環境変数として読み込みたい場合に使います。",
+     "この設定は読み込み専用でパラメータへ書き込めず、仮に書くなら別の処理の自作が要り、「パイプラインの機能で」という要件に反します。",
+     "正解はビルドの環境変数をそのまま出力変数にするので、外部のストアや追加の処理なしで後続へ渡せます。"
+    ],
+    "3": [
+     "artifacts の name にタグの値を入れ、出力アーティファクトの名前として後続へ伝えようとする構成です。",
+     "artifacts の name は、保存されるアーティファクトの名前をビルドごとに変えたい場合に使います。",
+     "アーティファクトの名前は後続のアクションの設定から変数として参照できず、「タグの値を後続のアクションの設定から参照」できません。",
+     "正解は exported-variables で値を出力変数にするため、後続の設定に #{名前空間.IMAGE_TAG} と書けば値が入ります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S233": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "S3 ソースアクションとバケットのバージョニング",
+  "q": "ある建設会社の開発チームは、外部の委託先が作成したアプリケーションの .zip ファイルを Amazon S3 のバケットに置き、それを起点に AWS CodePipeline でデプロイを始める構成を作っています。パイプラインのソースのステージに S3 のソースアクションを追加し、バケット名とオブジェクトキーを指定して保存しようとしたところ、バケットがソースの要件を満たしていないというエラーで作成できませんでした。委託先がファイルを同じキーで上書きしても、パイプラインがどの版を処理したかを区別できるようにする必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "バケットのデフォルトの暗号化に SSE-KMS を設定し、ソースアクションが暗号化されたオブジェクトとして .zip を取得できるようにします。",
+   "バケットのイベント通知で .zip の作成時に Lambda 関数を起動し、関数から StartPipelineExecution を呼び出すようにします。",
+   "バケットのライフサイクルルールで古い .zip を 1 日後に削除し、同じキーには常に 1 つのオブジェクトだけが存在するようにします。",
+   "ソースに使うバケットでバージョニングを有効にし、ソースアクションが .zip の各版をバージョン ID で区別できるようにします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) S3 のソースアクションを作成できるようにする、(2) 同じキーで上書きされてもパイプラインが処理した版を区別する、の 2 つです。CodePipeline の S3 のソースアクションは、ソースのバケットでバージョニングが有効になっていることを前提にしています。バージョニングを有効にすると、同じキーで上書きされても各版にバージョン ID が付き、パイプラインはそれをソースのリビジョンとして記録するので、どの実行がどの版を処理したかを区別でき、2 つを満たします。SSE-KMS による暗号化は保管時のデータを守る設定で、ソースの要件とは関係がありません。イベント通知から関数でパイプラインを起動する方法は、作成のエラーを解決せず、版の区別もできません。ライフサイクルルールで古い版を消すと、むしろ処理した版をたどれなくなります。仮に同じバケットに複数の委託先のファイルを置くなら、オブジェクトキーを分けてソースアクションやパイプラインを別にすることも検討します。",
+  "why": {
+   "0": {
+    "why": "暗号化は保管時のデータを守る設定で、ソースアクションのバケットの要件を満たさず、版の区別もできません。",
+    "mark": [
+     "デフォルトの暗号化に SSE-KMS を設定し"
+    ]
+   },
+   "1": {
+    "why": "起動の方法を変えても S3 のソースアクションの作成エラーは解決せず、上書きされた版の区別もできません。",
+    "mark": [
+     "関数から StartPipelineExecution を呼び出す"
+    ]
+   },
+   "2": {
+    "why": "古いオブジェクトを消しても同じキーの版は区別できず、処理した版をたどれなくなります。",
+    "mark": [
+     "古い .zip を 1 日後に削除し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-S3.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html"
+  ],
+  "x": {
+   "axis": "同じキーの上書きを版として区別できるか",
+   "reqs": [
+    "アクション作成",
+    "版の区別"
+   ],
+   "choices": [
+    {
+     "label": "SSE-KMS で暗号化",
+     "cells": [
+      "作成できない",
+      "区別できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "user",
+       "label": "委託先"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ソースバケット"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ven",
+       "to": "s3",
+       "style": "solid",
+       "label": "上書き"
+      },
+      {
+       "from": "s3",
+       "to": "cp",
+       "style": "dashed",
+       "label": "ソース"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "要件と無関係"
+      }
+     ],
+     "cross": [
+      "s3>cp"
+     ]
+    },
+    {
+     "label": "関数で起動",
+     "cells": [
+      "作成できない",
+      "区別できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "user",
+       "label": "委託先"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ソースバケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起動関数"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ven",
+       "to": "s3",
+       "style": "solid",
+       "label": "上書き"
+      },
+      {
+       "from": "s3",
+       "to": "fn",
+       "style": "solid",
+       "label": "通知"
+      },
+      {
+       "from": "fn",
+       "to": "cp",
+       "style": "dashed",
+       "label": "起動"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "作成エラーは残る"
+      }
+     ],
+     "cross": [
+      "fn>cp"
+     ]
+    },
+    {
+     "label": "古い版を削除",
+     "cells": [
+      "作成できない",
+      "たどれない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "user",
+       "label": "委託先"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ソースバケット"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ven",
+       "to": "s3",
+       "style": "solid",
+       "label": "上書き"
+      },
+      {
+       "from": "s3",
+       "to": "cp",
+       "style": "dashed",
+       "label": "ソース"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "処理した版が消える"
+      }
+     ],
+     "cross": [
+      "s3>cp"
+     ]
+    },
+    {
+     "label": "バージョニング",
+     "cells": [
+      "要件を満たす",
+      "バージョン ID"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ven",
+       "svc": "user",
+       "label": "委託先"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ソースバケット"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ven",
+       "to": "s3",
+       "style": "solid",
+       "label": "上書き"
+      },
+      {
+       "from": "s3",
+       "to": "cp",
+       "style": "solid",
+       "label": "版ごとに起動"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "版ごとに ID が付く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じキーで上書きされたとき、版を見分ける手がかりは何でしょうか?",
+    "S3 のソースアクションがバケットに求めている設定は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ソースのバケットのデフォルトの暗号化を SSE-KMS にし、暗号化されたオブジェクトとして .zip を扱う構成です。",
+     "デフォルトの暗号化は、バケットに保存するオブジェクトを保管時に自動で暗号化したい場合に使います。",
+     "暗号化はソースアクションのバケットの要件とは関係がなく、作成のエラーは残り、「どの版を処理したかを区別」もできません。",
+     "正解はバージョニングを有効にするので、ソースアクションを作成でき、上書きの各版をバージョン ID で区別できます。"
+    ],
+    "1": [
+     "バケットのイベント通知で関数を起動し、関数から StartPipelineExecution でパイプラインを始める構成です。",
+     "イベント通知と関数による起動は、パイプライン以外の処理をファイルの到着に合わせて動かしたい場合に使います。",
+     "ソースアクションの作成エラーは解決せず、上書きされた版は区別されないので、「どの版を処理したかを区別」できません。",
+     "正解はバケットのバージョニングを有効にし、ソースアクションが版ごとのバージョン ID をリビジョンとして記録します。"
+    ],
+    "2": [
+     "ライフサイクルルールで古い .zip を 1 日後に消し、同じキーにはオブジェクトを 1 つだけ残す構成です。",
+     "ライフサイクルルールは、古いオブジェクトや不要な版を自動で削除して保管コストを抑えたい場合に使います。",
+     "作成のエラーは解決せず、古い版を消すとかえって処理した版をたどれず、「どの版を処理したかを区別」できません。",
+     "正解はバージョニングで各版を残し、パイプラインの実行ごとにどのバージョン ID を処理したかを記録できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S234": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CodeConnections のソースで完全クローンを使う",
+  "q": "ある自治体向けシステムの開発チームは、GitHub のリポジトリを AWS CodeConnections の接続でソースにした AWS CodePipeline を使い、AWS CodeBuild でビルドしています。ビルドの中で git describe を実行して直近の Git タグからバージョン番号を作りたいのですが、Git のメタデータがないため失敗します。ソースのアクションは既定の設定のままで、CodeBuild のサービスロールには接続の権限がありません。個人用のトークンをビルドの設定に置かず、ビルドの中で Git の履歴とタグを使えるようにする必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "ソースのアクションで出力アーティファクトの形式を完全クローン(CODEBUILD_CLONE_REF)に変更し、CodeBuild が Git のリポジトリとして取得するようにします。",
+   "出力アーティファクトの形式は既定の CODE_ZIP のままにし、buildspec の pre_build で git init を実行してから git describe を呼び出すようにします。",
+   "CodeBuild のプロジェクトのソースを GitHub に変えてウェブフックを設定し、パイプラインとは別にビルドが起動されるように構成を変更します。",
+   "GitHub の個人用アクセストークンを CodeBuild の環境変数に設定し、buildspec の中で git clone を実行してリポジトリ全体を取得するようにします。",
+   "CodeBuild のサービスロールに codeconnections:UseConnection を許可し、ビルドが接続を使って GitHub のリポジトリを取得できるようにします。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "要件は、(1) ビルドの中で Git の履歴とタグを使う、(2) 個人用のトークンをビルドの設定に置かない、(3) パイプラインの構成のまま行う、の 3 つです。CodeConnections のソースアクションは既定では出力アーティファクトを CODE_ZIP にし、Git のメタデータを含まない .zip を渡します。形式を完全クローン(CODEBUILD_CLONE_REF)にすると、後続の CodeBuild のアクションが接続を使ってリポジトリそのものを取得するため、git describe で履歴とタグを使えます。このときリポジトリを取得するのは CodeBuild なので、サービスロールに codeconnections:UseConnection を許可する必要があり、2 つがそろって (1)〜(3) を満たします。git init で作るリポジトリは空で、元の履歴やタグは入りません。ウェブフックで CodeBuild を直接起動するとパイプラインの外でビルドが動き (3) に反します。個人用のトークンを環境変数に置く方法は (2) に反します。仮に後続のアクションが CodeBuild 以外であれば、完全クローンは使えず CODE_ZIP で渡すことになります。",
+  "why": {
+   "1": {
+    "why": "git init で作られるのは空のリポジトリで、元の履歴やタグは含まれないため git describe は失敗します。",
+    "mark": [
+     "git init を実行してから"
+    ]
+   },
+   "2": {
+    "why": "ウェブフックで CodeBuild を直接起動すると、ビルドがパイプラインの外で動く別の構成になってしまいます。",
+    "mark": [
+     "パイプラインとは別にビルドが起動される"
+    ]
+   },
+   "3": {
+    "why": "個人用のアクセストークンをビルドの設定に置くことになり、方針に反します。",
+    "mark": [
+     "個人用アクセストークンを CodeBuild の環境変数に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodestarConnectionSource.html",
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/tutorials-github-gitclone.html"
+  ],
+  "x": {
+   "axis": "ビルドが Git のリポジトリそのものを受け取れるか",
+   "reqs": [
+    "履歴とタグ",
+    "トークン不要",
+    "パイプライン"
+   ],
+   "choices": [
+    {
+     "label": "完全クローン",
+     "cells": [
+      "権限も必要",
+      "接続を使用",
+      "構成のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gh",
+       "svc": "internet",
+       "label": "GitHub"
+      },
+      {
+       "id": "con",
+       "svc": "codeconnections",
+       "label": "接続"
+      },
+      {
+       "id": "src",
+       "svc": "codepipeline",
+       "label": "ソース"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gh",
+       "to": "con",
+       "style": "solid",
+       "label": "接続"
+      },
+      {
+       "from": "con",
+       "to": "src",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "src",
+       "to": "cb",
+       "style": "solid",
+       "label": "クローン"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "src",
+       "tone": "ok",
+       "text": "CODEBUILD_CLONE_REF"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "git init で作る",
+     "cells": [
+      "履歴がない",
+      "接続を使用",
+      "構成のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gh",
+       "svc": "internet",
+       "label": "GitHub"
+      },
+      {
+       "id": "con",
+       "svc": "codeconnections",
+       "label": "接続"
+      },
+      {
+       "id": "src",
+       "svc": "codepipeline",
+       "label": "ソース"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gh",
+       "to": "con",
+       "style": "solid",
+       "label": "接続"
+      },
+      {
+       "from": "con",
+       "to": "src",
+       "style": "solid",
+       "label": "参照"
+      },
+      {
+       "from": "src",
+       "to": "cb",
+       "style": "solid",
+       "label": "zip"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "空のリポジトリ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ウェブフックで起動",
+     "cells": [
+      "取得は可能",
+      "接続を使用",
+      "外で動く"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gh",
+       "svc": "internet",
+       "label": "GitHub"
+      },
+      {
+       "id": "src",
+       "svc": "codepipeline",
+       "label": "ソース"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gh",
+       "to": "cb",
+       "style": "solid",
+       "label": "ウェブフック"
+      },
+      {
+       "from": "src",
+       "to": "cb",
+       "style": "dashed",
+       "label": "アクション"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "パイプライン外"
+      }
+     ],
+     "cross": [
+      "src>cb"
+     ]
+    },
+    {
+     "label": "トークンで clone",
+     "cells": [
+      "取得は可能",
+      "トークンを配置",
+      "構成のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gh",
+       "svc": "internet",
+       "label": "GitHub"
+      },
+      {
+       "id": "src",
+       "svc": "codepipeline",
+       "label": "ソース"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "cb",
+       "style": "solid",
+       "label": "zip"
+      },
+      {
+       "from": "cb",
+       "to": "gh",
+       "style": "solid",
+       "label": "git clone"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "トークンを配置"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "UseConnection を許可",
+     "cells": [
+      "形式変更も必要",
+      "接続を使用",
+      "構成のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gh",
+       "svc": "internet",
+       "label": "GitHub"
+      },
+      {
+       "id": "con",
+       "svc": "codeconnections",
+       "label": "接続"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ビルドのロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "role",
+       "style": "solid",
+       "label": "引き受け"
+      },
+      {
+       "from": "role",
+       "to": "con",
+       "style": "solid",
+       "label": "UseConnection"
+      },
+      {
+       "from": "con",
+       "to": "gh",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "接続の利用を許可"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既定の CODE_ZIP の出力に、Git の何が含まれていないでしょうか?",
+    "完全クローンでは、リポジトリを取得するのはどのサービスですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "出力形式は CODE_ZIP のままにし、ビルドの中で git init を実行してから git describe を呼び出す構成です。",
+     "git init は、新しいリポジトリを一から作り始めたい場合に使うコマンドです。",
+     "作られるのは空のリポジトリで元の履歴もタグもないため、「ビルドの中で Git の履歴とタグを使える」ようになりません。",
+     "正解は完全クローンでリポジトリそのものを渡し、CodeBuild に接続の利用を許可するので、元の履歴とタグがそろいます。"
+    ],
+    "2": [
+     "CodeBuild のプロジェクトのソースを GitHub にし、ウェブフックでビルドを直接起動する構成です。",
+     "CodeBuild のウェブフックは、パイプラインを使わずにプッシュやプルリクエストのたびにビルドしたい場合に使います。",
+     "ビルドがパイプラインの外で動くことになり、既存のパイプラインの構成のまま「ソースの取得方法を変えて」対応するという前提から外れます。",
+     "正解はソースのアクションの形式とビルドのロールの権限を変えるだけなので、パイプラインの流れを保てます。"
+    ],
+    "3": [
+     "GitHub の個人用アクセストークンを環境変数に置き、buildspec で git clone を実行する構成です。",
+     "トークンによるクローンは、接続のような仕組みがない環境から一時的にリポジトリを取得したい場合に使われる方法です。",
+     "「個人用のトークンをビルドの設定に置かず」という方針に反し、トークンの管理と更新の負担も残ります。",
+     "正解は CodeConnections の接続を CodeBuild から使うので、個人のトークンなしでリポジトリを取得できます。"
+    ]
+   },
+   "alone": {
+    "0": "形式を完全クローンにしても、CodeBuild のサービスロールに接続の権限がなく取得が拒否されます。UseConnection の許可が補います。",
+    "4": "権限を付けても、ソースのアクションが CODE_ZIP を渡す限り Git のメタデータは届きません。完全クローンへの変更が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "形式の変更",
+     "該当なし",
+     "該当なし",
+     "該当なし",
+     "接続の利用権限"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S235": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECR のソースアクションでイメージの push から起動",
+  "q": "ある小売企業のプラットフォームチームは、ベースとなるコンテナイメージを Amazon ECR のリポジトリ base-runtime で管理しています。アプリケーションチームは、base-runtime に release タグの新しいイメージが push されたら、そのイメージを使った再ビルドとデプロイを AWS CodePipeline で自動的に始めたいと考えています。push を検知して StartPipelineExecution を呼び出す AWS Lambda 関数を書くような、独自の実装は避ける方針です。この要件を満たす方法を選択してください。",
+  "o": [
+   "パイプラインのソースのステージに Amazon ECR のソースアクションを追加し、リポジトリ名に base-runtime、イメージタグに release を指定します。",
+   "パイプラインのソースのステージに Amazon ECR のソースアクションを追加し、リポジトリ名に base-runtime、イメージタグは既定のままにします。",
+   "base-runtime のリポジトリで push 時のスキャンを有効にし、スキャンが完了したことをパイプラインのソースのアクションとして登録します。",
+   "base-runtime のライフサイクルポリシーに release タグを対象とするルールを追加し、ルールの評価のたびにパイプラインを起動させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) release タグのイメージの push でパイプラインを自動的に始める、(2) 独自の実装は避ける、の 2 つです。CodePipeline には Amazon ECR のソースアクションがあり、リポジトリ名とイメージタグを指定すると、そのタグのイメージが push されたことを Amazon EventBridge のルールで検知してパイプラインを起動します(コンソールで作成するとルールも作られます)。出力アーティファクトの imageDetail.json にはイメージの URI が入るので、後続のビルドでそのイメージを使えます。設定だけで済むので 2 つを満たします。イメージタグを既定のままにすると latest が対象になり、release タグの push では起動しません。push 時のスキャンは脆弱性を調べる機能で、スキャンの完了をソースのアクションとして登録する仕組みはありません。ライフサイクルポリシーは古いイメージを期限切れにする機能で、パイプラインを起動しません。仮に AWS CLI でソースアクションを作るなら、push を検知する EventBridge のルールは自分で作成する必要があります。",
+  "why": {
+   "1": {
+    "why": "イメージタグを既定のままにすると latest が対象になり、release タグの push ではパイプラインが起動しません。",
+    "mark": [
+     "イメージタグは既定のままにします"
+    ]
+   },
+   "2": {
+    "why": "push 時のスキャンは脆弱性を調べる機能で、スキャンの完了をソースのアクションとして登録する仕組みはありません。",
+    "mark": [
+     "スキャンが完了したことをパイプラインのソースのアクションとして登録します"
+    ]
+   },
+   "3": {
+    "why": "ライフサイクルポリシーは古いイメージを期限切れにする機能で、ルールの評価でパイプラインを起動できません。",
+    "mark": [
+     "ルールの評価のたびにパイプラインを起動させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-ECR.html",
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/create-cwe-ecr-source-console.html"
+  ],
+  "x": {
+   "axis": "指定のタグの push をソースとして検知できるか",
+   "reqs": [
+    "release で起動",
+    "独自実装なし"
+   ],
+   "choices": [
+    {
+     "label": "ECR ソース(release)",
+     "cells": [
+      "タグで検知",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plat",
+       "svc": "user",
+       "label": "基盤チーム"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "base-runtime"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "再ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plat",
+       "to": "ecr",
+       "style": "solid",
+       "label": "release"
+      },
+      {
+       "from": "ecr",
+       "to": "cp",
+       "style": "solid",
+       "label": "push を検知"
+      },
+      {
+       "from": "cp",
+       "to": "cb",
+       "style": "solid",
+       "label": "imageDetail"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "タグを指定して検知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ECR ソース(既定)",
+     "cells": [
+      "latest が対象",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plat",
+       "svc": "user",
+       "label": "基盤チーム"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "base-runtime"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "再ビルド"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plat",
+       "to": "ecr",
+       "style": "solid",
+       "label": "release"
+      },
+      {
+       "from": "ecr",
+       "to": "cp",
+       "style": "dashed",
+       "label": "検知せず"
+      },
+      {
+       "from": "cp",
+       "to": "cb",
+       "style": "solid",
+       "label": "imageDetail"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "既定は latest"
+      }
+     ],
+     "cross": [
+      "ecr>cp"
+     ]
+    },
+    {
+     "label": "スキャン完了",
+     "cells": [
+      "登録できない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plat",
+       "svc": "user",
+       "label": "基盤チーム"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "base-runtime"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plat",
+       "to": "ecr",
+       "style": "solid",
+       "label": "release"
+      },
+      {
+       "from": "ecr",
+       "to": "cp",
+       "style": "dashed",
+       "label": "スキャン"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "ソースにならない"
+      }
+     ],
+     "cross": [
+      "ecr>cp"
+     ]
+    },
+    {
+     "label": "ライフサイクル",
+     "cells": [
+      "起動しない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plat",
+       "svc": "user",
+       "label": "基盤チーム"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "base-runtime"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plat",
+       "to": "ecr",
+       "style": "solid",
+       "label": "release"
+      },
+      {
+       "from": "ecr",
+       "to": "cp",
+       "style": "dashed",
+       "label": "評価"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "期限切れの機能"
+      }
+     ],
+     "cross": [
+      "ecr>cp"
+     ]
+    }
+   ],
+   "review": [
+    "ECR のソースアクションでイメージタグを省略すると、どのタグが対象になりますか?",
+    "push を検知してパイプラインを起動するのは、どのサービスのルールですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ECR のソースアクションを追加するが、イメージタグを指定せず既定のままにする構成です。",
+     "既定のままの設定は、latest タグで最新のイメージを配る運用のリポジトリを起点にしたい場合に使えます。",
+     "既定では latest のタグが対象になり、「release タグの新しいイメージが push されたら」自動的に始めるという要件を満たせません。",
+     "正解はイメージタグに release を指定するため、release タグの push を検知してパイプラインが起動します。"
+    ],
+    "2": [
+     "push 時のスキャンを有効にし、スキャンの完了をパイプラインのソースとして扱おうとする構成です。",
+     "push 時のスキャンは、新しいイメージの脆弱性を自動で調べて結果を確認したい場合に使います。",
+     "スキャンの完了を CodePipeline のソースのアクションとして登録する仕組みはなく、「パイプラインで自動的に始め」られません。",
+     "正解は ECR のソースアクションでリポジトリとタグを指定し、push そのものを起点にパイプラインを起動します。"
+    ],
+    "3": [
+     "ライフサイクルポリシーに release タグのルールを足し、ルールの評価を合図にパイプラインを起動しようとする構成です。",
+     "ライフサイクルポリシーは、古いイメージやタグなしのイメージを自動で期限切れにして整理したい場合に使います。",
+     "ルールの評価はパイプラインを起動せず、評価の時刻も push とは関係がないため、push のたびに「自動的に始め」られません。",
+     "正解は ECR のソースアクションを使うので、release タグの push を検知した時点でパイプラインが動きます。"
+    ]
+   }
+  }
+ }
+}

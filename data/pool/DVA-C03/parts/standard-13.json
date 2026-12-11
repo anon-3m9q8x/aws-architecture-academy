@@ -1,0 +1,4035 @@
+{
+ "DVA-C03-S203": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Lambda の .zip 直接アップロード上限と S3 経由の更新",
+  "q": "ある物流企業は、配送ルートを計算する AWS Lambda 関数を .zip ファイルアーカイブでデプロイしています。数値計算ライブラリを追加したところ、圧縮後の .zip ファイルが 72 MB、解凍後は 210 MB になりました。CI から UpdateFunctionCode の ZipFile パラメータで直接アップロードすると、サイズ超過のエラーで失敗するようになりました。パッケージタイプは変えずに、既存の関数をそのまま更新する必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "関数のエフェメラルストレージを 10,240 MB に拡張し、同じ 72 MB の .zip ファイルを ZipFile パラメータで再度アップロードします。",
+   "Service Quotas で .zip ファイルの直接アップロードの上限の引き上げを申請し、承認後に ZipFile パラメータでアップロードします。",
+   ".zip ファイルを Amazon S3 バケットにアップロードし、UpdateFunctionCode の S3Bucket と S3Key でそのオブジェクトを指定します。",
+   "依存ライブラリを含めたコンテナイメージを Amazon ECR にプッシュし、既存の関数の PackageType を Image に変更して更新します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 圧縮後 72 MB の .zip ファイルをデプロイする、(2) パッケージタイプを変えずに既存の関数を更新する、の 2 つです。Lambda の .zip デプロイパッケージは、API や SDK で直接アップロードする場合は圧縮後 50 MB までです。一方、Amazon S3 に置いたオブジェクトを S3Bucket と S3Key で指定すれば、解凍後 250 MB 以内である限りより大きな .zip ファイルもデプロイできます。解凍後 210 MB は 250 MB に収まるため、アップロード経路を S3 に切り替えるだけで (1)(2) を満たします。エフェメラルストレージは実行時の /tmp の容量で、アップロードの上限とは関係しません。直接アップロードの 50 MB は引き上げを申請できる値ではありません。パッケージタイプは関数の作成後に変更できないため、コンテナイメージへの移行は新しい関数の作成が必要になり (2) に反します。仮に解凍後のサイズが 250 MB を超えるなら、最大 10 GB のコンテナイメージで新しい関数を作る方式が正解になります。",
+  "why": {
+   "0": {
+    "why": "エフェメラルストレージは実行時の /tmp の容量で、直接アップロードの 50 MB の上限は変わりません。",
+    "mark": [
+     "エフェメラルストレージを 10,240 MB に拡張し"
+    ]
+   },
+   "1": {
+    "why": "直接アップロードの 50 MB は引き上げを申請できる上限ではありません。",
+    "mark": [
+     "上限の引き上げを申請し"
+    ]
+   },
+   "3": {
+    "why": "パッケージタイプは関数の作成後に変更できず、既存の関数を Image に切り替えられません。",
+    "mark": [
+     "既存の関数の PackageType を Image に変更して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-function-zip.html"
+  ],
+  "x": {
+   "axis": "50 MB を超えた .zip を既存の関数のまま更新できるか",
+   "reqs": [
+    "72MBの反映",
+    "zipのまま",
+    "既存の関数"
+   ],
+   "choices": [
+    {
+     "label": "/tmp の拡張",
+     "cells": [
+      "上限は変わらない",
+      "zip のまま",
+      "既存のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ルート計算"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "fn",
+       "label": "ZipFile",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "/tmp は上限と無関係"
+      }
+     ],
+     "cross": [
+      "ci>fn"
+     ]
+    },
+    {
+     "label": "上限緩和の申請",
+     "cells": [
+      "申請できない",
+      "zip のまま",
+      "既存のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "sq",
+       "svc": "servicequotas",
+       "label": "クォータ申請"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ルート計算"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "sq",
+       "label": "引き上げ申請",
+       "style": "dashed"
+      },
+      {
+       "from": "ci",
+       "to": "fn",
+       "label": "ZipFile",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sq",
+       "tone": "ng",
+       "text": "調整できない上限"
+      }
+     ],
+     "cross": [
+      "ci>sq"
+     ]
+    },
+    {
+     "label": "S3 経由の更新",
+     "cells": [
+      "250MB 以内で可",
+      "zip のまま",
+      "既存のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ルート計算"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "s3",
+       "label": "zip を配置",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "S3Key 指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "S3 経由で大きな zip"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "イメージへ変更",
+     "cells": [
+      "10GB まで可",
+      "Image に変わる",
+      "作り直しが要る"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR リポジトリ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ルート計算"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "型を変更",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "作成後は型を変更不可"
+      }
+     ],
+     "cross": [
+      "ecr>fn"
+     ]
+    }
+   ],
+   "review": [
+    "直接アップロードと S3 経由では上限がどう違いますか?",
+    "解凍後のサイズはどの上限と比べるべきですか?",
+    "パッケージタイプは関数の作成後に変えられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数のエフェメラルストレージを最大まで広げ、同じ .zip ファイルを ZipFile パラメータで送り直す構成です。",
+     "エフェメラルストレージは、実行中に /tmp へ大きな一時ファイルを書き出す処理で容量を確保したい場合に使います。",
+     "/tmp の容量はデプロイ時のアップロード上限とは別の設定です。「圧縮後の .zip ファイルが 72 MB」を直接アップロードする経路の 50 MB の制限は変わらず、エラーは続きます。",
+     "正解は .zip ファイルを S3 に置いて S3Bucket と S3Key で指定するため、直接アップロードの上限に掛からずに既存の関数を更新できます。"
+    ],
+    "1": [
+     "Service Quotas で直接アップロードの上限を引き上げてもらい、これまでどおり ZipFile パラメータで送る構成です。",
+     "Service Quotas は、同時実行数のように調整可能と示されたクォータを引き上げたい場合に使います。",
+     "デプロイパッケージのサイズは調整できない上限で、申請しても「ZipFile パラメータで直接アップロード」する経路の 50 MB は変わりません。",
+     "正解はアップロードの経路を S3 に切り替えるだけで、申請を待たずに解凍後 250 MB までの .zip ファイルを反映できます。"
+    ],
+    "3": [
+     "依存ライブラリをコンテナイメージに入れて ECR にプッシュし、既存の関数をイメージ型に切り替える構成です。",
+     "コンテナイメージは、解凍後 250 MB を超える依存関係を最大 10 GB のイメージで新しい関数として動かしたい場合に使います。",
+     "PackageType は関数の作成時に決まり後から変更できません。「パッケージタイプは変えずに、既存の関数をそのまま更新する」という要件にも反します。",
+     "正解は .zip のまま S3 経由でアップロードするため、関数を作り直さずに同じ関数のコードだけを更新できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S204": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Python 用レイヤーのディレクトリ構成と ImportModuleError",
+  "q": "ある保険会社の開発チームは、Python 3.12 の AWS Lambda 関数 6 つで使う社内の検証ライブラリ insurelib を Lambda レイヤーとして公開しました。レイヤーの .zip ファイルは、pip install -t で作った insurelib ディレクトリをアーカイブの最上位にそのまま置いた構成です。関数にレイヤーを追加して呼び出すと、import insurelib の行で Runtime.ImportModuleError が発生しました。関数のコードは変更せずにライブラリを読み込めるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "レイヤーの .zip ファイルを、ライブラリを python ディレクトリの下に置いた構成で作り直し、新しいバージョンとして公開して関数に付け替えます。",
+   "関数のハンドラーの先頭に sys.path へ /opt を追加する処理を書き足し、レイヤーの展開先の最上位からライブラリを読み込ませます。",
+   "レイヤーの CompatibleRuntimes に python3.12 を追加した新しいバージョンを公開し、関数のレイヤーをそのバージョンに付け替えます。",
+   "関数の環境変数 LAMBDA_TASK_ROOT にレイヤーの展開先の /opt を設定し、関数のコードと同じ場所としてライブラリを探させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) レイヤーのライブラリを import できるようにする、(2) 関数のコードは変更しない、の 2 つです。Lambda はレイヤーの内容を実行環境の /opt に展開し、Python ランタイムでは /opt/python と /opt/python/lib/python3.12/site-packages を検索パスに含めます。最上位に insurelib を置いた .zip ファイルは /opt/insurelib に展開されるため、検索パスから外れて ImportModuleError になります。ライブラリを python ディレクトリの下に置いて作り直し、新しいバージョンを関数に付け替えれば、コードを変えずに (1)(2) を満たします。sys.path に /opt を足す方法は読み込めますが、コードの変更が要り (2) に反します。CompatibleRuntimes は対応ランタイムを示す情報で、展開先は変わりません。LAMBDA_TASK_ROOT は予約済みの環境変数で、利用者は設定できません。仮に Node.js の関数なら、nodejs/node_modules の下に置く構成が同じ役割の正解になります。",
+  "why": {
+   "1": {
+    "why": "sys.path を書き足す方法は読み込めますが、関数のコードを変更するため要件に反します。",
+    "mark": [
+     "sys.path へ /opt を追加する処理を書き足し"
+    ]
+   },
+   "2": {
+    "why": "CompatibleRuntimes は対応ランタイムを示す情報で、レイヤーの展開先や検索パスは変わりません。",
+    "mark": [
+     "CompatibleRuntimes に python3.12 を追加した"
+    ]
+   },
+   "3": {
+    "why": "LAMBDA_TASK_ROOT は Lambda の予約済み環境変数で、関数の設定で値を指定できません。",
+    "mark": [
+     "環境変数 LAMBDA_TASK_ROOT にレイヤーの展開先の /opt を設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/packaging-layers.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/python-layers.html"
+  ],
+  "x": {
+   "axis": "レイヤーの中身が Python の検索パスに入る構成か",
+   "reqs": [
+    "import 成功",
+    "コード不変"
+   ],
+   "choices": [
+    {
+     "label": "python/ 配下で再公開",
+     "cells": [
+      "/opt/python へ",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "検証レイヤー"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "請求検証"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "契約検証"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ly",
+       "label": "v2 を公開",
+       "style": "solid"
+      },
+      {
+       "from": "ly",
+       "to": "fn1",
+       "label": "付け替え",
+       "style": "solid"
+      },
+      {
+       "from": "ly",
+       "to": "fn2",
+       "label": "付け替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly",
+       "tone": "ok",
+       "text": "検索パスに展開"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "sys.path を追記",
+     "cells": [
+      "読み込める",
+      "コードを改修"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "検証レイヤー"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "請求検証"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "契約検証"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn1",
+       "label": "コード修正",
+       "style": "dashed"
+      },
+      {
+       "from": "ly",
+       "to": "fn1",
+       "label": "/opt を参照",
+       "style": "solid"
+      },
+      {
+       "from": "ly",
+       "to": "fn2",
+       "label": "/opt を参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn1",
+       "tone": "ng",
+       "text": "コード変更が必要"
+      }
+     ],
+     "cross": [
+      "dev>fn1"
+     ]
+    },
+    {
+     "label": "対応ランタイム追加",
+     "cells": [
+      "展開先は同じ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "検証レイヤー"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "請求検証"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "契約検証"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ly",
+       "label": "情報だけ追加",
+       "style": "solid"
+      },
+      {
+       "from": "ly",
+       "to": "fn1",
+       "label": "検索パス外",
+       "style": "dashed"
+      },
+      {
+       "from": "ly",
+       "to": "fn2",
+       "label": "検索パス外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly",
+       "tone": "ng",
+       "text": "検索パス外のまま"
+      }
+     ],
+     "cross": [
+      "ly>fn1"
+     ]
+    },
+    {
+     "label": "予約変数を上書き",
+     "cells": [
+      "設定できない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "検証レイヤー"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "請求検証"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "契約検証"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn1",
+       "label": "予約変数を設定",
+       "style": "dashed"
+      },
+      {
+       "from": "ly",
+       "to": "fn1",
+       "label": "検索パス外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn1",
+       "tone": "ng",
+       "text": "予約済みで変更不可"
+      }
+     ],
+     "cross": [
+      "dev>fn1"
+     ]
+    }
+   ],
+   "review": [
+    "Python ランタイムは /opt のどのディレクトリを検索しますか?",
+    "最上位に置いたディレクトリは /opt のどこに展開されますか?",
+    "レイヤーのメタデータを変えると展開先は変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ハンドラーの先頭で sys.path に /opt を足し、レイヤーの最上位に置いたライブラリをコードから読み込ませる構成です。",
+     "検索パスの追加は、独自の場所に置いたモジュールをコードの側で明示的に読み込ませたい場合に使います。",
+     "読み込み自体はできますが、6 つの関数すべてのコードを書き換えることになり、「関数のコードは変更せずに」という要件に反します。",
+     "正解はレイヤーの .zip ファイルの構成だけを python ディレクトリの下に直すため、関数のコードに手を入れずに読み込めます。"
+    ],
+    "2": [
+     "レイヤーの CompatibleRuntimes に python3.12 を足した新しいバージョンを公開し、関数に付け替える構成です。",
+     "CompatibleRuntimes は、どのランタイムの関数で使える想定のレイヤーかをコンソールや一覧に示したい場合に使います。",
+     "メタデータを足しても .zip ファイルの中身は同じで /opt/insurelib に展開されるため、「import insurelib の行で Runtime.ImportModuleError」は解消しません。",
+     "正解は .zip ファイルの中の配置を python ディレクトリの下に変えるため、展開先が Python の検索パスに入ります。"
+    ],
+    "3": [
+     "予約済みの環境変数 LAMBDA_TASK_ROOT に /opt を入れ、関数のコードの置き場としてレイヤーを探させる構成です。",
+     "LAMBDA_TASK_ROOT は、関数のコードが置かれた場所を実行中のプログラムが読み取りたい場合に参照します。",
+     "LAMBDA_TASK_ROOT は Lambda が設定する予約済みの変数で、関数の環境変数として上書きできず、レイヤーの検索パスの問題を解決できません。",
+     "正解は予約済みの変数に触れず、レイヤーの .zip ファイルを Python が検索する /opt/python に展開される構成へ作り直します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S205": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "レイヤーの新バージョン公開と関数側の参照の付け替え",
+  "q": "ある旅行予約サービスの開発者は、通貨換算の共通コードを Lambda レイヤーにまとめ、4 つの AWS Lambda 関数でバージョン 4 を使っています。換算の不具合を直した .zip ファイルを PublishLayerVersion で公開したところ、バージョン 5 が作成されました。しかし 4 つの関数を呼び出すと、修正前の換算結果が返り続けています。関数のコード自体は変更せずに、修正を 4 つの関数に反映する必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "バージョン 4 のレイヤーを DeleteLayerVersion で削除し、関数がそのまま次のバージョン 5 の内容を読み込むようにします。",
+   "修正した .zip ファイルを PublishLayerVersion でバージョン 4 に上書きして公開し直し、関数の参照先はそのままにします。",
+   "関数ごとに PublishVersion で新しいバージョンを発行し、エイリアスをそのバージョンに向けてレイヤーを読み込み直させます。",
+   "UpdateFunctionConfiguration で 4 つの関数の Layers に、バージョン 5 のレイヤーのバージョン ARN を指定して更新します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 修正済みのレイヤーを 4 つの関数に反映する、(2) 関数のコードは変更しない、の 2 つです。レイヤーのバージョンは公開した時点で内容が固定され、関数の設定はレイヤーをバージョン付きの ARN で参照します。そのためバージョン 5 を公開しても、関数はバージョン 4 を読み込み続けます。UpdateFunctionConfiguration で Layers にバージョン 5 の ARN を指定すれば、コードに触れずに (1)(2) を満たします。Layers はリスト全体を置き換えるため、ほかのレイヤーも併せて指定します。バージョン 4 を削除しても、すでに参照している関数はその内容を使い続けます。公開済みのバージョンは上書きできません。関数のバージョンを発行しても、レイヤーの参照は $LATEST の設定のままバージョン 4 です。仮に関数をエイリアスで呼んでいるなら、付け替えの後に新しいバージョンを発行してエイリアスを向ける手順が加わります。",
+  "why": {
+   "0": {
+    "why": "レイヤーのバージョンを削除しても、すでに参照している関数はその内容を使い続けます。",
+    "mark": [
+     "DeleteLayerVersion で削除し"
+    ]
+   },
+   "1": {
+    "why": "レイヤーのバージョンは不変で、公開済みのバージョン 4 の内容を上書きできません。",
+    "mark": [
+     "バージョン 4 に上書きして公開し直し"
+    ]
+   },
+   "2": {
+    "why": "関数のバージョンを発行しても、設定に書かれたレイヤーの参照はバージョン 4 のままです。",
+    "mark": [
+     "PublishVersion で新しいバージョンを発行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/adding-layers.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/creating-deleting-layers.html"
+  ],
+  "x": {
+   "axis": "関数が参照するレイヤーのバージョンを変えているか",
+   "reqs": [
+    "修正の反映",
+    "コード不変"
+   ],
+   "choices": [
+    {
+     "label": "旧バージョン削除",
+     "cells": [
+      "参照は旧のまま",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly4",
+       "svc": "lambda",
+       "label": "換算 v4"
+      },
+      {
+       "id": "ly5",
+       "svc": "lambda",
+       "label": "換算 v5"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "精算関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly4",
+       "to": "fn1",
+       "label": "削除後も参照",
+       "style": "solid"
+      },
+      {
+       "from": "ly4",
+       "to": "fn2",
+       "label": "削除後も参照",
+       "style": "solid"
+      },
+      {
+       "from": "ly5",
+       "to": "fn1",
+       "label": "参照されない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly4",
+       "tone": "ng",
+       "text": "削除しても使い続ける"
+      }
+     ],
+     "cross": [
+      "ly5>fn1"
+     ]
+    },
+    {
+     "label": "v4 に上書き",
+     "cells": [
+      "上書きできない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly4",
+       "svc": "lambda",
+       "label": "換算 v4"
+      },
+      {
+       "id": "ly5",
+       "svc": "lambda",
+       "label": "換算 v5"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "精算関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly5",
+       "to": "ly4",
+       "label": "上書き",
+       "style": "dashed"
+      },
+      {
+       "from": "ly4",
+       "to": "fn1",
+       "label": "旧の内容",
+       "style": "solid"
+      },
+      {
+       "from": "ly4",
+       "to": "fn2",
+       "label": "旧の内容",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly4",
+       "tone": "ng",
+       "text": "公開済みは不変"
+      }
+     ],
+     "cross": [
+      "ly5>ly4"
+     ]
+    },
+    {
+     "label": "関数の版を発行",
+     "cells": [
+      "参照は旧のまま",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly4",
+       "svc": "lambda",
+       "label": "換算 v4"
+      },
+      {
+       "id": "ly5",
+       "svc": "lambda",
+       "label": "換算 v5"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "精算関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly4",
+       "to": "fn1",
+       "label": "版にも v4",
+       "style": "solid"
+      },
+      {
+       "from": "ly4",
+       "to": "fn2",
+       "label": "版にも v4",
+       "style": "solid"
+      },
+      {
+       "from": "ly5",
+       "to": "fn2",
+       "label": "参照されない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn1",
+       "tone": "ng",
+       "text": "設定は v4 を参照"
+      }
+     ],
+     "cross": [
+      "ly5>fn2"
+     ]
+    },
+    {
+     "label": "Layers を v5 へ",
+     "cells": [
+      "v5 を参照",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly4",
+       "svc": "lambda",
+       "label": "換算 v4"
+      },
+      {
+       "id": "ly5",
+       "svc": "lambda",
+       "label": "換算 v5"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "精算関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly5",
+       "to": "fn1",
+       "label": "ARN を更新",
+       "style": "solid"
+      },
+      {
+       "from": "ly5",
+       "to": "fn2",
+       "label": "ARN を更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly5",
+       "tone": "ok",
+       "text": "設定で参照を付け替え"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "関数はレイヤーをどの単位で参照していますか?",
+    "公開済みのレイヤーのバージョンは書き換えられますか?",
+    "関数のバージョンを発行するとレイヤーの参照はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "古いバージョン 4 のレイヤーを削除し、関数が自動で新しいバージョン 5 を使うことを期待する構成です。",
+     "DeleteLayerVersion は、新しい関数に追加させたくない古いバージョンを一覧から外したい場合に使います。",
+     "削除後も、すでにバージョン 4 を参照している関数はその内容を使い続けるため、「修正前の換算結果が返り続けて」いる状態は変わりません。",
+     "正解は関数の設定の Layers をバージョン 5 の ARN に書き換えるため、4 つの関数が修正後のコードを読み込みます。"
+    ],
+    "1": [
+     "修正した .zip ファイルをバージョン 4 として公開し直し、関数の参照先を変えずに中身だけ入れ替える構成です。",
+     "PublishLayerVersion は、レイヤーの新しい内容を次の番号のバージョンとして追加したい場合に使います。",
+     "公開するたびに新しい番号のバージョンが作られ、バージョン 4 の内容は上書きできないため、4 つの関数には修正が届きません。",
+     "正解は不変のバージョンを前提に、関数の Layers の参照をバージョン 5 に付け替えて修正を反映します。"
+    ],
+    "2": [
+     "関数ごとに新しいバージョンを発行し、エイリアスをそのバージョンに向けて呼び出させる構成です。",
+     "関数のバージョンの発行は、その時点のコードと設定を固定し、エイリアスで切り替えたい場合に使います。",
+     "発行されるバージョンは $LATEST の設定を写すだけで、レイヤーの参照はバージョン 4 のままです。「修正を 4 つの関数に反映する」ことになりません。",
+     "正解は先に関数の設定の Layers をバージョン 5 に更新するため、その後に呼び出す関数が修正後のレイヤーを読み込みます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S206": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "コンテナイメージの関数へ移すときのレイヤーの扱い",
+  "q": "ある医療画像の解析サービスは、AWS Lambda 関数を .zip ファイルアーカイブで運用し、画像処理ライブラリを 2 つの Lambda レイヤーから読み込んでいます。依存関係を Docker でまとめて管理するため、同じ処理をコンテナイメージの新しい関数として作り直すことになりました。開発者は、新しい関数の設定でも既存の 2 つのレイヤーを指定するつもりです。レイヤーのライブラリを、新しい関数でも同じ /opt のパスから読み込めるようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "CreateFunction で PackageType を Image とし、Layers に既存の 2 つのレイヤーのバージョン ARN を指定して関数を作成します。",
+   "Dockerfile でレイヤーの内容をイメージの /opt ディレクトリにコピーしてビルドし、Amazon ECR にプッシュしたイメージで関数を作成します。",
+   "イメージには関数のコードだけを入れ、初期化の処理で GetLayerVersion が返す URL からレイヤーを取得して /tmp に展開します。",
+   "2 つのレイヤーを 1 つにまとめた新しいレイヤーを公開し、コンテナイメージの関数の ImageConfig でそのレイヤーを指定します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) コンテナイメージの新しい関数でライブラリを使う、(2) これまでと同じ /opt のパスから読み込む、の 2 つです。コンテナイメージとして定義した関数はレイヤーに対応しておらず、関数の設定でレイヤーを追加できません。依存関係はイメージのビルド時に含めるのが前提で、Dockerfile でレイヤーの内容をイメージの /opt にコピーすれば、従来と同じパスでライブラリを読み込めて (1)(2) を満たします。PackageType が Image の関数に Layers を指定する方法と、ImageConfig でレイヤーを指定する方法は、どちらもイメージの関数では使えません。ImageConfig が上書きできるのは EntryPoint、Command、WorkingDirectory です。初期化のたびにレイヤーを取得して /tmp に展開する方法は自作の処理が増え、読み込み先も /opt ではなくなります。仮に .zip ファイルアーカイブのまま運用を続けるなら、関数の設定で 2 つのレイヤーを指定する方式が正解になります。",
+  "why": {
+   "0": {
+    "why": "コンテナイメージとして定義した関数はレイヤーに対応しておらず、Layers を指定できません。",
+    "mark": [
+     "Layers に既存の 2 つのレイヤーのバージョン ARN を指定して"
+    ]
+   },
+   "2": {
+    "why": "取得と展開を自作することになり、読み込み先も /opt ではなく /tmp になります。",
+    "mark": [
+     "初期化の処理で GetLayerVersion が返す URL からレイヤーを取得して /tmp に展開します"
+    ]
+   },
+   "3": {
+    "why": "ImageConfig で上書きできるのは EntryPoint・Command・WorkingDirectory で、レイヤーは指定できません。",
+    "mark": [
+     "ImageConfig でそのレイヤーを指定します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/images-create.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/chapter-layers.html"
+  ],
+  "x": {
+   "axis": "イメージの関数でレイヤーの中身をどこに含めるか",
+   "reqs": [
+    "イメージで実行",
+    "/opt から読込",
+    "自作処理なし"
+   ],
+   "choices": [
+    {
+     "label": "Layers を指定",
+     "cells": [
+      "作成できない",
+      "指定できない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly1",
+       "svc": "lambda",
+       "label": "画像処理 L1"
+      },
+      {
+       "id": "ly2",
+       "svc": "lambda",
+       "label": "画像処理 L2"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "解析イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "解析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "ly1",
+       "to": "fn",
+       "label": "Layers 指定",
+       "style": "dashed"
+      },
+      {
+       "from": "ly2",
+       "to": "fn",
+       "label": "Layers 指定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "イメージは非対応"
+      }
+     ],
+     "cross": [
+      "ly1>fn",
+      "ly2>fn"
+     ]
+    },
+    {
+     "label": "/opt へコピー",
+     "cells": [
+      "イメージで実行",
+      "/opt に同梱",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly1",
+       "svc": "lambda",
+       "label": "画像処理 L1"
+      },
+      {
+       "id": "ly2",
+       "svc": "lambda",
+       "label": "画像処理 L2"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "解析イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "解析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ly1",
+       "to": "ecr",
+       "label": "/opt へ複製",
+       "style": "solid"
+      },
+      {
+       "from": "ly2",
+       "to": "ecr",
+       "label": "/opt へ複製",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "イメージ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "ビルド時に同梱"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "/tmp に自前展開",
+     "cells": [
+      "イメージで実行",
+      "/tmp から読込",
+      "取得処理を自作"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ly1",
+       "svc": "lambda",
+       "label": "画像処理 L1"
+      },
+      {
+       "id": "ly2",
+       "svc": "lambda",
+       "label": "画像処理 L2"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "解析イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "解析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "コードのみ",
+       "style": "solid"
+      },
+      {
+       "from": "ly1",
+       "to": "fn",
+       "label": "初期化で取得",
+       "style": "solid"
+      },
+      {
+       "from": "ly2",
+       "to": "fn",
+       "label": "初期化で取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "/tmp へ自前で展開"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ImageConfig で指定",
+     "cells": [
+      "イメージで実行",
+      "指定項目がない",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ly1",
+       "svc": "lambda",
+       "label": "統合レイヤー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "解析イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "解析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "ly1",
+       "to": "fn",
+       "label": "設定で指定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "レイヤー項目はない"
+      }
+     ],
+     "cross": [
+      "ly1>fn"
+     ]
+    }
+   ],
+   "review": [
+    "コンテナイメージの関数はレイヤーに対応していますか?",
+    "依存関係はいつの時点でイメージに含めるのが前提ですか?",
+    "ImageConfig で上書きできる項目は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "PackageType を Image にした関数を作る際に、既存の 2 つのレイヤーを Layers に並べて指定する構成です。",
+     "Layers の指定は、.zip ファイルアーカイブの関数で共通ライブラリを関数のコードから切り離して共有したい場合に使います。",
+     "コンテナイメージとして定義した関数はレイヤーに対応していないため、「新しい関数の設定でも既存の 2 つのレイヤーを指定する」ことはできません。",
+     "正解はレイヤーの内容をビルド時にイメージの /opt へコピーするため、レイヤーに頼らずに同じパスで読み込めます。"
+    ],
+    "2": [
+     "イメージには関数のコードだけを入れ、起動時にレイヤーの取得用の URL からダウンロードして /tmp に展開する構成です。",
+     "GetLayerVersion の取得用 URL は、レイヤーの中身を手元に取り出して確認したい場合などに使います。",
+     "取得と展開の処理を自作することになり、読み込み先も /tmp に変わるため「同じ /opt のパスから読み込めるようにする」要件を満たしません。",
+     "正解はビルド時にイメージの /opt へ含めるため、起動時の取得処理もパスの変更も要りません。"
+    ],
+    "3": [
+     "2 つのレイヤーを 1 つにまとめて公開し直し、イメージの関数の ImageConfig で参照させる構成です。",
+     "ImageConfig は、イメージの関数で EntryPoint・Command・WorkingDirectory をイメージの値から上書きしたい場合に使います。",
+     "ImageConfig にレイヤーを指定する項目はなく、まとめたレイヤーも「コンテナイメージの新しい関数」には読み込まれません。",
+     "正解はレイヤーの内容を Dockerfile でイメージの /opt にコピーし、イメージそのものにライブラリを含めます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S207": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "sam build が依存関係を読み込む requirements.txt の置き場所",
+  "q": "ある不動産仲介会社は、AWS SAM で 3 つの Python の AWS Lambda 関数を管理しています。テンプレートでは関数ごとに CodeUri を functions/search/ のようなディレクトリに設定し、requirements.txt はリポジトリの最上位に 1 つだけ置いています。sam build と sam deploy は成功しますが、検索関数を呼び出すと requests モジュールが見つからないエラーになります。ビルドは sam build のままで、依存ライブラリをデプロイパッケージに含める必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "sam build に --cached オプションを付けて実行し、前回のビルド結果から依存ライブラリを再利用してパッケージに含めます。",
+   "sam deploy の前に sam package を実行し、リポジトリの最上位にある requirements.txt を Amazon S3 にアップロードさせます。",
+   "requirements.txt を関数ごとの CodeUri のディレクトリに置き、sam build が関数ごとに依存ライブラリをインストールするようにします。",
+   "テンプレートの Globals の Function に環境変数 PIP_REQUIREMENTS を追加し、最上位の requirements.txt の場所を指定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) requests などの依存ライブラリをデプロイパッケージに含める、(2) ビルドは sam build のまま行う、の 2 つです。sam build は関数ごとに CodeUri のディレクトリを見て、Python の場合はそこにある requirements.txt に従って依存ライブラリをインストールし、.aws-sam/build に関数ごとの成果物を作ります。最上位の requirements.txt は CodeUri の外にあるため読み込まれず、コードだけのパッケージがデプロイされていました。関数ごとの CodeUri に requirements.txt を置けば (1)(2) を満たします。--cached は変更のない関数のビルドを省く指定で、元から入っていない依存関係は増えません。sam package は成果物を S3 にアップロードしてテンプレートの参照を書き換えるだけで、依存関係を解決しません。環境変数は実行時に関数へ渡る値で、ビルドの動きは変わりません。仮にネイティブ拡張を含むライブラリなら、sam build --use-container で Lambda と同等の環境でビルドする指定が加わります。",
+  "why": {
+   "0": {
+    "why": "--cached は変更のない関数のビルドを省く指定で、読み込まれていない依存関係は増えません。",
+    "mark": [
+     "--cached オプションを付けて実行し"
+    ]
+   },
+   "1": {
+    "why": "sam package は成果物を S3 に送るだけで、依存ライブラリのインストールは行いません。",
+    "mark": [
+     "sam package を実行し"
+    ]
+   },
+   "3": {
+    "why": "環境変数は実行時に関数へ渡る値で、sam build が読み込む requirements.txt は変わりません。",
+    "mark": [
+     "環境変数 PIP_REQUIREMENTS を追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-build.html",
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/building-lambda-functions.html"
+  ],
+  "x": {
+   "axis": "sam build が関数ごとに見る依存関係の定義はどこか",
+   "reqs": [
+    "依存を同梱",
+    "sam build"
+   ],
+   "choices": [
+    {
+     "label": "--cached で再利用",
+     "cells": [
+      "元から入らない",
+      "sam build"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "sam",
+       "label": "最上位の定義",
+       "style": "dashed"
+      },
+      {
+       "from": "sam",
+       "to": "fn",
+       "label": "コードのみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sam",
+       "tone": "ng",
+       "text": "省略するだけ"
+      }
+     ],
+     "cross": [
+      "repo>sam"
+     ]
+    },
+    {
+     "label": "sam package を追加",
+     "cells": [
+      "解決しない",
+      "sam build"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sam",
+       "to": "s3",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "コードのみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "送るだけで未解決"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CodeUri に配置",
+     "cells": [
+      "関数ごとに導入",
+      "sam build"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "sam",
+       "label": "CodeUri 内",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "fn",
+       "label": "依存を同梱",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sam",
+       "tone": "ok",
+       "text": "関数ごとに pip 導入"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "環境変数で指定",
+     "cells": [
+      "ビルドは不変",
+      "sam build"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "sam",
+       "label": "最上位の定義",
+       "style": "dashed"
+      },
+      {
+       "from": "sam",
+       "to": "fn",
+       "label": "コードのみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "実行時の値でしかない"
+      }
+     ],
+     "cross": [
+      "repo>sam"
+     ]
+    }
+   ],
+   "review": [
+    "sam build はどのディレクトリの requirements.txt を読みますか?",
+    "sam package と sam build の役割はどう違いますか?",
+    "環境変数はビルドと実行のどちらで使われますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "sam build に --cached を付け、前回のビルド結果を再利用して依存ライブラリを含めようとする構成です。",
+     "--cached は、ソースや依存関係が変わっていない関数のビルドを省いてビルド時間を短くしたい場合に使います。",
+     "前回のビルドにも requests は入っていないため、再利用しても「依存ライブラリをデプロイパッケージに含める」ことにはなりません。",
+     "正解は requirements.txt を CodeUri のディレクトリに置くため、sam build が関数ごとに依存ライブラリをインストールします。"
+    ],
+    "1": [
+     "sam deploy の前に sam package を挟み、最上位の requirements.txt を S3 に送る構成です。",
+     "sam package は、ローカルの成果物を S3 にアップロードし、テンプレートの参照先をその場所に書き換えたい場合に使います。",
+     "sam package は依存関係を解決せず、requirements.txt を送っても関数のパッケージに requests は入らないため、検索関数のエラーは続きます。",
+     "正解は sam build が読み込める CodeUri の中に requirements.txt を置き、ビルドの段階でライブラリを同梱します。"
+    ],
+    "3": [
+     "Globals の関数の環境変数で requirements.txt の場所を渡し、インストール先を指示しようとする構成です。",
+     "Globals の Environment は、全関数に共通の設定値を実行時の環境変数として渡したい場合に使います。",
+     "環境変数は実行時に関数が読む値で、sam build の依存関係の解決には使われず、「ビルドは sam build のまま」で依存ライブラリは入りません。",
+     "正解はビルドの入力である CodeUri のディレクトリに requirements.txt を置き、sam build にインストールさせます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S208": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "SAM のレイヤーを sam build でビルドする BuildMethod",
+  "q": "ある教育サービスの開発チームは、AWS SAM テンプレートで AWS::Serverless::LayerVersion を定義し、ContentUri に layers/common/ を指定しています。このディレクトリには requirements.txt だけを置き、依存ライブラリはレイヤーに入る想定でした。sam build と sam deploy の後にレイヤーを確認すると、requirements.txt だけが入っていてライブラリはありませんでした。ライブラリはリポジトリに含めず、sam build でレイヤーの依存関係を解決する必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "LayerVersion リソースの Metadata の BuildMethod に python3.12 を指定し、sam build でレイヤーの依存ライブラリをインストールさせます。",
+   "LayerVersion リソースの CompatibleRuntimes に python3.12 を指定し、sam build に対応ランタイムに合う依存ライブラリを取得させます。",
+   "開発者の PC で pip install -t を実行して layers/common/python にライブラリを入れ、そのディレクトリをリポジトリにコミットします。",
+   "LayerVersion リソースの RetentionPolicy を Retain に設定し、以前に手作業で作ったライブラリ入りのバージョンを残して使い続けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) レイヤーに依存ライブラリを入れる、(2) ライブラリをリポジトリに含めず sam build で解決する、の 2 つです。AWS::Serverless::LayerVersion は、Metadata に BuildMethod がないと sam build で依存関係が解決されず、ContentUri の内容がそのままレイヤーになります。Metadata の BuildMethod に python3.12 のようなランタイムを指定すると、sam build が requirements.txt に従ってライブラリをインストールし、レイヤーに必要な python ディレクトリの構成で成果物を作るため (1)(2) を満たします。CompatibleRuntimes は対応ランタイムを示す情報で、ビルドの動きは変わりません。PC で pip install した結果をコミットする方法はレイヤーにライブラリが入りますが、リポジトリに含めない条件に反します。RetentionPolicy は古いバージョンを削除するかどうかの設定です。仮に独自の手順でビルドしたいなら、BuildMethod に makefile を指定して Makefile で組み立てる方式が正解になります。",
+  "why": {
+   "1": {
+    "why": "CompatibleRuntimes は対応ランタイムを示す情報で、sam build にレイヤーの依存関係を解決させません。",
+    "mark": [
+     "CompatibleRuntimes に python3.12 を指定し"
+    ]
+   },
+   "2": {
+    "why": "ライブラリは入りますが、リポジトリに含めない条件に反します。",
+    "mark": [
+     "そのディレクトリをリポジトリにコミットします"
+    ]
+   },
+   "3": {
+    "why": "RetentionPolicy は古いバージョンを残すかの設定で、依存関係を解決しません。",
+    "mark": [
+     "RetentionPolicy を Retain に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/building-layers.html",
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-resource-layerversion.html"
+  ],
+  "x": {
+   "axis": "sam build にレイヤーの依存関係を解決させる指定はどれか",
+   "reqs": [
+    "依存を同梱",
+    "リポジトリ外",
+    "sam build"
+   ],
+   "choices": [
+    {
+     "label": "BuildMethod 指定",
+     "cells": [
+      "ビルドで導入",
+      "含めない",
+      "sam build"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "共通レイヤー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "sam",
+       "label": "依存の定義",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "ly",
+       "label": "依存を導入",
+       "style": "solid"
+      },
+      {
+       "from": "ly",
+       "to": "fn",
+       "label": "読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sam",
+       "tone": "ok",
+       "text": "BuildMethod で構築"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "対応ランタイム",
+     "cells": [
+      "導入されない",
+      "含めない",
+      "sam build"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "共通レイヤー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "sam",
+       "label": "依存の定義",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "ly",
+       "label": "そのまま複製",
+       "style": "dashed"
+      },
+      {
+       "from": "ly",
+       "to": "fn",
+       "label": "読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly",
+       "tone": "ng",
+       "text": "情報だけで未構築"
+      }
+     ],
+     "cross": [
+      "sam>ly"
+     ]
+    },
+    {
+     "label": "PC で導入しコミット",
+     "cells": [
+      "同梱される",
+      "含めてしまう",
+      "PC で手作業"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者 PC"
+      },
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "共通レイヤー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "repo",
+       "label": "ライブラリ",
+       "style": "solid"
+      },
+      {
+       "from": "repo",
+       "to": "ly",
+       "label": "そのまま複製",
+       "style": "solid"
+      },
+      {
+       "from": "ly",
+       "to": "fn",
+       "label": "読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "repo",
+       "tone": "ng",
+       "text": "ライブラリを含む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Retain で残す",
+     "cells": [
+      "導入されない",
+      "含めない",
+      "手作業の版"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "user",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam build"
+      },
+      {
+       "id": "ly",
+       "svc": "lambda",
+       "label": "共通レイヤー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sam",
+       "to": "ly",
+       "label": "そのまま複製",
+       "style": "dashed"
+      },
+      {
+       "from": "ly",
+       "to": "fn",
+       "label": "旧版を参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ly",
+       "tone": "ng",
+       "text": "削除の扱いだけ"
+      }
+     ],
+     "cross": [
+      "sam>ly"
+     ]
+    }
+   ],
+   "review": [
+    "BuildMethod がないと sam build はレイヤーをどう扱いますか?",
+    "CompatibleRuntimes はビルドに影響しますか?",
+    "ライブラリをリポジトリに含めない条件はどの選択肢で崩れますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "LayerVersion の CompatibleRuntimes に python3.12 を書き、ランタイムに合わせた依存関係の取得を期待する構成です。",
+     "CompatibleRuntimes は、そのレイヤーがどのランタイムの関数向けかを示し、追加時の候補に出したい場合に使います。",
+     "対応ランタイムの情報を足しても sam build はレイヤーをビルドせず、「requirements.txt だけが入っていて」いる状態は変わりません。",
+     "正解は Metadata の BuildMethod でビルド方法を指定するため、sam build がレイヤーの依存ライブラリをインストールします。"
+    ],
+    "2": [
+     "開発者の PC でライブラリをインストールし、レイヤー用のディレクトリごとリポジトリにコミットする構成です。",
+     "事前にそろえたファイルをそのまま配る方法は、ビルドの仕組みを使えない単純なレイヤーを手早く作りたい場合に使います。",
+     "レイヤーにライブラリは入りますが、「ライブラリはリポジトリに含めず」という条件に反し、PC の環境によって中身も変わります。",
+     "正解は BuildMethod を指定して sam build に依存関係を解決させるため、リポジトリには requirements.txt だけを置けます。"
+    ],
+    "3": [
+     "RetentionPolicy を Retain にして、以前に手作業で作ったライブラリ入りのレイヤーのバージョンを残す構成です。",
+     "RetentionPolicy は、スタックの更新や削除の後も古いレイヤーのバージョンを残したい場合に使います。",
+     "古いバージョンの扱いを変えるだけで、今回の sam build ではライブラリが入らず「sam build でレイヤーの依存関係を解決する」ことになりません。",
+     "正解は BuildMethod の指定で、ビルドのたびに requirements.txt から依存ライブラリをレイヤーに入れます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S209": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "arm64 の Lambda 関数とイメージのアーキテクチャの一致",
+  "q": "ある気象データ会社は、コストを下げるために AWS Lambda 関数を arm64 アーキテクチャのコンテナイメージで作成しました。イメージは x86_64 の CI ランナーで docker build を実行してビルドし、Amazon ECR にプッシュしています。関数を呼び出すと、初期化の段階で exec format error を含む Runtime.InvalidEntrypoint のエラーが発生します。関数は arm64 のまま動かす必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "x86_64 と arm64 を 1 つにまとめたマルチアーキテクチャのイメージインデックスを作り、Lambda に実行環境に合うイメージを選ばせます。",
+   "関数の Architectures を x86_64 に変更し、現在の CI ランナーでビルドしたイメージをそのまま使って関数のコードを更新します。",
+   "関数のメモリを 3,008 MB に増やしてエフェメラルストレージも拡張し、同じイメージのまま初期化に使える資源を増やします。",
+   "docker build に --platform linux/arm64 を指定して arm64 用のベースイメージからビルドし直し、関数を更新します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 初期化のエラーを解消する、(2) 関数は arm64 のまま動かす、の 2 つです。exec format error は、イメージの中の実行ファイルが関数のアーキテクチャと合わないときに起きます。x86_64 のランナーで指定なしにビルドすると x86_64 用のイメージになるため、arm64 の関数では起動できません。docker build に --platform linux/arm64 を指定して arm64 用のベースイメージからビルドすれば、関数のアーキテクチャとイメージが一致して (1)(2) を満たします。Lambda はマルチアーキテクチャのイメージを使う関数に対応しておらず、関数に使うイメージは 1 つのアーキテクチャだけを対象にする必要があります。Architectures を x86_64 に戻すと動きますが、arm64 のまま動かす条件に反します。メモリやストレージを増やしても実行ファイルの形式は変わりません。仮に .zip ファイルアーカイブの関数でネイティブ拡張を含むなら、sam build --use-container で arm64 向けにビルドする方式が同じ役割の正解になります。",
+  "why": {
+   "0": {
+    "why": "Lambda はマルチアーキテクチャのイメージを使う関数に対応せず、関数のイメージは 1 つのアーキテクチャに絞る必要があります。",
+    "mark": [
+     "マルチアーキテクチャのイメージインデックスを作り"
+    ]
+   },
+   "1": {
+    "why": "x86_64 に戻すと動きますが、関数を arm64 のまま動かす条件に反します。",
+    "mark": [
+     "Architectures を x86_64 に変更し"
+    ]
+   },
+   "2": {
+    "why": "資源を増やしてもイメージの実行ファイルの形式は x86_64 のままで、エラーは解消しません。",
+    "mark": [
+     "メモリを 3,008 MB に増やして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/images-create.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/foundation-arch.html"
+  ],
+  "x": {
+   "axis": "イメージのアーキテクチャが関数の設定と一致しているか",
+   "reqs": [
+    "起動できる",
+    "arm64 維持"
+   ],
+   "choices": [
+    {
+     "label": "マルチアーキ化",
+     "cells": [
+      "関数で使えない",
+      "arm64 のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "x86 ランナー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "予報イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予報関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "2 種を束ねる",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "イメージ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "複数アーキは非対応"
+      }
+     ],
+     "cross": [
+      "ecr>fn"
+     ]
+    },
+    {
+     "label": "x86_64 に戻す",
+     "cells": [
+      "起動できる",
+      "x86_64 に変更"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "x86 ランナー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "予報イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予報関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "x86 で構築",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "x86_64 で実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "arm64 の条件に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メモリを増強",
+     "cells": [
+      "形式は不一致",
+      "arm64 のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "x86 ランナー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "予報イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予報関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "x86 で構築",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "arm64 で起動",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "資源では直らない"
+      }
+     ],
+     "cross": [
+      "ecr>fn"
+     ]
+    },
+    {
+     "label": "arm64 で構築",
+     "cells": [
+      "形式が一致",
+      "arm64 のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "x86 ランナー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "予報イメージ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予報関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "arm64 で構築",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "arm64 で起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ci",
+       "tone": "ok",
+       "text": "--platform を指定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "exec format error は何と何が合わないときに起きますか?",
+    "指定なしのビルドはどのアーキテクチャのイメージになりますか?",
+    "Lambda の関数は複数アーキテクチャのイメージを扱えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "x86_64 と arm64 のイメージを 1 つのインデックスに束ね、実行時に合うほうを選ばせる構成です。",
+     "マルチアーキテクチャのイメージは、同じタグで異なる CPU の ECS や EKS のノードに配りたい場合に使います。",
+     "Lambda はマルチアーキテクチャのイメージを使う関数に対応しておらず、関数のイメージは 1 つのアーキテクチャに絞る必要があるため、「arm64 のまま動かす」関数を起動できません。",
+     "正解は --platform linux/arm64 で arm64 だけを対象にビルドするため、関数の設定とイメージが一致します。"
+    ],
+    "1": [
+     "関数の Architectures を x86_64 に戻し、x86_64 のランナーで作ったイメージをそのまま使う構成です。",
+     "x86_64 の関数は、x86_64 向けにしか提供されていない依存関係を使う処理を動かしたい場合に選びます。",
+     "アーキテクチャがそろうので起動はできますが、「関数は arm64 のまま動かす」という条件に反し、コストを下げる目的も果たせません。",
+     "正解はビルドの側を arm64 に合わせるため、関数の設定を変えずに起動できます。"
+    ],
+    "2": [
+     "関数のメモリとエフェメラルストレージを増やし、同じイメージのまま初期化に余裕を持たせる構成です。",
+     "メモリの増強は、CPU やメモリが足りずに初期化や処理が遅い、またはメモリ不足で落ちる場合に使います。",
+     "「exec format error」は実行ファイルのアーキテクチャの不一致が原因で、資源を増やしても x86_64 用のイメージは arm64 で起動できません。",
+     "正解はイメージを arm64 向けにビルドし直し、原因であるアーキテクチャの不一致そのものを取り除きます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S210": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "1 つのイメージから複数の関数を作る ImageConfig の Command",
+  "q": "ある小売企業は、在庫取り込み・価格更新・発注作成の 3 つの処理を 1 つの Python プロジェクトにまとめ、1 つのコンテナイメージとして Amazon ECR にプッシュしています。Dockerfile の CMD には在庫取り込みのハンドラーだけが指定されています。開発者は、この同じイメージから 3 つの AWS Lambda 関数を作り、関数ごとに別のハンドラーを呼び出したいと考えています。イメージは 1 つのまま使い回す必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "3 つの関数の Handler プロパティに関数ごとのハンドラー名を指定し、イメージの CMD より優先して呼び出させます。",
+   "3 つの関数の ImageConfig の Command に関数ごとのハンドラー名を指定し、イメージの CMD の値を上書きします。",
+   "ハンドラーごとに Dockerfile を分けて CMD を書き換えた 3 つのイメージをビルドし、それぞれの URI で関数を作成します。",
+   "3 つの関数の環境変数 _HANDLER に関数ごとのハンドラー名を設定し、ランタイムに呼び出し先を切り替えさせます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 関数ごとに別のハンドラーを呼び出す、(2) イメージは 1 つのまま使い回す、の 2 つです。コンテナイメージの関数では、Lambda の ImageConfig でイメージの EntryPoint、Command、WorkingDirectory を関数ごとに上書きできます。Lambda のベースイメージでは CMD に呼び出すハンドラーを書くため、関数ごとに ImageConfig の Command へハンドラー名を指定すれば、同じイメージから 3 つの処理を呼び分けられて (1)(2) を満たします。Handler プロパティは .zip ファイルアーカイブの関数の設定で、イメージの関数では使われません。Dockerfile を分ける方法は動きますが、イメージが 3 つに増えて (2) に反します。_HANDLER はランタイムが設定する予約済みの環境変数で、利用者は値を指定できません。仮に .zip ファイルアーカイブで 3 つの関数を作るなら、同じパッケージを使い関数ごとに Handler を変える方式が正解になります。",
+  "why": {
+   "0": {
+    "why": "Handler は .zip ファイルアーカイブの関数の設定で、イメージの関数では使われません。",
+    "mark": [
+     "Handler プロパティに関数ごとのハンドラー名を指定し"
+    ]
+   },
+   "2": {
+    "why": "呼び分けはできますが、イメージが 3 つに増えて 1 つのまま使い回す条件に反します。",
+    "mark": [
+     "CMD を書き換えた 3 つのイメージをビルドし"
+    ]
+   },
+   "3": {
+    "why": "_HANDLER は Lambda の予約済み環境変数で、関数の設定で値を指定できません。",
+    "mark": [
+     "環境変数 _HANDLER に関数ごとのハンドラー名を設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/images-parms.html",
+   "https://docs.aws.amazon.com/lambda/latest/api/API_ImageConfig.html"
+  ],
+  "x": {
+   "axis": "同じイメージで関数ごとに呼び先を変える設定はどれか",
+   "reqs": [
+    "呼び分け",
+    "イメージ 1 つ"
+   ],
+   "choices": [
+    {
+     "label": "Handler を指定",
+     "cells": [
+      "イメージでは無視",
+      "1 つのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "小売イメージ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "在庫取込"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "価格更新"
+      },
+      {
+       "id": "fn3",
+       "svc": "lambda",
+       "label": "発注作成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "CMD のまま",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn2",
+       "label": "Handler 指定",
+       "style": "dashed"
+      },
+      {
+       "from": "ecr",
+       "to": "fn3",
+       "label": "Handler 指定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "イメージ型では不使用"
+      }
+     ],
+     "cross": [
+      "ecr>fn2"
+     ]
+    },
+    {
+     "label": "Command を上書き",
+     "cells": [
+      "関数ごとに指定",
+      "1 つのまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "小売イメージ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "在庫取込"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "価格更新"
+      },
+      {
+       "id": "fn3",
+       "svc": "lambda",
+       "label": "発注作成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "Command A",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn2",
+       "label": "Command B",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn3",
+       "label": "Command C",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "CMD を関数側で上書き"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "イメージを 3 つ",
+     "cells": [
+      "呼び分けできる",
+      "3 つに増える"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "在庫イメージ"
+      },
+      {
+       "id": "ecr2",
+       "svc": "ecr",
+       "label": "価格イメージ"
+      },
+      {
+       "id": "ecr3",
+       "svc": "ecr",
+       "label": "発注イメージ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "在庫取込"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "価格更新"
+      },
+      {
+       "id": "fn3",
+       "svc": "lambda",
+       "label": "発注作成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "URI A",
+       "style": "solid"
+      },
+      {
+       "from": "ecr2",
+       "to": "fn2",
+       "label": "URI B",
+       "style": "solid"
+      },
+      {
+       "from": "ecr3",
+       "to": "fn3",
+       "label": "URI C",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr2",
+       "tone": "ng",
+       "text": "イメージが増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "_HANDLER を設定",
+     "cells": [
+      "設定できない",
+      "1 つのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "小売イメージ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "在庫取込"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "価格更新"
+      },
+      {
+       "id": "fn3",
+       "svc": "lambda",
+       "label": "発注作成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "CMD のまま",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn2",
+       "label": "予約変数",
+       "style": "dashed"
+      },
+      {
+       "from": "ecr",
+       "to": "fn3",
+       "label": "予約変数",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "予約済みで指定不可"
+      }
+     ],
+     "cross": [
+      "ecr>fn2"
+     ]
+    }
+   ],
+   "review": [
+    "イメージの関数で Handler プロパティは使われますか?",
+    "ImageConfig で上書きできる項目は何ですか?",
+    "予約済みの環境変数を関数の設定で変えられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "3 つの関数の Handler プロパティにハンドラー名を書き、イメージの CMD より優先させようとする構成です。",
+     "Handler は、.zip ファイルアーカイブの関数で呼び出すファイルと関数の名前を指定したい場合に使います。",
+     "コンテナイメージの関数では Handler の値は使われず、イメージの CMD のまま在庫取り込みが呼ばれるため、「関数ごとに別のハンドラーを呼び出し」ません。",
+     "正解は ImageConfig の Command で CMD を関数ごとに上書きするため、イメージの関数でも呼び先を変えられます。"
+    ],
+    "2": [
+     "ハンドラーごとに Dockerfile を用意し、CMD だけが違う 3 つのイメージを別々にビルドする構成です。",
+     "イメージを分ける方法は、処理ごとに依存関係やベースイメージが大きく異なる場合に使います。",
+     "呼び分けはできますが、ビルドとプッシュが 3 倍になり「イメージは 1 つのまま使い回す」という条件に反します。",
+     "正解は 1 つのイメージを 3 つの関数で共有し、関数の設定の ImageConfig の Command だけで呼び先を変えます。"
+    ],
+    "3": [
+     "3 つの関数の環境変数 _HANDLER にハンドラー名を入れ、ランタイムの呼び出し先を切り替えようとする構成です。",
+     "_HANDLER は、ランタイムが設定したハンドラーの値を実行中のプログラムが読み取りたい場合に参照します。",
+     "_HANDLER は Lambda の予約済みの環境変数で、関数の設定で値を指定できないため、ハンドラーの呼び分けに使えません。",
+     "正解は関数の ImageConfig の Command を使うため、予約済みの変数に触れずに呼び先を指定できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S211": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "別リージョンの Lambda 関数へのイメージの配置",
+  "q": "ある動画配信企業は、字幕を変換する AWS Lambda 関数をコンテナイメージで作成し、イメージを us-east-1 の Amazon ECR プライベートリポジトリに置いています。日本の利用者向けに同じイメージで ap-northeast-1 にも関数を作ろうとしたところ、イメージの URI を使えないというエラーで作成できませんでした。今後も us-east-1 のリポジトリにだけプッシュし、ap-northeast-1 にも自動で同じイメージが届くようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "ap-northeast-1 の関数の作成時に us-east-1 のリポジトリのイメージ URI をダイジェスト付きで指定し、リージョンをまたいで取得させます。",
+   "us-east-1 のリポジトリのリポジトリポリシーで lambda.amazonaws.com に ecr:BatchGetImage を許可し、別リージョンからの取得を認めます。",
+   "ECR のレプリケーション設定で ap-northeast-1 を送信先に指定し、複製先のリポジトリのイメージ URI で関数を作成します。",
+   "イメージを docker save で tar ファイルにして ap-northeast-1 の Amazon S3 バケットに置き、関数のコードとして S3Key で指定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) ap-northeast-1 で同じイメージの関数を作る、(2) プッシュは us-east-1 だけにして自動で届ける、の 2 つです。Lambda の関数に使うイメージは、関数と同じリージョンの Amazon ECR リポジトリにある必要があり、別のアカウントのリポジトリは使えても別のリージョンのリポジトリは指定できません。ECR のレジストリのレプリケーション設定で ap-northeast-1 を送信先にすると、設定後に us-east-1 へプッシュしたイメージが自動で複製されるため、複製先の URI で関数を作れば (1)(2) を満たします。ダイジェストを付けてもリージョンの制約は変わりません。リポジトリポリシーは取得を許可する主体を決めるもので、リージョンをまたぐ参照はできるようになりません。イメージの tar ファイルは関数のコードとして扱えません。仮に別のアカウントの関数から同じリージョンのイメージを使うなら、リポジトリポリシーで取得を許可する方式が正解になります。",
+  "why": {
+   "0": {
+    "why": "関数のイメージは同じリージョンの ECR にある必要があり、ダイジェストを付けても別リージョンの URI は使えません。",
+    "mark": [
+     "us-east-1 のリポジトリのイメージ URI をダイジェスト付きで指定し"
+    ]
+   },
+   "1": {
+    "why": "リポジトリポリシーは取得できる主体を決めるだけで、別リージョンの関数から参照できるようにはなりません。",
+    "mark": [
+     "別リージョンからの取得を認めます"
+    ]
+   },
+   "3": {
+    "why": "S3 に置いたイメージの tar ファイルは関数のコードとして扱えず、イメージの関数を作れません。",
+    "mark": [
+     "docker save で tar ファイルにして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/images-create.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html"
+  ],
+  "x": {
+   "axis": "関数と同じリージョンにイメージを自動で届けられるか",
+   "reqs": [
+    "東京で作成",
+    "自動で届く"
+   ],
+   "choices": [
+    {
+     "label": "別リージョン URI",
+     "cells": [
+      "作成できない",
+      "複製なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "米国のリポ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "米国の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "東京の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn2",
+       "label": "別リージョン",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "同一リージョンが必要"
+      }
+     ],
+     "cross": [
+      "ecr>fn2"
+     ]
+    },
+    {
+     "label": "リポジトリポリシー",
+     "cells": [
+      "作成できない",
+      "複製なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "米国のリポ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "米国の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "東京の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn2",
+       "label": "許可しても不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "主体の許可だけ"
+      }
+     ],
+     "cross": [
+      "ecr>fn2"
+     ]
+    },
+    {
+     "label": "ECR レプリケーション",
+     "cells": [
+      "東京の URI",
+      "push で複製"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "米国のリポ"
+      },
+      {
+       "id": "ecr2",
+       "svc": "ecr",
+       "label": "東京のリポ"
+      },
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "米国の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "東京の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "ecr2",
+       "label": "自動で複製",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn1",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "ecr2",
+       "to": "fn2",
+       "label": "イメージ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr2",
+       "tone": "ok",
+       "text": "同じリージョンに複製"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "tar を S3 に配置",
+     "cells": [
+      "コードにできない",
+      "手作業で配置"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ci",
+       "svc": "codebuild",
+       "label": "CI ビルド"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "米国のリポ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "東京のバケット"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "東京の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ci",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      },
+      {
+       "from": "ci",
+       "to": "s3",
+       "label": "tar を配置",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "fn2",
+       "label": "S3Key",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "tar はコードにならない"
+      }
+     ],
+     "cross": [
+      "s3>fn2"
+     ]
+    }
+   ],
+   "review": [
+    "関数のイメージはどのリージョンのリポジトリに置く必要がありますか?",
+    "リポジトリポリシーで変えられるのは何ですか?",
+    "レプリケーションはいつプッシュされたイメージを複製しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "東京の関数の作成時に、米国のリポジトリのイメージ URI をダイジェスト付きで直接指定する構成です。",
+     "ダイジェストの指定は、タグの付け替えに影響されず特定のイメージに固定したい場合に使います。",
+     "関数のイメージは関数と同じリージョンの ECR にある必要があり、ダイジェストを付けても「イメージの URI を使えないというエラー」は解消しません。",
+     "正解はレプリケーションで東京のリポジトリにイメージを複製し、同じリージョンの URI で関数を作成します。"
+    ],
+    "1": [
+     "米国のリポジトリのポリシーで Lambda のサービスに取得を許可し、別リージョンからの参照を認めようとする構成です。",
+     "リポジトリポリシーは、別のアカウントの関数など同じリージョンの別の主体にイメージの取得を許可したい場合に使います。",
+     "ポリシーで変えられるのは取得できる主体で、リージョンの制約は変わらないため、「ap-northeast-1 にも関数を作」ることはできません。",
+     "正解は東京にイメージそのものを複製するため、権限の設定に頼らず同じリージョンのイメージを使えます。"
+    ],
+    "3": [
+     "イメージを tar ファイルに書き出して東京の S3 に置き、関数のコードとして指定する構成です。",
+     "docker save の tar ファイルは、ネットワークに出られない環境へイメージを手で持ち込みたい場合に使います。",
+     "tar ファイルは関数のコードとして扱えず、毎回の書き出しと配置も手作業になるため「自動で同じイメージが届く」要件も満たしません。",
+     "正解は ECR のレプリケーションで、米国へのプッシュだけで東京のリポジトリにイメージが自動で届きます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S212": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "機能フラグを再デプロイなしで段階的に反映する AppConfig",
+  "q": "あるフィンテック企業は、AWS Lambda 関数で動く送金 API に新しい不正検知ルールを入れ、機能フラグで有効と無効を切り替えたいと考えています。現在はフラグを関数の環境変数に置いており、値を変えるとすぐにすべての呼び出しへ反映されます。フラグを変えるときは関数を再デプロイせず、数十分かけて新しい値を受け取る割合を少しずつ増やす必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "フラグを AWS Systems Manager Parameter Store の String パラメータに移し、関数が GetParameter で読み込んで、値の更新で切り替えます。",
+   "フラグの値だけを変えた関数の新しいバージョンを発行し、エイリアスの加重ルーティングで呼び出しを 10% ずつ新しいバージョンへ移します。",
+   "フラグを Amazon DynamoDB のテーブルの項目に置き、関数が呼び出しのたびに読み込んで、項目の値の更新で有効と無効を切り替えます。",
+   "フラグを AWS AppConfig の機能フラグの設定プロファイルに置いて Linear のデプロイ戦略で展開し、関数は AppConfig Agent の拡張機能から読み込みます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 関数を再デプロイせずにフラグを変える、(2) 新しい値を受け取る割合を時間をかけて増やす、の 2 つです。AWS AppConfig は機能フラグを設定プロファイルとして持ち、デプロイ戦略で展開の時間と増やし方を決められます。Linear の戦略なら一定の間隔で受け取る割合が増え、CloudWatch のアラームを指定すれば問題時に自動で戻せます。関数は AppConfig Agent の Lambda 拡張機能から値を読むため、関数のデプロイなしで (1)(2) を満たします。Parameter Store や DynamoDB に置く方法は再デプロイなしで変えられますが、値の更新は全呼び出しに一度に効き (2) を満たしません。新しい関数のバージョンとエイリアスの加重は段階的に移せますが、フラグを変えるたびに関数のバージョンの発行が要り (1) に反します。仮に段階的な反映が不要で一斉に切り替えればよいなら、Parameter Store に置いて読み込む方式でも要件を満たします。",
+  "why": {
+   "0": {
+    "why": "再デプロイは不要ですが、値の更新は全呼び出しに一度に反映され、段階的に増やせません。",
+    "mark": [
+     "値の更新で切り替えます"
+    ]
+   },
+   "1": {
+    "why": "段階的には移せますが、フラグを変えるたびに関数のバージョンの発行が要り、再デプロイなしの条件に反します。",
+    "mark": [
+     "関数の新しいバージョンを発行し"
+    ]
+   },
+   "2": {
+    "why": "項目の更新はすべての呼び出しに一度に効き、受け取る割合を時間をかけて増やせません。",
+    "mark": [
+     "項目の値の更新で有効と無効を切り替えます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html",
+   "https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-integration-lambda-extensions.html"
+  ],
+  "x": {
+   "axis": "関数を変えずにフラグを段階的に配れる仕組みはどれか",
+   "reqs": [
+    "再デプロイ不要",
+    "段階的な反映"
+   ],
+   "choices": [
+    {
+     "label": "Parameter Store",
+     "cells": [
+      "値の更新だけ",
+      "一斉に反映"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "Parameter Store"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "送金 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ps",
+       "label": "値を更新",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "fn",
+       "label": "全件に反映",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "割合を増やせない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアス加重",
+     "cells": [
+      "版の発行が要る",
+      "10% ずつ移行"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      },
+      {
+       "id": "v1",
+       "svc": "lambda",
+       "label": "旧バージョン"
+      },
+      {
+       "id": "v2",
+       "svc": "lambda",
+       "label": "新バージョン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "live エイリアス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "v2",
+       "label": "版を発行",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "v1",
+       "label": "90%",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "v2",
+       "label": "10%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "v2",
+       "tone": "ng",
+       "text": "変更ごとに発行"
+      }
+     ],
+     "cross": [
+      "ops>v2"
+     ]
+    },
+    {
+     "label": "DynamoDB の項目",
+     "cells": [
+      "値の更新だけ",
+      "一斉に反映"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "フラグ表"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "送金 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "db",
+       "label": "項目を更新",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "fn",
+       "label": "全件に反映",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "割合を増やせない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AppConfig で展開",
+     "cells": [
+      "設定だけ更新",
+      "Linear で段階的"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      },
+      {
+       "id": "ac",
+       "svc": "appconfig",
+       "label": "機能フラグ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "送金 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ac",
+       "label": "展開を開始",
+       "style": "solid"
+      },
+      {
+       "from": "ac",
+       "to": "fn",
+       "label": "拡張機能で取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ac",
+       "tone": "ok",
+       "text": "戦略で割合を増やす"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "値を更新した瞬間に全呼び出しへ効く方式はどれですか?",
+    "関数のバージョンの発行は再デプロイに当たりますか?",
+    "展開の時間と増やし方はどこで決めますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "フラグを Parameter Store の String パラメータに移し、関数が GetParameter で読んで値の更新で切り替える構成です。",
+     "Parameter Store は、環境ごとの接続先などの非機密の設定値をコードの外で一元管理したい場合に使います。",
+     "関数の再デプロイは不要になりますが、値を更新するとすべての呼び出しに一度に効き、「新しい値を受け取る割合を少しずつ増やす」ことができません。",
+     "正解は AppConfig のデプロイ戦略で展開するため、Linear の増やし方で受け取る割合を数十分かけて広げられます。"
+    ],
+    "1": [
+     "フラグの値だけを変えた関数の新しいバージョンを発行し、エイリアスの加重で呼び出しを少しずつ移す構成です。",
+     "エイリアスの加重ルーティングは、新しいコードの関数のバージョンを一部の呼び出しで試してから広げたい場合に使います。",
+     "段階的に移せますが、フラグを変えるたびに関数のバージョンを発行することになり、「関数を再デプロイせず」という条件に反します。",
+     "正解はフラグを関数の外の AppConfig に置くため、関数のバージョンに触れずに段階的に反映できます。"
+    ],
+    "2": [
+     "フラグを DynamoDB の項目に置き、関数が呼び出しのたびに読み込んで値の更新で切り替える構成です。",
+     "DynamoDB の項目に設定を置く方法は、利用者ごとの設定のように件数の多い値をアプリケーションから読み書きしたい場合に使います。",
+     "項目を更新すると次の読み込みからすべての呼び出しに効き、「数十分かけて」受け取る割合を増やす仕組みがありません。",
+     "正解は AppConfig のデプロイ戦略が受け取る割合を管理するため、増やし方を自作せずに段階的な反映ができます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S213": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Parameter Store の階層と GetParametersByPath による環境別の設定",
+  "q": "ある農業 IoT 企業は、AWS Lambda 関数で使う接続先や閾値などの非機密の設定を 30 個ほど持ち、dev・stg・prod の 3 環境で値が異なります。現在は環境ごとの値をコードに書き分けており、値を変えるたびにデプロイが必要です。開発者は、同じコードのまま環境に応じた設定を AWS Systems Manager Parameter Store から読み込みたいと考えています。パラメータ名を 1 つずつ指定せずに、その環境の設定だけをまとめて取得する必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "/agri/prod/ のように環境ごとの階層にパラメータを作り、環境変数で渡した階層を GetParametersByPath に指定して Recursive で取得します。",
+   "3 環境の値を 1 つの StringList パラメータにまとめて GetParameter で取得し、コードの中で環境に応じた値を選び出して使います。",
+   "パラメータに環境名のタグを付け、GetParameters の Names にタグの値を指定して、その環境のパラメータだけを取得します。",
+   "パラメータのバージョンに dev・stg・prod のラベルを付け、GetParameter で名前の後ろにラベルを付けて 30 個を順に取得します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 同じコードで環境に応じた設定を読む、(2) パラメータ名を 1 つずつ指定せずにその環境の分だけを取得する、の 2 つです。Parameter Store はパラメータ名をスラッシュ区切りの階層にでき、GetParametersByPath に /agri/prod/ のような階層を指定すると、その下のパラメータをまとめて取得できます。Recursive を指定すれば下の階層も含まれ、結果が多いときは NextToken で続きを取得します。環境の階層名を関数の環境変数で渡せば、コードは同じまま (1)(2) を満たします。StringList にまとめる方法は全環境の値を取得してコードで選ぶことになり、その環境の分だけにはなりません。GetParameters はパラメータ名を並べて渡す API で、タグでは絞り込めません。ラベルは 1 つのパラメータのバージョンを指す仕組みで、30 個を名前で順に取得する点も (2) に反します。仮に設定が数個だけなら、名前を並べて GetParameters で取得する方式でも十分です。",
+  "why": {
+   "1": {
+    "why": "全環境の値をまとめて取得してコードで選ぶことになり、その環境の設定だけを取得できません。",
+    "mark": [
+     "3 環境の値を 1 つの StringList パラメータにまとめて"
+    ]
+   },
+   "2": {
+    "why": "GetParameters はパラメータ名を並べて渡す API で、タグの値では絞り込めません。",
+    "mark": [
+     "GetParameters の Names にタグの値を指定して"
+    ]
+   },
+   "3": {
+    "why": "ラベルはバージョンを指す仕組みで、30 個を名前で 1 つずつ取得することになります。",
+    "mark": [
+     "30 個を順に取得します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-hierarchies.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParametersByPath.html"
+  ],
+  "x": {
+   "axis": "環境の分だけを名前を並べずに取得できるか",
+   "reqs": [
+    "コード共通",
+    "環境の分だけ",
+    "名前を並べない"
+   ],
+   "choices": [
+    {
+     "label": "階層で一括取得",
+     "cells": [
+      "階層を変数で渡す",
+      "階層で絞る",
+      "パスで指定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "dev の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "prod の関数"
+      },
+      {
+       "id": "p1",
+       "svc": "ssm",
+       "label": "/agri/dev/"
+      },
+      {
+       "id": "p2",
+       "svc": "ssm",
+       "label": "/agri/prod/"
+      }
+     ],
+     "edges": [
+      {
+       "from": "p1",
+       "to": "fn1",
+       "label": "ByPath",
+       "style": "solid"
+      },
+      {
+       "from": "p2",
+       "to": "fn2",
+       "label": "ByPath",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "p2",
+       "tone": "ok",
+       "text": "階層ごとにまとめて"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StringList に集約",
+     "cells": [
+      "コードで選ぶ",
+      "全環境を取得",
+      "1 つの名前"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "dev の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "prod の関数"
+      },
+      {
+       "id": "p1",
+       "svc": "ssm",
+       "label": "全環境の一覧"
+      }
+     ],
+     "edges": [
+      {
+       "from": "p1",
+       "to": "fn1",
+       "label": "全環境の値",
+       "style": "solid"
+      },
+      {
+       "from": "p1",
+       "to": "fn2",
+       "label": "全環境の値",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "p1",
+       "tone": "ng",
+       "text": "他環境の値も届く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タグで絞る",
+     "cells": [
+      "コード共通",
+      "絞り込めない",
+      "名前が必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "dev の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "prod の関数"
+      },
+      {
+       "id": "p1",
+       "svc": "ssm",
+       "label": "タグ付き設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "p1",
+       "to": "fn1",
+       "label": "タグ指定",
+       "style": "dashed"
+      },
+      {
+       "from": "p1",
+       "to": "fn2",
+       "label": "タグ指定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "p1",
+       "tone": "ng",
+       "text": "Names はタグ不可"
+      }
+     ],
+     "cross": [
+      "p1>fn2"
+     ]
+    },
+    {
+     "label": "ラベルで指定",
+     "cells": [
+      "コード共通",
+      "ラベルで選ぶ",
+      "30 個を順に"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn1",
+       "svc": "lambda",
+       "label": "dev の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "prod の関数"
+      },
+      {
+       "id": "p1",
+       "svc": "ssm",
+       "label": "ラベル付き設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "p1",
+       "to": "fn1",
+       "label": "名前:dev",
+       "style": "solid"
+      },
+      {
+       "from": "p1",
+       "to": "fn2",
+       "label": "名前:prod",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "1 つずつ取得"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Parameter Store の名前の階層はどう表しますか?",
+    "階層を指定してまとめて取得できる API はどれですか?",
+    "ラベルはパラメータの何を指していますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "3 環境の値を 1 つの StringList パラメータに入れ、取得した後にコードで環境の値を選ぶ構成です。",
+     "StringList は、許可する値の一覧のように、まとめて扱う短い値の並びを 1 つの名前で持ちたい場合に使います。",
+     "毎回すべての環境の値を取得してコードで選ぶため、「その環境の設定だけをまとめて取得する」要件を満たさず、本番の関数に他の環境の値も届きます。",
+     "正解は環境ごとの階層を GetParametersByPath で指定するため、その環境の下のパラメータだけが返ります。"
+    ],
+    "2": [
+     "パラメータに環境名のタグを付け、GetParameters の Names にタグの値を入れて絞り込もうとする構成です。",
+     "GetParameters は、取得したいパラメータの名前が決まっていて、複数を 1 回の呼び出しでまとめて読みたい場合に使います。",
+     "Names にはパラメータ名を並べて渡す必要があり、タグの値では絞り込めないため、「パラメータ名を 1 つずつ指定せずに」取得できません。",
+     "正解は名前の階層そのものを環境の区切りにし、階層を 1 つ指定するだけでその環境のパラメータを取得します。"
+    ],
+    "3": [
+     "パラメータのバージョンに環境名のラベルを付け、名前とラベルを指定して 30 個を順に取得する構成です。",
+     "ラベルは、パラメータの特定のバージョンに分かりやすい名前を付けて参照したい場合に使います。",
+     "30 個を名前で 1 つずつ取得することになり、「パラメータ名を 1 つずつ指定せずに」という要件に反します。ラベルで環境の値を分ける使い方も想定外です。",
+     "正解は環境ごとの階層に別のパラメータを作り、GetParametersByPath で階層の下をまとめて取得します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S214": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Parameters and Secrets Lambda Extension による設定値のキャッシュ",
+  "q": "あるチケット販売サービスは、AWS Lambda 関数の呼び出しのたびに AWS Systems Manager Parameter Store から販売設定を GetParameter で取得しています。発売開始の直後に呼び出しが急増すると、GetParameter が ThrottlingException を返して処理が失敗します。設定値の変更は 5 分程度の遅れで反映されれば十分です。キャッシュの仕組みを自作せずに、Parameter Store への呼び出し回数を減らす必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "Parameter Store の設定で高スループットを有効にし、GetParameter の 1 秒あたりの上限を引き上げて取得を続けます。",
+   "AWS Parameters and Secrets Lambda Extension をレイヤーとして追加し、関数は localhost の拡張機能からキャッシュした値を取得します。",
+   "関数の予約同時実行数を小さく設定し、同時に動く実行環境の数を絞って GetParameter の同時呼び出しを抑えます。",
+   "取得した値をハンドラーの外の変数に保存し、取得時刻を見て 5 分ごとに Parameter Store から取り直す処理を実装します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) Parameter Store への呼び出し回数を減らす、(2) キャッシュの仕組みを自作しない、の 2 つです。AWS Parameters and Secrets Lambda Extension はレイヤーとして追加する拡張機能で、関数は localhost のポート 2773 にリクエストを送り、ヘッダー X-Aws-Parameters-Secrets-Token に AWS_SESSION_TOKEN の値を付けてパラメータを取得します。拡張機能が取得した値を実行環境の中にキャッシュし、既定では 300 秒の間は Parameter Store を呼ばないため (1)(2) を満たし、5 分程度の遅れの条件にも合います。高スループットの設定は上限を上げますが、呼び出し回数は減らず料金も増えます。予約同時実行数を絞ると関数の呼び出し自体がスロットリングされ、販売処理が失敗します。ハンドラーの外の変数でキャッシュする方法は動きますが、仕組みを自作することになり (2) に反します。仮にシークレットの値も同じように扱いたいなら、同じ拡張機能で AWS Secrets Manager の値もキャッシュできます。",
+  "why": {
+   "0": {
+    "why": "上限は上がりますが呼び出し回数は減らず、要件の呼び出し回数の削減になりません。",
+    "mark": [
+     "高スループットを有効にし"
+    ]
+   },
+   "2": {
+    "why": "同時実行を絞ると関数の呼び出し自体がスロットリングされ、販売処理が失敗します。",
+    "mark": [
+     "予約同時実行数を小さく設定し"
+    ]
+   },
+   "3": {
+    "why": "呼び出し回数は減りますが、キャッシュの仕組みを自作することになり条件に反します。",
+    "mark": [
+     "5 分ごとに Parameter Store から取り直す処理を実装します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/ps-integration-lambda-extensions.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-throughput.html"
+  ],
+  "x": {
+   "axis": "自作せずに取得回数を減らすキャッシュはどれか",
+   "reqs": [
+    "呼出回数の削減",
+    "自作しない",
+    "販売を継続"
+   ],
+   "choices": [
+    {
+     "label": "高スループット",
+     "cells": [
+      "回数は同じ",
+      "設定だけ",
+      "継続できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "販売関数"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "販売設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "購入",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ps",
+       "label": "毎回取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "上限が上がるだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拡張機能でキャッシュ",
+     "cells": [
+      "TTL の間は再利用",
+      "レイヤー追加",
+      "継続できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "販売関数"
+      },
+      {
+       "id": "ext",
+       "svc": "ssm",
+       "label": "拡張機能"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "販売設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "購入",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ext",
+       "label": "localhost",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "ps",
+       "label": "TTL ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ok",
+       "text": "実行環境でキャッシュ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "予約同時実行で絞る",
+     "cells": [
+      "一部減る",
+      "設定だけ",
+      "関数が絞られる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "販売関数"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "販売設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "上限で拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "ps",
+       "label": "毎回取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "販売処理が失敗"
+      }
+     ],
+     "cross": [
+      "user>fn"
+     ]
+    },
+    {
+     "label": "変数で自作キャッシュ",
+     "cells": [
+      "5 分ごとに取得",
+      "処理を自作",
+      "継続できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "販売関数"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "販売設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "購入",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ps",
+       "label": "5 分ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "キャッシュを自作"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "上限を上げることと呼び出し回数を減らすことは同じですか?",
+    "拡張機能のキャッシュはどの単位で保持されますか?",
+    "同時実行数を絞ると関数の呼び出しはどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Parameter Store の高スループットの設定を有効にし、GetParameter の上限を上げて毎回の取得を続ける構成です。",
+     "高スループットの設定は、呼び出し回数を減らせない処理で Parameter Store の上限そのものを上げたい場合に使います。",
+     "上限は上がりますが呼び出しのたびに取得する点は変わらず、「Parameter Store への呼び出し回数を減らす」要件を満たさないうえ、料金も増えます。",
+     "正解は拡張機能が値をキャッシュするため、TTL の間は Parameter Store を呼ばずに設定値を返します。"
+    ],
+    "2": [
+     "関数の予約同時実行数を小さくし、同時に動く実行環境を絞って GetParameter の同時呼び出しを抑える構成です。",
+     "予約同時実行数は、ほかの関数のために同時実行数を確保したり、下流の負荷に合わせて上限を設けたい場合に使います。",
+     "上限を超えた呼び出しは関数の側でスロットリングされ、「発売開始の直後」の販売処理が失敗するため、問題を関数側に移すだけです。",
+     "正解は関数の同時実行を絞らずにキャッシュで取得回数を減らすため、急増時も販売処理を続けられます。"
+    ],
+    "3": [
+     "取得した値をハンドラーの外の変数に置き、取得時刻を比べて 5 分ごとに取り直す処理をコードに書く構成です。",
+     "ハンドラーの外の変数は、実行環境が再利用される間、初期化した接続や値を使い回したい場合に使います。",
+     "呼び出し回数は減りますが、有効期限の判定や取り直しを自分で書くことになり、「キャッシュの仕組みを自作せずに」という条件に反します。",
+     "正解は AWS が提供する拡張機能をレイヤーとして追加するだけで、キャッシュと有効期限の管理を任せられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S215": {
+  "d": 3,
+  "t": "デプロイ用アーティファクトの準備",
+  "tier": "standard",
+  "lv": 2,
+  "c": "samconfig.toml の環境ごとの設定と --config-env",
+  "q": "ある自治体向けシステムの開発チームは、AWS SAM で AWS Lambda 関数と Amazon API Gateway をデプロイしています。テンプレートの Parameters には Stage と LogLevel を定義し、デプロイのたびに sam deploy の --parameter-overrides で環境ごとの値を手入力しています。先日、本番環境に開発用の値を入れたままデプロイしてしまいました。テンプレートは 1 つのまま、環境の名前を選ぶだけで決まった値が渡るようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "環境ごとの値を JSON ファイルに書いて sam local invoke の --env-vars でそのファイルを指定し、続けて sam deploy を実行します。",
+   "テンプレートを dev 用と prod 用に複製して既定値を書き換え、sam deploy の --template-file で環境ごとのファイルを指定します。",
+   "samconfig.toml に dev と prod の環境ごとの parameter_overrides を書き、sam deploy --config-env prod のように環境名を指定します。",
+   "テンプレートの Globals の Function の Environment に dev と prod の値を両方書き、関数のコードで実行時に使う値を選ばせます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) テンプレートを 1 つのまま使う、(2) 環境の名前を選ぶだけで決まったパラメータ値を渡す、の 2 つです。AWS SAM CLI の設定ファイル samconfig.toml には、[prod.deploy.parameters] のように環境ごとの表を作り、parameter_overrides やスタック名を書けます。sam deploy --config-env prod と指定すると、その環境の表の値がそのまま使われるため、手入力の誤りを防ぎながら (1)(2) を満たします。--env-vars は sam local でのローカル実行に環境変数を渡すオプションで、デプロイされるパラメータには影響しません。テンプレートを複製する方法は値を固定できますが、テンプレートが 2 つになり (1) に反します。Globals に両方の値を書いてコードで選ぶ方法は、Stage などのテンプレートのパラメータの手入力が残り、コードにも分岐が入ります。仮に CI から環境ごとにデプロイするなら、パイプラインの各段階で --config-env を変えて同じテンプレートを使う方式が同じ考え方の正解になります。",
+  "why": {
+   "0": {
+    "why": "--env-vars は sam local でのローカル実行に環境変数を渡すオプションで、デプロイの値は変わりません。",
+    "mark": [
+     "sam local invoke の --env-vars でそのファイルを指定し"
+    ]
+   },
+   "1": {
+    "why": "値は固定できますが、テンプレートが環境ごとに増えて 1 つのまま使う条件に反します。",
+    "mark": [
+     "テンプレートを dev 用と prod 用に複製して"
+    ]
+   },
+   "3": {
+    "why": "テンプレートのパラメータの手入力は残り、環境の名前を選ぶだけで値が決まる形になりません。",
+    "mark": [
+     "関数のコードで実行時に使う値を選ばせます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-config.html",
+   "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-deploy.html"
+  ],
+  "x": {
+   "axis": "環境の名前だけでデプロイ時の値を選べる仕組みはどれか",
+   "reqs": [
+    "テンプレート 1 つ",
+    "名前で選ぶ"
+   ],
+   "choices": [
+    {
+     "label": "--env-vars を指定",
+     "cells": [
+      "1 つのまま",
+      "ローカル専用"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam CLI"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "本番スタック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "申請関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sam",
+       "label": "local 用の値",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "cfn",
+       "label": "値は手入力",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "fn",
+       "label": "更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sam",
+       "tone": "ng",
+       "text": "デプロイに効かない"
+      }
+     ],
+     "cross": [
+      "sam>cfn"
+     ]
+    },
+    {
+     "label": "テンプレートを複製",
+     "cells": [
+      "2 つに増える",
+      "ファイルで選ぶ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam CLI"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "本番スタック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "申請関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sam",
+       "label": "prod 用の複製",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "cfn",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "fn",
+       "label": "更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "複製の保守が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "--config-env",
+     "cells": [
+      "1 つのまま",
+      "環境名で選ぶ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam CLI"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "本番スタック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "申請関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sam",
+       "label": "prod を指定",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "cfn",
+       "label": "決まった値",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "fn",
+       "label": "更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sam",
+       "tone": "ok",
+       "text": "環境ごとの表を使う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Globals に両方",
+     "cells": [
+      "1 つのまま",
+      "手入力が残る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sam",
+       "svc": "sam",
+       "label": "sam CLI"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "本番スタック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "申請関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sam",
+       "label": "Stage を手入力",
+       "style": "solid"
+      },
+      {
+       "from": "sam",
+       "to": "cfn",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "fn",
+       "label": "両方の値",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コードで分岐"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "--env-vars はどのコマンドのための値ですか?",
+    "samconfig.toml の環境ごとの表はどう選びますか?",
+    "テンプレートのパラメータの手入力が残るのはどの方式ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "環境ごとの値を JSON ファイルにまとめ、sam local invoke の --env-vars で渡してから sam deploy を実行する構成です。",
+     "--env-vars は、sam local で関数をローカル実行するときに環境変数の値を差し替えたい場合に使います。",
+     "ローカル実行の値はデプロイされるスタックのパラメータに影響せず、sam deploy では値の手入力が残るため「環境の名前を選ぶだけで決まった値が渡る」ことになりません。",
+     "正解は samconfig.toml の環境ごとの表を --config-env で選ぶため、デプロイ時のパラメータ値が名前で決まります。"
+    ],
+    "1": [
+     "テンプレートを環境の数だけ複製して既定値を書き換え、デプロイ時にファイルを選ぶ構成です。",
+     "テンプレートを分ける方法は、環境ごとにリソースの構成そのものが大きく異なる場合に使います。",
+     "値は固定できますが、テンプレートが 2 つに増えて変更の反映漏れが起きやすく、「テンプレートは 1 つのまま」という条件に反します。",
+     "正解はテンプレートを 1 つに保ち、環境ごとの値だけを samconfig.toml に分けて --config-env で選びます。"
+    ],
+    "3": [
+     "Globals の環境変数に開発用と本番用の値を両方書き、関数のコードが実行時にどちらかを選ぶ構成です。",
+     "Globals の Environment は、すべての関数に共通の値を環境変数として一度に設定したい場合に使います。",
+     "Stage などのテンプレートのパラメータは今までどおり手入力で、コードにも環境の分岐が入るため、「環境の名前を選ぶだけで」値が決まりません。",
+     "正解は環境ごとのパラメータ値を samconfig.toml にまとめるため、コードを変えずに環境の名前だけでデプロイできます。"
+    ]
+   }
+  }
+ }
+}

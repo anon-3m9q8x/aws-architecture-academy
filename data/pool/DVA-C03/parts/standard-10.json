@@ -1,0 +1,3052 @@
+{
+ "DVA-C03-S154": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "カスタムローテーション関数の AWSPENDING と finishSecret",
+  "q": "ある旅行予約サービスの開発チームは、外部の為替レート API のアクセストークンを AWS Secrets Manager に保存し、30 日ごとに入れ替えるローテーション関数を AWS Lambda で自作しています。外部サービスは新旧 2 つのトークンを同時に有効にでき、新しいトークンは外部側への登録が済むまで使えません。前回の試作では、新しい値を保存した直後に一部のアプリケーションがその値を読み込み、登録前だったため認証エラーになりました。アプリケーションは常に既定のステージングラベルで値を取得しています。登録と動作確認が済むまでアプリケーションに新しい値を渡さない実装を選択してください。",
+  "o": [
+   "createSecret の手順で新しいトークンを PutSecretValue により AWSCURRENT ラベル付きで保存し、その後の setSecret の手順で外部サービスに登録します。",
+   "createSecret の手順で新しいトークンを AWSPREVIOUS ラベル付きで保存し、testSecret の手順の後で AWSPREVIOUS を外してから外部サービスに登録します。",
+   "createSecret で新しいトークンを AWSPENDING 付きで保存し、setSecret で外部に登録して testSecret で確認後、finishSecret で AWSCURRENT を移します。",
+   "新しいトークンを別のシークレットとして作成して外部サービスに登録し、動作の確認が済んだ時点でアプリケーションの環境変数を書き換えて参照先を切り替えます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 外部サービスへの登録と動作確認が済むまで新しい値をアプリケーションに渡さない、(2) アプリケーションは既定のラベルで取得し続ける、の 2 つです。Secrets Manager のローテーション関数は createSecret、setSecret、testSecret、finishSecret の 4 つの手順で呼び出されます。createSecret では新しい値を AWSPENDING ラベル付きのバージョンとして保存し、GetSecretValue の既定である AWSCURRENT は古い値を指したままです。setSecret で外部に登録し、testSecret で使えることを確かめ、finishSecret で AWSCURRENT を新しいバージョンへ移した時点で、初めてアプリケーションが新しい値を受け取ります。最初から AWSCURRENT を付けると登録前の値が読まれ、前回と同じエラーになります。AWSPREVIOUS は直前の値を示すラベルで、新しい値の保留には使いません。別のシークレットへの切り替えは、参照先の変更が毎回必要です。仮に外部サービスが新旧のトークンを同時に有効にできないなら、切り替えの瞬間に古い値で失敗した呼び出しを再取得して再試行する処理もアプリケーションに必要になります。",
+  "why": {
+   "0": {
+    "why": "最初から AWSCURRENT を付けると、外部サービスへの登録前の値がアプリケーションに渡ります。",
+    "mark": [
+     "AWSCURRENT ラベル付きで保存し"
+    ]
+   },
+   "1": {
+    "why": "AWSPREVIOUS は直前の値を示すラベルで、新しい値を保留して検証する手順には使いません。",
+    "mark": [
+     "AWSPREVIOUS ラベル付きで保存し"
+    ]
+   },
+   "3": {
+    "why": "参照先のシークレットを毎回切り替える方式は、ステージングラベルで値を入れ替えるローテーションにならず、設定変更も毎回必要です。",
+    "mark": [
+     "アプリケーションの環境変数を書き換えて参照先を切り替えます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_lambda-functions.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html"
+  ],
+  "x": {
+   "axis": "新しい値を登録と確認の後にだけ公開できるか",
+   "reqs": [
+    "公開の時期",
+    "既定ラベルで取得",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "最初から AWSCURRENT",
+     "cells": [
+      "登録前に公開",
+      "取得はできる",
+      "自動"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rot",
+       "svc": "lambda",
+       "label": "ローテーション関数"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "アクセストークン"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "為替レート API"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rot",
+       "to": "sm",
+       "style": "solid",
+       "label": "AWSCURRENT"
+      },
+      {
+       "from": "app",
+       "to": "sm",
+       "style": "solid",
+       "label": "既定で取得"
+      },
+      {
+       "from": "rot",
+       "to": "ext",
+       "style": "dashed",
+       "label": "後から登録"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "登録前の値を取得"
+      }
+     ],
+     "cross": [
+      "app>sm"
+     ]
+    },
+    {
+     "label": "AWSPREVIOUS で保留",
+     "cells": [
+      "ラベルの誤用",
+      "直前の値を指す",
+      "自動"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rot",
+       "svc": "lambda",
+       "label": "ローテーション関数"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "アクセストークン"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "為替レート API"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rot",
+       "to": "sm",
+       "style": "solid",
+       "label": "PREVIOUS"
+      },
+      {
+       "from": "app",
+       "to": "sm",
+       "style": "solid",
+       "label": "既定で取得"
+      },
+      {
+       "from": "rot",
+       "to": "ext",
+       "style": "dashed",
+       "label": "登録"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "直前の値のラベル"
+      }
+     ],
+     "cross": [
+      "rot>sm"
+     ]
+    },
+    {
+     "label": "AWSPENDING で保留",
+     "cells": [
+      "確認後に公開",
+      "AWSCURRENT",
+      "自動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rot",
+       "svc": "lambda",
+       "label": "ローテーション関数"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "アクセストークン"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "為替レート API"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rot",
+       "to": "sm",
+       "style": "solid",
+       "label": "AWSPENDING"
+      },
+      {
+       "from": "rot",
+       "to": "ext",
+       "style": "solid",
+       "label": "登録と確認"
+      },
+      {
+       "from": "app",
+       "to": "sm",
+       "style": "solid",
+       "label": "AWSCURRENT"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "確認後に CURRENT 移動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "別シークレットへ切替",
+     "cells": [
+      "確認後に切替",
+      "参照先が変わる",
+      "毎回の設定変更"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sm2",
+       "svc": "secrets",
+       "label": "新シークレット"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "為替レート API"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm2",
+       "to": "ext",
+       "style": "solid",
+       "label": "登録"
+      },
+      {
+       "from": "ops",
+       "to": "app",
+       "style": "dashed",
+       "label": "環境変数変更"
+      },
+      {
+       "from": "app",
+       "to": "sm2",
+       "style": "solid",
+       "label": "切替後に取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "参照先を毎回変更"
+      }
+     ],
+     "cross": [
+      "ops>app"
+     ]
+    }
+   ],
+   "review": [
+    "アプリケーションが既定で受け取る値のラベルはどれか?",
+    "新しい値を保留しておくラベルと、公開するタイミングを決める手順はどれか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "createSecret の段階で新しいトークンに AWSCURRENT を付けて保存し、そのあとで外部サービスに登録する手順の実装です。",
+     "AWSCURRENT は、ローテーションの最後に新しい値を利用側へ公開するときに付けるラベルです。",
+     "アプリケーションは既定の AWSCURRENT で値を取得するため、「登録と動作確認が済むまで新しい値を渡さない」という要件に反し、前回と同じ認証エラーが起きます。",
+     "正解は AWSPENDING で保留したまま登録と確認を済ませ、finishSecret で初めて AWSCURRENT を移すため、未登録の値が読まれません。"
+    ],
+    "1": [
+     "新しいトークンを AWSPREVIOUS ラベル付きで保存して保留し、確認後にラベルを外してから外部サービスに登録する実装です。",
+     "AWSPREVIOUS は、AWSCURRENT が移ったときに一つ前のバージョンを示すために Secrets Manager が付けるラベルです。",
+     "保留中の新しい値を示すラベルではなく、ローテーションの手順とも整合しません。登録の前に確認を行う順序も逆で、「登録と動作確認」を正しく進められません。",
+     "正解は保留用の AWSPENDING を使い、登録、確認、AWSCURRENT の移動の順に進めるため、手順どおりに新しい値を公開できます。"
+    ],
+    "3": [
+     "新しいトークンを別のシークレットとして作り、確認後にアプリケーションの環境変数を書き換えて参照先を新しいシークレットへ切り替える方式です。",
+     "シークレット自体を作り直す方式は、保存先の構成を移し替えるような一度きりの変更で使います。",
+     "ローテーションのたびに参照先の名前と環境変数が変わり、「既定のステージングラベルで値を取得」する今の取得方法のままでは新しい値を使えず、毎回の設定変更が必要です。",
+     "正解は同じシークレットの中でバージョンとラベルを入れ替えるため、アプリケーションの参照先を変えずに新しい値へ切り替わります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S155": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "RDS のマスターパスワードを Secrets Manager で管理させる",
+  "q": "ある保険会社の開発チームは、Amazon RDS for PostgreSQL の DB インスタンスを新しく作成します。マスターユーザーのパスワードは定期的に自動で変更し、AWS Secrets Manager から取得できるようにする必要があります。チームには、ローテーション用の AWS Lambda 関数の作成や、その関数の VPC 設定と権限を管理する担当者がいません。パスワードの値は担当者が決めたり目にしたりしない運用にしたいと考えています。運用上のオーバーヘッドを最も小さくする方法を選択してください。",
+  "o": [
+   "DB インスタンスの作成時に ManageMasterUserPassword を有効にし、RDS が Secrets Manager にマスターユーザーのシークレットを作り、ローテーションも管理するようにします。",
+   "担当者が決めたマスターパスワードをシークレットに保存し、Secrets Manager のコンソールから PostgreSQL 用のローテーション関数を作成して設定します。",
+   "マスターパスワードを Systems Manager Parameter Store の SecureString に保存し、パラメータポリシーの Expiration で値を定期的に更新させます。",
+   "DB インスタンスの作成時にマスターパスワードを指定し、Amazon EventBridge Scheduler から 30 日ごとに ModifyDBInstance を呼んで値を変えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) マスターパスワードを自動で定期的に変更し Secrets Manager から取得できる、(2) ローテーション用の Lambda 関数を管理しない、(3) 担当者がパスワードを決めたり見たりしない、の 3 つです。RDS の作成時に ManageMasterUserPassword を有効にすると、RDS がパスワードを生成して Secrets Manager にシークレットを作成し、マネージドローテーションで定期的に変更します。ローテーションは RDS が管理するため、自分のアカウントに Lambda 関数を用意する必要がなく、(2) と (3) を同時に満たします。コンソールから作るローテーション関数は自分のアカウントに Lambda 関数が作られ、VPC や権限の管理が残ります。初期値を担当者が決める点も (3) に反します。Parameter Store の Expiration はパラメータを削除するポリシーで、値を作り替える機能はありません。EventBridge Scheduler で ModifyDBInstance を呼ぶ方式は新しい値を誰かが決める必要があり、Secrets Manager にも保存されません。仮に RDS が管理しないデータベースやアプリケーション独自の認証情報なら、ローテーション関数を用意する方式が必要になります。",
+  "why": {
+   "1": {
+    "why": "ローテーション関数は自分のアカウントの Lambda 関数として作られて管理が残り、初期値も担当者が決めることになります。",
+    "mark": [
+     "担当者が決めたマスターパスワード",
+     "ローテーション関数を作成して設定します"
+    ]
+   },
+   "2": {
+    "why": "Expiration はパラメータを期限で削除するポリシーで、新しいパスワードを生成して DB に反映する機能はありません。",
+    "mark": [
+     "パラメータポリシーの Expiration で値を定期的に更新させます"
+    ]
+   },
+   "3": {
+    "why": "新しい値を誰かが決めて渡す必要があり、変更後の値が Secrets Manager にも保存されません。",
+    "mark": [
+     "ModifyDBInstance を呼んで値を変えます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html"
+  ],
+  "x": {
+   "axis": "関数を持たずに自動で変わる DB パスワードを得られるか",
+   "reqs": [
+    "自動の変更",
+    "関数の管理なし",
+    "値を見ない"
+   ],
+   "choices": [
+    {
+     "label": "RDS 管理のパスワード",
+     "cells": [
+      "マネージド",
+      "関数は不要",
+      "RDS が生成"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "マスターの認証情報"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "rds",
+       "style": "solid",
+       "label": "有効化のみ"
+      },
+      {
+       "from": "rds",
+       "to": "sm",
+       "style": "solid",
+       "label": "作成と変更"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rds",
+       "tone": "ok",
+       "text": "RDS がローテーション"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ローテーション関数",
+     "cells": [
+      "関数で変更",
+      "関数を管理",
+      "初期値を決める"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "マスターの認証情報"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ローテ関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sm",
+       "style": "dashed",
+       "label": "初期値を保存"
+      },
+      {
+       "from": "fn",
+       "to": "sm",
+       "style": "solid",
+       "label": "変更"
+      },
+      {
+       "from": "fn",
+       "to": "rds",
+       "style": "solid",
+       "label": "変更"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "VPC と権限の管理"
+      }
+     ],
+     "cross": [
+      "dev>sm"
+     ]
+    },
+    {
+     "label": "SecureString と期限",
+     "cells": [
+      "削除されるだけ",
+      "関数は不要",
+      "値を保存する"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "SecureString"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ps",
+       "style": "dashed",
+       "label": "値を保存"
+      },
+      {
+       "from": "ps",
+       "to": "rds",
+       "style": "dashed",
+       "label": "反映しない"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "Expiration は削除"
+      }
+     ],
+     "cross": [
+      "ps>rds"
+     ]
+    },
+    {
+     "label": "Scheduler で変更",
+     "cells": [
+      "定期的に変更",
+      "スケジュール管理",
+      "値を決める"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "スケジューラー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "rds",
+       "style": "solid",
+       "label": "ModifyDB"
+      },
+      {
+       "from": "dev",
+       "to": "sch",
+       "style": "dashed",
+       "label": "新しい値"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "値を誰かが決める"
+      }
+     ],
+     "cross": [
+      "dev>sch"
+     ]
+    }
+   ],
+   "review": [
+    "RDS 自身が Secrets Manager の認証情報を作れるのはどんな設定のときか?",
+    "ローテーション関数が自分のアカウントに残ると、どんな管理が生じるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "担当者が決めた初期パスワードをシークレットに保存し、コンソールのテンプレートから PostgreSQL 用のローテーション関数を作成して自動変更させる構成です。",
+     "ローテーション関数は、RDS が管理しないユーザーのパスワードや独自の認証情報を Secrets Manager で回すときに使います。",
+     "関数は自分のアカウントの Lambda 関数として作られ、VPC 設定や権限の管理が残るため「関数の VPC 設定と権限を管理する担当者がいません」に反し、初期値を担当者が決める点も合いません。",
+     "正解は ManageMasterUserPassword により RDS が値を生成してローテーションも管理するため、関数を持たず値も誰も見ません。"
+    ],
+    "2": [
+     "マスターパスワードを Parameter Store の SecureString に保存し、パラメータポリシーの Expiration で定期的に値が変わることを期待する構成です。",
+     "Expiration は、一時的な値などを期限が来たら Parameter Store から自動で削除したいときに使うパラメータポリシーです。",
+     "期限でパラメータが消えるだけで、新しいパスワードの生成も DB への反映も行われず、「定期的に自動で変更し、Secrets Manager から取得できる」要件を満たしません。",
+     "正解は RDS がパスワードを生成して Secrets Manager に保存し、マネージドローテーションで DB 側の値も合わせて変更します。"
+    ],
+    "3": [
+     "作成時にマスターパスワードを指定し、EventBridge Scheduler から 30 日ごとに ModifyDBInstance を呼び出して値を変える構成です。",
+     "ModifyDBInstance によるパスワード変更は、緊急時などに管理者が手動でマスターパスワードをリセットするときに使います。",
+     "新しい値を誰かが決めて渡す必要があり、「担当者が決めたり目にしたりしない」に反します。変更後の値が Secrets Manager に保存されないため取得もできません。",
+     "正解は RDS が値の生成、Secrets Manager への保存、定期的な変更をまとめて引き受けるため、追加の仕組みも人の関与も要りません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S156": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ECS の secrets で注入した値とローテーション後の反映",
+  "q": "ある物流企業は、Amazon ECS on AWS Fargate のサービスで配送管理 API を運用しています。タスク定義のコンテナ定義の secrets で、AWS Secrets Manager のデータベース認証情報を環境変数 DB_PASSWORD として渡しています。Secrets Manager で 30 日ごとの自動ローテーションを有効にしたところ、ローテーション後に稼働中のタスクで認証エラーが続き、新しく起動したタスクだけは正常に接続できました。アプリケーションのコードは変更せずに、新しいパスワードで接続できる状態に戻す必要があります。最も適切な対応を選択してください。",
+  "o": [
+   "コンテナ定義の secrets の valueFrom の末尾に AWSCURRENT のステージングラベルを付け、稼働中のコンテナが最新の値を自動で読み直すようにします。",
+   "タスク実行ロールに secretsmanager:GetSecretValue を追加で許可し、稼働中のタスクがシークレットの更新を受け取れる権限を持たせます。",
+   "Secrets Manager のローテーション間隔を 1 日に短くし、稼働中のタスクが持つ値と最新の値が食い違う期間を短く抑えるようにします。",
+   "ローテーションの完了後にサービスを --force-new-deployment 付きで更新し、起動時に最新の値を受け取る新しいタスクへ置き換えます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) ローテーション後の新しいパスワードで接続できるようにする、(2) アプリケーションのコードを変更しない、の 2 つです。コンテナ定義の secrets で指定した値は、コンテナの起動時に ECS が Secrets Manager から取得して環境変数として注入するもので、起動後にシークレットが更新されても稼働中のコンテナの環境変数は変わりません。新しく起動したタスクだけが正常という症状はこの仕組みと一致します。サービスを --force-new-deployment 付きで更新すると、同じタスク定義のまま新しいタスクが起動して最新の値を受け取り、古いタスクは置き換えられるため、コードを変えずに (1) を満たします。valueFrom にステージングラベルを付けても、解決されるのは起動時の 1 回だけです。実行ロールの権限は起動時の取得に使うもので、新しいタスクが接続できている以上、原因ではありません。ローテーション間隔を短くすると食い違いの発生回数が増えます。仮にこの再デプロイも自動化したいなら、ローテーション完了時に CloudTrail へ記録される RotationSucceeded イベントを Amazon EventBridge で検知して更新を呼び出す構成にできます。",
+  "why": {
+   "0": {
+    "why": "valueFrom にラベルを付けても値が解決されるのはコンテナの起動時だけで、稼働中のコンテナは読み直しません。",
+    "mark": [
+     "稼働中のコンテナが最新の値を自動で読み直すようにします"
+    ]
+   },
+   "1": {
+    "why": "新しく起動したタスクは値を取得できており権限不足は原因ではなく、稼働中のタスクへ値を届ける仕組みにもなりません。",
+    "mark": [
+     "secretsmanager:GetSecretValue を追加で許可し"
+    ]
+   },
+   "2": {
+    "why": "間隔を短くするとローテーションの回数が増え、稼働中のタスクと値が食い違う事象がかえって頻繁に起きます。",
+    "mark": [
+     "ローテーション間隔を 1 日に短くし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+   "https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_UpdateService.html"
+  ],
+  "x": {
+   "axis": "起動時に注入された値を稼働中のタスクで新しくできるか",
+   "reqs": [
+    "新しい値で接続",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "valueFrom にラベル",
+     "cells": [
+      "起動時に 1 回だけ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "DB 認証情報"
+      },
+      {
+       "id": "t1",
+       "svc": "fargate",
+       "label": "稼働中タスク 1"
+      },
+      {
+       "id": "t2",
+       "svc": "fargate",
+       "label": "稼働中タスク 2"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "データベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "t1",
+       "style": "solid",
+       "label": "起動時のみ"
+      },
+      {
+       "from": "sm",
+       "to": "t2",
+       "style": "solid",
+       "label": "起動時のみ"
+      },
+      {
+       "from": "t1",
+       "to": "db",
+       "style": "dashed",
+       "label": "古い値"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "t1",
+       "tone": "ng",
+       "text": "読み直しは起きない"
+      }
+     ],
+     "cross": [
+      "t1>db"
+     ]
+    },
+    {
+     "label": "実行ロールに権限",
+     "cells": [
+      "原因ではない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "DB 認証情報"
+      },
+      {
+       "id": "t1",
+       "svc": "fargate",
+       "label": "稼働中タスク 1"
+      },
+      {
+       "id": "t2",
+       "svc": "fargate",
+       "label": "稼働中タスク 2"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "データベース"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "sm",
+       "style": "solid",
+       "label": "取得を許可"
+      },
+      {
+       "from": "t1",
+       "to": "db",
+       "style": "dashed",
+       "label": "古い値"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "権限は足りている"
+      }
+     ],
+     "cross": [
+      "t1>db"
+     ]
+    },
+    {
+     "label": "間隔を 1 日に短縮",
+     "cells": [
+      "食い違いが増える",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "DB 認証情報"
+      },
+      {
+       "id": "t1",
+       "svc": "fargate",
+       "label": "稼働中タスク 1"
+      },
+      {
+       "id": "t2",
+       "svc": "fargate",
+       "label": "稼働中タスク 2"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "データベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "t1",
+       "style": "dashed",
+       "label": "毎日変わる"
+      },
+      {
+       "from": "t1",
+       "to": "db",
+       "style": "dashed",
+       "label": "古い値"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "失敗の回数が増える"
+      }
+     ],
+     "cross": [
+      "t1>db"
+     ]
+    },
+    {
+     "label": "強制的な再デプロイ",
+     "cells": [
+      "新タスクが取得",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "DB 認証情報"
+      },
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "n1",
+       "svc": "fargate",
+       "label": "新しいタスク 1"
+      },
+      {
+       "id": "n2",
+       "svc": "fargate",
+       "label": "新しいタスク 2"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "データベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "n1",
+       "style": "solid",
+       "label": "置き換え"
+      },
+      {
+       "from": "svc",
+       "to": "n2",
+       "style": "solid",
+       "label": "置き換え"
+      },
+      {
+       "from": "sm",
+       "to": "n1",
+       "style": "solid",
+       "label": "起動時に取得"
+      },
+      {
+       "from": "n1",
+       "to": "db",
+       "style": "solid",
+       "label": "新しい値"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svc",
+       "tone": "ok",
+       "text": "起動時に最新を注入"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "secrets で渡した環境変数は、どの時点で値が決まるか?",
+    "新しく起動したタスクだけが正常という症状は、何を示しているか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "コンテナ定義の secrets の valueFrom にステージングラベル AWSCURRENT を付け、稼働中のコンテナに最新の値を読み直させようとする設定です。",
+     "valueFrom のラベルやバージョンの指定は、起動時に取得するシークレットのバージョンを固定したいときに使います。",
+     "ラベルを付けても値が決まるのはコンテナの起動時だけで、稼働中のタスクの環境変数は更新されず、「新しいパスワードで接続できる状態に戻す」要件を満たせません。",
+     "正解はサービスを再デプロイしてタスクを入れ替えるため、新しいタスクが起動時に最新の値を受け取ります。"
+    ],
+    "1": [
+     "タスク実行ロールに secretsmanager:GetSecretValue を追加し、稼働中のタスクがシークレットの更新を受け取れるようにしようとする設定です。",
+     "実行ロールの権限は、タスクの起動時に ECS がイメージやシークレットを取得するために使います。",
+     "新しく起動したタスクは正常に接続できており、権限は足りています。権限を足しても稼働中のコンテナへ値が配られることはなく、認証エラーは続きます。",
+     "正解は起動時に値が注入される仕組みに合わせてタスクを置き換えるため、権限を変えずに新しい値で接続できます。"
+    ],
+    "2": [
+     "Secrets Manager のローテーション間隔を 30 日から 1 日に短くし、値が食い違う期間を短くしようとする設定です。",
+     "ローテーション間隔の短縮は、漏えい時の影響を抑えるために認証情報の有効な期間を縮めたいときに使います。",
+     "稼働中のタスクは何日たっても値を読み直さないため、ローテーションのたびに認証エラーが起き、回数が増えるだけで「新しいパスワードで接続できる状態」になりません。",
+     "正解は値の更新後にタスクを入れ替えるため、ローテーションの間隔にかかわらず新しい値で接続できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S157": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Parameters and Secrets Lambda Extension の呼び出し方",
+  "q": "ある教育サービスの開発者は、AWS Lambda 関数に AWS Parameters and Secrets Lambda Extension のレイヤーを追加し、AWS Secrets Manager のシークレットを拡張機能のキャッシュから取得するように書き換えています。関数のコードは http://localhost:2773/secretsmanager/get?secretId=lms-api-key に GET リクエストを送っていますが、拡張機能からエラーの応答が返り、値を取得できません。実行ロールには対象のシークレットへの secretsmanager:GetSecretValue が許可されています。拡張機能から値を取得できるようにする修正を選択してください。",
+  "o": [
+   "関数の環境変数 PARAMETERS_SECRETS_EXTENSION_HTTP_PORT を 443 に変更し、拡張機能への GET リクエストを HTTPS で送るようにします。",
+   "GET リクエストのヘッダー X-Aws-Parameters-Secrets-Token に、環境変数 AWS_SESSION_TOKEN の値を設定して送るようにします。",
+   "GET リクエストのクエリ文字列に withDecryption=true を追加し、シークレットの値を復号した状態で返すように拡張機能へ指示します。",
+   "実行ロールに lambda:GetLayerVersion を追加で許可し、関数のコードから拡張機能のレイヤーを呼び出せるようにして GET を送ります。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、拡張機能のローカルエンドポイントから値を取得することで、実行ロールの権限は足りています。Parameters and Secrets Lambda Extension は実行環境の中で localhost の HTTP エンドポイント(既定はポート 2773)を開き、受け取った要求に応じて Secrets Manager や Parameter Store から値を取得してキャッシュします。このエンドポイントへの要求には、ヘッダー X-Aws-Parameters-Secrets-Token に環境変数 AWS_SESSION_TOKEN の値を入れる必要があり、ヘッダーがない要求はエラーになります。ポートを 443 にして HTTPS で送っても、拡張機能は localhost の HTTP で待ち受けるため解決しません。withDecryption は Parameter Store の SecureString を取得するときの指定で、シークレットの取得には関係しません。lambda:GetLayerVersion は要求の認証と関係しません。仮に Parameter Store の SecureString を同じ拡張機能で取得するなら、/systemsmanager/parameters/get のパスに withDecryption=true を付けます。",
+  "why": {
+   "0": {
+    "why": "拡張機能は localhost の HTTP で待ち受けるため、ポートを 443 にして HTTPS で送ってもヘッダー不足のエラーは解決しません。",
+    "mark": [
+     "443 に変更し",
+     "HTTPS で送るようにします"
+    ]
+   },
+   "2": {
+    "why": "withDecryption は Parameter Store の SecureString 用の指定で、シークレットの取得に必要なヘッダーの代わりにはなりません。",
+    "mark": [
+     "withDecryption=true を追加し"
+    ]
+   },
+   "3": {
+    "why": "レイヤーは関数の作成や更新の時点で取り込まれ、lambda:GetLayerVersion は拡張機能への要求の認証とは無関係です。",
+    "mark": [
+     "lambda:GetLayerVersion を追加で許可し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/retrieving-secrets_lambda.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/ps-integration-lambda-extensions.html"
+  ],
+  "x": {
+   "axis": "拡張機能のローカル要求に必要なものは何か",
+   "reqs": [
+    "要求の認証",
+    "取得の経路",
+    "既存の権限"
+   ],
+   "choices": [
+    {
+     "label": "ポートを 443 に変更",
+     "cells": [
+      "ヘッダーなし",
+      "待受と不一致",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "教育サービス関数"
+      },
+      {
+       "id": "ext",
+       "svc": "lambda",
+       "label": "拡張機能"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "API キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ext",
+       "style": "dashed",
+       "label": "HTTPS:443"
+      },
+      {
+       "from": "ext",
+       "to": "sm",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "HTTP で待ち受ける"
+      }
+     ],
+     "cross": [
+      "fn>ext"
+     ]
+    },
+    {
+     "label": "トークンのヘッダー",
+     "cells": [
+      "セッショントークン",
+      "localhost:2773",
+      "そのまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "教育サービス関数"
+      },
+      {
+       "id": "ext",
+       "svc": "lambda",
+       "label": "拡張機能"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "API キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ext",
+       "style": "solid",
+       "label": "ヘッダー付き"
+      },
+      {
+       "from": "ext",
+       "to": "sm",
+       "style": "solid",
+       "label": "取得とキャッシュ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "要求の認証が通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "withDecryption 付与",
+     "cells": [
+      "ヘッダーなし",
+      "SSM 用の指定",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "教育サービス関数"
+      },
+      {
+       "id": "ext",
+       "svc": "lambda",
+       "label": "拡張機能"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "API キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ext",
+       "style": "dashed",
+       "label": "ヘッダーなし"
+      },
+      {
+       "from": "ext",
+       "to": "sm",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "認証ヘッダーがない"
+      }
+     ],
+     "cross": [
+      "fn>ext"
+     ]
+    },
+    {
+     "label": "GetLayerVersion 許可",
+     "cells": [
+      "ヘッダーなし",
+      "経路は同じ",
+      "不要な権限"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "教育サービス関数"
+      },
+      {
+       "id": "ext",
+       "svc": "lambda",
+       "label": "拡張機能"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "API キー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fn",
+       "style": "solid",
+       "label": "権限追加"
+      },
+      {
+       "from": "fn",
+       "to": "ext",
+       "style": "dashed",
+       "label": "ヘッダーなし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "要求の認証と無関係"
+      }
+     ],
+     "cross": [
+      "fn>ext"
+     ]
+    }
+   ],
+   "review": [
+    "拡張機能はどのアドレスとプロトコルで要求を待ち受けているか?",
+    "拡張機能が要求を受け付けるために確認するものは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "拡張機能の待ち受けポートを環境変数で 443 に変え、関数から HTTPS で要求を送るように変更する修正です。",
+     "PARAMETERS_SECRETS_EXTENSION_HTTP_PORT は、既定の 2773 が他の処理と重なるときなどに待ち受けポートを変えるために使います。",
+     "拡張機能は localhost の HTTP で待ち受けるため HTTPS では接続できず、ポートを変えても X-Aws-Parameters-Secrets-Token の不足という「エラーの応答」の原因は残ります。",
+     "正解は要求に AWS_SESSION_TOKEN の値をヘッダーで付けるため、拡張機能が要求を受け付けて値を返します。"
+    ],
+    "2": [
+     "拡張機能への GET のクエリ文字列に withDecryption=true を付け、復号した値を返させようとする修正です。",
+     "withDecryption=true は、拡張機能経由で Parameter Store の SecureString パラメータを復号して取得するときに付けます。",
+     "シークレットの取得経路では意味を持たず、要求に必要なヘッダーもないままなので、拡張機能からの「エラーの応答」は解消しません。",
+     "正解はヘッダー X-Aws-Parameters-Secrets-Token にセッショントークンを入れるため、拡張機能が要求を正しく認証します。"
+    ],
+    "3": [
+     "実行ロールに lambda:GetLayerVersion を追加し、関数から拡張機能のレイヤーを呼び出せるようにしようとする修正です。",
+     "lambda:GetLayerVersion は、関数の作成や更新のときにレイヤーの内容を取得するための権限です。",
+     "レイヤーは関数の構成に取り込まれて実行環境で動いており、権限を足しても拡張機能への要求の認証ヘッダーが欠けている状態は変わらず、値を取得できません。",
+     "正解は権限を変えずに要求へセッショントークンのヘッダーを付けるため、すでに許可された GetSecretValue で値を取得できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S158": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Parameter Store の階層と IAM による環境ごとの読み取り制限",
+  "q": "ある小売企業は、AWS Systems Manager Parameter Store の設定値を /shop/dev/ と /shop/prod/ の階層に分けて保存しています。本番の階層にはデータベースのパスワードなどの SecureString パラメータがあり、開発環境の AWS Lambda 関数からも読み取れることが監査で指摘されました。開発環境の関数の実行ロールには、ssm:GetParameter と ssm:GetParameters がすべてのパラメータに対して許可されています。開発環境の関数が読み取れる範囲を /shop/dev/ 配下だけに限定する必要があります。最も適切な方法を選択してください。",
+  "o": [
+   "/shop/prod/ 配下のパラメータを高度な階層に変更し、パラメータポリシーで読み取りを許可するプリンシパルとして本番の実行ロールを指定します。",
+   "本番のパラメータを開発用とは別の AWS マネージドキー aws/ssm で暗号化し直し、開発環境の関数では本番の値を復号できないようにします。",
+   "開発環境の実行ロールのポリシーで、Resource を arn:aws:ssm:リージョン:アカウント ID:parameter/shop/dev/* に限定して許可します。",
+   "/shop/prod/ の各パラメータにラベル prod を付け、開発環境の関数のコードでは GetParameter の Name にラベルを付けずに呼び出します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 開発環境の関数が読める範囲を /shop/dev/ 配下に限る、(2) 本番の SecureString を開発環境から読めなくする、の 2 つです。Parameter Store のパラメータ名の階層はそのまま ARN の一部になり、/shop/dev/db-url の ARN は arn:aws:ssm:リージョン:アカウント ID:parameter/shop/dev/db-url です。実行ロールの許可の Resource を parameter/shop/dev/* に絞ると、開発環境の関数は /shop/prod/ 配下を GetParameter でも GetParameters でも取得できなくなります。階層で設定を分けておくと、IAM のリソース指定だけで環境ごとの範囲を決められる点が決め手です。パラメータポリシーは有効期限や通知を決めるもので、読み取れるプリンシパルは指定できません。aws/ssm はアカウントとリージョンごとに 1 つの AWS マネージドキーで、環境ごとに分けることはできません。ラベルはバージョンに付ける目印で、アクセスを制御しません。仮に階層を作り直せない既存のパラメータなら、パラメータに環境のタグを付けて aws:ResourceTag の条件で絞る方法も検討できます。",
+  "why": {
+   "0": {
+    "why": "パラメータポリシーは有効期限や通知を設定するもので、読み取りを許可するプリンシパルを指定する機能はありません。",
+    "mark": [
+     "パラメータポリシーで読み取りを許可するプリンシパルとして"
+    ]
+   },
+   "1": {
+    "why": "aws/ssm はアカウントとリージョンごとに 1 つで、環境ごとに別の AWS マネージドキーを用意できません。",
+    "mark": [
+     "開発用とは別の AWS マネージドキー aws/ssm で暗号化し直し"
+    ]
+   },
+   "3": {
+    "why": "ラベルはパラメータのバージョンに付ける目印で、どのロールが読めるかを制御しません。",
+    "mark": [
+     "GetParameter の Name にラベルを付けずに呼び出します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-access.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html"
+  ],
+  "x": {
+   "axis": "読み取り範囲を階層のパスで絞る場所はどこか",
+   "reqs": [
+    "dev のみ許可",
+    "prod を拒否",
+    "仕組みの実在"
+   ],
+   "choices": [
+    {
+     "label": "パラメータポリシー",
+     "cells": [
+      "指定できない",
+      "防げない",
+      "機能が違う"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "lambda",
+       "label": "開発環境の関数"
+      },
+      {
+       "id": "pd",
+       "svc": "ssm",
+       "label": "/shop/dev/"
+      },
+      {
+       "id": "pp",
+       "svc": "ssm",
+       "label": "/shop/prod/"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "pd",
+       "style": "solid",
+       "label": "読み取り"
+      },
+      {
+       "from": "dev",
+       "to": "pp",
+       "style": "solid",
+       "label": "読み取り"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pp",
+       "tone": "ng",
+       "text": "主体を指定できない"
+      }
+     ],
+     "cross": [
+      "dev>pp"
+     ]
+    },
+    {
+     "label": "別の aws/ssm キー",
+     "cells": [
+      "範囲は同じ",
+      "防げない",
+      "キーは 1 つ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "lambda",
+       "label": "開発環境の関数"
+      },
+      {
+       "id": "pd",
+       "svc": "ssm",
+       "label": "/shop/dev/"
+      },
+      {
+       "id": "pp",
+       "svc": "ssm",
+       "label": "/shop/prod/"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/ssm"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "pp",
+       "style": "solid",
+       "label": "読み取り"
+      },
+      {
+       "from": "key",
+       "to": "pp",
+       "style": "solid",
+       "label": "暗号化"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "環境で分けられない"
+      }
+     ],
+     "cross": [
+      "key"
+     ]
+    },
+    {
+     "label": "Resource をパスで限定",
+     "cells": [
+      "dev/* のみ",
+      "prod は暗黙の拒否",
+      "IAM の標準"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "lambda",
+       "label": "開発環境の関数"
+      },
+      {
+       "id": "pd",
+       "svc": "ssm",
+       "label": "/shop/dev/"
+      },
+      {
+       "id": "pp",
+       "svc": "ssm",
+       "label": "/shop/prod/"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "dev",
+       "style": "solid",
+       "label": "dev/* を許可"
+      },
+      {
+       "from": "dev",
+       "to": "pd",
+       "style": "solid",
+       "label": "読み取り"
+      },
+      {
+       "from": "dev",
+       "to": "pp",
+       "style": "dashed",
+       "label": "拒否"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "パスで範囲を限定"
+      }
+     ],
+     "cross": [
+      "dev>pp"
+     ]
+    },
+    {
+     "label": "ラベル prod",
+     "cells": [
+      "範囲は同じ",
+      "防げない",
+      "目印だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "lambda",
+       "label": "開発環境の関数"
+      },
+      {
+       "id": "pd",
+       "svc": "ssm",
+       "label": "/shop/dev/"
+      },
+      {
+       "id": "pp",
+       "svc": "ssm",
+       "label": "/shop/prod/"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "pd",
+       "style": "solid",
+       "label": "読み取り"
+      },
+      {
+       "from": "dev",
+       "to": "pp",
+       "style": "solid",
+       "label": "読み取り"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pp",
+       "tone": "ng",
+       "text": "ラベルは権限でない"
+      }
+     ],
+     "cross": [
+      "dev>pp"
+     ]
+    }
+   ],
+   "review": [
+    "パラメータの階層の名前は、ARN のどの部分に現れるか?",
+    "パラメータポリシーとラベルは、それぞれ何を決める仕組みか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "本番の階層のパラメータを高度な階層に変え、パラメータポリシーで読み取りを許可するロールを指定しようとする構成です。",
+     "パラメータポリシーは、高度な階層のパラメータに Expiration や NoChangeNotification などの期限と通知を設定するときに使います。",
+     "ポリシーで読み取れるプリンシパルを指定することはできず、開発環境の実行ロールの許可も残るため、「/shop/dev/ 配下だけに限定する」要件を満たしません。",
+     "正解は実行ロールの許可の Resource をパスで絞るため、開発環境の関数は /shop/prod/ 配下を取得できなくなります。"
+    ],
+    "1": [
+     "本番のパラメータを開発用とは別の aws/ssm キーで暗号化し直し、開発環境で復号できないようにしようとする構成です。",
+     "aws/ssm は、SecureString のパラメータをキーの管理なしで暗号化したいときに使う AWS マネージドキーです。",
+     "aws/ssm はアカウントとリージョンごとに 1 つで分けられず、String 型の本番パラメータは暗号化にかかわらず読めるため、「読み取れる範囲を限定」できません。",
+     "正解は暗号化キーではなく IAM の許可の範囲で絞るため、型にかかわらず本番のパラメータを読めなくなります。"
+    ],
+    "3": [
+     "本番のパラメータにラベル prod を付け、開発環境のコードではラベルを付けずに呼び出す運用にする構成です。",
+     "ラベルは、特定のバージョンに名前を付けて、そのバージョンを取得したいときに使います。",
+     "ラベルを付けない呼び出しでも最新のバージョンは取得でき、IAM の許可も変わらないため、コードの書き方しだいで本番の値を読めてしまい「範囲を限定」できません。",
+     "正解はロールのポリシーでパスを限定するため、コードの書き方にかかわらず /shop/prod/ 配下を読めません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S159": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Parameter Store の API で Secrets Manager の値を参照する",
+  "q": "ある医療予約システムのアプリケーションは、すべての設定値を AWS Systems Manager Parameter Store の GetParameter で取得する共通ライブラリを使っています。データベースのパスワードは、自動ローテーションのために AWS Secrets Manager のシークレット clinic/db へ移しました。共通ライブラリの呼び出し方は変えず、渡すパラメータ名を変えるだけで、ローテーション後の最新のパスワードを取得したいと考えています。最も適切な方法を選択してください。",
+  "o": [
+   "GetParameter の Name に /aws/reference/secretsmanager/clinic/db を、WithDecryption に true を指定して呼び出します。",
+   "シークレット clinic/db の値を同じ名前の SecureString パラメータへ複製し、ローテーションが行われるたびに担当者が新しい値を手動で上書きします。",
+   "GetParameter の Name に /aws/reference/secretsmanager/clinic/db を、WithDecryption に false を指定して呼び出します。",
+   "GetParametersByPath の Path に /aws/reference/secretsmanager/ を指定し、取得した一覧から clinic/db に一致する値を選び出します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 共通ライブラリの GetParameter の呼び出しを変えない、(2) ローテーション後の最新のパスワードを取得する、の 2 つです。Parameter Store には、Secrets Manager のシークレットを /aws/reference/secretsmanager/ に続けてシークレット名を書いたパラメータ名で参照する仕組みがあります。GetParameter の Name に /aws/reference/secretsmanager/clinic/db を渡し、WithDecryption を true にすると、Secrets Manager の現在の値が返るため、名前の変更だけで (1) と (2) を満たします。WithDecryption を false にした呼び出しは、この参照では受け付けられません。手動の複製はローテーションのたびに作業が要り、更新までの間は古い値が返ります。この参照は GetParameter と GetParameters で使うもので、GetParametersByPath ではシークレットを一覧として取得できず、呼び出し方の変更にもなります。仮にライブラリを書き換えてよいなら、GetSecretValue を直接呼び出せます。",
+  "why": {
+   "1": {
+    "why": "ローテーションのたびに手作業の上書きが必要で、更新までの間は古いパスワードが返ります。",
+    "mark": [
+     "担当者が新しい値を手動で上書きします"
+    ]
+   },
+   "2": {
+    "why": "Secrets Manager の参照では WithDecryption を true にする必要があり、false のままでは値を取得できません。",
+    "mark": [
+     "WithDecryption に false を指定して"
+    ]
+   },
+   "3": {
+    "why": "Secrets Manager の参照は GetParametersByPath に対応せず、呼び出す API も共通ライブラリから変わってしまいます。",
+    "mark": [
+     "GetParametersByPath の Path に /aws/reference/secretsmanager/ を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/integration-ps-secretsmanager.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html"
+  ],
+  "x": {
+   "axis": "GetParameter のままシークレットの最新値を取れるか",
+   "reqs": [
+    "呼び出しは同じ",
+    "最新の値",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "参照名と復号を指定",
+     "cells": [
+      "名前だけ変更",
+      "実体を参照",
+      "自動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "clinic/db"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ps",
+       "to": "sm",
+       "style": "solid",
+       "label": "参照"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "シークレットへの参照"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "手動で複製",
+     "cells": [
+      "名前だけ変更",
+      "古い値が残る",
+      "毎回の上書き"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "SecureString"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "clinic/db"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "style": "solid",
+       "label": "取得"
+      },
+      {
+       "from": "ops",
+       "to": "ps",
+       "style": "dashed",
+       "label": "手動で上書き"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "ローテ毎に作業"
+      }
+     ],
+     "cross": [
+      "ops>ps"
+     ]
+    },
+    {
+     "label": "復号を指定しない",
+     "cells": [
+      "名前だけ変更",
+      "取得できない",
+      "自動"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "clinic/db"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "style": "dashed",
+       "label": "復号なし"
+      },
+      {
+       "from": "ps",
+       "to": "sm",
+       "style": "solid",
+       "label": "参照"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "true が必須"
+      }
+     ],
+     "cross": [
+      "app>ps"
+     ]
+    },
+    {
+     "label": "パスで一覧取得",
+     "cells": [
+      "API が変わる",
+      "参照の対象外",
+      "自動"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "clinic/db"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "style": "dashed",
+       "label": "ByPath"
+      },
+      {
+       "from": "ps",
+       "to": "sm",
+       "style": "dashed",
+       "label": "参照"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "一覧取得は非対応"
+      }
+     ],
+     "cross": [
+      "app>ps"
+     ]
+    }
+   ],
+   "review": [
+    "Parameter Store から Secrets Manager の値を読むとき、名前の先頭は何になるか?",
+    "その参照で必ず指定する取得のオプションは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Secrets Manager のシークレットの値を同じ名前の SecureString パラメータに複製し、ローテーションのたびに担当者が上書きする運用です。",
+     "値を別のストアへ写す方式は、参照の仕組みがない別のシステムへ設定を一時的に渡すようなときに使われます。",
+     "ローテーションのたびに手作業が必要で、上書きまでの間は古い値が返るため、「ローテーション後の最新のパスワードを取得」する要件を確実に満たせません。",
+     "正解は参照用のパラメータ名で Secrets Manager の値そのものを読むため、複製も手作業もなく常に現在の値を取得できます。"
+    ],
+    "2": [
+     "参照用のパラメータ名を GetParameter に渡し、WithDecryption は false のまま暗号化された値を受け取ろうとする呼び出しです。",
+     "WithDecryption を false にするのは、String 型のパラメータや、暗号化されたまま扱ってよい値を取得するときです。",
+     "Secrets Manager の参照では WithDecryption を true にする必要があり、false のままでは呼び出しが受け付けられず、「最新のパスワードを取得」できません。",
+     "正解は同じ参照名で WithDecryption を true にするため、Secrets Manager の現在の値が平文で返ります。"
+    ],
+    "3": [
+     "GetParametersByPath で /aws/reference/secretsmanager/ 配下を一覧として取得し、clinic/db に一致する値を探す呼び出しです。",
+     "GetParametersByPath は、/app/prod/ のような Parameter Store の階層の配下をまとめて取得したいときに使います。",
+     "Secrets Manager の参照は GetParametersByPath に対応しておらず、共通ライブラリの GetParameter とも別の API になるため、「呼び出し方は変えず」の要件にも反します。",
+     "正解は GetParameter の Name を参照名に変えるだけなので、ライブラリの呼び出し方を保ったまま値を取得できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S160": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "パラメータポリシーの NoChangeNotification と高度な階層",
+  "q": "ある不動産ポータルの開発チームは、取引先から発行された API キーを AWS Systems Manager Parameter Store の SecureString パラメータ(標準の階層)に保存しています。社内の規定では API キーを 60 日以内に更新することになっていますが、更新の漏れが続いています。値が 60 日間更新されていない場合に、Amazon EventBridge のイベントで担当者に知らせたいと考えています。パラメータが自動で削除されることは避ける必要があります。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "パラメータを標準の階層のまま、NoChangeNotification のパラメータポリシーで After を 60、Unit を Days に指定し、EventBridge ルールで通知します。",
+   "パラメータを高度な階層に変更し、Expiration のパラメータポリシーで 60 日後の日時を指定して、期限の到来を EventBridge ルールで通知します。",
+   "パラメータの説明欄に次の更新期限を書き込み、担当者が毎週 GetParameterHistory で更新日を確認して、期限切れのものを連絡します。",
+   "パラメータを高度な階層に変更し、NoChangeNotification のパラメータポリシーで After を 60、Unit を Days に指定して、EventBridge ルールで通知します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 60 日間更新されていないことを EventBridge のイベントで知らせる、(2) パラメータを自動で削除しない、の 2 つです。Parameter Store のパラメータポリシーには、期限で削除する Expiration、期限の前に知らせる ExpirationNotification、一定期間変更がないときに知らせる NoChangeNotification があります。NoChangeNotification で After を 60、Unit を Days にすると、値が 60 日間変わらなかったときに EventBridge へイベントが送られ、パラメータは削除されないため (1) と (2) を満たします。パラメータポリシーは高度な階層のパラメータだけで使えるため、標準の階層から変更することが前提です。標準の階層のままではポリシーを設定できません。Expiration は期限が来るとパラメータを削除するため (2) に反します。説明欄と履歴の目視確認は手作業で、漏れが続く原因そのものが残ります。仮に削除してよい一時的な値で、期限の前に知らせたいだけなら、Expiration と ExpirationNotification の組み合わせが適します。",
+  "why": {
+   "0": {
+    "why": "パラメータポリシーは高度な階層のパラメータだけで使え、標準の階層のままでは設定できません。",
+    "mark": [
+     "標準の階層のまま"
+    ]
+   },
+   "1": {
+    "why": "Expiration は指定した日時にパラメータを削除するポリシーで、自動削除を避ける要件に反します。",
+    "mark": [
+     "Expiration のパラメータポリシーで 60 日後の日時を指定して"
+    ]
+   },
+   "2": {
+    "why": "担当者の目視確認に頼る運用で、EventBridge のイベントによる通知にならず、更新漏れの原因も残ります。",
+    "mark": [
+     "担当者が毎週 GetParameterHistory で更新日を確認して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-policies.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html"
+  ],
+  "x": {
+   "axis": "変更がない期間を削除せずにイベントで知らせられるか",
+   "reqs": [
+    "無変更で通知",
+    "削除しない",
+    "階層の条件"
+   ],
+   "choices": [
+    {
+     "label": "標準の階層で無変更通知",
+     "cells": [
+      "設定できない",
+      "削除しない",
+      "標準は非対応"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "API キー"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ps",
+       "to": "eb",
+       "style": "dashed",
+       "label": "送られない"
+      },
+      {
+       "from": "eb",
+       "to": "ops",
+       "style": "dashed",
+       "label": "通知"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "標準では設定不可"
+      }
+     ],
+     "cross": [
+      "ps>eb"
+     ]
+    },
+    {
+     "label": "高度な階層で期限設定",
+     "cells": [
+      "期限で通知",
+      "削除される",
+      "高度で設定可"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "API キー"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ps",
+       "to": "eb",
+       "style": "solid",
+       "label": "期限で削除"
+      },
+      {
+       "from": "eb",
+       "to": "ops",
+       "style": "solid",
+       "label": "通知"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "60 日で削除される"
+      }
+     ],
+     "cross": [
+      "ps"
+     ]
+    },
+    {
+     "label": "説明欄と目視確認",
+     "cells": [
+      "イベントなし",
+      "削除しない",
+      "手作業"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "API キー"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ps",
+       "style": "dashed",
+       "label": "毎週確認"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "確認漏れが残る"
+      }
+     ],
+     "cross": [
+      "ops>ps"
+     ]
+    },
+    {
+     "label": "高度な階層で無変更通知",
+     "cells": [
+      "60 日で通知",
+      "削除しない",
+      "高度で設定可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "API キー"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ps",
+       "to": "eb",
+       "style": "solid",
+       "label": "無変更を通知"
+      },
+      {
+       "from": "eb",
+       "to": "ops",
+       "style": "solid",
+       "label": "知らせる"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "変更なしでイベント"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "パラメータポリシーを付けられるのはどの階層のパラメータか?",
+    "期限で知らせるポリシーと、変更がないことを知らせるポリシーはどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "標準の階層のパラメータに NoChangeNotification のポリシーを付け、60 日間変更がなければ EventBridge で通知しようとする構成です。",
+     "NoChangeNotification は、一定期間更新されていないパラメータを知らせたいときに使うパラメータポリシーです。",
+     "パラメータポリシーは高度な階層でしか設定できないため、標準の階層のままでは「60 日間更新されていない場合に」イベントを受け取れません。",
+     "正解は同じポリシーを、高度な階層に変更したパラメータに設定するため、条件どおりにイベントが送られます。"
+    ],
+    "1": [
+     "高度な階層に変更したパラメータに Expiration のポリシーを付け、60 日後の期限の到来を EventBridge で知らせようとする構成です。",
+     "Expiration は、一時的なトークンなど期限後に残しておく必要のない値を自動で削除したいときに使います。",
+     "期限が来るとパラメータが削除されるため、「パラメータが自動で削除されることは避ける」要件に反し、更新前に API キーが失われます。",
+     "正解は NoChangeNotification を使うため、60 日間変更がないことを知らせるだけでパラメータは残ります。"
+    ],
+    "2": [
+     "パラメータの説明欄に更新期限を書き、担当者が毎週 GetParameterHistory で更新日を確認して期限切れを連絡する運用です。",
+     "人による定期確認は、自動化の仕組みを入れる前の暫定的な管理として使われることがあります。",
+     "EventBridge のイベントによる通知にならず、確認を人に頼るため、「更新の漏れが続いています」という問題の原因がそのまま残ります。",
+     "正解は Parameter Store が変更のない期間を判定してイベントを送るため、人の確認に頼らず漏れを知らせられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S161": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Lambda 環境変数の転送時暗号化ヘルパーとコード内での復号",
+  "q": "ある決済代行企業は、AWS Lambda 関数の環境変数に加盟店向けの署名鍵の値を設定しています。現在は保管時の暗号化だけを使っており、GetFunctionConfiguration を実行できる運用担当者には値が平文で表示されます。セキュリティ部門は、値を AWS KMS のカスタマー管理キーで暗号化した文字列として環境変数に格納し、関数のコードの中で初めて平文に戻すことを求めています。この要件を満たす方法を選択してください。",
+  "o": [
+   "関数の KmsKeyArn にカスタマー管理キーを指定し、Lambda サービスが保管時の暗号化と関数の起動時の復号に同じキーを使うように設定します。",
+   "転送時の暗号化のヘルパーでカスタマー管理キーを使って値を暗号化し、コードでは LambdaFunctionName を暗号化コンテキストにして kms:Decrypt を呼び出します。",
+   "環境変数の値を Base64 でエンコードしてから設定し、関数のコードの初期化処理で Base64 をデコードしてから署名鍵として使うようにします。",
+   "転送時の暗号化のヘルパーでカスタマー管理キーを使って値を暗号化し、Lambda サービスが関数の起動前に自動で復号した値をコードで読みます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 環境変数にはカスタマー管理キーで暗号化した文字列を格納する、(2) 平文に戻すのは関数のコードの中だけにする、の 2 つです。Lambda の環境変数は既定で保管時に暗号化されますが、関数の起動時や GetFunctionConfiguration の応答では Lambda が復号した値を扱います。コンソールの転送時の暗号化のヘルパーを使うと、値をカスタマー管理キーで暗号化した暗号文そのものが環境変数に入り、Lambda は復号しません。コードでは暗号文を KMS の Decrypt に渡し、ヘルパーが付けた暗号化コンテキスト LambdaFunctionName(関数名)を同じく指定して平文を得ます。実行ロールにはそのキーの kms:Decrypt を許可します。KmsKeyArn の指定は保管時の暗号化のキーを替えるだけで、Lambda が復号した値を扱う点は変わりません。Base64 は暗号化ではなく誰でも戻せます。ヘルパーで暗号化した値を Lambda が自動で復号することはなく、コードは暗号文を受け取ります。仮に暗号文を環境変数に置く必要がなく、キーの管理と監査だけが目的なら、KmsKeyArn の指定で足ります。",
+  "why": {
+   "0": {
+    "why": "KmsKeyArn は保管時の暗号化のキーを替えるだけで、Lambda が復号した平文の値を扱う点は変わりません。",
+    "mark": [
+     "Lambda サービスが保管時の暗号化と関数の起動時の復号に同じキーを使う"
+    ]
+   },
+   "2": {
+    "why": "Base64 は符号化で暗号化ではなく、カスタマー管理キーを使わずに誰でも元の値へ戻せます。",
+    "mark": [
+     "Base64 でエンコードしてから設定し"
+    ]
+   },
+   "3": {
+    "why": "ヘルパーで暗号化した値は Lambda が自動で復号せず、コードで kms:Decrypt を呼ばないと平文になりません。",
+    "mark": [
+     "Lambda サービスが関数の起動前に自動で復号した値"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars-encryption.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-envvars.html"
+  ],
+  "x": {
+   "axis": "暗号文のまま格納しコードの中だけで復号できるか",
+   "reqs": [
+    "暗号文で格納",
+    "コード内で復号",
+    "CMK を使う"
+   ],
+   "choices": [
+    {
+     "label": "KmsKeyArn を指定",
+     "cells": [
+      "保管時のみ",
+      "Lambda が復号",
+      "CMK を使う"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "key",
+       "to": "fn",
+       "style": "solid",
+       "label": "起動時に復号"
+      },
+      {
+       "from": "ops",
+       "to": "fn",
+       "style": "solid",
+       "label": "平文で見える"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "設定画面で平文"
+      }
+     ],
+     "cross": [
+      "ops>fn"
+     ]
+    },
+    {
+     "label": "ヘルパーと Decrypt",
+     "cells": [
+      "暗号文を格納",
+      "コードで復号",
+      "CMK を使う"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "key",
+       "style": "solid",
+       "label": "Decrypt"
+      },
+      {
+       "from": "ops",
+       "to": "fn",
+       "style": "dashed",
+       "label": "暗号文のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "関数名のコンテキスト"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Base64 で符号化",
+     "cells": [
+      "暗号化でない",
+      "誰でも戻せる",
+      "キーを使わない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "fn",
+       "style": "solid",
+       "label": "デコード可能"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "符号化は暗号化でない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ヘルパーと自動復号",
+     "cells": [
+      "暗号文を格納",
+      "自動復号しない",
+      "CMK を使う"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "key",
+       "to": "fn",
+       "style": "dashed",
+       "label": "自動復号なし"
+      },
+      {
+       "from": "ops",
+       "to": "fn",
+       "style": "dashed",
+       "label": "暗号文のみ"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "暗号文のまま届く"
+      }
+     ],
+     "cross": [
+      "key>fn"
+     ]
+    }
+   ],
+   "review": [
+    "保管時の暗号化では、GetFunctionConfiguration の応答に何が返るか?",
+    "ヘルパーで暗号化した値を戻すとき、コードで指定する暗号化コンテキストは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の KmsKeyArn にカスタマー管理キーを指定し、保管時の暗号化と起動時の復号を Lambda サービスに任せる設定です。",
+     "KmsKeyArn は、環境変数の保管時の暗号化に使うキーを自社で管理し、キーポリシーと監査を効かせたいときに使います。",
+     "Lambda は起動時や設定の応答で復号した値を扱うため、値は「暗号化した文字列として環境変数に格納」されず、コードの中で初めて平文にする要件に反します。",
+     "正解は転送時の暗号化のヘルパーで暗号文そのものを格納し、コードが kms:Decrypt を呼ぶまで平文になりません。"
+    ],
+    "2": [
+     "署名鍵の値を Base64 でエンコードして環境変数に入れ、関数の初期化処理でデコードして使う方式です。",
+     "Base64 は、バイナリの値を文字列として安全に受け渡したいときに使う符号化です。",
+     "鍵を使わずに誰でも元に戻せるため、「カスタマー管理キーで暗号化した文字列として格納」する要件を満たさず、運用担当者にも値が分かります。",
+     "正解はカスタマー管理キーで暗号化した暗号文を格納し、kms:Decrypt を許可された実行ロールだけが平文に戻せます。"
+    ],
+    "3": [
+     "ヘルパーで暗号化した値を環境変数に格納し、起動前に Lambda サービスが自動で復号した値をコードで読む前提の実装です。",
+     "Lambda による自動の復号は、保管時の暗号化(既定または KmsKeyArn の指定)の値に対して行われます。",
+     "ヘルパーで暗号化した値は Lambda が復号しないため、コードには暗号文が届き、「コードの中で初めて平文に戻す」処理がないので署名鍵として使えません。",
+     "正解はコードで暗号化コンテキストを指定して kms:Decrypt を呼ぶため、暗号文から正しく平文を得られます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S162": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "CloudFront の独自ドメインと ACM 証明書のリージョン",
+  "q": "ある出版社は、東京リージョンの Amazon S3 バケットに置いた電子書籍の試し読みサイトを、Amazon CloudFront で配信しています。ディストリビューションに代替ドメイン名 books.example.com を追加するため、東京リージョンの AWS Certificate Manager (ACM) でパブリック証明書を DNS 検証で発行しました。しかし、ディストリビューションの設定画面では、この証明書を選べません。証明書の更新作業は手作業にしたくないと考えています。最も適切な対応を選択してください。",
+  "o": [
+   "東京リージョンの証明書と秘密鍵を IAM のサーバー証明書としてアップロードし直し、ディストリビューションの代替ドメイン名に関連付けます。",
+   "東京リージョンの AWS Private CA でプライベート証明書を発行し、ディストリビューションの代替ドメイン名 books.example.com に関連付けます。",
+   "米国東部 (バージニア北部) リージョンの ACM でパブリック証明書を DNS 検証で発行し、ディストリビューションの代替ドメイン名に関連付けます。",
+   "東京リージョンの証明書を S3 バケットのオリジンに関連付け、CloudFront からオリジンへの通信を HTTPS にして books.example.com で配信します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) CloudFront の代替ドメイン名 books.example.com を HTTPS で配信する、(2) 証明書の更新を手作業にしない、の 2 つです。CloudFront のディストリビューションに関連付ける ACM の証明書は、米国東部 (バージニア北部) リージョン (us-east-1) で発行またはインポートしたものに限られます。東京リージョンの証明書が選択肢に出ないのはこのためです。us-east-1 の ACM でパブリック証明書を DNS 検証で発行すれば、検証用の CNAME レコードを残しておく限り ACM が自動で更新するため (2) も満たします。IAM のサーバー証明書は ACM の自動更新の対象外で、期限ごとに入れ替えが必要です。AWS Private CA の証明書は一般の閲覧者のブラウザーから信頼されません。S3 のオリジンに証明書を関連付ける設定はなく、閲覧者と CloudFront の間の証明書の問題も解決しません。仮に同じ証明書を東京リージョンの Application Load Balancer に使う場合は、ALB と同じ東京リージョンの ACM の証明書を使います。",
+  "why": {
+   "0": {
+    "why": "IAM のサーバー証明書は ACM の自動更新の対象外で、期限のたびに手作業での入れ替えが必要です。",
+    "mark": [
+     "IAM のサーバー証明書としてアップロードし直し"
+    ]
+   },
+   "1": {
+    "why": "プライベート証明書は一般の閲覧者のブラウザーから信頼されず、公開サイトの証明書には使えません。",
+    "mark": [
+     "AWS Private CA でプライベート証明書を発行し"
+    ]
+   },
+   "3": {
+    "why": "S3 のオリジンに証明書を関連付ける設定はなく、閲覧者と CloudFront の間の証明書が用意できません。",
+    "mark": [
+     "東京リージョンの証明書を S3 バケットのオリジンに関連付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html",
+   "https://docs.aws.amazon.com/acm/latest/userguide/acm-services.html"
+  ],
+  "x": {
+   "axis": "CloudFront に関連付けられる証明書の置き場所はどこか",
+   "reqs": [
+    "選択できる",
+    "信頼される",
+    "自動更新"
+   ],
+   "choices": [
+    {
+     "label": "IAM に証明書",
+     "cells": [
+      "選択できる",
+      "信頼される",
+      "更新は手作業"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "試し読みバケット"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM 証明書"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "style": "solid",
+       "label": "HTTPS"
+      },
+      {
+       "from": "iam",
+       "to": "cf",
+       "style": "solid",
+       "label": "関連付け"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "自動更新の対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プライベート証明書",
+     "cells": [
+      "地域が違う",
+      "信頼されない",
+      "更新できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "試し読みバケット"
+      },
+      {
+       "id": "pca",
+       "svc": "privateca",
+       "label": "Private CA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pca",
+       "to": "cf",
+       "style": "dashed",
+       "label": "関連付け"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "style": "dashed",
+       "label": "警告"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pca",
+       "tone": "ng",
+       "text": "閲覧者に信頼されない"
+      }
+     ],
+     "cross": [
+      "user>cf"
+     ]
+    },
+    {
+     "label": "us-east-1 の ACM",
+     "cells": [
+      "選択できる",
+      "信頼される",
+      "自動更新"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "試し読みバケット"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "us-east-1 の証明書"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acm",
+       "to": "cf",
+       "style": "solid",
+       "label": "関連付け"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "style": "solid",
+       "label": "HTTPS"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "style": "solid",
+       "label": "取得"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acm",
+       "tone": "ok",
+       "text": "CloudFront 用の地域"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "オリジンに関連付け",
+     "cells": [
+      "設定がない",
+      "閲覧者側は未対応",
+      "更新できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "試し読みバケット"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "東京の証明書"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acm",
+       "to": "s3",
+       "style": "dashed",
+       "label": "関連付け"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "style": "dashed",
+       "label": "証明書なし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "オリジンに付けられない"
+      }
+     ],
+     "cross": [
+      "acm>s3"
+     ]
+    }
+   ],
+   "review": [
+    "CloudFront に関連付ける ACM の証明書は、どのリージョンにある必要があるか?",
+    "ACM の自動更新の対象になる証明書と、ならない証明書の違いは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "証明書と秘密鍵を IAM のサーバー証明書としてアップロードし、ディストリビューションの代替ドメイン名に関連付ける構成です。",
+     "IAM のサーバー証明書は、ACM が使えない場面で外部の認証局から購入した証明書を使うときなどに利用します。",
+     "IAM に置いた証明書は ACM の自動更新の対象外で、期限のたびに新しい証明書を入れ替える必要があり、「更新作業は手作業にしたくない」に反します。",
+     "正解は us-east-1 の ACM で発行するため、ディストリビューションで選択でき、更新も ACM が自動で行います。"
+    ],
+    "1": [
+     "東京リージョンの AWS Private CA でプライベート証明書を発行し、ディストリビューションの代替ドメイン名に関連付けようとする構成です。",
+     "プライベート証明書は、社内のシステムや自社で信頼を配布できる端末の間の通信を暗号化するときに使います。",
+     "一般の読者のブラウザーはプライベート CA を信頼しないため警告が出て、公開する試し読みサイトの代替ドメイン名 books.example.com の証明書として使えません。",
+     "正解は us-east-1 の ACM のパブリック証明書を使うため、一般の閲覧者から信頼され、自動で更新されます。"
+    ],
+    "3": [
+     "東京リージョンの証明書を S3 バケットのオリジンに関連付け、CloudFront からオリジンへの通信を HTTPS にする構成です。",
+     "オリジンとの通信の暗号化は、CloudFront からオリジンまでの区間を HTTPS で保護したいときに設定します。",
+     "S3 のオリジンに ACM の証明書を関連付ける設定はなく、閲覧者と CloudFront の間で books.example.com の証明書を提示できないため、代替ドメイン名を HTTPS で配信できません。",
+     "正解はディストリビューション自体に us-east-1 の証明書を関連付けるため、閲覧者との通信で正しい証明書を提示できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S163": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ACM のマネージド更新と DNS 検証の CNAME レコード",
+  "q": "あるフィットネスジムの予約サイトは、Application Load Balancer に AWS Certificate Manager (ACM) のパブリック証明書を関連付けて HTTPS で公開しています。証明書は 1 年前に DNS 検証で発行し、ドメインは Amazon Route 53 のホストゾーンで管理しています。有効期限が近づいても証明書が更新されず、ACM から更新に対応が必要だという通知が届きました。調べると、半年前の DNS レコードの整理で、発行時に作成した検証用の CNAME レコードが削除されていました。今後も更新を手作業にしない対応を選択してください。",
+  "o": [
+   "証明書の詳細に表示される検証用の CNAME の名前と値をホストゾーンに作成し直し、ACM のマネージド更新が検証を完了できるようにします。",
+   "検証方法を E メール検証にした証明書を発行し直し、毎年の更新の時期に届く承認メールのリンクを担当者が開いて承認するようにします。",
+   "新しい証明書を外部の認証局から購入して ACM にインポートし、Application Load Balancer のリスナーの証明書をその証明書に差し替えます。",
+   "ACM の RenewCertificate API を Amazon EventBridge Scheduler から毎月呼び出し、検証用のレコードがなくても更新が進むようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 期限が近い証明書を更新する、(2) 今後も更新を手作業にしない、の 2 つです。DNS 検証で発行した ACM の証明書は、検証用の CNAME レコードが DNS に残っている限り、期限の前に ACM がマネージド更新で自動的に検証して新しい証明書に差し替えます。レコードが削除されるとドメインの管理を確認できず、更新が止まります。証明書の詳細に表示される CNAME の名前と値を Route 53 のホストゾーンに作り直せば、ACM が再び検証できるようになり、以後も自動で更新されます。E メール検証は更新のたびに承認の操作が必要で (2) に反します。インポートした証明書は ACM のマネージド更新の対象外です。RenewCertificate は AWS Private CA が発行したプライベート証明書の更新に使う API で、パブリック証明書の検証を省くことはできません。仮に DNS を Route 53 以外で管理している場合も、同じ CNAME レコードをそちらの DNS に作り直せば更新が進みます。",
+  "why": {
+   "1": {
+    "why": "E メール検証は更新のたびに承認の操作が必要で、手作業をなくす要件に反します。",
+    "mark": [
+     "承認メールのリンクを担当者が開いて承認する"
+    ]
+   },
+   "2": {
+    "why": "インポートした証明書は ACM のマネージド更新の対象外で、期限ごとに購入と入れ替えが必要になります。",
+    "mark": [
+     "外部の認証局から購入して ACM にインポートし"
+    ]
+   },
+   "3": {
+    "why": "RenewCertificate はプライベート証明書の更新に使う API で、パブリック証明書のドメイン検証を省けません。",
+    "mark": [
+     "検証用のレコードがなくても更新が進むようにします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html",
+   "https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html"
+  ],
+  "x": {
+   "axis": "DNS 検証の証明書が自動更新される条件は何か",
+   "reqs": [
+    "今回の更新",
+    "今後も自動"
+   ],
+   "choices": [
+    {
+     "label": "CNAME を作り直す",
+     "cells": [
+      "検証できる",
+      "自動で更新"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "公開証明書"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "予約サイト ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acm",
+       "to": "r53",
+       "style": "solid",
+       "label": "CNAME を確認"
+      },
+      {
+       "from": "acm",
+       "to": "alb",
+       "style": "solid",
+       "label": "新しい証明書"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "r53",
+       "tone": "ok",
+       "text": "検証レコードを復元"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "E メール検証",
+     "cells": [
+      "承認で更新",
+      "毎年の承認"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "公開証明書"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "予約サイト ALB"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acm",
+       "to": "ops",
+       "style": "solid",
+       "label": "承認メール"
+      },
+      {
+       "from": "ops",
+       "to": "acm",
+       "style": "dashed",
+       "label": "承認"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "更新ごとに手作業"
+      }
+     ],
+     "cross": [
+      "ops>acm"
+     ]
+    },
+    {
+     "label": "外部の証明書を取込",
+     "cells": [
+      "差し替えで解決",
+      "対象外になる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "公開証明書"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "予約サイト ALB"
+      },
+      {
+       "id": "ca",
+       "svc": null,
+       "label": "外部の認証局"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ca",
+       "to": "acm",
+       "style": "dashed",
+       "label": "インポート"
+      },
+      {
+       "from": "acm",
+       "to": "alb",
+       "style": "solid",
+       "label": "差し替え"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acm",
+       "tone": "ng",
+       "text": "自動更新の対象外"
+      }
+     ],
+     "cross": [
+      "ca>acm"
+     ]
+    },
+    {
+     "label": "RenewCertificate",
+     "cells": [
+      "検証できない",
+      "更新されない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "公開証明書"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "予約サイト ALB"
+      },
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "スケジューラー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "acm",
+       "style": "dashed",
+       "label": "毎月呼び出し"
+      },
+      {
+       "from": "acm",
+       "to": "r53",
+       "style": "dashed",
+       "label": "レコードなし"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ng",
+       "text": "プライベート用の API"
+      }
+     ],
+     "cross": [
+      "sch>acm"
+     ]
+    }
+   ],
+   "review": [
+    "DNS 検証の証明書を ACM が更新するとき、何を確認しているか?",
+    "マネージド更新の対象にならない証明書はどんなものか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "検証方法を E メール検証にした証明書を発行し直し、更新の時期に届く承認メールを担当者が開いて承認する運用です。",
+     "E メール検証は、DNS のレコードを追加できないドメインで証明書を発行したいときに使います。",
+     "更新のたびに承認メールの操作が必要になり、承認が遅れると期限切れのおそれもあるため、「今後も更新を手作業にしない」要件に反します。",
+     "正解は DNS の検証用レコードを戻すため、ACM が人の操作なしに検証を終えて証明書を自動で更新します。"
+    ],
+    "2": [
+     "外部の認証局から購入した証明書を ACM にインポートし、ALB のリスナーの証明書を差し替える構成です。",
+     "インポートは、特定の認証局の証明書が必要なときなど、ACM が発行できない証明書を AWS のサービスで使うときに使います。",
+     "インポートした証明書は ACM のマネージド更新の対象外で、毎回の購入と差し替えが必要になり、「今後も更新を手作業にしない」に反します。",
+     "正解は ACM が発行したパブリック証明書のまま検証用レコードを戻すため、以後も ACM が自動で更新します。"
+    ],
+    "3": [
+     "RenewCertificate API を EventBridge Scheduler から毎月呼び出し、検証用のレコードがなくても更新させようとする構成です。",
+     "RenewCertificate は、AWS Private CA が発行したプライベート証明書の更新を手動で始めるときに使う API です。",
+     "パブリック証明書のドメイン検証を省くことはできず、CNAME レコードがない状態では更新が進まないため、期限が近い証明書を更新できません。",
+     "正解は検証用の CNAME レコードを作り直すため、ACM のマネージド更新がドメインを確認して証明書を更新できます。"
+    ]
+   }
+  }
+ }
+}

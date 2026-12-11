@@ -1,0 +1,4308 @@
+{
+ "DVA-C03-S069": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "既存テーブルへの GSI 追加と別属性での 1 件取得",
+  "q": "あるホテルチェーンは、Amazon DynamoDB の reservations テーブル(パーティションキー HotelId、ソートキー ReservationId)に約 2,000 万件の予約を保存し、AWS Lambda 関数から読み書きしています。フロントの端末では宿泊客が提示する確認コードから予約を探しますが、Scan と FilterExpression で検索しているため応答に数秒かかり、読み込みキャパシティも大きく消費しています。確認コードは予約ごとに一意で、テーブルはすでに本番で稼働しています。テーブルを作り直さずに、確認コードから 1 件の予約を効率よく取得する必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "確認コードをソートキーとするローカルセカンダリインデックス(LSI)を既存テーブルに追加し、HotelId と確認コードを指定して Query します。",
+   "Scan に Limit と ExclusiveStartKey を指定してページ単位で読み込み、確認コードが一致した時点で読み込みを打ち切るように関数を変更します。",
+   "確認コードをパーティションキーとするグローバルセカンダリインデックス(GSI)を追加し、IndexName と確認コードを指定して Query します。",
+   "Amazon DynamoDB Accelerator(DAX)クラスターを作成し、現在の Scan と FilterExpression の要求を DAX のエンドポイント経由で実行します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 本番稼働中のテーブルを作り直さない、(2) 一意の確認コードから 1 件を効率よく取得する、の 2 つです。グローバルセカンダリインデックス(GSI)はテーブル作成後でも UpdateTable で追加でき、元のテーブルとは別の属性をパーティションキーにできます。確認コードをパーティションキーにした GSI を作れば、Query に IndexName と確認コードを指定するだけで該当の項目を直接読み出せ、全件を読む Scan が不要になります。ローカルセカンダリインデックス(LSI)はテーブル作成時にしか定義できないため (1) を満たせません。Scan を途中で打ち切っても、一致するまでに読んだ項目の分のキャパシティは消費され、該当の項目が後方にあれば全件を読みます。DAX は同じ要求の結果をキャッシュするだけで、確認コードが毎回異なる検索では全件の読み込みが残ります。仮にテーブルをこれから作成する段階で、検索時に HotelId も必ず分かるのであれば、LSI も候補になります。",
+  "why": {
+   "0": {
+    "why": "LSI はテーブル作成時にしか定義できず、本番稼働中の既存テーブルには追加できません。",
+    "mark": [
+     "既存テーブルに追加し"
+    ]
+   },
+   "1": {
+    "why": "打ち切るまでに読んだ項目の分はキャパシティを消費し、該当の項目が後方にあれば全件を読むことになります。",
+    "mark": [
+     "Scan に Limit と ExclusiveStartKey を指定して"
+    ]
+   },
+   "3": {
+    "why": "DAX を経由しても Scan は全件を読む操作のままで、確認コードが毎回異なる検索ではキャッシュも効きません。",
+    "mark": [
+     "現在の Scan と FilterExpression の要求を DAX のエンドポイント経由で実行します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/LSI.html"
+  ],
+  "x": {
+   "axis": "テーブルを作り直さず、別の属性で 1 件を引けるか",
+   "reqs": [
+    "作り直し不要",
+    "コードで直接取得"
+   ],
+   "choices": [
+    {
+     "label": "LSI を後から追加",
+     "cells": [
+      "作成時のみ定義",
+      "追加できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      },
+      {
+       "id": "lsi",
+       "svc": "dynamodb",
+       "label": "コードの LSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "lsi",
+       "label": "Query",
+       "style": "dashed"
+      },
+      {
+       "from": "tbl",
+       "to": "lsi",
+       "label": "後から追加",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lsi",
+       "tone": "ng",
+       "text": "作成後は追加できない"
+      }
+     ],
+     "cross": [
+      "tbl>lsi"
+     ]
+    },
+    {
+     "label": "Scan を途中で打ち切り",
+     "cells": [
+      "変更は関数のみ",
+      "全件を読み得る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "ページ送り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "読んだ分は容量を消費"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "確認コードの GSI",
+     "cells": [
+      "後から追加できる",
+      "Query で 1 件"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "コードの GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "gsi",
+       "label": "自動で反映",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gsi",
+       "label": "Query",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ok",
+       "text": "コードで直接取得"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DAX 経由の Scan",
+     "cells": [
+      "変更は少ない",
+      "全件読みが残る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検索関数"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "dax",
+       "label": "Scan",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tbl",
+       "label": "全件を読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ng",
+       "text": "毎回違う条件で効かない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既存のテーブルに後から追加できるインデックスはどちらですか?",
+    "Scan を途中で止めても、それまでに読んだ分の容量はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "確認コードをソートキーにした LSI を既存のテーブルに追加し、HotelId と確認コードで Query する構成です。",
+     "LSI は、同じパーティションキーのまま別の属性で並べ替えや範囲指定をしたい場合に、テーブル作成時に定義して使います。",
+     "LSI はテーブル作成時にしか定義できないため、「テーブルを作り直さずに」という要件のもとでは本番稼働中の reservations テーブルに追加できません。",
+     "正解の GSI はテーブル作成後でも UpdateTable で追加でき、確認コードをパーティションキーにして直接 Query できます。"
+    ],
+    "1": [
+     "Scan に Limit と ExclusiveStartKey を指定して少しずつ読み、確認コードが一致したら読み込みを止める構成です。",
+     "ページ単位の Scan は、全件を処理するバッチで 1 回の要求の量を抑えたい場合に使います。",
+     "途中で止めても、それまでに読んだ項目の分のキャパシティは消費され、該当の予約が後方にあれば 2,000 万件近くを読むため「効率よく取得する」を満たしません。",
+     "正解は確認コードをキーにした GSI を Query し、該当の 1 件だけを読み出すため、読み込む量が検索のたびに一定で済みます。"
+    ],
+    "3": [
+     "DAX クラスターを作成し、現在の Scan と FilterExpression の要求をそのまま DAX 経由で実行する構成です。",
+     "DAX は、同じ項目や同じ条件の Query を繰り返し読むアプリケーションで、読み込みの応答を短くしたい場合に使います。",
+     "確認コードは検索のたびに異なるためキャッシュに当たらず、キャッシュにない要求では Scan が全件を読むため「効率よく取得する」を満たしません。",
+     "正解は GSI でアクセスの経路そのものを変え、確認コードから該当の項目だけを読み出せるようにします。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S070": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "LSI:同じパーティション内の別の並び順と強い整合性",
+  "q": "ある市立図書館は、貸出管理システムのテーブルを Amazon DynamoDB で新しく設計しています。パーティションキーは会員 ID、ソートキーは貸出 ID とし、通常は会員ごとの貸出をまとめて取得します。返却期限の画面では、同じ会員の貸出のうち期限が近いものだけを返却期限日の範囲で絞って読み込み、期限の延長を書き込んだ直後の値も必ず反映して表示する必要があります。テーブルはまだ作成前で、作成時に必要な定義を含められます。これらの要件を満たす設計を選択してください。",
+  "o": [
+   "テーブル作成時に、パーティションキーを会員 ID、ソートキーを返却期限日とする LSI を定義し、ConsistentRead を true にして Query します。",
+   "テーブル作成後に、パーティションキーを会員 ID、ソートキーを返却期限日とする GSI を追加し、ConsistentRead を true にして Query します。",
+   "返却期限日をパーティションキーとする GSI を定義し、画面の表示時に期限日ごとに Query した結果を会員 ID で絞り込みます。",
+   "ベーステーブルを会員 ID で強い整合性の Query で読み、返却済みも含めた貸出をアプリケーション側で返却期限日の順に並べます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 同じ会員の貸出を返却期限日の範囲で絞って読む、(2) 書き込み直後の値を必ず反映する(強い整合性)、の 2 つです。ローカルセカンダリインデックス(LSI)は、テーブルと同じパーティションキーのまま別の属性をソートキーにでき、KeyConditionExpression で返却期限日の範囲を指定できるため (1) を満たします。また LSI は ConsistentRead を true にした強い整合性の読み込みに対応するため (2) も満たします。LSI はテーブル作成時にしか定義できませんが、本問はテーブルの作成前です。GSI は結果整合性の読み込みだけに対応し、ConsistentRead を true にすると検証エラーになります。返却期限日を GSI のパーティションキーにする案も同じく強い整合性を得られません。ベーステーブルの Query は強い整合性で読めますが、返却済みを含む全件を読むため範囲で絞る要件を満たしません。仮に表示が数秒遅れて反映されてもよいなら、後から追加できる GSI も候補になります。",
+  "why": {
+   "1": {
+    "why": "GSI は結果整合性の読み込みだけに対応し、ConsistentRead を true にした Query は検証エラーになります。",
+    "mark": [
+     "GSI を追加し、ConsistentRead を true にして Query します"
+    ]
+   },
+   "2": {
+    "why": "GSI では強い整合性の読み込みができず、期限日ごとに Query を繰り返すため読み込みも増えます。",
+    "mark": [
+     "返却期限日をパーティションキーとする GSI を定義し"
+    ]
+   },
+   "3": {
+    "why": "返却済みを含む会員の貸出をすべて読み込むため、期限が近いものだけを範囲で絞って読む要件を満たしません。",
+    "mark": [
+     "返却済みも含めた貸出をアプリケーション側で返却期限日の順に並べます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/LSI.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html"
+  ],
+  "x": {
+   "axis": "同じ会員の中で期限順に絞り、強い整合性で読めるか",
+   "reqs": [
+    "期限の範囲指定",
+    "書き込み直後を反映"
+   ],
+   "choices": [
+    {
+     "label": "作成時に LSI を定義",
+     "cells": [
+      "ソートキーで範囲",
+      "強い整合性に対応"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "画面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "貸出テーブル"
+      },
+      {
+       "id": "lsi",
+       "svc": "dynamodb",
+       "label": "期限日の LSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "lsi",
+       "label": "同時に更新",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "lsi",
+       "label": "強い整合性",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lsi",
+       "tone": "ok",
+       "text": "期限の範囲を直接読む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "会員 ID の GSI",
+     "cells": [
+      "ソートキーで範囲",
+      "整合性は結果のみ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "画面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "貸出テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "期限日の GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "gsi",
+       "label": "非同期で反映",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gsi",
+       "label": "強い整合性",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ng",
+       "text": "強い整合性は不可"
+      }
+     ],
+     "cross": [
+      "fn>gsi"
+     ]
+    },
+    {
+     "label": "期限日キーの GSI",
+     "cells": [
+      "期限日ごとに読む",
+      "整合性は結果のみ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "画面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "貸出テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "期限日キー GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "gsi",
+       "label": "非同期で反映",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gsi",
+       "label": "日ごとに Query",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ng",
+       "text": "直後の値が反映されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "全件読みと並べ替え",
+     "cells": [
+      "全件を読み込む",
+      "強い整合性で読む"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "画面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "貸出テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "会員の全件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "返却済みまで読む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "強い整合性の読み込みに対応するのは LSI と GSI のどちらですか?",
+    "テーブルの作成前と作成後で、定義できるインデックスはどう変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "テーブル作成後に会員 ID と返却期限日をキーにした GSI を追加し、ConsistentRead を true にして Query する構成です。",
+     "GSI は、テーブル作成後に別のキーで検索したい場合や、パーティションキー自体を変えたい場合に使います。",
+     "GSI は結果整合性の読み込みだけに対応し、ConsistentRead を true にすると検証エラーになるため、「書き込んだ直後の値も必ず反映」を満たせません。",
+     "正解の LSI は同じキー構成の並べ替えを提供しつつ強い整合性の読み込みにも対応し、テーブルの作成前なので定義できます。"
+    ],
+    "2": [
+     "返却期限日をパーティションキーにした GSI を定義し、期限日ごとに Query した結果から会員 ID で絞り込む構成です。",
+     "日付をキーにした GSI は、日ごとの一覧を全会員分まとめて取り出す業務のような場合に使います。",
+     "GSI は強い整合性の読み込みができず延長直後の値を表示できないうえ、期限日の数だけ Query を繰り返して他の会員の貸出も読むため、範囲で絞る要件にも合いません。",
+     "正解の LSI は会員 ID のパーティションの中で返却期限日の範囲を 1 回の Query で読み、強い整合性も指定できます。"
+    ],
+    "3": [
+     "ベーステーブルを会員 ID で強い整合性の Query で読み、すべての貸出をアプリケーション側で並べ替える構成です。",
+     "アプリケーション側の並べ替えは、件数が少なく増えないデータを読むだけで十分な場合に使います。",
+     "強い整合性は満たせますが、返却済みの履歴を含む会員の全件を読むため、「期限が近いものだけを返却期限日の範囲で絞って読み込み」を満たしません。",
+     "正解の LSI は返却期限日をソートキーにするため、KeyConditionExpression の範囲指定で必要な貸出だけを読み込めます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S071": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ソートキーの範囲は KeyConditionExpression で指定する",
+  "q": "ある農業法人は、ハウスごとの温湿度センサーの計測値を Amazon DynamoDB の readings テーブル(パーティションキー SensorId、ソートキー MeasuredAt は ISO 8601 形式の日時文字列)に保存しています。グラフの画面では 1 つのセンサーの直近 6 時間分を表示するため、SensorId だけを条件に Query し、FilterExpression で MeasuredAt を絞り込んでいます。1 年分の計測値が蓄積され、表示が遅く、消費する読み込みキャパシティも増え続けています。表示する結果を変えずに、読み込む量を必要な範囲だけに減らす必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "FilterExpression の条件はそのままにして、Query に Limit を指定し、1 回の要求で読み込む項目の件数を一定に制限します。",
+   "Query をやめて Scan に切り替え、TotalSegments を指定した並列スキャンで、複数のワーカーから同時に読み込みます。",
+   "MeasuredAt をパーティションキーとする GSI を追加し、直近 6 時間に含まれる日時ごとに Query して結果を結合します。",
+   "KeyConditionExpression で SensorId と MeasuredAt の BETWEEN 条件を指定し、範囲内の項目だけを読み込みます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 表示する結果を変えない、(2) 読み込む量を必要な範囲だけに減らす、の 2 つです。FilterExpression は項目を読み込んだ後に適用されるため、絞り込みで捨てた項目の分も読み込みキャパシティを消費します。MeasuredAt はソートキーなので、KeyConditionExpression に SensorId の一致と MeasuredAt の BETWEEN 条件を書けば、DynamoDB はソートキーの範囲に該当する項目だけを読み込みます。ISO 8601 形式の文字列は辞書順が時刻順と一致するため、範囲条件がそのまま使えます。Limit は絞り込みの前に読む件数を制限するため、直近 6 時間の項目が結果に含まれないことがあり (1) を満たしません。並列スキャンは速くなってもテーブル全体を読むため (2) に反します。日時をパーティションキーにした GSI は Query の回数が増え、書き込みの分散も悪くなります。仮に絞り込む属性がソートキーでないなら、その属性をソートキーにしたインデックスを検討します。",
+  "why": {
+   "0": {
+    "why": "Limit は FilterExpression を適用する前に読む件数を制限するため、直近 6 時間の項目が結果から抜けることがあります。",
+    "mark": [
+     "Query に Limit を指定し"
+    ]
+   },
+   "1": {
+    "why": "並列スキャンは処理時間を短くできても、テーブル全体を読むため読み込む量はかえって増えます。",
+    "mark": [
+     "Query をやめて Scan に切り替え"
+    ]
+   },
+   "2": {
+    "why": "日時ごとに Query を繰り返すため要求が増え、日時をパーティションキーにすると書き込みも一部のキーに集中します。",
+    "mark": [
+     "MeasuredAt をパーティションキーとする GSI を追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.KeyConditionExpressions.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html"
+  ],
+  "x": {
+   "axis": "絞り込みを読む前に効かせ、読む量自体を減らせるか",
+   "reqs": [
+    "結果を変えない",
+    "読む量を減らす"
+   ],
+   "choices": [
+    {
+     "label": "Limit で件数を制限",
+     "cells": [
+      "結果が欠ける",
+      "件数は減る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "グラフの関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "計測値テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "Limit 付き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "絞り込み前に打ち切り"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "並列スキャン",
+     "cells": [
+      "結果は同じ",
+      "全件を読む"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "グラフの関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "ワーカー 2"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "計測値テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "セグメント 1",
+       "style": "solid"
+      },
+      {
+       "from": "fn2",
+       "to": "tbl",
+       "label": "セグメント 2",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "テーブル全体を読む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "日時キーの GSI",
+     "cells": [
+      "結合が必要",
+      "Query が増える"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "グラフの関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "計測値テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "日時の GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "gsi",
+       "label": "反映",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gsi",
+       "label": "日時ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ng",
+       "text": "要求と偏りが増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "キー条件で範囲指定",
+     "cells": [
+      "結果は同じ",
+      "範囲だけ読む"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "グラフの関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "計測値テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "BETWEEN",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ok",
+       "text": "6 時間分だけを読む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "FilterExpression は項目を読む前と後のどちらで適用されますか?",
+    "絞り込みに使っている属性はテーブルのキーのどれに当たりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "FilterExpression はそのままにして Query に Limit を付け、1 回に読む項目の件数を制限する構成です。",
+     "Limit は、画面に一定件数ずつ表示するページ送りで、1 回の要求の量を抑えたい場合に使います。",
+     "Limit は FilterExpression を適用する前に読む件数を数えるため、古い計測値で上限に達すると直近 6 時間の項目が返らず、「表示する結果を変えずに」を満たしません。",
+     "正解は範囲の条件をキー条件に移すため、読み込む項目そのものが直近 6 時間分に限られ、結果も変わりません。"
+    ],
+    "1": [
+     "Query をやめて Scan に切り替え、TotalSegments を指定した並列スキャンで複数のワーカーから読む構成です。",
+     "並列スキャンは、テーブル全体を読む必要があるバッチ処理の所要時間を短くしたい場合に使います。",
+     "並列にしてもテーブル全体を読むことに変わりはなく、他のセンサーの計測値まで読み込むため、「読み込む量を必要な範囲だけに減らす」に反します。",
+     "正解は SensorId と MeasuredAt の範囲をキー条件で指定し、1 つのセンサーの直近 6 時間分だけを読み込みます。"
+    ],
+    "2": [
+     "MeasuredAt をパーティションキーにした GSI を追加し、直近 6 時間の日時ごとに Query して結果を結合する構成です。",
+     "日時をキーにしたインデックスは、ある時刻に記録された全センサーの値を横断して見たい場合に使います。",
+     "日時ごとに Query を繰り返すため要求の数が増え、他のセンサーの値も読むうえ、時刻をパーティションキーにすると書き込みが直近のキーに集中して読む量も減りません。",
+     "正解は既存のテーブルのキー構成のまま、KeyConditionExpression の BETWEEN 条件で 1 回の Query にまとめられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S072": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Query の 1 MB 上限と LastEvaluatedKey によるページ送り",
+  "q": "ある経費精算サービスは、Amazon DynamoDB の expenses テーブル(パーティションキー TenantId、ソートキー ExpenseId)から、AWS Lambda 関数でテナントの申請を Query して CSV を作成しています。大口のテナントでは CSV に含まれる申請の件数が実際より少なく、エラーは発生していません。調べると、Query の応答には LastEvaluatedKey が含まれていました。テナントの申請をすべて CSV に含める必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "Query の Limit に十分に大きな値を指定し、1 回の要求でテナントの申請をすべて返すように変更します。",
+   "応答に LastEvaluatedKey がある間は、その値を ExclusiveStartKey に指定して Query を繰り返し、結果を結合します。",
+   "Query の ConsistentRead を true に変更し、書き込み直後の申請も含めた最新の結果を 1 回の要求で取得します。",
+   "Query を Scan に置き換え、FilterExpression で TenantId を指定して、テーブル全体からテナントの申請を取得します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) テナントの申請をすべて取得する、の 1 つで、症状の手がかりは応答に LastEvaluatedKey が含まれていたことです。Query と Scan は 1 回の要求で最大 1 MB までしか読み込まず、続きがある場合は最後に読んだ項目のキーを LastEvaluatedKey として返します。その値を次の要求の ExclusiveStartKey に指定し、LastEvaluatedKey が返らなくなるまで繰り返せば、すべての申請を取得できます。AWS SDK のページネーターを使っても同じ処理になります。Limit は読む件数の上限を下げる指定で、大きくしても 1 MB の上限は超えられません。ConsistentRead は読み込みの整合性を変えるだけで、件数の不足とは関係ありません。Scan にしても同じ 1 MB の上限があり、さらにテーブル全体を読むため読み込みが増えます。仮に画面で一定件数ずつ表示したいのであれば、Limit と ExclusiveStartKey を組み合わせたページ送りにします。",
+  "why": {
+   "0": {
+    "why": "Limit は読む件数の上限を指定するもので、大きくしても 1 回の応答の 1 MB の上限は超えられません。",
+    "mark": [
+     "Limit に十分に大きな値を指定し"
+    ]
+   },
+   "2": {
+    "why": "ConsistentRead は読み込みの整合性を変える指定で、1 MB の上限で結果が分割される問題とは関係ありません。",
+    "mark": [
+     "ConsistentRead を true に変更し"
+    ]
+   },
+   "3": {
+    "why": "Scan にも同じ 1 MB の上限があり、テーブル全体を読むため読み込みが増えるうえ件数の不足も解消しません。",
+    "mark": [
+     "Query を Scan に置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html"
+  ],
+  "x": {
+   "axis": "1 MB で分割された Query の続きを取得できるか",
+   "reqs": [
+    "全件を取得",
+    "読む量が適切"
+   ],
+   "choices": [
+    {
+     "label": "Limit を大きくする",
+     "cells": [
+      "1 MB で分割",
+      "読む量は同じ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "CSV 作成関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "申請テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "Limit 付き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "1 MB の上限は残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "LastEvaluatedKey で続き",
+     "cells": [
+      "続きを順に取得",
+      "テナント分だけ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "CSV 作成関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "申請テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "続きから",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "返らなくなるまで繰り返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "強い整合性で読む",
+     "cells": [
+      "1 MB で分割",
+      "読む量は同じ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "CSV 作成関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "申請テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "強い整合性",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "件数不足と無関係"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Scan に置き換え",
+     "cells": [
+      "1 MB で分割",
+      "全件を読む"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "CSV 作成関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "申請テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "Scan",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "テーブル全体を読む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Query の応答に LastEvaluatedKey が含まれるのはどんなときですか?",
+    "1 回の Query で読み込める量の上限はどこで決まりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Query の Limit に大きな値を指定し、1 回の要求でテナントの申請をすべて返そうとする構成です。",
+     "Limit は、1 回の要求で読む項目の件数を小さく抑えて、画面のページ送りや負荷の平準化をしたい場合に使います。",
+     "Limit は上限を下げる方向にしか働かず、1 回の応答が 1 MB に達すると LastEvaluatedKey を返して打ち切られるため、「申請をすべて CSV に含める」を満たしません。",
+     "正解は LastEvaluatedKey を ExclusiveStartKey に渡して Query を繰り返し、1 MB ごとの続きをすべて取得します。"
+    ],
+    "2": [
+     "Query の ConsistentRead を true にして、書き込み直後の申請も含めた最新の結果を取得する構成です。",
+     "強い整合性の読み込みは、書き込んだ直後の値を必ず読みたい場合に使います。",
+     "件数が足りない原因は 1 MB の上限で結果が分割されていることで、整合性を変えても LastEvaluatedKey は返り続けるため、「申請をすべて」を満たしません。",
+     "正解は応答の LastEvaluatedKey を使ってページを送り、分割された残りの申請を取得します。"
+    ],
+    "3": [
+     "Query を Scan に置き換え、FilterExpression で TenantId を指定してテーブル全体から申請を探す構成です。",
+     "Scan は、テーブルのすべての項目を処理するバッチや、キーで絞れない分析で使います。",
+     "Scan にも 1 回の要求で 1 MB の上限があるため件数の不足は残り、他のテナントの申請まで読み込んで読み込みキャパシティも増えます。",
+     "正解は同じ Query のまま ExclusiveStartKey でページを送るため、読み込みはそのテナントの申請だけで済みます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S073": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "UpdateItem のアトミックカウンターで加算の消失を防ぐ",
+  "q": "あるニュースサイトは、記事ごとの閲覧数を Amazon DynamoDB の articles テーブルの viewCount 属性に記録しています。AWS Lambda 関数は GetItem で現在の値を読み、1 を足した値を PutItem で書き戻しています。アクセスが集中する記事では、同時に実行された関数どうしが同じ値を読んで書き戻すため、閲覧数が実際より少なくなっています。閲覧数は再試行による多少の誤差は許容されますが、読み込みの要求を増やさずに、同時に更新しても加算が失われないようにする必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "UpdateItem の UpdateExpression に SET viewCount = viewCount + :inc を指定し、読み込みを行わずにサーバー側で加算します。",
+   "GetItem の ConsistentRead を true に変更し、最新の閲覧数を読んでから 1 を足した値を PutItem で書き戻します。",
+   "PutItem に viewCount が読んだ値と等しいことを条件とする ConditionExpression を付け、失敗したら読み込みからやり直します。",
+   "閲覧数の更新を TransactWriteItems に置き換え、GetItem と PutItem の組を 1 つのトランザクションにまとめて実行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 同時に更新しても加算が失われない、(2) 読み込みの要求を増やさない、の 2 つです。UpdateItem の UpdateExpression で SET viewCount = viewCount + :inc(または ADD)を指定すると、DynamoDB が項目の現在の値に対してサーバー側で加算するため、同時の要求があってもそれぞれの加算が反映されます。読んでから書く手順がなくなるので GetItem も不要になり、(1)(2) を満たします。これをアトミックカウンターと呼び、再試行で二重に加算される可能性はありますが、本問では誤差が許容されています。強い整合性で読んでも、読み込みから書き込みまでの間に他の関数が書けば同じ値を上書きします。条件付きの PutItem による楽観的ロックは加算の消失を防げますが、衝突のたびに読み込みをやり直すため (2) に反します。TransactWriteItems には GetItem を含められません。仮に二重の加算も許されない請求のような値なら、条件付き書き込みや冪等性の仕組みを組み合わせます。",
+  "why": {
+   "1": {
+    "why": "強い整合性で読んでも、読み込みから書き込みまでの間に他の関数が書き戻せば、同じ値で上書きされます。",
+    "mark": [
+     "ConsistentRead を true に変更し"
+    ]
+   },
+   "2": {
+    "why": "加算の消失は防げますが、衝突のたびに読み込みをやり直すため、読み込みの要求が増えます。",
+    "mark": [
+     "失敗したら読み込みからやり直します"
+    ]
+   },
+   "3": {
+    "why": "TransactWriteItems は書き込みの操作をまとめる API で、GetItem を含めることはできません。",
+    "mark": [
+     "GetItem と PutItem の組を 1 つのトランザクションにまとめて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.UpdateExpressions.html"
+  ],
+  "x": {
+   "axis": "読まずにサーバー側で加算し、同時更新でも失わないか",
+   "reqs": [
+    "加算を失わない",
+    "読み込みを増やさない"
+   ],
+   "choices": [
+    {
+     "label": "アトミックカウンター",
+     "cells": [
+      "サーバー側で加算",
+      "読み込み不要"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "記録関数 2"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "記事テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "サーバー加算",
+       "style": "solid"
+      },
+      {
+       "from": "fn2",
+       "to": "tbl",
+       "label": "サーバー加算",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ok",
+       "text": "両方の加算が反映"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "強い整合性で読む",
+     "cells": [
+      "上書きが残る",
+      "読み込みは同じ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "記録関数 2"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "記事テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "読んで書く",
+       "style": "solid"
+      },
+      {
+       "from": "fn2",
+       "to": "tbl",
+       "label": "読んで書く",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "同じ値で上書き"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "条件付き PutItem",
+     "cells": [
+      "失われない",
+      "やり直しで増加"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "記録関数 2"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "記事テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "条件付き書込",
+       "style": "solid"
+      },
+      {
+       "from": "fn2",
+       "to": "tbl",
+       "label": "失敗して再読込",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn2",
+       "tone": "ng",
+       "text": "衝突ごとに読み直す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "トランザクション化",
+     "cells": [
+      "構成できない",
+      "構成できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "記事テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "Get を含める",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "GetItem は含めない"
+      }
+     ],
+     "cross": [
+      "fn>tbl"
+     ]
+    }
+   ],
+   "review": [
+    "読んでから書く処理の間に、別の関数が書き込むと何が起きますか?",
+    "UpdateExpression で既存の値を基に計算できる書き方はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "GetItem に ConsistentRead を指定して最新の閲覧数を読み、1 を足した値を PutItem で書き戻す構成です。",
+     "強い整合性の読み込みは、直前に書き込まれた値を確実に読みたい場合に使います。",
+     "最新の値を読めても、書き戻すまでの間に別の関数が同じ値を読んで書けば一方の加算が上書きされるため、「同時に更新しても加算が失われない」を満たしません。",
+     "正解は UpdateItem で現在の値に対してサーバー側で加算するため、読み込みと書き込みの間の隙間そのものがなくなります。"
+    ],
+    "2": [
+     "PutItem に viewCount が読んだ値と等しいという条件を付け、条件に失敗したら読み込みからやり直す構成です。",
+     "条件付き書き込みによる楽観的ロックは、他の属性も含めて項目全体を整合した状態で更新したい場合に使います。",
+     "加算の消失は防げますが、アクセスが集中する記事では衝突が頻発し、そのたびに GetItem をやり直すため、「読み込みの要求を増やさずに」に反します。",
+     "正解は読み込みを行わずに UpdateItem で加算するため、衝突による再読み込みが発生しません。"
+    ],
+    "3": [
+     "閲覧数の更新を TransactWriteItems に置き換え、GetItem と PutItem の組をトランザクションで実行しようとする構成です。",
+     "TransactWriteItems は、複数の項目への書き込みをすべて成功させるか、すべて取り消したい場合に使います。",
+     "TransactWriteItems に含められるのは Put、Update、Delete、ConditionCheck で、GetItem は含められないため、この組み合わせは構成できません。",
+     "正解は 1 回の UpdateItem でサーバー側の加算を行うため、トランザクションを使わずに加算の消失を防げます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S074": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "条件付き書き込みの失敗時に現在の項目を受け取る",
+  "q": "ある小売チェーンのクーポンアプリは、Amazon DynamoDB の coupons テーブルで、1 回限りのクーポンを UpdateItem の ConditionExpression(attribute_not_exists(redeemedBy))で使用済みにしています。条件に失敗した利用者には、いつどの店舗で使われたかを画面に表示する必要があり、現在は ConditionalCheckFailedException を受け取った後に GetItem で項目を読み直しています。読み直しの要求をなくすため、追加の読み込みを行わずに、失敗した時点の項目の内容を取得したいと考えています。この要件を満たす方法を選択してください。",
+  "o": [
+   "UpdateItem の ReturnValues に ALL_OLD を指定し、条件に失敗したときに更新前の項目の属性を応答で受け取ります。",
+   "UpdateItem の ReturnConsumedCapacity に TOTAL を指定し、条件に失敗したときに消費量と項目の内容を受け取ります。",
+   "UpdateItem の ReturnValuesOnConditionCheckFailure に ALL_OLD を指定し、例外に含まれる項目の属性を表示に使います。",
+   "ConditionExpression を外して UpdateItem を実行し、ReturnValues に UPDATED_OLD を指定して以前の redeemedBy を確認します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 1 回限りの使用という条件付き書き込みを維持する、(2) 追加の読み込みを行わずに失敗した時点の項目を取得する、の 2 つです。PutItem、UpdateItem、DeleteItem には ReturnValuesOnConditionCheckFailure というパラメータがあり、ALL_OLD を指定すると、条件に失敗したときに返される ConditionalCheckFailedException に、その時点の項目の属性が含まれます。これで GetItem の読み直しが不要になり、使用日時や店舗を画面に表示できます。ReturnValues は書き込みが成功したときに返す値を指定するもので、条件に失敗した場合には項目を返しません。ReturnConsumedCapacity は消費したキャパシティを返すだけで、項目の内容は含みません。ConditionExpression を外すと使用済みのクーポンも上書きされ、1 回限りという前提が崩れます。仮にトランザクションの中で条件に失敗した場合も、各アクションに同じパラメータを指定すると、取り消しの理由に項目の内容が含まれます。",
+  "why": {
+   "0": {
+    "why": "ReturnValues は書き込みが成功したときに返す値の指定で、条件に失敗した場合は項目の属性が返りません。",
+    "mark": [
+     "ReturnValues に ALL_OLD を指定し"
+    ]
+   },
+   "1": {
+    "why": "ReturnConsumedCapacity は消費したキャパシティを返す指定で、項目の内容は含まれません。",
+    "mark": [
+     "ReturnConsumedCapacity に TOTAL を指定し"
+    ]
+   },
+   "3": {
+    "why": "条件を外すと使用済みのクーポンも上書きされるため、1 回限りの使用を保証できなくなります。",
+    "mark": [
+     "ConditionExpression を外して UpdateItem を実行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_UpdateItem.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ConditionExpressions.html"
+  ],
+  "x": {
+   "axis": "条件に失敗した時点の項目を、読み直さずに得られるか",
+   "reqs": [
+    "1 回限りを維持",
+    "読み直し不要"
+   ],
+   "choices": [
+    {
+     "label": "ReturnValues ALL_OLD",
+     "cells": [
+      "条件は維持",
+      "失敗時は返らない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "使用処理"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "クーポン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "条件付き更新",
+       "style": "solid"
+      },
+      {
+       "from": "tbl",
+       "to": "fn",
+       "label": "失敗時は空",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "成功時だけ値が返る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "消費量を返す指定",
+     "cells": [
+      "条件は維持",
+      "項目は返らない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "使用処理"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "クーポン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "条件付き更新",
+       "style": "solid"
+      },
+      {
+       "from": "tbl",
+       "to": "fn",
+       "label": "消費量のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "項目の内容がない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "失敗時に ALL_OLD",
+     "cells": [
+      "条件は維持",
+      "例外に項目あり"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "使用処理"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "クーポン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "条件付き更新",
+       "style": "solid"
+      },
+      {
+       "from": "tbl",
+       "to": "fn",
+       "label": "例外に項目",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "読み直さず表示できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "条件を外して更新",
+     "cells": [
+      "上書きされる",
+      "以前の値は返る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "使用処理"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "クーポン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "無条件の更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "使用済みも上書き"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ReturnValues が値を返すのは、書き込みが成功したときと失敗したときのどちらですか?",
+    "1 回限りの使用を保証しているのは、どのパラメータですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "UpdateItem の ReturnValues に ALL_OLD を指定し、更新前の項目の属性を応答で受け取ろうとする構成です。",
+     "ReturnValues は、書き込みが成功したときに更新前や更新後の値を受け取り、読み直しを省きたい場合に使います。",
+     "条件に失敗した書き込みでは ReturnValues の値は返らないため、「条件に失敗した利用者」に使用日時や店舗を表示するには GetItem の読み直しが残ります。",
+     "正解の ReturnValuesOnConditionCheckFailure は失敗した場合専用の指定で、例外の中にその時点の項目の属性が入ります。"
+    ],
+    "1": [
+     "UpdateItem の ReturnConsumedCapacity に TOTAL を指定し、条件に失敗したときの情報を受け取ろうとする構成です。",
+     "ReturnConsumedCapacity は、要求ごとに消費したキャパシティを記録して、コストやスロットリングの分析をしたい場合に使います。",
+     "返るのはキャパシティの消費量だけで項目の属性は含まれないため、「いつどの店舗で使われたか」を追加の読み込みなしに表示できません。",
+     "正解は ReturnValuesOnConditionCheckFailure に ALL_OLD を指定し、失敗した時点の項目の内容そのものを例外から受け取ります。"
+    ],
+    "3": [
+     "ConditionExpression を外して UpdateItem を実行し、ReturnValues の UPDATED_OLD で以前の redeemedBy を確認する構成です。",
+     "条件なしの更新は、最後の書き込みで値を上書きしてよい設定値のような属性を更新する場合に使います。",
+     "条件を外すと使用済みのクーポンでも redeemedBy が上書きされ、2 回目の使用が成功してしまうため、1 回限りのクーポンという前提を満たせません。",
+     "正解は条件付き書き込みを維持したまま、失敗した場合にだけ項目の内容を例外で受け取ります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S075": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "TransactGetItems で複数の項目を一貫した状態で読む",
+  "q": "ある物流会社は、倉庫間の在庫の移動を Amazon DynamoDB の TransactWriteItems で実装し、移動元の在庫の減算と移動先の在庫の加算を 1 つのトランザクションで書き込んでいます。棚卸しのレポートを作る AWS Lambda 関数は 2 つの倉庫の在庫項目を BatchGetItem で同時に読んでいますが、まれに移動の途中の状態が読まれ、合計数が合わないことがあります。2 つの項目を、書き込みのトランザクションの途中ではない一貫した状態で読み込む必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "BatchGetItem の ConsistentRead を true に変更し、2 つの在庫項目を強い整合性の読み込みで同時に取得します。",
+   "BatchGetItem をやめて GetItem を 2 回に分け、ConsistentRead を true にして移動元と移動先の順に読み込みます。",
+   "在庫の移動を BatchWriteItem に置き換え、2 つの書き込みを 1 回の要求で送ることで途中の状態が生じないようにします。",
+   "2 つの在庫項目の読み込みを TransactGetItems にまとめ、書き込みのトランザクションと分離された一貫した値を取得します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 2 つの在庫項目を同時に読む、(2) 書き込みのトランザクションの途中の状態を読まない、の 2 つです。BatchGetItem は複数の項目をまとめて取得できますが、項目ごとに個別の読み込みとして処理されるため、2 つの読み込みの間にトランザクションが反映されると、片方だけが移動後の値になることがあります。TransactGetItems は複数の項目の読み込みを 1 つのトランザクションとして実行し、進行中の書き込みのトランザクションと分離された一貫した値を返すため (1)(2) を満たします。ConsistentRead は各項目を最新の値で読む指定で、2 つの読み込みの間の隙間はなくなりません。GetItem を 2 回に分けると隙間はさらに広がります。BatchWriteItem は不可分な処理ではなく、移動の書き込みの一部だけが成功する可能性まで生じます。仮に読み込む項目が 1 つだけなら、ConsistentRead を true にした GetItem で十分です。",
+  "why": {
+   "0": {
+    "why": "強い整合性でも BatchGetItem は項目ごとの個別の読み込みのため、2 つの読み込みの間に移動が反映されることがあります。",
+    "mark": [
+     "BatchGetItem の ConsistentRead を true に変更し"
+    ]
+   },
+   "1": {
+    "why": "GetItem を 2 回に分けると読み込みの間隔が広がり、移動の途中の状態を読む可能性はかえって高まります。",
+    "mark": [
+     "GetItem を 2 回に分け"
+    ]
+   },
+   "2": {
+    "why": "BatchWriteItem は不可分な操作ではなく、書き込みの一部だけが成功して在庫の不整合を生む可能性があります。",
+    "mark": [
+     "在庫の移動を BatchWriteItem に置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactGetItems.html"
+  ],
+  "x": {
+   "axis": "2 つの項目をトランザクションと分離して読めるか",
+   "reqs": [
+    "2 項目を同時に",
+    "途中を読まない"
+   ],
+   "choices": [
+    {
+     "label": "BatchGetItem 強整合",
+     "cells": [
+      "まとめて読む",
+      "項目ごとの読み"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "棚卸し関数"
+      },
+      {
+       "id": "wa",
+       "svc": "dynamodb",
+       "label": "倉庫 A の在庫"
+      },
+      {
+       "id": "wb",
+       "svc": "dynamodb",
+       "label": "倉庫 B の在庫"
+      },
+      {
+       "id": "mv",
+       "svc": "lambda",
+       "label": "移動処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "wa",
+       "label": "個別に読む",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "wb",
+       "label": "個別に読む",
+       "style": "solid"
+      },
+      {
+       "from": "mv",
+       "to": "wb",
+       "label": "移動を反映",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "間に移動が入り得る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "GetItem を 2 回",
+     "cells": [
+      "別々に読む",
+      "隙間が広がる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "棚卸し関数"
+      },
+      {
+       "id": "wa",
+       "svc": "dynamodb",
+       "label": "倉庫 A の在庫"
+      },
+      {
+       "id": "wb",
+       "svc": "dynamodb",
+       "label": "倉庫 B の在庫"
+      },
+      {
+       "id": "mv",
+       "svc": "lambda",
+       "label": "移動処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "wa",
+       "label": "1 回目",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "wb",
+       "label": "2 回目",
+       "style": "solid"
+      },
+      {
+       "from": "mv",
+       "to": "wb",
+       "label": "移動を反映",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "途中の状態を読む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "書き込みを Batch 化",
+     "cells": [
+      "読みは変わらない",
+      "一部だけ成功"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "棚卸し関数"
+      },
+      {
+       "id": "wa",
+       "svc": "dynamodb",
+       "label": "倉庫 A の在庫"
+      },
+      {
+       "id": "wb",
+       "svc": "dynamodb",
+       "label": "倉庫 B の在庫"
+      },
+      {
+       "id": "mv",
+       "svc": "lambda",
+       "label": "移動処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mv",
+       "to": "wa",
+       "label": "減算",
+       "style": "solid"
+      },
+      {
+       "from": "mv",
+       "to": "wb",
+       "label": "加算",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "wa",
+       "label": "読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mv",
+       "tone": "ng",
+       "text": "不可分ではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TransactGetItems",
+     "cells": [
+      "1 回で読む",
+      "分離された値"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "棚卸し関数"
+      },
+      {
+       "id": "wa",
+       "svc": "dynamodb",
+       "label": "倉庫 A の在庫"
+      },
+      {
+       "id": "wb",
+       "svc": "dynamodb",
+       "label": "倉庫 B の在庫"
+      },
+      {
+       "id": "mv",
+       "svc": "lambda",
+       "label": "移動処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "wa",
+       "label": "トランザクション",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "wb",
+       "label": "トランザクション",
+       "style": "solid"
+      },
+      {
+       "from": "mv",
+       "to": "wb",
+       "label": "移動を反映",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "一貫した合計を読む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "BatchGetItem の各項目の読み込みは、互いにどう扱われますか?",
+    "読み込み側にもトランザクションの API があることを確認しましたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "BatchGetItem の ConsistentRead を true にして、2 つの在庫項目を強い整合性の読み込みで取得する構成です。",
+     "強い整合性の BatchGetItem は、複数の項目をそれぞれ最新の値でまとめて取得したい場合に使います。",
+     "各項目は最新の値で読めても項目ごとに個別に読まれるため、その間に移動のトランザクションが反映されると合計がずれ、「トランザクションの途中ではない一貫した状態」を満たしません。",
+     "正解の TransactGetItems は 2 つの読み込みを 1 つのトランザクションとして実行し、書き込みのトランザクションと分離します。"
+    ],
+    "1": [
+     "BatchGetItem をやめて、強い整合性の GetItem を移動元と移動先の順に 2 回実行する構成です。",
+     "GetItem は、1 つの項目をキーで指定して読み込みたい場合に使います。",
+     "2 回の要求の間に移動のトランザクションが反映されると片方だけが移動後の値になり、要求が分かれる分だけ隙間も広がるため、一貫した状態で読めません。",
+     "正解は TransactGetItems で 2 つの項目を 1 回のトランザクションとして読み、移動の途中の状態を読まないようにします。"
+    ],
+    "2": [
+     "在庫の移動の書き込みを BatchWriteItem に置き換え、2 つの書き込みを 1 回の要求で送る構成です。",
+     "BatchWriteItem は、互いに独立した大量の項目を少ない要求でまとめて書き込みたい場合に使います。",
+     "BatchWriteItem は不可分な操作ではなく、減算だけが成功して加算が未処理の項目として返ることもあるため、在庫の整合はむしろ崩れやすくなり、読み込みの問題も残ります。",
+     "正解は書き込み側のトランザクションはそのままにして、読み込みを TransactGetItems にすることで一貫した値を得ます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S076": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ConditionCheck で別の項目の状態を書き込みの条件にする",
+  "q": "あるフィットネスクラブは、レッスンの予約を Amazon DynamoDB で管理しています。予約は bookings テーブルに PutItem で追加し、会員の状態は members テーブルの status 属性で管理しています。退会や休会の手続きの直後に予約が作られることがあり、会員の status が ACTIVE のときだけ予約を追加する必要があります。会員の項目は予約のたびに更新せず、状態の確認と予約の追加は不可分に行いたいと考えています。この要件を満たす方法を選択してください。",
+  "o": [
+   "PutItem の ConditionExpression に、members テーブルの status が ACTIVE であるという条件を書いて予約を追加します。",
+   "TransactWriteItems に、members の項目の status を確認する ConditionCheck と、bookings への Put を含めて実行します。",
+   "強い整合性の GetItem で会員の status が ACTIVE であることを確認してから、bookings テーブルに PutItem を実行します。",
+   "TransactWriteItems に、members の項目の status を ACTIVE に上書きする Update と、bookings への Put を含めて実行します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 会員の status が ACTIVE のときだけ予約を追加する、(2) 会員の項目は更新しない、(3) 確認と追加を不可分に行う、の 3 つです。TransactWriteItems の ConditionCheck アクションは、項目を変更せずに条件だけを評価できます。members の項目に status = ACTIVE の ConditionCheck を置き、bookings への Put と同じトランザクションに含めると、条件を満たさない場合はトランザクション全体が取り消されるため (1)〜(3) を満たします。PutItem の ConditionExpression が参照できるのは書き込む対象の項目だけで、別のテーブルの項目は条件にできません。GetItem で確認してから PutItem を実行する方法は、確認と追加の間に退会の処理が入り込む余地があり (3) を満たしません。status を ACTIVE に上書きする Update は会員の項目を変更するうえ、退会の手続きを打ち消してしまいます。仮に会員の予約数も同時に増やすなら、ConditionCheck の代わりに条件付きの Update を使います。",
+  "why": {
+   "0": {
+    "why": "ConditionExpression が参照できるのは書き込む対象の項目だけで、別のテーブルの項目の属性は条件にできません。",
+    "mark": [
+     "members テーブルの status が ACTIVE であるという条件を書いて"
+    ]
+   },
+   "2": {
+    "why": "確認と追加が別々の要求になり、その間に退会の処理が入ると、退会した会員の予約が追加されてしまいます。",
+    "mark": [
+     "GetItem で会員の status が ACTIVE であることを確認してから"
+    ]
+   },
+   "3": {
+    "why": "会員の項目を更新するうえ、退会や休会の手続きで変えた status を ACTIVE に戻してしまいます。",
+    "mark": [
+     "status を ACTIVE に上書きする Update"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_TransactWriteItems.html"
+  ],
+  "x": {
+   "axis": "別の項目を変えずに条件にし、不可分に書き込めるか",
+   "reqs": [
+    "ACTIVE のみ",
+    "会員は更新しない",
+    "不可分に実行"
+   ],
+   "choices": [
+    {
+     "label": "PutItem の条件式",
+     "cells": [
+      "参照できない",
+      "更新しない",
+      "構成できない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "mem",
+       "svc": "dynamodb",
+       "label": "会員テーブル"
+      },
+      {
+       "id": "bk",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "bk",
+       "label": "条件付き Put",
+       "style": "solid"
+      },
+      {
+       "from": "bk",
+       "to": "mem",
+       "label": "別項目を参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bk",
+       "tone": "ng",
+       "text": "対象の項目だけが条件"
+      }
+     ],
+     "cross": [
+      "bk>mem"
+     ]
+    },
+    {
+     "label": "ConditionCheck+Put",
+     "cells": [
+      "条件で取り消し",
+      "確認だけ",
+      "1 つの取引"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "mem",
+       "svc": "dynamodb",
+       "label": "会員テーブル"
+      },
+      {
+       "id": "bk",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "mem",
+       "label": "条件の確認",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bk",
+       "label": "Put",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "満たさなければ全体取消"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "読んでから書く",
+     "cells": [
+      "確認はできる",
+      "更新しない",
+      "間に退会が入る"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "mem",
+       "svc": "dynamodb",
+       "label": "会員テーブル"
+      },
+      {
+       "id": "bk",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "mem",
+       "label": "GetItem",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bk",
+       "label": "PutItem",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "確認と追加に隙間"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Update+Put",
+     "cells": [
+      "常に ACTIVE",
+      "会員を書き換え",
+      "1 つの取引"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約関数"
+      },
+      {
+       "id": "mem",
+       "svc": "dynamodb",
+       "label": "会員テーブル"
+      },
+      {
+       "id": "bk",
+       "svc": "dynamodb",
+       "label": "予約テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "mem",
+       "label": "上書き",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bk",
+       "label": "Put",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ng",
+       "text": "退会を打ち消す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "条件式は、どの項目の属性を参照して評価されますか?",
+    "項目を変更せずに条件だけを評価するアクションはどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "予約の PutItem の ConditionExpression に、members テーブルの status が ACTIVE であるという条件を書く構成です。",
+     "ConditionExpression は、書き込む項目自体の属性の値や有無を条件にして、上書きや重複を防ぎたい場合に使います。",
+     "条件式が参照できるのは書き込む対象の bookings の項目だけで、members テーブルの status を条件にすることはできないため、「status が ACTIVE のときだけ」を実現できません。",
+     "正解は TransactWriteItems の ConditionCheck で members の項目を評価し、bookings への Put と同じトランザクションにまとめます。"
+    ],
+    "2": [
+     "強い整合性の GetItem で会員の status を確認し、ACTIVE なら bookings テーブルに PutItem を実行する構成です。",
+     "読み込んでから書く処理は、同時に更新される可能性が低く、確認と書き込みの間の変化を気にしなくてよい場合に使います。",
+     "確認と追加が別の要求のため、その間に退会や休会の処理が入ると条件が変わった後に予約が追加され、「状態の確認と予約の追加は不可分に」を満たしません。",
+     "正解は確認を ConditionCheck としてトランザクションに含めるため、確認と追加が 1 つの不可分な操作になります。"
+    ],
+    "3": [
+     "TransactWriteItems で members の status を ACTIVE に上書きする Update と、bookings への Put を同時に行う構成です。",
+     "トランザクション内の Update は、関連する複数の項目の値を同時に変更したい場合に使います。",
+     "status を常に ACTIVE に書き換えるため条件の確認にならず、「会員の項目は予約のたびに更新せず」にも反し、退会した会員を ACTIVE に戻してしまいます。",
+     "正解の ConditionCheck は項目を変更せずに status を評価するだけで、条件を満たさなければ予約の追加も取り消されます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S077": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "TTL で削除された項目だけを Streams から S3 に退避する",
+  "q": "あるカーシェアリングのサービスは、車両の仮押さえを Amazon DynamoDB の holds テーブルに保存し、TTL で期限切れの項目を自動で削除しています。分析チームは、期限切れで削除された仮押さえの内容を Amazon S3 に残したいと考えています。利用者が取り消して削除した仮押さえは S3 に残す必要がありません。読み込みキャパシティを消費する定期的な Scan は避け、削除された項目の内容を AWS Lambda 関数で S3 に書き込む必要があります。これらの要件を満たす方法を選択してください。(2 つ選択)",
+  "o": [
+   "holds テーブルで DynamoDB Streams を有効にし、ストリームの表示タイプに NEW_IMAGE を指定して、退避用の関数のイベントソースにします。",
+   "holds テーブルで DynamoDB Streams を有効にし、ストリームの表示タイプに OLD_IMAGE を指定して、退避用の関数のイベントソースにします。",
+   "イベントソースマッピングのフィルター条件に、eventName が REMOVE であることだけを指定し、削除のレコードをすべて関数に渡します。",
+   "フィルター条件で userIdentity の type が Service、principalId が dynamodb.amazonaws.com のレコードだけを渡します。",
+   "1 時間ごとに起動する別の関数で holds テーブルを Scan し、TTL の属性が現在時刻を過ぎた項目を S3 に書き込んでから削除します。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) 削除された項目の内容を取得する、(2) TTL による削除だけを対象にする、(3) 定期的な Scan を使わない、の 3 つです。DynamoDB Streams の表示タイプを OLD_IMAGE にすると、削除のレコードに削除前の項目の内容が含まれ、関数がそれを S3 に書き込めるため (1)(3) を満たします。TTL による削除のレコードには、userIdentity として type が Service、principalId が dynamodb.amazonaws.com が記録されます。イベントソースマッピングのフィルター条件でこれを指定すると、利用者の取り消しによる削除は関数に渡らず (2) を満たします。NEW_IMAGE は変更後の内容だけを含むため、削除のレコードには項目の内容がありません。eventName の REMOVE だけで絞ると、利用者による削除も含まれます。定期的な Scan は (3) に反するうえ、TTL の仕組みとは別の削除処理を作ることになります。仮に取り消しによる削除も残すのであれば、REMOVE のフィルターだけで足ります。",
+  "why": {
+   "0": {
+    "why": "NEW_IMAGE は変更後の内容だけを記録するため、削除のレコードには削除された項目の内容が含まれません。",
+    "mark": [
+     "ストリームの表示タイプに NEW_IMAGE を指定して"
+    ]
+   },
+   "2": {
+    "why": "REMOVE だけで絞ると、利用者が取り消して削除した仮押さえも関数に渡され、S3 に残ってしまいます。",
+    "mark": [
+     "eventName が REMOVE であることだけを指定し"
+    ]
+   },
+   "4": {
+    "why": "定期的な Scan は読み込みキャパシティを消費し、要件で避けるとされた方法そのものです。",
+    "mark": [
+     "1 時間ごとに起動する別の関数で holds テーブルを Scan し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/time-to-live-ttl-streams.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/with-ddb-filtering.html"
+  ],
+  "x": {
+   "axis": "TTL の削除だけを選び、削除前の内容を取り出せるか",
+   "reqs": [
+    "削除前の内容",
+    "TTL のみ",
+    "Scan を使わない"
+   ],
+   "choices": [
+    {
+     "label": "NEW_IMAGE の Streams",
+     "cells": [
+      "内容が入らない",
+      "絞り込みなし",
+      "Scan なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "仮押さえ"
+      },
+      {
+       "id": "st",
+       "svc": "dynamodb",
+       "label": "ストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "退避関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "分析バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "st",
+       "label": "削除を記録",
+       "style": "solid"
+      },
+      {
+       "from": "st",
+       "to": "fn",
+       "label": "内容なし",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書けない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "st",
+       "tone": "ng",
+       "text": "削除後の内容は空"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OLD_IMAGE の Streams",
+     "cells": [
+      "削除前を記録",
+      "別途の絞り込み",
+      "Scan なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "仮押さえ"
+      },
+      {
+       "id": "st",
+       "svc": "dynamodb",
+       "label": "ストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "退避関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "分析バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "st",
+       "label": "削除を記録",
+       "style": "solid"
+      },
+      {
+       "from": "st",
+       "to": "fn",
+       "label": "削除前の内容",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "st",
+       "tone": "ok",
+       "text": "削除前の内容を記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "REMOVE だけで絞る",
+     "cells": [
+      "別途の表示タイプ",
+      "取消も含む",
+      "Scan なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "仮押さえ"
+      },
+      {
+       "id": "st",
+       "svc": "dynamodb",
+       "label": "ストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "退避関数"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "usr",
+       "to": "tbl",
+       "label": "取消で削除",
+       "style": "solid"
+      },
+      {
+       "from": "st",
+       "to": "fn",
+       "label": "すべての削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "取消の削除も届く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "userIdentity で絞る",
+     "cells": [
+      "別途の表示タイプ",
+      "TTL だけ",
+      "Scan なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "仮押さえ"
+      },
+      {
+       "id": "st",
+       "svc": "dynamodb",
+       "label": "ストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "退避関数"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "usr",
+       "to": "tbl",
+       "label": "取消で削除",
+       "style": "solid"
+      },
+      {
+       "from": "st",
+       "to": "fn",
+       "label": "TTL の削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "サービスの削除だけ通す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "定期的な Scan",
+     "cells": [
+      "内容は読める",
+      "期限で判定",
+      "Scan を使う"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "退避関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "仮押さえ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "分析バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "毎時 Scan",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "読み込み容量を消費"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "削除のレコードに項目の内容が入るのは、どの表示タイプですか?",
+    "TTL による削除と利用者の削除は、レコードのどこで見分けられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "holds テーブルで DynamoDB Streams を有効にし、表示タイプを NEW_IMAGE にして関数のイベントソースにする構成です。",
+     "NEW_IMAGE は、追加や更新の後の項目の内容を下流に連携したい場合に使います。",
+     "NEW_IMAGE は変更後の内容だけを記録するため、削除のレコードには項目の内容がなく、「削除された仮押さえの内容を S3 に残したい」を満たせません。",
+     "正解の OLD_IMAGE は変更前の内容を記録するため、TTL で削除された仮押さえの内容をそのまま S3 に書き込めます。"
+    ],
+    "2": [
+     "イベントソースマッピングのフィルター条件に eventName が REMOVE であることだけを指定する構成です。",
+     "REMOVE によるフィルターは、理由を問わずすべての削除を下流で処理したい場合に使います。",
+     "利用者の取り消しによる削除も REMOVE として記録されるため関数に渡され、「利用者が取り消して削除した仮押さえは S3 に残す必要がありません」に反します。",
+     "正解は userIdentity の type と principalId で絞り、DynamoDB のサービスが TTL で削除したレコードだけを関数に渡します。"
+    ],
+    "4": [
+     "1 時間ごとに起動する関数で Scan を実行し、TTL の属性が現在時刻を過ぎた項目を S3 に書き込んでから削除する構成です。",
+     "定期的な Scan は、ストリームを使えない環境で、条件に合う項目をまとめて処理したい場合に使います。",
+     "テーブル全体を毎時読むため読み込みキャパシティを消費し、「定期的な Scan は避け」に反するうえ、TTL とは別の削除処理を自作することになります。",
+     "正解は TTL の削除を Streams で受け取り、フィルター条件で TTL の削除だけを関数に渡すため、Scan を使いません。"
+    ]
+   },
+   "alone": {
+    "1": "OLD_IMAGE だけでは削除前の内容は得られても、利用者の取り消しによる削除も関数に渡ります。userIdentity のフィルター条件が必要です。",
+    "3": "userIdentity のフィルター条件だけでは TTL の削除を選べても、表示タイプによっては削除前の内容がレコードに含まれません。OLD_IMAGE が必要です。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "削除前の内容",
+     "該当なし",
+     "TTL の削除を選別",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S078": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Kinesis Data Streams への変更データの送信と保持期間",
+  "q": "ある保険会社は、契約の変更を Amazon DynamoDB の policies テーブルに記録し、DynamoDB Streams を AWS Lambda 関数で読み取って、下流の請求システムに連携しています。請求システムには最大 3 日間の計画停止が予定されています。停止中の変更データを失わず、再開後に停止中の変更を順に処理し直す必要があります。連携のコードは、ストリームのレコードを読む部分の変更にとどめたいと考えています。これらの要件を満たす方法を選択してください。(2 つ選択)",
+  "o": [
+   "policies テーブルで Amazon Kinesis Data Streams への変更データの送信を有効にし、関数のイベントソースをそのデータストリームに変更します。",
+   "DynamoDB Streams のストリームの保持期間を 7 日に延長し、請求システムの再開後に関数が停止中のレコードを読めるようにします。",
+   "policies テーブルでポイントインタイムリカバリ(PITR)を有効にし、請求システムの再開後に停止中の変更を復元して連携します。",
+   "イベントソースマッピングの MaximumRecordAgeInSeconds を -1 に設定し、レコードが期限切れにならないようにして再試行を続けます。",
+   "Kinesis データストリームのデータ保持期間を既定の 24 時間から 7 日に延長し、停止中の変更データをストリームに保持します。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "要件は、(1) 3 日間の停止中も変更データを失わない、(2) 再開後に順に処理し直す、(3) コードの変更はレコードを読む部分にとどめる、の 3 つです。DynamoDB Streams のレコードは 24 時間で削除され、この期間は変更できません。テーブルで Amazon Kinesis Data Streams への変更データの送信を有効にすると、同じ変更が Kinesis データストリームに書き込まれます。Kinesis データストリームの保持期間は既定で 24 時間ですが延長でき、7 日に延ばせば 3 日間の停止中のレコードも残るため、2 つを組み合わせて (1)(2) を満たします。Lambda のイベントソースを Kinesis に変えても、変更はレコードの形式を読む部分だけで済みます。MaximumRecordAgeInSeconds を -1 にしても、ストリーム側で 24 時間を過ぎたレコードは読めません。PITR はテーブルの過去の状態を新しいテーブルに復元する機能で、変更の履歴を順に再生するものではありません。仮に停止が 24 時間以内に収まるなら、DynamoDB Streams のままでも要件を満たせます。",
+  "why": {
+   "1": {
+    "why": "DynamoDB Streams のレコードの保持期間は 24 時間で固定されており、延長することはできません。",
+    "mark": [
+     "ストリームの保持期間を 7 日に延長し"
+    ]
+   },
+   "2": {
+    "why": "PITR は過去の時点のテーブルを新しいテーブルに復元する機能で、停止中の変更を順に再生する仕組みではありません。",
+    "mark": [
+     "ポイントインタイムリカバリ(PITR)を有効にし"
+    ]
+   },
+   "3": {
+    "why": "-1 は関数側でレコードを破棄しない指定で、ストリームで 24 時間を過ぎて削除されたレコードは読めません。",
+    "mark": [
+     "MaximumRecordAgeInSeconds を -1 に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/kds.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html",
+   "https://docs.aws.amazon.com/streams/latest/dev/kinesis-extended-retention.html"
+  ],
+  "x": {
+   "axis": "24 時間を超えて変更データを残し、順に処理し直せるか",
+   "reqs": [
+    "3 日分を保持",
+    "順に再処理",
+    "読む部分の変更"
+   ],
+   "choices": [
+    {
+     "label": "Kinesis へ送信",
+     "cells": [
+      "保持は別設定",
+      "順に読める",
+      "読む部分のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "契約テーブル"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "データストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "連携関数"
+      },
+      {
+       "id": "bill",
+       "svc": null,
+       "label": "請求システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "kds",
+       "label": "変更を送信",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "fn",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bill",
+       "label": "連携",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kds",
+       "tone": "ok",
+       "text": "変更を別に蓄積"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Streams を 7 日に",
+     "cells": [
+      "延長できない",
+      "24 時間で消える",
+      "変更は少ない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "契約テーブル"
+      },
+      {
+       "id": "st",
+       "svc": "dynamodb",
+       "label": "ストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "連携関数"
+      },
+      {
+       "id": "bill",
+       "svc": null,
+       "label": "請求システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "st",
+       "label": "変更を記録",
+       "style": "solid"
+      },
+      {
+       "from": "st",
+       "to": "fn",
+       "label": "3 日後",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "st",
+       "tone": "ng",
+       "text": "24 時間で固定"
+      }
+     ],
+     "cross": [
+      "st>fn"
+     ]
+    },
+    {
+     "label": "PITR で復元",
+     "cells": [
+      "状態だけ残る",
+      "順に再生不可",
+      "作業が増える"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "契約テーブル"
+      },
+      {
+       "id": "pitr",
+       "svc": "backup",
+       "label": "PITR"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "連携関数"
+      },
+      {
+       "id": "bill",
+       "svc": null,
+       "label": "請求システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "pitr",
+       "label": "継続バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "pitr",
+       "to": "fn",
+       "label": "変更の順序",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pitr",
+       "tone": "ng",
+       "text": "変更の履歴ではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "レコードの期限を無効",
+     "cells": [
+      "24 時間で消える",
+      "届く範囲のみ",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "契約テーブル"
+      },
+      {
+       "id": "st",
+       "svc": "dynamodb",
+       "label": "ストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "連携関数"
+      },
+      {
+       "id": "bill",
+       "svc": null,
+       "label": "請求システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "st",
+       "label": "変更を記録",
+       "style": "solid"
+      },
+      {
+       "from": "st",
+       "to": "fn",
+       "label": "再試行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bill",
+       "label": "停止中",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "st",
+       "tone": "ng",
+       "text": "ストリーム側で削除"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "保持期間を 7 日に",
+     "cells": [
+      "7 日まで保持",
+      "順に読める",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "契約テーブル"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "データストリーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "連携関数"
+      },
+      {
+       "id": "bill",
+       "svc": null,
+       "label": "請求システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "kds",
+       "label": "変更を送信",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "fn",
+       "label": "再開後に読む",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bill",
+       "label": "連携",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kds",
+       "tone": "ok",
+       "text": "3 日分を残せる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "DynamoDB Streams のレコードはどのくらいの期間読めますか?",
+    "関数側の設定で、ストリームの保持期間を超えて読めるようになりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "DynamoDB Streams のストリームの保持期間を 7 日に延長し、再開後に停止中のレコードを読もうとする構成です。",
+     "DynamoDB Streams は、24 時間以内に変更を下流で処理できる連携で、追加の設定なしに変更を順に受け取りたい場合に使います。",
+     "DynamoDB Streams のレコードの保持期間は 24 時間で固定され延長できないため、「最大 3 日間の計画停止」の間の変更データを失います。",
+     "正解は Kinesis Data Streams への送信を有効にしてその保持期間を 7 日に延ばし、3 日分の変更データを残します。"
+    ],
+    "2": [
+     "policies テーブルで PITR を有効にし、再開後に停止中の変更を復元して連携しようとする構成です。",
+     "PITR は、誤った更新や削除の前の時点にテーブルを戻したい場合に、新しいテーブルへ復元して使います。",
+     "PITR で得られるのはある時点のテーブルの状態で、どの変更がどの順に行われたかの記録ではないため、「停止中の変更を順に処理し直す」を満たせません。",
+     "正解は変更データを Kinesis データストリームに送り、保持期間内のレコードを再開後に順に読み直します。"
+    ],
+    "3": [
+     "イベントソースマッピングの MaximumRecordAgeInSeconds を -1 にして、関数がレコードを破棄せずに再試行を続ける構成です。",
+     "MaximumRecordAgeInSeconds は、古くなったレコードを関数がどこまで再試行するかを調整したい場合に使います。",
+     "関数側で破棄しなくても、ストリームのレコード自体が 24 時間で削除されるため、3 日間の停止では古い変更データを読めなくなります。",
+     "正解は保持期間を延ばせる Kinesis データストリームに変更データを送り、ストリーム側で 7 日間レコードを残します。"
+    ]
+   },
+   "alone": {
+    "0": "Kinesis への送信を有効にしただけでは、データストリームの保持期間が既定の 24 時間のままで、3 日間の停止に足りません。保持期間の延長が必要です。",
+    "4": "保持期間の延長だけでは、DynamoDB の変更データがデータストリームに送られていません。テーブル側で Kinesis への送信を有効にする必要があります。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "変更の送り先",
+     "該当なし",
+     "該当なし",
+     "該当なし",
+     "保持期間の確保"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S079": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "DAX と強い整合性の読み込み:キャッシュされない要求",
+  "q": "ある旅行予約サイトは、宿泊施設の詳細情報を Amazon DynamoDB の properties テーブルから GetItem で読み込んでいます。応答を短くするため Amazon DynamoDB Accelerator(DAX)クラスターを導入し、AWS SDK のクライアントを DAX のクライアントに置き換えましたが、応答時間もテーブルの読み込みキャパシティの消費もほとんど変わりません。調べると、GetItem には ConsistentRead に true が指定されていました。施設の詳細情報は数分程度の反映の遅れが許容されます。DAX の効果を得るための対処を選択してください。",
+  "o": [
+   "GetItem の ConsistentRead を false にして結果整合性の読み込みに変え、DAX の項目キャッシュから応答を返せるようにします。",
+   "DAX クラスターのノードのインスタンスタイプを大きくしてノードも増やし、強い整合性の読み込みをキャッシュする容量を確保します。",
+   "DAX のパラメータグループで項目キャッシュの TTL を長くし、強い整合性の読み込みの結果が長くキャッシュに残るようにします。",
+   "GetItem を Query に置き換えて ConsistentRead は true のままにし、DAX のクエリキャッシュから応答を返せるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) DAX のキャッシュで応答を短くし読み込みキャパシティを減らす、(2) 数分程度の反映の遅れは許容する、の 2 つです。DAX は結果整合性の読み込みをキャッシュから返しますが、ConsistentRead が true の強い整合性の読み込みは DAX がそのまま DynamoDB に渡し、結果もキャッシュしません。そのため現在の構成では、すべての GetItem がテーブルまで届いています。数分の遅れが許容されるので、ConsistentRead を false にすれば項目キャッシュから応答が返り、(1)(2) を満たします。ノードを大きくしたり増やしたりしても、強い整合性の読み込みはキャッシュの対象にならないため効果はありません。項目キャッシュの TTL を長くしても同じ理由で変わりません。Query でも ConsistentRead が true なら DynamoDB に渡されるため、クエリキャッシュは使われません。仮に書き込み直後の値を必ず表示する必要があるなら、DAX ではなく強い整合性の読み込みを DynamoDB に直接行います。",
+  "why": {
+   "1": {
+    "why": "強い整合性の読み込みは DAX がキャッシュせずに DynamoDB へ渡すため、ノードを増やしても効果がありません。",
+    "mark": [
+     "ノードのインスタンスタイプを大きくしてノードも増やし"
+    ]
+   },
+   "2": {
+    "why": "強い整合性の読み込みの結果はキャッシュに入らないため、TTL を長くしても応答は変わりません。",
+    "mark": [
+     "項目キャッシュの TTL を長くし"
+    ]
+   },
+   "3": {
+    "why": "Query でも ConsistentRead が true なら DynamoDB に渡され、クエリキャッシュは使われません。",
+    "mark": [
+     "ConsistentRead は true のままにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.consistency.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DAX.html"
+  ],
+  "x": {
+   "axis": "DAX がキャッシュから返せる読み込みになっているか",
+   "reqs": [
+    "キャッシュで応答",
+    "遅れの許容を活用"
+   ],
+   "choices": [
+    {
+     "label": "結果整合性に変更",
+     "cells": [
+      "項目キャッシュ",
+      "数分の遅れで可"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "詳細の関数"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "施設テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "dax",
+       "label": "結果整合性",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tbl",
+       "label": "ミス時だけ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ok",
+       "text": "キャッシュから応答"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ノードを増強",
+     "cells": [
+      "素通りのまま",
+      "活用していない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "詳細の関数"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "施設テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "dax",
+       "label": "強い整合性",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tbl",
+       "label": "毎回素通り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ng",
+       "text": "容量の問題ではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TTL を延長",
+     "cells": [
+      "素通りのまま",
+      "活用していない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "詳細の関数"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "施設テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "dax",
+       "label": "強い整合性",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tbl",
+       "label": "毎回素通り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ng",
+       "text": "キャッシュに入らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Query に置換",
+     "cells": [
+      "素通りのまま",
+      "活用していない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "詳細の関数"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "施設テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "dax",
+       "label": "強い整合性",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tbl",
+       "label": "毎回素通り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ng",
+       "text": "クエリキャッシュ不使用"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "DAX は ConsistentRead が true の要求をどう扱いますか?",
+    "施設の情報に許容されている反映の遅れはどの程度ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "DAX クラスターのノードのインスタンスタイプを大きくし、ノードの数も増やしてキャッシュの容量を確保する構成です。",
+     "ノードの増強は、キャッシュに載せたい項目が多い場合や、DAX への要求の量が多くて処理が追いつかない場合に使います。",
+     "強い整合性の読み込みは DAX がキャッシュせずに DynamoDB へ渡すため、容量を増やしても「応答時間もテーブルの読み込みキャパシティの消費もほとんど変わりません」という状態は続きます。",
+     "正解は ConsistentRead を false にして、要求そのものをキャッシュから返せる結果整合性の読み込みに変えます。"
+    ],
+    "2": [
+     "DAX のパラメータグループで項目キャッシュの TTL を長くし、読み込みの結果を長くキャッシュに残す構成です。",
+     "項目キャッシュの TTL の調整は、結果整合性の読み込みで、どのくらい古い値まで許容するかを決めたい場合に使います。",
+     "強い整合性の読み込みの結果はそもそもキャッシュに入らないため、TTL を長くしても GetItem は毎回テーブルまで届き、DAX の効果は得られません。",
+     "正解は数分の遅れの許容を生かして結果整合性の読み込みに変え、項目キャッシュから応答を返します。"
+    ],
+    "3": [
+     "GetItem を Query に置き換え、ConsistentRead を true のままにして DAX のクエリキャッシュを使おうとする構成です。",
+     "クエリキャッシュは、同じ条件の Query や Scan を結果整合性で繰り返し実行する場合に使います。",
+     "Query でも ConsistentRead が true の要求は DAX が DynamoDB に渡すため、クエリキャッシュは使われず、API を変える手間だけが増えます。",
+     "正解は API を変えずに ConsistentRead を false にするだけで、GetItem の結果を項目キャッシュから返せるようにします。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S080": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "予測しやすい波にはプロビジョンドと Auto Scaling",
+  "q": "ある製造業の勤怠管理システムは、Amazon DynamoDB のテーブルをオンデマンドモードで運用しています。1 年分の Amazon CloudWatch のメトリクスを見ると、平日の始業と終業の時間帯に読み書きが増え、夜間と休日は少ないという予測しやすい波がほぼ毎週同じ形で続いており、急な増加は発生していません。テーブルの料金を下げたいと考えていますが、時間帯ごとのキャパシティを運用担当者が手作業で変更する運用は避ける必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "オンデマンドモードのままテーブルに最大スループットを設定し、時間帯にかかわらず読み書きの上限を超えないようにします。",
+   "テーブルクラスを DynamoDB Standard-Infrequent Access に変更し、読み書きの多い時間帯も含めて料金を下げます。",
+   "プロビジョンドモードに切り替え、始業時の最大の読み書きに合わせた RCU と WCU を固定で設定し、夜間も同じ値で運用します。",
+   "プロビジョンドモードに切り替え、目標使用率を指定した Auto Scaling を設定して、時間帯の波に合わせて自動で調整します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) テーブルの料金を下げる、(2) 時間帯ごとの手作業の変更を避ける、の 2 つで、前提として読み書きは予測しやすい波で急な増加がありません。このようなトラフィックでは、プロビジョンドモードのほうがオンデマンドモードより単価を抑えやすく、AWS も予測可能なワークロードに推奨しています。Application Auto Scaling で目標使用率を指定すると、CloudWatch のメトリクスに応じて RCU と WCU が自動で増減するため、(1)(2) を満たします。オンデマンドの最大スループットは想定外の急増でコストが膨らむのを防ぐ上限で、要求あたりの料金は下がりません。Standard-Infrequent Access はストレージの料金が安い代わりに読み書きの料金が高く、読み書きが主なコストのテーブルには向きません。ピークに合わせた固定値は夜間と休日に使わないキャパシティにも料金がかかります。仮に急な増加が予測できないトラフィックなら、オンデマンドモードのままが適します。",
+  "why": {
+   "0": {
+    "why": "最大スループットは読み書きの上限を決める設定で、要求あたりの料金は下がらず、上限を超えた要求はスロットリングされます。",
+    "mark": [
+     "オンデマンドモードのままテーブルに最大スループットを設定し"
+    ]
+   },
+   "1": {
+    "why": "Standard-Infrequent Access はストレージの料金が安い代わりに読み書きの料金が高くなるテーブルクラスです。",
+    "mark": [
+     "Standard-Infrequent Access に変更し"
+    ]
+   },
+   "2": {
+    "why": "ピークに合わせた固定値では、読み書きの少ない夜間と休日にも使わないキャパシティの料金がかかります。",
+    "mark": [
+     "夜間も同じ値で運用します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html"
+  ],
+  "x": {
+   "axis": "予測しやすい波に、手作業なしで容量を合わせられるか",
+   "reqs": [
+    "料金を下げる",
+    "手作業を避ける"
+   ],
+   "choices": [
+    {
+     "label": "最大スループット",
+     "cells": [
+      "単価は同じ",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "勤怠の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "勤怠テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "上限で制限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "料金の単価は不変"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Standard-IA",
+     "cells": [
+      "読み書きが割高",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "勤怠の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "勤怠テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "読み書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "読み書きの単価が上がる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ピークで固定",
+     "cells": [
+      "夜間も課金",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "勤怠の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "勤怠テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "固定の容量",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "夜間の容量が余る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Auto Scaling",
+     "cells": [
+      "波に合わせ課金",
+      "自動で調整"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "勤怠の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "勤怠テーブル"
+      },
+      {
+       "id": "as",
+       "svc": "cloudwatch",
+       "label": "Auto Scaling"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "as",
+       "to": "tbl",
+       "label": "容量を調整",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "as",
+       "tone": "ok",
+       "text": "目標使用率で増減"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "トラフィックの波が予測しやすいとき、どちらのモードが割安になりやすいですか?",
+    "Standard-IA で安くなるのは、ストレージと読み書きのどちらですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "オンデマンドモードのまま最大スループットを設定し、読み書きの要求の上限を決める構成です。",
+     "最大スループットは、オンデマンドのテーブルで想定外の急増によるコストの膨張を防ぎたい場合に使います。",
+     "要求あたりの料金は変わらないため「テーブルの料金を下げたい」に対する効果が小さく、上限を低くすると始業や終業の時間帯にスロットリングを招きます。",
+     "正解はプロビジョンドモードと Auto Scaling で、予測しやすい波に合わせた割安なキャパシティを自動で確保します。"
+    ],
+    "1": [
+     "テーブルクラスを DynamoDB Standard-Infrequent Access に変更し、テーブルの料金を下げようとする構成です。",
+     "Standard-IA は、読み書きが少なく保存しているデータの量が多い、ストレージの料金が主なコストのテーブルで使います。",
+     "Standard-IA は読み書きの料金がかえって高くなるため、始業と終業に読み書きが集中する勤怠のテーブルでは「料金を下げたい」を満たしにくくなります。",
+     "正解は読み書きのキャパシティの課金方法を見直し、プロビジョンドモードで波に合わせて自動で増減させます。"
+    ],
+    "2": [
+     "プロビジョンドモードに切り替え、始業時のピークに合わせた RCU と WCU を固定で設定する構成です。",
+     "固定のプロビジョニングは、1 日を通して読み書きの量がほぼ一定のテーブルで使います。",
+     "夜間と休日も始業時と同じキャパシティの料金がかかるため節約の効果が小さく、値を時間帯で変えようとすると避けたい手作業の運用になります。",
+     "正解は Auto Scaling の目標使用率に沿ってキャパシティを自動で増減させるため、手作業なしで夜間の料金も抑えられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S081": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "書き込み直後の Query に強い整合性を指定する",
+  "q": "ある動画配信サービスは、アップロードされた動画の変換処理を AWS Step Functions で実行しています。各ステップの AWS Lambda 関数は、変換の結果を Amazon DynamoDB の renditions テーブル(パーティションキー VideoId、ソートキー Resolution)に PutItem で書き込みます。最後のステップの関数は同じ VideoId で Query して全解像度の結果を確認しますが、まれに直前のステップで書き込んだ項目が結果に含まれず、処理が失敗します。テーブルの構成は変えずに、直前に書き込まれた項目を確実に結果に含める必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "Query を GSI に対して実行するように変更し、ConsistentRead を true にして、直前の書き込みを含む結果を取得します。",
+   "Amazon DynamoDB Accelerator(DAX)を導入し、最後のステップの関数の Query を DAX のエンドポイント経由で実行します。",
+   "最後のステップの関数で、テーブルに対する Query の ConsistentRead を true にし、強い整合性の読み込みで取得します。",
+   "最後のステップの前に Wait ステートを置いて 1 秒待ち、書き込みがすべてのストレージノードに反映されてから Query します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) テーブルの構成を変えない、(2) 直前に書き込まれた項目を確実に Query の結果に含める、の 2 つです。DynamoDB の読み込みは既定で結果整合性のため、書き込みの直後に読むと、まだ反映されていない古い結果が返ることがあります。テーブルに対する Query で ConsistentRead を true にすると強い整合性の読み込みになり、読み込みの前に成功したすべての書き込みが結果に含まれるため (1)(2) を満たします。読み込みキャパシティの消費は結果整合性の 2 倍になります。GSI は強い整合性の読み込みに対応せず、インデックスの追加は (1) にも反します。DAX は結果整合性の読み込みをキャッシュから返すため、古い結果をかえって返しやすくなります。待機時間を置く方法は、多くの場合は反映されても確実である保証がなく、処理時間も延びます。仮に GSI でしか検索できない属性で確認する必要があるなら、ベーステーブルのキーで読み直す設計を検討します。",
+  "why": {
+   "0": {
+    "why": "GSI は強い整合性の読み込みに対応しておらず、ConsistentRead を true にした Query は検証エラーになります。",
+    "mark": [
+     "Query を GSI に対して実行するように変更し"
+    ]
+   },
+   "1": {
+    "why": "DAX は結果整合性の読み込みをキャッシュから返すため、直前に書き込まれた項目が含まれない結果を返すことがあります。",
+    "mark": [
+     "Query を DAX のエンドポイント経由で実行します"
+    ]
+   },
+   "3": {
+    "why": "待機しても反映が保証されるわけではなく、確実に結果に含める要件を満たせないうえ処理時間も延びます。",
+    "mark": [
+     "Wait ステートを置いて 1 秒待ち"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html"
+  ],
+  "x": {
+   "axis": "書き込み直後の結果を、確実に読める読み込み方か",
+   "reqs": [
+    "構成を変えない",
+    "直後を確実に読む"
+   ],
+   "choices": [
+    {
+     "label": "GSI に強い整合性",
+     "cells": [
+      "GSI を追加",
+      "指定できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "変換ワークフロー"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "確認ステップ"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "変換結果"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "結果の GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "fb",
+       "label": "最後の手順",
+       "style": "solid"
+      },
+      {
+       "from": "fb",
+       "to": "gsi",
+       "label": "強い整合性",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ng",
+       "text": "強い整合性は非対応"
+      }
+     ],
+     "cross": [
+      "fb>gsi"
+     ]
+    },
+    {
+     "label": "DAX 経由で Query",
+     "cells": [
+      "DAX を追加",
+      "古い結果を返す"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "変換ワークフロー"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "確認ステップ"
+      },
+      {
+       "id": "dax",
+       "svc": "dax",
+       "label": "DAX"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "変換結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "fb",
+       "label": "最後の手順",
+       "style": "solid"
+      },
+      {
+       "from": "fb",
+       "to": "dax",
+       "label": "Query",
+       "style": "solid"
+      },
+      {
+       "from": "dax",
+       "to": "tbl",
+       "label": "ミス時",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dax",
+       "tone": "ng",
+       "text": "結果整合性のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "テーブルに強い整合性",
+     "cells": [
+      "設定のみ",
+      "直後も含む"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "変換ワークフロー"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "変換ステップ"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "確認ステップ"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "変換結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fa",
+       "to": "tbl",
+       "label": "PutItem",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "fb",
+       "label": "最後の手順",
+       "style": "solid"
+      },
+      {
+       "from": "fb",
+       "to": "tbl",
+       "label": "強い整合性",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fb",
+       "tone": "ok",
+       "text": "直前の書き込みを含む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "1 秒待機",
+     "cells": [
+      "設定のみ",
+      "保証がない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "変換ワークフロー"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "変換ステップ"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "確認ステップ"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "変換結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fa",
+       "to": "tbl",
+       "label": "PutItem",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "fb",
+       "label": "1 秒後",
+       "style": "solid"
+      },
+      {
+       "from": "fb",
+       "to": "tbl",
+       "label": "結果整合性",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "待っても確実ではない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Query の既定の読み込みは、どちらの整合性ですか?",
+    "強い整合性の読み込みを指定できるのは、テーブルとどのインデックスですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Query の対象を GSI に変え、ConsistentRead を true にして直前の書き込みを含む結果を得ようとする構成です。",
+     "GSI は、テーブルのキーとは別の属性で検索したい場合に、結果整合性の読み込みで使います。",
+     "GSI は強い整合性の読み込みに対応せず ConsistentRead を true にすると検証エラーになり、インデックスの追加は「テーブルの構成は変えずに」にも反します。",
+     "正解はテーブルに対する Query のまま ConsistentRead を true にし、構成を変えずに直前の書き込みを読みます。"
+    ],
+    "1": [
+     "DAX を導入し、最後のステップの関数の Query を DAX のエンドポイント経由で実行する構成です。",
+     "DAX は、同じデータを繰り返し読むアプリケーションで、結果整合性の読み込みの応答を短くしたい場合に使います。",
+     "DAX は結果整合性の読み込みをキャッシュから返すため、直前に書き込まれた解像度の項目が含まれない古い結果が返ることがあり、「確実に結果に含める」を満たしません。",
+     "正解は強い整合性の読み込みで DynamoDB に直接 Query し、読み込みの前に成功したすべての書き込みを結果に含めます。"
+    ],
+    "3": [
+     "最後のステップの前に Wait ステートで 1 秒待ってから Query する構成です。",
+     "Wait ステートは、外部の処理の完了を一定時間待ってから状態を確認したい場合などに使います。",
+     "待機の後でも結果整合性の読み込みで最新の値が返る保証はなく、「確実に結果に含める」を満たせないうえ、すべての実行の処理時間が延びます。",
+     "正解は ConsistentRead を true にした強い整合性の Query で、待機なしに直前の書き込みを確実に読みます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S082": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "複合ソートキーと begins_with で階層を Query する",
+  "q": "ある建設会社は、工事現場の図面を管理するアプリケーションのテーブルを Amazon DynamoDB で新しく設計しています。図面は工事ごとに、フォルダとその下のサブフォルダに分類されます。画面では、1 つの工事の特定のフォルダの図面をサブフォルダも含めてまとめて取得する場合と、特定のサブフォルダの図面だけを取得する場合があります。どちらの取得も、1 回の Query で該当の図面だけを読み込む必要があります。これらの要件を満たすキーの設計を選択してください。",
+  "o": [
+   "パーティションキーを工事 ID、ソートキーを図面 ID とし、フォルダとサブフォルダは属性に持たせて FilterExpression で絞り込みます。",
+   "パーティションキーを工事 ID、ソートキーを「フォルダ#サブフォルダ#図面 ID」にし、begins_with で階層の先頭部分を指定して Query します。",
+   "パーティションキーを工事 ID、ソートキーを図面 ID とし、フォルダとサブフォルダの組み合わせごとに GSI を 1 つずつ作成して Query します。",
+   "パーティションキーを「工事 ID#フォルダ#サブフォルダ」にし、フォルダ内の図面は KeyConditionExpression の contains で取得します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) フォルダ単位とサブフォルダ単位の 2 通りで取得する、(2) どちらも 1 回の Query で該当の図面だけを読み込む、の 2 つです。ソートキーを「フォルダ#サブフォルダ#図面 ID」のように上位の階層から連結した複合キーにすると、KeyConditionExpression で工事 ID の一致と begins_with を組み合わせられます。「フォルダ#」を指定すればサブフォルダを含むフォルダ全体、「フォルダ#サブフォルダ#」を指定すればそのサブフォルダだけが、ソートキーの範囲として読み込まれるため (1)(2) を満たします。FilterExpression は工事のすべての図面を読んだ後に絞るため、読み込む量が減りません。組み合わせごとの GSI はフォルダが増えるたびに追加が必要で、テーブルあたりの GSI の数にも上限があります。パーティションキーの条件は等価比較だけで、contains は KeyConditionExpression に使えません。仮にサブフォルダを持たない単純な分類なら、ソートキーを「フォルダ#図面 ID」にするだけで足ります。",
+  "why": {
+   "0": {
+    "why": "FilterExpression は工事のすべての図面を読み込んだ後に絞るため、該当の図面だけを読み込む要件を満たしません。",
+    "mark": [
+     "FilterExpression で絞り込みます"
+    ]
+   },
+   "2": {
+    "why": "フォルダが増えるたびに GSI の追加が必要になり、テーブルに作成できる GSI の数にも上限があります。",
+    "mark": [
+     "組み合わせごとに GSI を 1 つずつ作成して"
+    ]
+   },
+   "3": {
+    "why": "パーティションキーの条件は等価比較だけで、contains は KeyConditionExpression に使えません。",
+    "mark": [
+     "KeyConditionExpression の contains で取得します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-sort-keys.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.KeyConditionExpressions.html"
+  ],
+  "x": {
+   "axis": "階層の 2 つの単位を、1 回の Query の範囲で表せるか",
+   "reqs": [
+    "2 通りの単位",
+    "該当だけを読む"
+   ],
+   "choices": [
+    {
+     "label": "属性で後から絞る",
+     "cells": [
+      "どちらも可",
+      "全図面を読む"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "図面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "図面テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "工事で Query",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ng",
+       "text": "絞る前に全件を読む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "複合ソートキー",
+     "cells": [
+      "前方一致で両方",
+      "範囲だけ読む"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "図面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "図面テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "begins_with",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tbl",
+       "tone": "ok",
+       "text": "階層の先頭で範囲指定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "組み合わせごとの GSI",
+     "cells": [
+      "追加が続く",
+      "該当だけ読む"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "図面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "図面テーブル"
+      },
+      {
+       "id": "g1",
+       "svc": "dynamodb",
+       "label": "GSI 1"
+      },
+      {
+       "id": "g2",
+       "svc": "dynamodb",
+       "label": "GSI 2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "g1",
+       "label": "反映",
+       "style": "solid"
+      },
+      {
+       "from": "tbl",
+       "to": "g2",
+       "label": "反映",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "g1",
+       "label": "Query",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "g2",
+       "tone": "ng",
+       "text": "フォルダごとに増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "連結したパーティション",
+     "cells": [
+      "フォルダ単位不可",
+      "構成できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "図面の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "図面テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "contains",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "キー条件に使えない"
+      }
+     ],
+     "cross": [
+      "app>tbl"
+     ]
+    }
+   ],
+   "review": [
+    "パーティションキーとソートキーに使える条件の違いは何ですか?",
+    "上位の階層から連結したソートキーでは、どの条件で範囲を指定できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "工事 ID と図面 ID をキーにし、フォルダとサブフォルダを属性に持たせて FilterExpression で絞り込む構成です。",
+     "FilterExpression は、キーで絞った後の少ない結果から、さらに一部を除きたい場合に使います。",
+     "FilterExpression は工事のすべての図面を読み込んだ後に適用されるため、読み込む量は変わらず、「該当の図面だけを読み込む」を満たしません。",
+     "正解はフォルダとサブフォルダをソートキーに組み込み、begins_with の範囲指定で該当の図面だけを読み込みます。"
+    ],
+    "2": [
+     "工事 ID と図面 ID をキーにし、フォルダとサブフォルダの組み合わせごとに GSI を作成して Query する構成です。",
+     "GSI は、テーブルのキーでは表せない別のアクセスパターンを、決まった数だけ追加したい場合に使います。",
+     "フォルダやサブフォルダが増えるたびに GSI の追加が必要になり、テーブルあたりの GSI の数の上限にも当たるため、2 通りの取得を継続して実現できません。",
+     "正解は 1 つのテーブルのソートキーの設計だけで、フォルダ単位とサブフォルダ単位の両方を begins_with で表します。"
+    ],
+    "3": [
+     "パーティションキーを「工事 ID#フォルダ#サブフォルダ」にし、フォルダ内の図面を contains で取得しようとする構成です。",
+     "階層を連結したパーティションキーは、常に最も細かい単位でしかデータを取得しない場合に使います。",
+     "パーティションキーの条件は等価比較だけで contains は KeyConditionExpression に使えないため、サブフォルダを含むフォルダ単位の取得を 1 回の Query で行えません。",
+     "正解はパーティションキーを工事 ID にとどめ、階層をソートキーに連結して前方一致の範囲で取得します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S083": {
+  "d": 1,
+  "t": "データストアの利用",
+  "tier": "standard",
+  "lv": 2,
+  "c": "GSI の射影を INCLUDE にして必要な属性だけを持たせる",
+  "q": "ある不動産ポータルは、物件を Amazon DynamoDB の listings テーブル(パーティションキー ListingId)に保存しています。各項目には物件名と賃料のほかに、数十 KB の紹介文や設備の一覧が含まれます。地域ごとの一覧画面を作るため、地域コードをパーティションキーとする GSI を新しく作成します。一覧画面に必要なのは物件名と賃料だけです。GSI のストレージと書き込みのコストを抑えつつ、一覧の表示時にテーブルへの追加の読み込みを行わない必要があります。この要件を満たす GSI の設定を選択してください。",
+  "o": [
+   "GSI の ProjectionType を ALL にし、紹介文や設備の一覧も含めたすべての属性を GSI に射影して一覧画面で使います。",
+   "GSI の ProjectionType を KEYS_ONLY にし、Query で得たキーを使って BatchGetItem でテーブルから物件名と賃料を取得します。",
+   "地域コードをソートキーとする LSI を listings テーブルに追加し、ProjectionType を INCLUDE にして物件名と賃料を射影します。",
+   "GSI の ProjectionType を INCLUDE にし、NonKeyAttributes に物件名と賃料を指定して、それらの属性だけを GSI に射影します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) GSI のストレージと書き込みのコストを抑える、(2) 一覧の表示時にテーブルへの追加の読み込みを行わない、の 2 つです。GSI の射影(Projection)は、インデックスに複製する属性を決める設定です。ProjectionType を INCLUDE にして NonKeyAttributes に物件名と賃料を指定すると、キーとこの 2 つの属性だけが GSI に複製されます。GSI の Query で一覧に必要な属性がそろうため (2) を満たし、数十 KB の紹介文を複製しないので GSI のストレージと書き込みの消費も小さく済み (1) を満たします。ALL は大きな属性まで複製するため (1) に反します。KEYS_ONLY は射影が最小ですが、物件名と賃料を得るために BatchGetItem でテーブルを読むため (2) に反します。LSI はテーブル作成時にしか定義できず、パーティションキーも ListingId のままなので地域ごとの一覧には使えません。仮に一覧に表示する属性が今後頻繁に増えるなら、射影の変更には GSI の作り直しが必要な点も考慮します。",
+  "why": {
+   "0": {
+    "why": "ALL は数十 KB の紹介文や設備の一覧まで GSI に複製するため、ストレージと書き込みのコストが大きくなります。",
+    "mark": [
+     "ProjectionType を ALL にし"
+    ]
+   },
+   "1": {
+    "why": "KEYS_ONLY では物件名と賃料が GSI になく、表示のたびに BatchGetItem でテーブルを追加で読み込む必要があります。",
+    "mark": [
+     "BatchGetItem でテーブルから物件名と賃料を取得します"
+    ]
+   },
+   "2": {
+    "why": "LSI は既存のテーブルに追加できず、パーティションキーも ListingId のままなので地域ごとの一覧に使えません。",
+    "mark": [
+     "LSI を listings テーブルに追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-gsi-overloading.html"
+  ],
+  "x": {
+   "axis": "一覧に要る属性だけを GSI に複製できているか",
+   "reqs": [
+    "コストを抑える",
+    "追加の読込なし"
+   ],
+   "choices": [
+    {
+     "label": "射影 ALL",
+     "cells": [
+      "大きな属性も複製",
+      "GSI だけで足りる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "一覧の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "物件テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "地域の GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "gsi",
+       "label": "全属性を複製",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gsi",
+       "label": "Query",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ng",
+       "text": "紹介文まで複製"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "射影 KEYS_ONLY",
+     "cells": [
+      "キーだけ複製",
+      "テーブルを読む"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "一覧の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "物件テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "地域の GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gsi",
+       "label": "Query",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "tbl",
+       "label": "BatchGetItem",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "表示ごとに追加の読込"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "地域の LSI",
+     "cells": [
+      "追加できない",
+      "地域で引けない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "一覧の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "物件テーブル"
+      },
+      {
+       "id": "lsi",
+       "svc": "dynamodb",
+       "label": "地域の LSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "lsi",
+       "label": "後から追加",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lsi",
+       "tone": "ng",
+       "text": "作成時のみ・同じ PK"
+      }
+     ],
+     "cross": [
+      "tbl>lsi"
+     ]
+    },
+    {
+     "label": "射影 INCLUDE",
+     "cells": [
+      "2 属性だけ複製",
+      "GSI だけで足りる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "一覧の関数"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "物件テーブル"
+      },
+      {
+       "id": "gsi",
+       "svc": "dynamodb",
+       "label": "地域の GSI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tbl",
+       "to": "gsi",
+       "label": "名前と賃料",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gsi",
+       "label": "Query",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gsi",
+       "tone": "ok",
+       "text": "必要な属性だけ持つ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "GSI の Query で返せるのは、どの属性ですか?",
+    "射影する属性の量は、GSI のどのコストに影響しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "GSI の ProjectionType を ALL にし、紹介文や設備の一覧を含むすべての属性を GSI に複製する構成です。",
+     "ALL は、インデックスから項目のほとんどの属性を読む画面があり、複製のコストより読み込みの手軽さを優先したい場合に使います。",
+     "数十 KB の紹介文まで GSI に複製するため、書き込みのたびに GSI の書き込みの消費が大きくなり、「GSI のストレージと書き込みのコストを抑えつつ」に反します。",
+     "正解の INCLUDE は物件名と賃料だけを複製するため、一覧に必要な属性をそろえつつ複製のコストを抑えます。"
+    ],
+    "1": [
+     "GSI の射影を KEYS_ONLY にし、Query で得たキーを使って BatchGetItem でテーブルから物件名と賃料を取得する構成です。",
+     "KEYS_ONLY は、インデックスで対象の項目を絞り込めれば十分で、詳細はまれにしか読まない場合に使います。",
+     "一覧を表示するたびに BatchGetItem でテーブルを読むことになり、「一覧の表示時にテーブルへの追加の読み込みを行わない」を満たしません。",
+     "正解は物件名と賃料を GSI に射影しておくため、GSI の Query だけで一覧の表示に必要な属性がそろいます。"
+    ],
+    "2": [
+     "地域コードをソートキーにした LSI を既存の listings テーブルに追加し、物件名と賃料を射影する構成です。",
+     "LSI は、テーブル作成時に、同じパーティションキーのまま別の属性で並べ替えたい場合に定義して使います。",
+     "LSI は既存のテーブルに追加できず、パーティションキーも ListingId のままなので、地域コードで物件の一覧を取得するという目的そのものを実現できません。",
+     "正解は地域コードをパーティションキーとする GSI を作り、射影を INCLUDE にして必要な属性だけを持たせます。"
+    ]
+   }
+  }
+ }
+}

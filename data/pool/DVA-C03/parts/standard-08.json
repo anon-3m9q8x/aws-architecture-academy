@@ -1,0 +1,3158 @@
+{
+ "DVA-C03-S120": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "EC2 上のアプリ：インスタンスプロファイルで一時認証情報",
+  "q": "ある物流企業は、Amazon EC2 インスタンス上で配送伝票を生成する Java アプリケーションを運用し、Amazon S3 バケットに PDF を保存しています。現在は IAM ユーザーのアクセスキーをアプリケーションの設定ファイルに書き込んでいます。セキュリティ監査で、長期のアクセスキーをサーバー上に置かない構成へ改めるよう指摘されました。アプリケーションは AWS SDK の既定の認証情報の取得方法をそのまま使っており、コードは変更しない予定です。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "アクセスキーを AWS Secrets Manager に保存して自動ローテーションを有効にし、アプリケーションの起動時にシークレットから取り出して SDK に渡します。",
+   "アクセスキーを設定ファイルから削除し、インスタンスのユーザーデータで AWS_ACCESS_KEY_ID と AWS_SECRET_ACCESS_KEY を環境変数として設定します。",
+   "S3 への書き込み権限を持つ IAM ロールを作成してインスタンスプロファイルとしてインスタンスに関連付け、設定ファイルのアクセスキーを削除します。",
+   "IAM ユーザーに MFA デバイスを登録し、アプリケーションが GetSessionToken で取得した一時的な認証情報を使って S3 へ書き込むようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 長期のアクセスキーをサーバー上に置かない、(2) SDK の既定の取得方法のままコードを変えずに S3 へ書き込める、の 2 つです。IAM ロールをインスタンスプロファイルとして EC2 インスタンスに関連付けると、インスタンスメタデータサービスからロールの一時的な認証情報が提供され、期限が切れる前に自動で更新されます。SDK の既定の認証情報プロバイダーチェーンはインスタンスメタデータも参照するため、設定ファイルのキーを消せばコードを変えずにロールの認証情報が使われ、(1)(2) を満たします。Secrets Manager に保存しても取り出すのは長期のアクセスキーそのもので、取り出す処理のコード変更も必要です。環境変数に移すのは置き場所を変えただけです。GetSessionToken は長期キーで呼び出す API で、MFA のコードも毎回入力が要ります。仮にサーバーがオンプレミスにあるなら、IAM Roles Anywhere で証明書からロールの一時的な認証情報を得る方式が候補になります。",
+  "why": {
+   "0": {
+    "why": "Secrets Manager から取り出すのは長期のアクセスキーそのもので、取り出す処理のコード変更も必要です。",
+    "mark": [
+     "アクセスキーを AWS Secrets Manager に保存して"
+    ]
+   },
+   "1": {
+    "why": "環境変数に移しても長期のアクセスキーがサーバー上に残るため、監査の指摘を解消できません。",
+    "mark": [
+     "AWS_ACCESS_KEY_ID と AWS_SECRET_ACCESS_KEY を環境変数として設定します"
+    ]
+   },
+   "3": {
+    "why": "GetSessionToken は長期キーで呼び出す API で、MFA のコード入力も自動化できません。",
+    "mark": [
+     "GetSessionToken で取得した一時的な認証情報"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-ec2.html",
+   "https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html"
+  ],
+  "x": {
+   "axis": "長期キーを置かずに EC2 から S3 へ書けるか",
+   "reqs": [
+    "長期キー不要",
+    "コード変更なし"
+   ],
+   "review": [
+    "サーバー上に何が残るかで選択肢を見比べましたか?",
+    "SDK の既定の取得順序は、どこまで探しに行くでしょうか?"
+   ],
+   "choices": [
+    {
+     "label": "Secrets Manager 保管",
+     "cells": [
+      "長期キーが残る",
+      "取り出し処理が要る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "伝票アプリ"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "キー保管"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "sm",
+       "label": "キー取得",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "中身は長期キーのまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "環境変数へ移す",
+     "cells": [
+      "長期キーが残る",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "伝票アプリ"
+      },
+      {
+       "id": "env",
+       "svc": null,
+       "label": "環境変数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "env",
+       "to": "ec2",
+       "label": "キー供給",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "env",
+       "tone": "ng",
+       "text": "置き場所が変わるだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インスタンスプロファイル",
+     "cells": [
+      "一時認証情報",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "伝票アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "書込ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "ec2",
+       "label": "一時認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "期限前に自動更新"
+      },
+      {
+       "at": "ec2",
+       "tone": "ok",
+       "text": "既定チェーンで取得"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "MFA+GetSessionToken",
+     "cells": [
+      "長期キーが要る",
+      "MFA 入力が要る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "伝票アプリ"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "PDF バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "sts",
+       "label": "長期キーで要求",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sts",
+       "tone": "ng",
+       "text": "呼び出しに長期キー"
+      }
+     ],
+     "cross": [
+      "ec2>sts"
+     ]
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "長期のアクセスキーを Secrets Manager に保管して自動ローテーションし、起動時にアプリケーションが取り出して SDK に渡す構成です。",
+     "Secrets Manager は、データベースのパスワードや外部 API のキーなど、AWS の外で使う秘密情報を安全に保管・更新したい場合に使います。",
+     "取り出して使うのは IAM ユーザーの長期のアクセスキーで、「長期のアクセスキーをサーバー上に置かない」に反します。取り出す処理を足すので「コードは変更しない」にも合いません。",
+     "正解はインスタンスプロファイルのロールから一時的な認証情報が自動で供給され、長期キーも取り出し処理も不要です。"
+    ],
+    "1": [
+     "設定ファイルのアクセスキーを、ユーザーデータで設定する環境変数に移し替える構成です。",
+     "環境変数は、コンテナやローカル開発で一時的な認証情報を SDK に渡したい場合などに使います。",
+     "中身は IAM ユーザーの長期のアクセスキーのままで、ユーザーデータにも平文で残ります。「長期のアクセスキーをサーバー上に置かない」という指摘を解消できません。",
+     "正解はロールの一時的な認証情報をインスタンスメタデータから受け取るため、サーバー上に長期キーを置く必要がありません。"
+    ],
+    "3": [
+     "IAM ユーザーに MFA を設定し、GetSessionToken で取得した一時的な認証情報で S3 に書き込む構成です。",
+     "GetSessionToken は、人が MFA を使って操作するときに、MFA 付きの一時的な認証情報を得たい場合に使います。",
+     "GetSessionToken の呼び出し自体に IAM ユーザーの長期のアクセスキーが必要で、「長期のアクセスキーをサーバー上に置かない」を満たせません。MFA のコードも毎回入力が要ります。",
+     "正解は長期キーを使わず、インスタンスに関連付けたロールの一時的な認証情報だけで S3 に書き込めます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S121": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "クロスアカウント AssumeRole：信頼ポリシーと呼び出し側の許可",
+  "q": "ある保険会社は、アカウント A の AWS Lambda 関数から、アカウント B にある契約データを読み取る必要があります。アカウント B には、読み取りに必要なアクセス許可ポリシーを付けた IAM ロール ContractReader が既にあります。Lambda 関数は AWS STS の AssumeRole API でこのロールを引き受け、得た一時的な認証情報でアカウント B のリソースにアクセスする設計です。現在、AssumeRole の呼び出しが AccessDenied で失敗しています。この呼び出しを成功させるために必要な設定を選択してください。(2 つ選択)",
+  "o": [
+   "アカウント B の ContractReader のアクセス許可ポリシーに、アカウント A の Lambda 実行ロールの ARN を Principal として追加します。",
+   "アカウント B の ContractReader の信頼ポリシーで、アカウント A の Lambda 実行ロールの ARN を Principal にして sts:AssumeRole を許可します。",
+   "アカウント A の Lambda 実行ロールの信頼ポリシーに、アカウント B のアカウント ID を Principal として追加し、sts:AssumeRole を許可します。",
+   "アカウント A の Lambda 実行ロールのアクセス許可ポリシーで、ContractReader のロール ARN を Resource にして sts:AssumeRole を許可します。",
+   "アカウント A の Lambda 関数のリソースベースポリシーに、ContractReader のロール ARN を追加して sts:AssumeRole を許可します。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) アカウント B のロールがアカウント A の呼び出し元を信頼する、(2) アカウント A の呼び出し元に AssumeRole の実行が許可されている、の 2 つです。クロスアカウントでロールを引き受けるときは、引き受けられる側のロールの信頼ポリシーと、呼び出す側のアイデンティティベースのポリシーの両方で許可が必要です。ContractReader の信頼ポリシーで A の実行ロールを Principal にすると (1) を、A の実行ロールのアクセス許可ポリシーで ContractReader の ARN への sts:AssumeRole を許可すると (2) を満たします。アクセス許可ポリシーには Principal 要素を書けません。A の実行ロールの信頼ポリシーは Lambda がそのロールを引き受けるためのもので、B から A への逆向きの信頼になります。関数のリソースベースポリシーは関数を呼び出せる相手を決めるもので、AssumeRole とは無関係です。仮に同じアカウント内のロールなら、信頼ポリシーでロールの ARN を Principal に指定するだけで引き受けられます。",
+  "why": {
+   "0": {
+    "why": "アクセス許可ポリシーには Principal 要素を書けず、誰がロールを引き受けられるかは信頼ポリシーで決まります。",
+    "mark": [
+     "アクセス許可ポリシーに、アカウント A の Lambda 実行ロールの ARN を Principal として追加します"
+    ]
+   },
+   "2": {
+    "why": "A の実行ロールの信頼ポリシーに B を加えると、B が A のロールを引き受ける逆向きの信頼になります。",
+    "mark": [
+     "Lambda 実行ロールの信頼ポリシーに、アカウント B のアカウント ID を Principal として追加し"
+    ]
+   },
+   "4": {
+    "why": "関数のリソースベースポリシーは関数を呼び出せる相手を決めるもので、ロールの引き受けには関係しません。",
+    "mark": [
+     "Lambda 関数のリソースベースポリシーに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/tutorial_cross-account-with-roles.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_manage-assume.html"
+  ],
+  "x": {
+   "axis": "ロールの引き受けに、どの 2 か所の許可が要るか",
+   "reqs": [
+    "B 側の信頼",
+    "A 側の許可"
+   ],
+   "review": [
+    "引き受けられる側と呼び出す側、それぞれのポリシーは何を決めていますか?",
+    "Principal を書けるのは、どの種類のポリシーでしょうか?"
+   ],
+   "choices": [
+    {
+     "label": "B の許可ポリシーに追加",
+     "cells": [
+      "書けない要素",
+      "変化なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "A の関数"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "A 実行ロール"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "B の読取ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ra",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "dashed"
+      },
+      {
+       "from": "sts",
+       "to": "rb",
+       "label": "引受け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "Principal を書けない"
+      }
+     ],
+     "cross": [
+      "sts>rb"
+     ]
+    },
+    {
+     "label": "B の信頼ポリシー",
+     "cells": [
+      "A を信頼",
+      "別途必要"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "A の関数"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "A 実行ロール"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "B の読取ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ra",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "rb",
+       "label": "引受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ok",
+       "text": "A の実行ロールを信頼"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "A の信頼ポリシー",
+     "cells": [
+      "逆向きの信頼",
+      "変化なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "A の関数"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "A 実行ロール"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "B の読取ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "ra",
+       "label": "B が引受け",
+       "style": "dashed"
+      },
+      {
+       "from": "ra",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ng",
+       "text": "向きが逆"
+      }
+     ],
+     "cross": [
+      "rb>ra"
+     ]
+    },
+    {
+     "label": "A の許可ポリシー",
+     "cells": [
+      "別途必要",
+      "AssumeRole 可"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "A の関数"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "A 実行ロール"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "B の読取ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ra",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "rb",
+       "label": "引受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ok",
+       "text": "B のロールへ呼出可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関数のリソースポリシー",
+     "cells": [
+      "無関係",
+      "無関係"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "A の関数"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "A 実行ロール"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "B の読取ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "fn",
+       "label": "呼出許可",
+       "style": "dashed"
+      },
+      {
+       "from": "ra",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "呼び出し元の制御用"
+      }
+     ],
+     "cross": [
+      "rb>fn"
+     ]
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ContractReader に付けたアクセス許可ポリシーに、Principal としてアカウント A の実行ロールを書き加える構成です。",
+     "アクセス許可ポリシーは、ロールを引き受けた後にどの操作とリソースを許すかを定めたい場合に使います。",
+     "アイデンティティベースのポリシーには Principal 要素を書けず、誰がロールを引き受けられるかには影響しません。「AssumeRole の呼び出しが AccessDenied」の原因は解消されません。",
+     "正解は信頼ポリシーで A の実行ロールを Principal に指定し、A 側でも sts:AssumeRole を許可して引き受けを成立させます。"
+    ],
+    "2": [
+     "アカウント A の Lambda 実行ロールの信頼ポリシーに、アカウント B を引き受け元として加える構成です。",
+     "実行ロールの信頼ポリシーは、lambda.amazonaws.com がそのロールを引き受けて関数を実行できるようにするために使います。",
+     "B が A の実行ロールを引き受けられるようになるだけで、向きが逆です。A から ContractReader を引き受けるという「AssumeRole の呼び出し」は成功しません。",
+     "正解は引き受けられる側である ContractReader の信頼ポリシーに A の実行ロールを書き、呼び出す側の許可と組み合わせます。"
+    ],
+    "4": [
+     "Lambda 関数のリソースベースポリシーに、ContractReader の ARN と sts:AssumeRole を書き加える構成です。",
+     "関数のリソースベースポリシーは、他のサービスや他のアカウントに関数の呼び出し(lambda:InvokeFunction)を許可したい場合に使います。",
+     "関数が STS を呼び出すときの権限は実行ロールで決まり、関数のリソースベースポリシーは評価されません。「AssumeRole の呼び出しが AccessDenied」は解消しません。",
+     "正解は実行ロールのアクセス許可ポリシーで sts:AssumeRole を許可し、B 側の信頼ポリシーと合わせて引き受けを可能にします。"
+    ]
+   },
+   "alone": {
+    "1": "信頼ポリシーだけでは、アカウント A の実行ロールに sts:AssumeRole の許可がなく呼び出し側で拒否されます。実行ロールのアクセス許可ポリシーが補います。",
+    "3": "実行ロール側の許可だけでは、ContractReader が A のロールを信頼しておらず引き受けられません。ContractReader の信頼ポリシーへの追加が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "引き受けられる側",
+     "該当なし",
+     "呼び出す側",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S122": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "第三者へのクロスアカウントロール：sts:ExternalId 条件",
+  "q": "ある小売企業は、外部のコスト分析サービスに自社アカウントの請求データを読み取らせるため、IAM ロールを作成して委任することにしました。分析サービスは多数の顧客のロールを同じ AWS アカウントから引き受けており、顧客ごとに一意の ID を発行しています。別の顧客がこの企業のロール ARN を知って分析サービスに登録しても、そのロールが使われないようにする必要があります。長期のアクセスキーは発行しない方針です。これらの要件を満たすロールの設定を選択してください。",
+  "o": [
+   "信頼ポリシーで分析サービスのアカウントを Principal にし、Condition で sts:ExternalId がサービスから発行された自社用の ID と一致するときだけ許可します。",
+   "信頼ポリシーで分析サービスのアカウントを Principal にし、Condition で aws:SourceIp が分析サービスの公開している IP アドレス範囲と一致するときだけ許可します。",
+   "信頼ポリシーで分析サービスのアカウントを Principal にし、Condition で aws:PrincipalOrgID が分析サービスの組織 ID と一致するときだけ許可します。",
+   "分析サービス専用の IAM ユーザーを作成して請求データの読み取り権限を付け、そのアクセスキーを分析サービスの管理画面に登録します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 他の顧客が同じ分析サービスを通じて自社のロールを使えない、(2) 長期のアクセスキーを発行しない、の 2 つです。第三者のサービスが多くの顧客のロールを同じアカウントから引き受ける場合、サービスが別の顧客の指示で自社のロールを使ってしまう「混乱した代理」の問題が起こり得ます。信頼ポリシーの Condition で sts:ExternalId を自社専用の ID に限定すると、サービスは自社の依頼として AssumeRole を呼ぶときだけその ID を渡すため、他の顧客の登録では引き受けが拒否され (1) を、ロールの委任なので (2) を満たします。分析サービスの IP アドレス範囲や組織 ID は全顧客の処理で共通なので、顧客を区別できません。IAM ユーザーのアクセスキーを渡すのは (2) に反します。仮に委任先が自社の組織内のアカウントであれば、aws:PrincipalOrgID などで組織内に限定する方法も検討できます。",
+  "why": {
+   "1": {
+    "why": "分析サービスの IP アドレスは全顧客の処理で共通のため、別の顧客の依頼による引き受けを区別できません。",
+    "mark": [
+     "aws:SourceIp が分析サービスの公開している IP アドレス範囲と一致する"
+    ]
+   },
+   "2": {
+    "why": "分析サービスの組織 ID は全顧客の処理で同じで、別の顧客の依頼による引き受けを防げません。",
+    "mark": [
+     "aws:PrincipalOrgID が分析サービスの組織 ID と一致する"
+    ]
+   },
+   "3": {
+    "why": "IAM ユーザーのアクセスキーは長期の認証情報で、発行しない方針に反します。",
+    "mark": [
+     "そのアクセスキーを分析サービスの管理画面に登録します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"
+  ],
+  "x": {
+   "axis": "同じ第三者を経由する別の顧客を、区別できるか",
+   "reqs": [
+    "顧客の区別",
+    "長期キー不要"
+   ],
+   "review": [
+    "分析サービスから見て、顧客ごとに異なる値は何でしょうか?",
+    "条件の値が全顧客で共通だと、何が起こるでしょうか?"
+   ],
+   "choices": [
+    {
+     "label": "ExternalId 条件",
+     "cells": [
+      "自社用 ID で区別",
+      "ロールの委任"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "分析サービス"
+      },
+      {
+       "id": "oth",
+       "svc": null,
+       "label": "別の顧客"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "請求読取ロール"
+      },
+      {
+       "id": "bill",
+       "svc": "billing",
+       "label": "請求データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "role",
+       "label": "ID 付きで引受",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "bill",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "oth",
+       "to": "ext",
+       "label": "依頼",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "ID 不一致なら拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SourceIp 条件",
+     "cells": [
+      "全顧客で同じ IP",
+      "ロールの委任"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "分析サービス"
+      },
+      {
+       "id": "oth",
+       "svc": null,
+       "label": "別の顧客"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "請求読取ロール"
+      },
+      {
+       "id": "bill",
+       "svc": "billing",
+       "label": "請求データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "role",
+       "label": "引受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "bill",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "oth",
+       "to": "ext",
+       "label": "依頼",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "別顧客の依頼も通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "PrincipalOrgID 条件",
+     "cells": [
+      "全顧客で同じ組織",
+      "ロールの委任"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "分析サービス"
+      },
+      {
+       "id": "oth",
+       "svc": null,
+       "label": "別の顧客"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "請求読取ロール"
+      },
+      {
+       "id": "bill",
+       "svc": "billing",
+       "label": "請求データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "role",
+       "label": "引受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "bill",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "oth",
+       "to": "ext",
+       "label": "依頼",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "別顧客の依頼も通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM ユーザーのキー",
+     "cells": [
+      "キーで区別なし",
+      "長期キーを渡す"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "分析サービス"
+      },
+      {
+       "id": "usr",
+       "svc": "iam",
+       "label": "専用ユーザー"
+      },
+      {
+       "id": "bill",
+       "svc": "billing",
+       "label": "請求データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "usr",
+       "to": "ext",
+       "label": "キーを登録",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "bill",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "usr",
+       "tone": "ng",
+       "text": "長期キーを外部に渡す"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "信頼ポリシーの Condition で、引き受けの要求元の IP アドレスを分析サービスの範囲に限定する構成です。",
+     "aws:SourceIp は、特定のネットワークからの要求だけを許したい場合に使います。",
+     "分析サービスはどの顧客の処理でも同じ IP アドレスから要求するため、「別の顧客がこの企業のロール ARN を知って」登録した場合の引き受けを区別できません。",
+     "正解は顧客ごとに異なる sts:ExternalId を条件にするため、自社の依頼のときだけ引き受けが成立します。"
+    ],
+    "2": [
+     "信頼ポリシーの Condition で、引き受けるプリンシパルの組織を分析サービスの組織に限定する構成です。",
+     "aws:PrincipalOrgID は、自社の組織内のアカウントだけにアクセスを許したい場合に使います。",
+     "分析サービスの組織 ID は全顧客の処理で共通で、「別の顧客がこの企業のロール ARN を知って」登録した場合にも条件を満たしてしまいます。",
+     "正解は自社専用に発行された sts:ExternalId を条件にし、他の顧客の依頼による引き受けを拒否します。"
+    ],
+    "3": [
+     "分析サービス専用の IAM ユーザーを作り、その長期のアクセスキーを外部のサービスに登録する構成です。",
+     "IAM ユーザーのアクセスキーは、ロールを使えない古いツールなど、やむを得ない場合に限って使います。",
+     "「長期のアクセスキーは発行しない方針」に反し、キーが外部に保管されるため漏えい時の影響も大きくなります。",
+     "正解はロールの委任で一時的な認証情報だけを使わせ、sts:ExternalId で自社の依頼に限定します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S123": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "S3 イベント通知から Lambda：関数のリソースベースポリシー",
+  "q": "ある出版社は、Amazon S3 バケットに原稿ファイルがアップロードされたら AWS Lambda 関数で文字数を集計する仕組みを作っています。開発者が S3 のイベント通知の送信先にこの関数を指定したところ、送信先の設定を検証できないというエラーで保存できませんでした。関数の実行ロールには S3 からオブジェクトを読み取る権限が付いています。S3 以外のサービスや他のバケットからは関数を呼び出せない状態を保つ必要があります。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "関数の実行ロールのアクセス許可ポリシーに lambda:InvokeFunction を追加し、Resource に関数の ARN を指定して S3 からの呼び出しを許可します。",
+   "関数の実行ロールの信頼ポリシーに s3.amazonaws.com を Principal として追加し、S3 が実行ロールを引き受けて関数を呼び出せるようにします。",
+   "S3 バケットのバケットポリシーに lambda.amazonaws.com を Principal として追加し、s3:GetObject と lambda:InvokeFunction を許可します。",
+   "関数のリソースベースポリシーに s3.amazonaws.com を Principal として lambda:InvokeFunction を許可し、SourceArn にバケットの ARN を指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) S3 のイベント通知から関数を呼び出せる、(2) S3 以外のサービスや他のバケットからは呼び出せない、の 2 つです。S3 のようなサービスが関数を呼び出すときは、呼び出される側である関数のリソースベースポリシーで、そのサービスに lambda:InvokeFunction を許可します。add-permission で Principal を s3.amazonaws.com にし、SourceArn に対象のバケットの ARN を指定すると (1) を満たし、他のバケットからの呼び出しは許可されないので (2) も満たします。実行ロールは関数が他のサービスを呼ぶときの権限で、関数を呼び出される側の許可にはなりません。実行ロールの信頼ポリシーは Lambda がロールを引き受けるためのものです。バケットポリシーはバケットへのアクセスを制御するもので、関数の呼び出しを許可できません。仮に別アカウントのバケットからの通知なら、SourceAccount も指定してバケットの所有者を限定します。",
+  "why": {
+   "0": {
+    "why": "実行ロールは関数が他のサービスを呼ぶときの権限で、S3 から関数を呼び出す許可にはなりません。",
+    "mark": [
+     "関数の実行ロールのアクセス許可ポリシーに lambda:InvokeFunction を追加し"
+    ]
+   },
+   "1": {
+    "why": "実行ロールの信頼ポリシーは Lambda がロールを引き受けるためのもので、S3 からの呼び出しは許可されません。",
+    "mark": [
+     "信頼ポリシーに s3.amazonaws.com を Principal として追加し"
+    ]
+   },
+   "2": {
+    "why": "バケットポリシーはバケットへのアクセスを制御するもので、関数の呼び出しを許可する場所ではありません。",
+    "mark": [
+     "バケットポリシーに lambda.amazonaws.com を Principal として追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html",
+   "https://docs.aws.amazon.com/cli/latest/reference/lambda/add-permission.html"
+  ],
+  "x": {
+   "axis": "S3 に関数の呼び出しを許す許可はどこに書くか",
+   "reqs": [
+    "S3 から呼出",
+    "他から呼出不可"
+   ],
+   "review": [
+    "呼び出す側と呼び出される側、許可を書くのはどちらでしょうか?",
+    "SourceArn を付けないと、どの範囲から呼び出せるでしょうか?"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールに Invoke 追加",
+     "cells": [
+      "呼び出し不可",
+      "変化なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "原稿バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "呼ばれる側の許可でない"
+      }
+     ],
+     "cross": [
+      "s3>fn"
+     ]
+    },
+    {
+     "label": "信頼ポリシーに S3",
+     "cells": [
+      "呼び出し不可",
+      "ロールを渡す"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "原稿バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "role",
+       "label": "引受け",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "引き受けの許可だけ"
+      }
+     ],
+     "cross": [
+      "s3>fn"
+     ]
+    },
+    {
+     "label": "バケットポリシー",
+     "cells": [
+      "呼び出し不可",
+      "無関係"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "原稿バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "関数の許可は書けない"
+      }
+     ],
+     "cross": [
+      "s3>fn"
+     ]
+    },
+    {
+     "label": "関数のリソースポリシー",
+     "cells": [
+      "S3 に Invoke 許可",
+      "バケットを限定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "原稿バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "SourceArn で限定"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の実行ロールに lambda:InvokeFunction を付け、S3 から関数を呼び出せるようにしようとする構成です。",
+     "実行ロールのアクセス許可ポリシーは、関数のコードが他の AWS サービスを呼び出すときの権限を与えたい場合に使います。",
+     "S3 が関数を呼び出すときに評価されるのは関数のリソースベースポリシーで、実行ロールの許可では「送信先の設定を検証できない」エラーは解消しません。",
+     "正解は関数のリソースベースポリシーで s3.amazonaws.com に呼び出しを許し、SourceArn でバケットを限定します。"
+    ],
+    "1": [
+     "関数の実行ロールの信頼ポリシーに S3 を追加し、S3 にロールを引き受けさせようとする構成です。",
+     "実行ロールの信頼ポリシーは、lambda.amazonaws.com がロールを引き受けて関数を実行できるようにするために使います。",
+     "S3 がロールを引き受けられるようになるだけで、関数の呼び出しは許可されません。不要な信頼を増やし「S3 以外…からは関数を呼び出せない状態」の考え方にも合いません。",
+     "正解は呼び出される側である関数のリソースベースポリシーに、対象のバケットからの呼び出しだけを許可します。"
+    ],
+    "2": [
+     "バケットポリシーに Lambda のサービスを Principal として加え、オブジェクトの取得と関数の呼び出しを許可する構成です。",
+     "バケットポリシーは、バケットとオブジェクトに対して誰がどの操作をできるかを定めたい場合に使います。",
+     "バケットポリシーには関数の呼び出しを許可する効力がなく、「送信先の設定を検証できない」エラーは解消しません。",
+     "正解は関数側のリソースベースポリシーで S3 からの lambda:InvokeFunction を許可します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S124": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "Lambda から DynamoDB：実行ロールのアクセス許可ポリシー",
+  "q": "あるフィットネス企業は、Amazon API Gateway から呼び出される AWS Lambda 関数で、会員の運動記録を Amazon DynamoDB の Workouts テーブルに書き込んでいます。関数を本番に公開したところ、PutItem の呼び出しで AccessDeniedException が発生し、エラーには関数の実行ロールの名前が表示されています。関数自体は API Gateway から正常に呼び出されています。Workouts テーブル以外への書き込みは許可しない方針です。この問題を解決する方法を選択してください。",
+  "o": [
+   "関数のリソースベースポリシーに dynamodb:PutItem を追加し、Principal に dynamodb.amazonaws.com を指定して関数からの書き込みを許可します。",
+   "関数の実行ロールのアクセス許可ポリシーに dynamodb:PutItem を追加し、Resource に Workouts テーブルの ARN を指定します。",
+   "関数の実行ロールの信頼ポリシーに dynamodb.amazonaws.com を Principal として追加し、DynamoDB がロールを引き受けられるようにします。",
+   "関数の実行ロールのアクセス許可ポリシーに dynamodb:* を追加し、Resource に * を指定してすべてのテーブルへの書き込みを許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 関数から Workouts テーブルに PutItem できる、(2) Workouts テーブル以外への書き込みは許可しない、の 2 つです。関数のコードが AWS のサービスを呼び出すときは、Lambda が引き受けた実行ロールの一時的な認証情報が使われ、実行ロールのアクセス許可ポリシーで権限が評価されます。エラーに実行ロールの名前が出ていることがその手がかりです。dynamodb:PutItem を Workouts テーブルの ARN に限定して付けると (1)(2) を満たします。関数のリソースベースポリシーは、関数を誰が呼び出せるかを決めるもので、関数から外へ出る呼び出しには効きません。実行ロールの信頼ポリシーは Lambda がロールを引き受けるためのものです。dynamodb:* とすべてのリソースの許可は動きますが (2) に反します。仮に別アカウントのテーブルに書き込むなら、テーブル側のリソースベースポリシーかロールの引き受けも必要になります。",
+  "why": {
+   "0": {
+    "why": "関数のリソースベースポリシーは関数を呼び出せる相手を決めるもので、関数から DynamoDB への書き込みには効きません。",
+    "mark": [
+     "関数のリソースベースポリシーに dynamodb:PutItem を追加し"
+    ]
+   },
+   "2": {
+    "why": "実行ロールの信頼ポリシーは誰がロールを引き受けられるかを決めるもので、PutItem の権限は増えません。",
+    "mark": [
+     "信頼ポリシーに dynamodb.amazonaws.com を Principal として追加し"
+    ]
+   },
+   "3": {
+    "why": "すべてのテーブルへの書き込みを許可すると、Workouts テーブル以外を許可しない方針に反します。",
+    "mark": [
+     "dynamodb:* を追加し、Resource に * を指定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html"
+  ],
+  "x": {
+   "axis": "関数から外へ出る呼び出しの権限は、どこで決まるか",
+   "reqs": [
+    "PutItem 成功",
+    "対象を限定"
+   ],
+   "review": [
+    "エラーメッセージに表示されたプリンシパルは誰でしたか?",
+    "関数に入る呼び出しと出る呼び出しで、評価されるポリシーは同じでしょうか?"
+   ],
+   "choices": [
+    {
+     "label": "関数のリソースポリシー",
+     "cells": [
+      "書き込み不可",
+      "変化なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "Workouts"
+      }
+     ],
+     "edges": [
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "PutItem",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "入る呼び出し用の設定"
+      }
+     ],
+     "cross": [
+      "fn>ddb"
+     ]
+    },
+    {
+     "label": "実行ロールに PutItem",
+     "cells": [
+      "書き込み可",
+      "テーブルを限定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "Workouts"
+      }
+     ],
+     "edges": [
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "PutItem",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "テーブル ARN に限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "信頼ポリシーに DynamoDB",
+     "cells": [
+      "書き込み不可",
+      "不要な信頼"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "Workouts"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "role",
+       "label": "引受け",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "PutItem",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "権限は増えない"
+      }
+     ],
+     "cross": [
+      "fn>ddb"
+     ]
+    },
+    {
+     "label": "dynamodb:* を全体に",
+     "cells": [
+      "書き込み可",
+      "全テーブル可"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "会員 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "記録関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "Workouts"
+      },
+      {
+       "id": "oth",
+       "svc": "dynamodb",
+       "label": "他のテーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "PutItem",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "oth",
+       "label": "書込可能",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "oth",
+       "tone": "ng",
+       "text": "方針外も書き込める"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数のリソースベースポリシーに DynamoDB の書き込みアクションを書き加える構成です。",
+     "関数のリソースベースポリシーは、API Gateway や他のアカウントなど、関数を呼び出す側に lambda:InvokeFunction を許可したい場合に使います。",
+     "関数から DynamoDB への呼び出しは実行ロールの権限で評価されるため、「PutItem の呼び出しで AccessDeniedException」は解消しません。",
+     "正解は実行ロールのアクセス許可ポリシーに、Workouts テーブルに限定した dynamodb:PutItem を追加します。"
+    ],
+    "2": [
+     "実行ロールの信頼ポリシーに DynamoDB のサービスを加え、ロールを引き受けられるようにする構成です。",
+     "実行ロールの信頼ポリシーは、lambda.amazonaws.com にロールを引き受けさせて関数を実行するために使います。",
+     "信頼ポリシーを変えてもロールのアクセス許可は増えず、「PutItem の呼び出しで AccessDeniedException」は続きます。",
+     "正解はアクセス許可ポリシーに必要なアクションだけを足し、信頼関係は Lambda のままにします。"
+    ],
+    "3": [
+     "実行ロールに DynamoDB のすべてのアクションを、すべてのリソースに対して許可する構成です。",
+     "広い権限の付与は、検証環境で一時的に原因を切り分けたい場合などに限って使います。",
+     "書き込みは成功しますが、「Workouts テーブル以外への書き込みは許可しない方針」に反し、最小権限になりません。",
+     "正解は dynamodb:PutItem を Workouts テーブルの ARN だけに限定して付けます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S125": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "コンテナの認証情報：共有認証情報ファイルとタスクロールの順序",
+  "q": "ある旅行会社は、Amazon ECS on AWS Fargate で予約集計のコンテナを動かし、boto3 で Amazon S3 のレポートを読み取っています。タスク定義の taskRoleArn には S3 の読み取り権限を持つロールを指定しています。ところが S3 の呼び出しが AccessDenied になり、AWS CloudTrail を見ると開発者の IAM ユーザーとして呼び出されていました。調べると、コンテナイメージに開発時の ~/.aws/credentials ファイルが含まれていました。タスクロールの認証情報が使われるようにする方法を選択してください。",
+  "o": [
+   "タスク定義の executionRoleArn にも S3 の読み取り権限を持つロールを指定し、コンテナがタスク実行ロールの認証情報を使うようにします。",
+   "開発者の IAM ユーザーに S3 の読み取り権限を追加し、コンテナイメージに含まれる認証情報のまま S3 にアクセスできるようにします。",
+   "コンテナイメージから ~/.aws/credentials ファイルを取り除いて再ビルドし、SDK がコンテナ認証情報プロバイダーからタスクロールを取得するようにします。",
+   "タスクロールの信頼ポリシーに開発者の IAM ユーザーを Principal として追加し、IAM ユーザーがタスクロールを引き受けられるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) コンテナから S3 を呼ぶときにタスクロールの認証情報を使う、(2) 開発者の長期の認証情報をイメージに残さない、の 2 つです。SDK の既定の認証情報プロバイダーチェーンは、環境変数、共有認証情報ファイル、設定ファイルの順に探し、その後でコンテナ認証情報プロバイダー(ECS のタスクロール)やインスタンスメタデータを参照します。イメージに ~/.aws/credentials があると、そこで見つかった IAM ユーザーのキーが先に使われ、タスクロールまで到達しません。ファイルを取り除いて再ビルドすれば (1)(2) を満たします。タスク実行ロールはイメージの取得やログ送信など ECS エージェントが使うもので、アプリケーションの認証情報にはなりません。IAM ユーザーに権限を足すと動きますが、長期キーがイメージに残ります。信頼ポリシーの変更は、SDK がファイルのキーを先に使う原因を解消しません。仮に環境変数に AWS_ACCESS_KEY_ID が設定されていた場合も、同じ理由でタスクロールより先に使われます。",
+  "why": {
+   "0": {
+    "why": "タスク実行ロールはイメージの取得やログ送信に ECS が使うもので、アプリケーションの認証情報にはなりません。",
+    "mark": [
+     "タスク定義の executionRoleArn にも S3 の読み取り権限を持つロールを指定し"
+    ]
+   },
+   "1": {
+    "why": "権限を足せば動きますが、開発者の長期のアクセスキーがイメージに残ったまま使われ続けます。",
+    "mark": [
+     "開発者の IAM ユーザーに S3 の読み取り権限を追加し"
+    ]
+   },
+   "3": {
+    "why": "信頼ポリシーを変えても、SDK がファイルのキーを先に使う順序は変わらずタスクロールは使われません。",
+    "mark": [
+     "タスクロールの信頼ポリシーに開発者の IAM ユーザーを Principal として追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html",
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html"
+  ],
+  "x": {
+   "axis": "SDK はどの順序で認証情報を探すか",
+   "reqs": [
+    "タスクロール使用",
+    "長期キー除去"
+   ],
+   "review": [
+    "共有認証情報ファイルとコンテナ認証情報は、どちらが先に探されますか?",
+    "タスクロールとタスク実行ロールは、それぞれ誰が使いますか?"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールに権限追加",
+     "cells": [
+      "ファイルが優先",
+      "キーが残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "集計タスク"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "認証情報ファイル"
+      },
+      {
+       "id": "exec",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "file",
+       "to": "task",
+       "label": "先に採用",
+       "style": "solid"
+      },
+      {
+       "from": "exec",
+       "to": "task",
+       "label": "ECS が使用",
+       "style": "dashed"
+      },
+      {
+       "from": "task",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "exec",
+       "tone": "ng",
+       "text": "アプリ用ではない"
+      }
+     ],
+     "cross": [
+      "exec>task"
+     ]
+    },
+    {
+     "label": "IAM ユーザーに権限",
+     "cells": [
+      "ユーザーで動く",
+      "キーが残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "集計タスク"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "認証情報ファイル"
+      },
+      {
+       "id": "usr",
+       "svc": "iam",
+       "label": "開発者"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "file",
+       "to": "task",
+       "label": "先に採用",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "file",
+       "label": "キー",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "file",
+       "tone": "ng",
+       "text": "長期キーで動き続ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ファイルを除去",
+     "cells": [
+      "タスクロール使用",
+      "キーを除去"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "集計タスク"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "task",
+       "label": "一時認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "チェーンで到達"
+      },
+      {
+       "at": "task",
+       "tone": "ok",
+       "text": "イメージに鍵なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "信頼ポリシーを変更",
+     "cells": [
+      "ファイルが優先",
+      "キーが残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "集計タスク"
+      },
+      {
+       "id": "file",
+       "svc": null,
+       "label": "認証情報ファイル"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "レポート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "file",
+       "to": "task",
+       "label": "先に採用",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "task",
+       "label": "未使用",
+       "style": "dashed"
+      },
+      {
+       "from": "task",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "file",
+       "tone": "ng",
+       "text": "順序は変わらない"
+      }
+     ],
+     "cross": [
+      "role>task"
+     ]
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "タスク定義の executionRoleArn に S3 の読み取り権限を持つロールを指定する構成です。",
+     "タスク実行ロールは、ECS がイメージを Amazon ECR から取得したり、ログを CloudWatch Logs に送ったりするための権限を与えたい場合に使います。",
+     "アプリケーションの SDK はタスク実行ロールを使わず、イメージ内の「~/.aws/credentials ファイル」も先に使われ続けるため、AccessDenied は解消しません。",
+     "正解はイメージから認証情報ファイルを取り除き、SDK がコンテナ認証情報プロバイダーからタスクロールを取得するようにします。"
+    ],
+    "1": [
+     "イメージに含まれる開発者の IAM ユーザーに S3 の読み取り権限を足し、そのまま使う構成です。",
+     "IAM ユーザーの権限変更は、人が使う IAM ユーザーの操作範囲を調整したい場合に使います。",
+     "呼び出しは成功しますが、「タスクロールの認証情報が使われるように」という要件を満たさず、長期のアクセスキーがイメージに残り続けます。",
+     "正解は認証情報ファイルを除去してタスクロールの一時的な認証情報を使わせ、長期キーをイメージから無くします。"
+    ],
+    "3": [
+     "タスクロールの信頼ポリシーに開発者の IAM ユーザーを加え、ロールを引き受けられるようにする構成です。",
+     "信頼ポリシーの変更は、人や別のアカウントにロールの引き受けを許したい場合に使います。",
+     "SDK はイメージ内の「~/.aws/credentials ファイル」を先に見つけて使うため、信頼ポリシーを変えてもタスクロールは使われません。",
+     "正解はファイルを取り除くことで、既定のチェーンがコンテナ認証情報プロバイダーまで進むようにします。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S126": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "VPC エンドポイント経由に限定：aws:SourceVpce 条件",
+  "q": "ある製薬会社は、プライベートサブネットの Amazon EC2 インスタンスから、S3 のゲートウェイ型 VPC エンドポイントを通じて Amazon S3 の治験データバケットにアクセスしています。監査の要件として、このバケットへのアクセスを特定の VPC エンドポイント vpce-0a1b2c3d 経由のリクエストだけに限定する必要があります。同じ VPC には、別チームが使う S3 のゲートウェイ型エンドポイントもあります。バケットポリシーの Deny 文に設定する条件として、最も適切なものを選択してください。",
+  "o": [
+   "StringNotEquals 演算子で aws:SourceVpce が vpce-0a1b2c3d と一致しないリクエストを拒否する条件を、バケットポリシーの Deny 文に設定します。",
+   "NotIpAddress 演算子で aws:SourceIp が VPC のプライベート CIDR 範囲に含まれないリクエストを拒否する条件を、バケットポリシーの Deny 文に設定します。",
+   "StringNotEquals 演算子で aws:SourceVpc が VPC の ID と一致しないリクエストを拒否する条件を、バケットポリシーの Deny 文に設定します。",
+   "StringNotEquals 演算子で aws:SourceAccount が自社のアカウント ID と一致しないリクエストを拒否する条件を、バケットポリシーの Deny 文に設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) バケットへのアクセスを vpce-0a1b2c3d 経由に限る、(2) 同じ VPC の別のエンドポイント経由は拒否する、の 2 つです。VPC エンドポイントを通ったリクエストには、通過したエンドポイントの ID が aws:SourceVpce として付くため、バケットポリシーで StringNotEquals の Deny を書くと、指定のエンドポイント以外からのリクエストをすべて拒否でき (1)(2) を満たします。aws:SourceIp はパブリック IP アドレスの評価に使うもので、VPC エンドポイント経由のリクエストのプライベート IP アドレスとは一致しません。aws:SourceVpc は VPC 単位の判定なので、同じ VPC にある別チームのエンドポイント経由も通ってしまいます。aws:SourceAccount は AWS のサービスが代理でアクセスするときの送信元を見る条件で、通信経路を限定できません。仮に VPC 内のどのエンドポイントからでもよいという要件なら、aws:SourceVpc が適した条件になります。",
+  "why": {
+   "1": {
+    "why": "VPC エンドポイント経由のリクエストでは aws:SourceIp にプライベート IP アドレスが入らず、経路を限定できません。",
+    "mark": [
+     "aws:SourceIp が VPC のプライベート CIDR 範囲に含まれない"
+    ]
+   },
+   "2": {
+    "why": "aws:SourceVpc は VPC 単位の判定で、同じ VPC にある別チームのエンドポイント経由も許可されます。",
+    "mark": [
+     "aws:SourceVpc が VPC の ID と一致しない"
+    ]
+   },
+   "3": {
+    "why": "aws:SourceAccount はサービスが代理でアクセスするときの送信元を見る条件で、通信経路を限定できません。",
+    "mark": [
+     "aws:SourceAccount が自社のアカウント ID と一致しない"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "特定の VPC エンドポイントを識別できる条件キーはどれか",
+   "reqs": [
+    "指定経路のみ",
+    "別端点は拒否"
+   ],
+   "review": [
+    "VPC 単位とエンドポイント単位、要件はどちらの粒度でしょうか?",
+    "VPC エンドポイント経由のリクエストで、送信元 IP はどう評価されますか?"
+   ],
+   "choices": [
+    {
+     "label": "aws:SourceVpce",
+     "cells": [
+      "端点 ID で判定",
+      "別端点は拒否"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "分析サーバー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の端点"
+      },
+      {
+       "id": "vpce2",
+       "svc": "vpce",
+       "label": "別チーム端点"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "治験データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "vpce2",
+       "to": "s3",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "端点 ID が一致時のみ"
+      }
+     ],
+     "cross": [
+      "vpce2>s3"
+     ]
+    },
+    {
+     "label": "aws:SourceIp",
+     "cells": [
+      "IP が一致しない",
+      "判定できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "分析サーバー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の端点"
+      },
+      {
+       "id": "vpce2",
+       "svc": "vpce",
+       "label": "別チーム端点"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "治験データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "私設 IP は評価外"
+      }
+     ],
+     "cross": [
+      "vpce>s3"
+     ]
+    },
+    {
+     "label": "aws:SourceVpc",
+     "cells": [
+      "VPC で判定",
+      "別端点も通る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "分析サーバー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の端点"
+      },
+      {
+       "id": "vpce2",
+       "svc": "vpce",
+       "label": "別チーム端点"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "治験データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "vpce2",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce2",
+       "tone": "ng",
+       "text": "同じ VPC なら通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws:SourceAccount",
+     "cells": [
+      "経路を見ない",
+      "別端点も通る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "分析サーバー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の端点"
+      },
+      {
+       "id": "vpce2",
+       "svc": "vpce",
+       "label": "別チーム端点"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "治験データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "判定外",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce2",
+       "to": "s3",
+       "label": "判定外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "経路の条件ではない"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "バケットポリシーの Deny 文で、送信元の IP アドレスが VPC の CIDR 範囲外のリクエストを拒否する構成です。",
+     "aws:SourceIp は、インターネット経由で届くリクエストを、特定のパブリック IP アドレス範囲に限定したい場合に使います。",
+     "VPC エンドポイント経由のリクエストのプライベート IP アドレスは aws:SourceIp と一致しないため、「特定の VPC エンドポイント vpce-0a1b2c3d 経由」だけに絞れず、正規のアクセスまで拒否されます。",
+     "正解は aws:SourceVpce で通過したエンドポイントの ID そのものを判定し、指定のエンドポイントだけを通します。"
+    ],
+    "2": [
+     "バケットポリシーの Deny 文で、リクエストが通った VPC の ID が一致しないものを拒否する構成です。",
+     "aws:SourceVpc は、VPC 内のどのエンドポイント経由でも、その VPC からのアクセスであれば許可したい場合に使います。",
+     "判定は VPC 単位なので、「同じ VPC には、別チームが使う S3 のゲートウェイ型エンドポイント」経由のリクエストも許可されてしまいます。",
+     "正解はエンドポイントの ID で判定するため、同じ VPC にある別のエンドポイント経由のリクエストも拒否できます。"
+    ],
+    "3": [
+     "バケットポリシーの Deny 文で、送信元のアカウント ID が自社と一致しないリクエストを拒否する構成です。",
+     "aws:SourceAccount は、AWS のサービスが利用者に代わってリソースにアクセスするときに、どのアカウントのためかを限定したい場合に使います。",
+     "通信がどのエンドポイントを通ったかは判定しないため、「特定の VPC エンドポイント vpce-0a1b2c3d 経由のリクエストだけに限定」できません。",
+     "正解は aws:SourceVpce で経路そのものを判定し、指定のエンドポイント以外からのリクエストを拒否します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S127": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "組織内の全アカウントへ共有：aws:PrincipalOrgID 条件",
+  "q": "ある通信会社は、AWS Organizations で 40 以上のアカウントを管理し、共通の設定ファイルを 1 つの Amazon S3 バケットで配布しています。各アカウントのアプリケーションは、自アカウントの IAM ロールでこのバケットを読み取ります。現在はバケットポリシーの Principal にアカウント ID を列挙しており、アカウントが増えるたびにポリシーの更新が漏れて読み取りに失敗しています。組織外のアカウントからは読み取れないことが条件です。運用の手間を最も少なくする方法を選択してください。",
+  "o": [
+   "バケットポリシーの Principal を * にし、Condition で aws:SourceAccount が組織の管理アカウントの ID と一致するときだけ s3:GetObject を許可します。",
+   "新しいアカウントの作成を Amazon EventBridge で検知し、AWS Lambda 関数でバケットポリシーの Principal にアカウント ID を追記します。",
+   "各アカウントに読み取り用の IAM ユーザーを作成し、そのアクセスキーを AWS Systems Manager Parameter Store に保存してアプリケーションから使います。",
+   "バケットポリシーの Principal を * にし、Condition で aws:PrincipalOrgID が自社の組織 ID と一致するときだけ s3:GetObject を許可します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 組織内のすべてのアカウントのロールが読み取れる、(2) 組織外からは読み取れない、(3) アカウントが増えてもポリシーを更新しない、の 3 つです。aws:PrincipalOrgID は、リクエストしたプリンシパルが属するアカウントの組織 ID を表す条件キーです。Principal を * にして、この値が自社の組織 ID と一致するときだけ許可すると、組織に加わったアカウントは自動的に対象になり、組織外は拒否されるので (1)〜(3) を満たします。なお各アカウントのロール側にも s3:GetObject の許可は必要です。aws:SourceAccount は AWS のサービスが代理でアクセスするときの送信元を見る条件で、各アカウントのロールからの直接の読み取りには一致しません。EventBridge と Lambda で追記する方法は動きますが、仕組みの開発と保守が増えます。IAM ユーザーのアクセスキーは長期の認証情報を増やします。仮に特定の組織単位(OU)だけに絞るなら、aws:PrincipalOrgPaths を使います。",
+  "why": {
+   "0": {
+    "why": "aws:SourceAccount はサービスが代理でアクセスするときの条件で、各アカウントのロールからの読み取りには一致しません。",
+    "mark": [
+     "aws:SourceAccount が組織の管理アカウントの ID と一致する"
+    ]
+   },
+   "1": {
+    "why": "追記の仕組みは動きますが、関数とルールの開発・保守が増え、運用の手間を最小にできません。",
+    "mark": [
+     "AWS Lambda 関数でバケットポリシーの Principal にアカウント ID を追記します"
+    ]
+   },
+   "2": {
+    "why": "アカウントごとに長期のアクセスキーを作って管理することになり、手間もリスクも増えます。",
+    "mark": [
+     "各アカウントに読み取り用の IAM ユーザーを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies.html"
+  ],
+  "x": {
+   "axis": "アカウントを列挙せず、組織全体を許可できる条件か",
+   "reqs": [
+    "組織内は許可",
+    "組織外は拒否",
+    "更新が不要"
+   ],
+   "review": [
+    "条件キーの値は、プリンシパルのどの属性を表していますか?",
+    "アカウントが増えたとき、ポリシーのどこかを書き換える必要がありますか?"
+   ],
+   "choices": [
+    {
+     "label": "aws:SourceAccount",
+     "cells": [
+      "一致せず拒否",
+      "拒否できる",
+      "更新不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "r1",
+       "svc": "iam-role",
+       "label": "アカウント1"
+      },
+      {
+       "id": "r2",
+       "svc": "iam-role",
+       "label": "アカウント2"
+      },
+      {
+       "id": "r3",
+       "svc": "iam-role",
+       "label": "新アカウント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "共通設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "r1",
+       "to": "s3",
+       "label": "GET",
+       "style": "dashed"
+      },
+      {
+       "from": "r2",
+       "to": "s3",
+       "label": "GET",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "直接の読取に不一致"
+      }
+     ],
+     "cross": [
+      "r1>s3",
+      "r2>s3"
+     ]
+    },
+    {
+     "label": "EventBridge で追記",
+     "cells": [
+      "追記後に許可",
+      "拒否できる",
+      "仕組みの保守"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "r1",
+       "svc": "iam-role",
+       "label": "アカウント1"
+      },
+      {
+       "id": "r2",
+       "svc": "iam-role",
+       "label": "アカウント2"
+      },
+      {
+       "id": "r3",
+       "svc": "iam-role",
+       "label": "新アカウント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "共通設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "追記関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "r1",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "r3",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "ポリシー更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "開発と保守が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "各アカウントにユーザー",
+     "cells": [
+      "キーで許可",
+      "拒否できる",
+      "キー管理が増加"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u1",
+       "svc": "iam",
+       "label": "ユーザー1"
+      },
+      {
+       "id": "u2",
+       "svc": "iam",
+       "label": "ユーザー2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "共通設定"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "キー保管"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ps",
+       "to": "u1",
+       "label": "キー",
+       "style": "solid"
+      },
+      {
+       "from": "u1",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "u2",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "長期キーが増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws:PrincipalOrgID",
+     "cells": [
+      "組織で判定",
+      "組織外は拒否",
+      "更新不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "r1",
+       "svc": "iam-role",
+       "label": "アカウント1"
+      },
+      {
+       "id": "r2",
+       "svc": "iam-role",
+       "label": "アカウント2"
+      },
+      {
+       "id": "r3",
+       "svc": "iam-role",
+       "label": "新アカウント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "共通設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "r1",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "r2",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "r3",
+       "to": "s3",
+       "label": "GET",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "組織 ID で一括許可"
+      },
+      {
+       "at": "r3",
+       "tone": "ok",
+       "text": "追加時も自動で対象"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Principal を * にし、aws:SourceAccount が管理アカウントの ID と一致するときだけ読み取りを許可する構成です。",
+     "aws:SourceAccount は、S3 や SNS などのサービスが利用者に代わってリソースを操作するとき、どのアカウントのための操作かを限定したい場合に使います。",
+     "各アカウントのロールが直接読み取るリクエストには一致せず、「各アカウントのアプリケーション」が読み取れません。",
+     "正解は aws:PrincipalOrgID で呼び出し元の組織を判定するため、組織内のどのアカウントのロールからも読み取れます。"
+    ],
+    "1": [
+     "アカウントの作成を EventBridge で検知し、Lambda 関数でバケットポリシーにアカウント ID を追記する構成です。",
+     "イベント駆動の自動化は、決まった変更作業を人手を介さずに行いたい場合に使います。",
+     "更新漏れは防げますが、ルールと関数の開発・保守が新たに必要で、「運用の手間を最も少なくする」に合いません。ポリシーの文字数上限にも近づきます。",
+     "正解は組織 ID の条件 1 つで済むため、アカウントが増えてもポリシーを変更する必要がありません。"
+    ],
+    "2": [
+     "各アカウントに読み取り用の IAM ユーザーを作り、そのアクセスキーを Parameter Store に保管して使う構成です。",
+     "IAM ユーザーのアクセスキーは、ロールを使えない外部のツールなど、やむを得ない場合に限って使います。",
+     "アカウントごとに長期のキーの発行と管理が必要になり、「運用の手間を最も少なくする」に反し、漏えいのリスクも増えます。",
+     "正解は各アカウントの既存のロールのまま、バケットポリシーの組織 ID の条件だけで読み取りを許可します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S128": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "最小権限への絞り込み：IAM Access Analyzer のポリシー生成",
+  "q": "ある教育サービス企業は、試験の採点を行う AWS Lambda 関数の実行ロールに、開発初期に付けた AmazonS3FullAccess と AmazonDynamoDBFullAccess を付けたままにしています。関数は本番で 2 か月以上稼働しており、AWS CloudTrail の証跡も有効です。実際に使われているアクションとリソースに基づいて、最小権限のポリシーへ置き換える必要があります。手作業でコードを読んでアクションを洗い出すことは避けたいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "IAM コンソールの最終アクセス情報でロールが使ったサービスを確認し、使われていないサービスの管理ポリシーだけをロールから外します。",
+   "IAM Access Analyzer のポリシー生成で CloudTrail の証跡と期間を指定し、生成されたポリシーを確認・調整してロールに付け替えます。",
+   "AWS Config のマネージドルールで管理者権限を持つポリシーを検出し、非準拠と判定されたロールの管理ポリシーを読み取り専用のものに変更します。",
+   "AWS Trusted Advisor のセキュリティチェックの結果を確認し、推奨事項に挙がった IAM ロールの管理ポリシーを読み取り専用のものに変更します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 実際に使われたアクションとリソースに基づいて権限を絞る、(2) コードを読んで手作業で洗い出さない、の 2 つです。IAM Access Analyzer のポリシー生成は、指定した期間の CloudTrail の証跡からロールが呼び出したアクションを分析し、使われたアクションと一部のリソースを含むポリシーのひな形を作ります。生成結果を確認し、必要に応じてリソースの ARN を絞ってから付け替えれば (1)(2) を満たします。最終アクセス情報はサービス単位の利用日時が中心で、S3 も DynamoDB も使われているため、どちらのフルアクセスも外せません。Config のルールは管理者権限のようなパターンを検出するだけで、使われた操作に合わせたポリシーは作りません。読み取り専用への一律の変更は、採点結果の書き込みを壊します。Trusted Advisor もロールごとの実際の操作からポリシーを作る機能はありません。仮に使われていないロールそのものを探すなら、未使用アクセスの分析が役立ちます。",
+  "why": {
+   "0": {
+    "why": "最終アクセス情報はサービス単位の利用が中心で、使われている S3 と DynamoDB のフルアクセスは絞れません。",
+    "mark": [
+     "使われていないサービスの管理ポリシーだけをロールから外します"
+    ]
+   },
+   "2": {
+    "why": "Config のルールは管理者権限のようなパターンを検出するだけで、読み取り専用への変更は書き込み処理を壊します。",
+    "mark": [
+     "非準拠と判定されたロールの管理ポリシーを読み取り専用のものに変更します"
+    ]
+   },
+   "3": {
+    "why": "Trusted Advisor には実際の操作からポリシーを作る機能がなく、読み取り専用への変更は書き込みを壊します。",
+    "mark": [
+     "推奨事項に挙がった IAM ロールの管理ポリシーを読み取り専用のものに変更します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html"
+  ],
+  "x": {
+   "axis": "実際の操作の記録から、ポリシーを作れるか",
+   "reqs": [
+    "使用実績で絞る",
+    "手作業を避ける"
+   ],
+   "review": [
+    "サービス単位とアクション単位、要件はどちらの粒度でしょうか?",
+    "検出するだけの機能と、ポリシーを作る機能を見分けましたか?"
+   ],
+   "choices": [
+    {
+     "label": "最終アクセス情報",
+     "cells": [
+      "サービス単位",
+      "確認は自動"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "adv",
+       "svc": "iam",
+       "label": "最終アクセス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rl",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "adv",
+       "to": "rl",
+       "label": "サービス一覧",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "adv",
+       "tone": "ng",
+       "text": "フルアクセスは残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Access Analyzer 生成",
+     "cells": [
+      "操作単位で生成",
+      "証跡から自動"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "ポリシー生成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ct",
+       "label": "API 記録",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "aa",
+       "label": "分析",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "rl",
+       "label": "ポリシー案",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ok",
+       "text": "使用実績からひな形"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config ルール",
+     "cells": [
+      "検出のみ",
+      "一律に変更"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "ルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "rl",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "rl",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rl",
+       "tone": "ng",
+       "text": "書き込みが壊れる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Trusted Advisor",
+     "cells": [
+      "生成機能なし",
+      "一律に変更"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ta",
+       "svc": "trustedadvisor",
+       "label": "チェック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ta",
+       "to": "rl",
+       "label": "推奨",
+       "style": "dashed"
+      },
+      {
+       "from": "rl",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ta",
+       "tone": "ng",
+       "text": "操作実績を見ない"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IAM の最終アクセス情報でロールが使ったサービスを確認し、未使用のサービスのポリシーだけを外す構成です。",
+     "最終アクセス情報は、長く使われていないサービスの権限や、使われていない IAM エンティティを見つけて整理したい場合に使います。",
+     "S3 と DynamoDB はどちらも使われているため、AmazonS3FullAccess と AmazonDynamoDBFullAccess は残り、「実際に使われているアクションとリソースに基づいて」絞れません。",
+     "正解は CloudTrail の記録からアクション単位のポリシーを生成し、フルアクセスを必要な操作だけのポリシーに置き換えます。"
+    ],
+    "2": [
+     "AWS Config のマネージドルールで管理者権限のポリシーを検出し、非準拠のロールを読み取り専用に変える構成です。",
+     "Config のルールは、設定が社内の基準に沿っているかを継続的に評価し、逸脱を検出したい場合に使います。",
+     "検出はできても使われた操作に合わせたポリシーは作れず、読み取り専用に変えると採点結果の書き込みが失敗します。「実際に使われているアクションとリソースに基づいて」に合いません。",
+     "正解は使用実績からポリシーのひな形を生成するため、必要な書き込みは残しつつ不要な権限だけを除けます。"
+    ],
+    "3": [
+     "Trusted Advisor のセキュリティチェックの推奨事項を見て、該当するロールを読み取り専用に変える構成です。",
+     "Trusted Advisor は、アカウント全体のコスト、セキュリティ、上限などの改善点を幅広く確認したい場合に使います。",
+     "ロールが実際に呼び出したアクションからポリシーを作る機能はなく、一律の読み取り専用化は必要な書き込みを壊します。「手作業でコードを読んで」洗い出す手間も解消しません。",
+     "正解は Access Analyzer が CloudTrail の証跡を分析してポリシーを生成するため、手作業なしで最小権限に近づけられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S129": {
+  "d": 2,
+  "t": "認証と認可",
+  "tier": "standard",
+  "lv": 2,
+  "c": "開発者が作るロールの上限：アクセス許可の境界",
+  "q": "あるゲーム会社では、開発者が AWS Lambda 関数の実行ロールを自分で作成できるようにしたいと考えています。ただし、開発者が作るロールには、ゲームの Amazon DynamoDB テーブルと Amazon CloudWatch Logs への書き込みを超える権限を持たせてはいけません。同じアカウントには、運用チームが管理する広い権限のロールもあり、それらには影響を与えない必要があります。管理者がロールの作成を毎回代行することは避けたいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "AWS Organizations のサービスコントロールポリシーで、DynamoDB と CloudWatch Logs 以外のアクションを拒否し、開発用のアカウント全体に適用します。",
+   "開発者の IAM ポリシーに、DynamoDB と CloudWatch Logs 以外のアクションを明示的に拒否する文を追加し、開発者自身の操作を制限します。",
+   "許可する範囲の管理ポリシーを境界として作成し、開発者の iam:CreateRole を iam:PermissionsBoundary 条件でその境界を付けるときだけ許可します。",
+   "開発者が作成したロールを引き受けるときにセッションポリシーを渡すよう手順書で定め、セッションの権限を DynamoDB と CloudWatch Logs に絞ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 開発者が自分でロールを作れる、(2) 作られたロールの権限は DynamoDB と CloudWatch Logs への書き込みが上限、(3) 運用チームのロールには影響しない、の 3 つです。アクセス許可の境界は、ロールやユーザーに付けて、そのエンティティが持てる権限の上限を決める管理ポリシーです。開発者の iam:CreateRole を、iam:PermissionsBoundary 条件で境界ポリシーの ARN を指定したときだけ許可すると、作られるロールは必ず境界の範囲内に収まり (1)(2) を、境界は新しいロールだけに付くので (3) も満たします。サービスコントロールポリシーはアカウント全体に効き、運用チームのロールも制限されます。開発者自身への拒否は、開発者が作るロールの権限を制限しません。セッションポリシーは引き受け時に渡すもので、Lambda が実行ロールを引き受けるときには適用できません。仮に境界を外す操作も防ぐなら、iam:DeleteRolePermissionsBoundary なども拒否します。",
+  "why": {
+   "0": {
+    "why": "サービスコントロールポリシーはアカウント全体に効くため、運用チームのロールまで制限されます。",
+    "mark": [
+     "開発用のアカウント全体に適用します"
+    ]
+   },
+   "1": {
+    "why": "開発者自身への拒否は、開発者が作成したロールに付ける権限の上限にはなりません。",
+    "mark": [
+     "開発者自身の操作を制限します"
+    ]
+   },
+   "3": {
+    "why": "セッションポリシーは引き受け時に渡すもので、Lambda が実行ロールを使うときには効かず手順書頼みです。",
+    "mark": [
+     "セッションポリシーを渡すよう手順書で定め"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html"
+  ],
+  "x": {
+   "axis": "作られるロールの権限に、上限をかけられるか",
+   "reqs": [
+    "自分で作成",
+    "上限を強制",
+    "他に影響なし"
+   ],
+   "review": [
+    "制限したいのは開発者自身ですか、それとも開発者が作るロールですか?",
+    "アカウント全体に効く仕組みと、ロールごとに付く仕組みの違いは何でしょうか?"
+   ],
+   "choices": [
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "作成できる",
+      "上限になる",
+      "運用も制限"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "nr",
+       "svc": "iam-role",
+       "label": "新しいロール"
+      },
+      {
+       "id": "op",
+       "svc": "iam-role",
+       "label": "運用ロール"
+      },
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "nr",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "nr",
+       "label": "制限",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "op",
+       "label": "制限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "運用ロールも制限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "開発者に拒否を追加",
+     "cells": [
+      "作成できる",
+      "上限にならない",
+      "影響なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "nr",
+       "svc": "iam-role",
+       "label": "新しいロール"
+      },
+      {
+       "id": "op",
+       "svc": "iam-role",
+       "label": "運用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "nr",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "nr",
+       "to": "op",
+       "label": "広い権限可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nr",
+       "tone": "ng",
+       "text": "作るロールは無制限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセス許可の境界",
+     "cells": [
+      "作成できる",
+      "境界で上限",
+      "新ロールのみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "pb",
+       "svc": "iam-policy",
+       "label": "境界ポリシー"
+      },
+      {
+       "id": "nr",
+       "svc": "iam-role",
+       "label": "新しいロール"
+      },
+      {
+       "id": "op",
+       "svc": "iam-role",
+       "label": "運用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "nr",
+       "label": "境界付きで作成",
+       "style": "solid"
+      },
+      {
+       "from": "pb",
+       "to": "nr",
+       "label": "上限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ok",
+       "text": "境界なしは作成不可"
+      },
+      {
+       "at": "op",
+       "tone": "ok",
+       "text": "既存ロールは対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セッションポリシー",
+     "cells": [
+      "作成できる",
+      "Lambda に効かず",
+      "影響なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "nr",
+       "svc": "iam-role",
+       "label": "新しいロール"
+      },
+      {
+       "id": "op",
+       "svc": "iam-role",
+       "label": "運用ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "nr",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "nr",
+       "to": "fn",
+       "label": "実行時に未適用",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "手順書頼みで効かない"
+      }
+     ],
+     "cross": []
+    }
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Organizations のサービスコントロールポリシーで、開発用のアカウントでは DynamoDB と CloudWatch Logs 以外の操作を拒否する構成です。",
+     "サービスコントロールポリシーは、組織のアカウントや OU 全体で使えるサービスや操作の上限を一律に決めたい場合に使います。",
+     "アカウント内のすべてのロールに効くため、「運用チームが管理する広い権限のロール」も制限され、「影響を与えない」に反します。",
+     "正解は境界を新しく作られるロールだけに付けるため、運用チームのロールには影響しません。"
+    ],
+    "1": [
+     "開発者の IAM ポリシーに、DynamoDB と CloudWatch Logs 以外を拒否する文を追加する構成です。",
+     "開発者自身への拒否は、開発者が直接実行できる操作の範囲を狭めたい場合に使います。",
+     "開発者が作るロールにどのポリシーを付けるかは制限されず、「開発者が作るロールには」広い権限を持たせられてしまいます。",
+     "正解は iam:PermissionsBoundary 条件で、境界を付けたロールしか作れないようにします。"
+    ],
+    "3": [
+     "作成したロールを引き受けるときにセッションポリシーを渡すことを手順書で求め、セッションの権限を絞る構成です。",
+     "セッションポリシーは、AssumeRole などで一時的にロールより狭い権限のセッションを得たい場合に使います。",
+     "Lambda が実行ロールを使うときにはセッションポリシーを渡せず、ロール自体の権限は広いままです。手順書頼みで「持たせてはいけません」を強制できません。",
+     "正解は境界でロール自体の権限の上限を決めるため、どの使い方でも範囲を超えません。"
+    ]
+   }
+  }
+ }
+}

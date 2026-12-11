@@ -1,0 +1,4881 @@
+{
+ "DVA-C03-S137": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "事前に用意するデータキーと GenerateDataKeyWithoutPlaintext",
+  "q": "ある動画配信企業は、アップロードされた番組素材を Amazon EC2 上の変換ワーカーで暗号化してから Amazon S3 に保存しています。素材ごとのデータキーは、受付処理を行う AWS Lambda 関数が AWS KMS のカスタマーマネージドキーで事前に用意し、素材のメタデータと一緒に Amazon SQS のキューへ渡しています。セキュリティ方針で、受付処理の関数のメモリには平文のデータキーを置かないことが求められています。変換ワーカーは、暗号化の直前に自分で平文のデータキーを取り出します。受付処理の関数が呼び出す API として適切なものを選択してください。",
+  "o": [
+   "受付処理の関数で GenerateDataKey を呼び出し、応答の CiphertextBlob だけをキューに渡して、Plaintext は使わずに破棄します。",
+   "受付処理の関数で Encrypt を呼び出してランダムな値を暗号化し、その暗号文をデータキーとしてメタデータと一緒にキューに渡します。",
+   "受付処理の関数で GenerateDataKeyWithoutPlaintext を呼び出し、応答の暗号化されたデータキーだけをメタデータと一緒にキューに渡します。",
+   "受付処理の関数で GenerateRandom を呼び出し、得られた値をそのままデータキーとしてメタデータと一緒にキューに渡します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 受付処理の関数が素材ごとのデータキーを事前に用意する、(2) その関数のメモリに平文のデータキーを置かない、の 2 つです。GenerateDataKeyWithoutPlaintext は、指定した KMS キーで暗号化されたデータキーだけを返し、平文のデータキーを応答に含めません。受付処理の関数はこの暗号文をキューに渡すだけでよく、変換ワーカーは暗号化の直前に Decrypt を呼び出して平文のデータキーを取り出します。このように「キーを作る役」と「キーを使う役」が分かれている構成が、この API の本来の使いどころです。GenerateDataKey は使わなくても応答に Plaintext が含まれるため、関数のメモリに平文が載ります。Encrypt でランダムな値を暗号化する方法も、元のランダムな値が関数内に平文で存在します。GenerateRandom の値をそのまま渡すと、平文のデータキーがキューにまで流れます。仮に受付処理の関数自身がすぐに暗号化も行う構成なら、GenerateDataKey を使うのが正解になります。",
+  "why": {
+   "0": {
+    "why": "使わずに破棄しても、GenerateDataKey の応答には平文のデータキーが含まれ、関数のメモリに載ります。",
+    "mark": [
+     "GenerateDataKey を呼び出し"
+    ]
+   },
+   "1": {
+    "why": "Encrypt に渡すランダムな値そのものが平文のデータキーとして関数のメモリに存在します。",
+    "mark": [
+     "ランダムな値を暗号化し"
+    ]
+   },
+   "3": {
+    "why": "GenerateRandom の値は暗号化されておらず、平文のデータキーが関数のメモリとキューに残ります。",
+    "mark": [
+     "得られた値をそのままデータキーとして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_GenerateDataKeyWithoutPlaintext.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/data-keys.html"
+  ],
+  "x": {
+   "axis": "平文を受け取らずにデータキーを用意できる API はどれか",
+   "reqs": [
+    "事前に用意",
+    "平文を持たない"
+   ],
+   "choices": [
+    {
+     "label": "GenerateDataKey",
+     "cells": [
+      "用意できる",
+      "応答に平文あり"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "素材キュー"
+      },
+      {
+       "id": "wk",
+       "svc": "ec2",
+       "label": "変換ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "平文と暗号文",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "label": "暗号文",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "wk",
+       "label": "キーを渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "平文がメモリに載る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Encrypt で乱数を暗号化",
+     "cells": [
+      "用意できる",
+      "乱数が平文"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "素材キュー"
+      },
+      {
+       "id": "wk",
+       "svc": "ec2",
+       "label": "変換ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "乱数を送信",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "label": "暗号文",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "wk",
+       "label": "キーを渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "元の乱数が平文"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "WithoutPlaintext",
+     "cells": [
+      "用意できる",
+      "暗号文だけ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "素材キュー"
+      },
+      {
+       "id": "wk",
+       "svc": "ec2",
+       "label": "変換ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "暗号文だけ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "label": "暗号文",
+       "style": "solid"
+      },
+      {
+       "from": "wk",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "平文を受け取らない"
+      },
+      {
+       "at": "wk",
+       "tone": "ok",
+       "text": "使う直前に復号"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "GenerateRandom",
+     "cells": [
+      "用意できる",
+      "平文が流れる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "受付関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "素材キュー"
+      },
+      {
+       "id": "wk",
+       "svc": "ec2",
+       "label": "変換ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "乱数",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "label": "平文のキー",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "wk",
+       "label": "キーを渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "平文がキューに残る"
+      }
+     ],
+     "cross": [
+      "fn>q"
+     ]
+    }
+   ],
+   "review": [
+    "キーを作る役と使う役が別のとき、作る役は平文を必要としますか?",
+    "応答に平文が含まれる API を呼ぶと、使わなくても何が起きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "受付処理の関数で GenerateDataKey を呼び出し、応答の暗号文だけをキューに渡して平文のデータキーを破棄する構成です。",
+     "GenerateDataKey は、データキーを受け取ったその場で暗号化まで行う処理に使います。",
+     "応答には Plaintext が必ず含まれるため、使わずに破棄しても「関数のメモリには平文のデータキーを置かない」という方針に反します。",
+     "正解は GenerateDataKeyWithoutPlaintext を使い、暗号化されたデータキーだけを受け取るため、関数のメモリに平文が載りません。"
+    ],
+    "1": [
+     "ランダムな値を用意して KMS の Encrypt で暗号化し、その暗号文をデータキーとして扱う構成です。",
+     "Encrypt は、4 KB 以下の小さな秘密の値を KMS キーで直接暗号化したい場合に使います。",
+     "暗号化の前のランダムな値がそのまま平文のデータキーであり、関数のメモリに存在するため「平文のデータキーを置かない」を満たしません。",
+     "正解は KMS の中でデータキーを生成させ、暗号化済みのものだけを返させるため、関数が平文に触れることがありません。"
+    ],
+    "3": [
+     "GenerateRandom で得た乱数を、暗号化せずにデータキーとしてキューに渡す構成です。",
+     "GenerateRandom は、暗号学的に安全な乱数を必要とする処理で、ソルトやトークンの生成などに使います。",
+     "乱数は平文のままで、関数のメモリにもキューにも残るため「平文のデータキーを置かない」に反し、キューの読み手にもキーが見えます。",
+     "正解は KMS キーで暗号化されたデータキーだけを扱うため、変換ワーカーが Decrypt するまで平文がどこにも現れません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S138": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "エンベロープ暗号化の復号：暗号化済みデータキーと Decrypt",
+  "q": "ある保険会社は、契約書の PDF を AWS KMS のカスタマーマネージドキーによるエンベロープ暗号化で暗号化し、暗号化済みのデータキーをファイルの先頭に付けて Amazon S3 に保存しています。今回、照会用の AWS Lambda 関数で、この契約書を復号して表示する処理を作ることになりました。ファイルは 1 件あたり 20 MB 前後で、暗号化に使った KMS キーの ID は別途記録していません。平文のデータキーは処理が終わったらすぐにメモリから消す方針です。復号の処理として適切なものを選択してください。",
+  "o": [
+   "ファイル先頭の暗号化済みデータキーを Decrypt に渡して平文のデータキーを得て、そのキーでファイル本体をローカルで復号します。",
+   "ファイル先頭の暗号化済みデータキーを ReEncrypt に渡して平文のデータキーを得て、そのキーでファイル本体をローカルで復号します。",
+   "ファイル本体を暗号化済みデータキーと一緒に Decrypt に渡し、20 MB のファイル全体を KMS の中で直接復号して受け取ります。",
+   "同じ KMS キーで GenerateDataKey を呼び出して平文のデータキーを得て、そのキーでファイル本体をローカルで復号します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) エンベロープ暗号化された 20 MB 前後のファイルを復号する、(2) KMS キーの ID は記録していない、の 2 つです。エンベロープ暗号化の復号では、ファイルと一緒に保存した暗号化済みデータキーだけを Decrypt に渡して平文のデータキーを取り出し、ファイル本体はそのキーを使ってアプリケーション側で復号します。対称キーの暗号文には、どの KMS キーで暗号化したかを示す情報が含まれるため、Decrypt で KeyId を省略できます。決め手は「KMS に送るのは小さな暗号化済みデータキーだけ」という点です。ReEncrypt は暗号文を別のキーの暗号文に変えるだけで、平文を返しません。ファイル本体はアプリケーションのデータキーで暗号化されており、KMS の Decrypt で直接復号できるものではありません。GenerateDataKey は毎回新しいキーを作るため、過去の暗号文は復号できません。仮に非対称キーで暗号化していたなら、Decrypt で KeyId の指定が必要になります。",
+  "why": {
+   "1": {
+    "why": "ReEncrypt は暗号文を別のキーの暗号文に変える API で、平文のデータキーを返しません。",
+    "mark": [
+     "ReEncrypt に渡して平文のデータキーを得て"
+    ]
+   },
+   "2": {
+    "why": "ファイル本体はローカルのデータキーで暗号化されており、KMS の Decrypt で直接は復号できません。",
+    "mark": [
+     "ファイル本体を暗号化済みデータキーと一緒に Decrypt に渡し"
+    ]
+   },
+   "3": {
+    "why": "GenerateDataKey は新しいデータキーを毎回作るため、暗号化に使ったキーとは一致しません。",
+    "mark": [
+     "GenerateDataKey を呼び出して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_Decrypt.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/kms-cryptography.html"
+  ],
+  "x": {
+   "axis": "エンベロープ暗号化で KMS に渡して復号するものはどれか",
+   "reqs": [
+    "データキー復号",
+    "本体の復号",
+    "キー ID 不要"
+   ],
+   "choices": [
+    {
+     "label": "Decrypt で鍵を復号",
+     "cells": [
+      "平文キーを得る",
+      "ローカルで復号",
+      "暗号文から特定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "ファイル",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "暗号化キー",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "平文キー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "小さな鍵だけ送る"
+      },
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "本体はローカル復号"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ReEncrypt",
+     "cells": [
+      "平文を返さない",
+      "復号できない",
+      "暗号文から特定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "ファイル",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "暗号化キー",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "別の暗号文",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "平文キーは返らない"
+      }
+     ],
+     "cross": [
+      "kms>fn"
+     ]
+    },
+    {
+     "label": "本体ごと Decrypt",
+     "cells": [
+      "該当しない",
+      "KMS で不可",
+      "暗号文から特定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "ファイル",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "20 MB 本体",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "本体は復号できない"
+      }
+     ],
+     "cross": [
+      "fn>kms"
+     ]
+    },
+    {
+     "label": "GenerateDataKey",
+     "cells": [
+      "別のキーになる",
+      "復号できない",
+      "キー指定が要る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "照会関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "ファイル",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "新しいキー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "過去の暗号文と不一致"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "KMS に送る必要があるのは、ファイル本体と暗号化済みデータキーのどちらですか?",
+    "対称キーの暗号文には、どのキーで暗号化したかの情報が含まれますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ファイル先頭の暗号化済みデータキーを ReEncrypt に渡し、その結果を平文のデータキーとして使う構成です。",
+     "ReEncrypt は、暗号文を平文にせずに KMS の中で別のキーの暗号文へ移し替えたい場合に使います。",
+     "ReEncrypt の応答は新しいキーで暗号化された暗号文で、平文のデータキーは返らないため「契約書を復号して表示する」ことができません。",
+     "正解は Decrypt で暗号化済みデータキーを復号して平文のデータキーを得るため、ファイル本体をローカルで復号できます。"
+    ],
+    "2": [
+     "ファイル本体と暗号化済みデータキーをまとめて Decrypt に渡し、KMS にファイル全体を復号させる構成です。",
+     "Decrypt に直接渡すのは、Encrypt で暗号化した 4 KB 以下の小さな値や、暗号化済みのデータキーです。",
+     "ファイル本体はアプリケーション側でデータキーを使って暗号化されており、KMS キーの暗号文ではないため「20 MB 前後」のファイルを KMS で直接復号できません。",
+     "正解は KMS に暗号化済みデータキーだけを送り、本体はローカルで復号するため、ファイルの大きさに左右されません。"
+    ],
+    "3": [
+     "同じ KMS キーで GenerateDataKey を呼び出し、得られた平文のデータキーで既存のファイルを復号する構成です。",
+     "GenerateDataKey は、新しいデータを暗号化するために新しいデータキーを用意する場合に使います。",
+     "呼び出すたびに新しいランダムなデータキーが作られ、暗号化に使ったデータキーとは一致しないため、既存の契約書を復号できません。",
+     "正解はファイルに保存された暗号化済みデータキーを Decrypt で戻すため、暗号化に使ったものと同じデータキーが得られます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S139": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "暗号化コンテキストで復号の記録を CloudTrail に残す",
+  "q": "ある人事サービス企業は、従業員の評価記録を Amazon ECS 上のアプリケーションで AWS KMS のカスタマーマネージドキーを使って暗号化し、Amazon DynamoDB に保存しています。監査部門から、どの従業員の記録がいつ、どのロールによって復号されたかを、AWS CloudTrail のログだけで追えるようにしてほしいと依頼がありました。評価内容そのものは、どのログにも残してはいけません。アプリケーションの暗号化と復号の処理は変更できます。この要件を満たす方法を選択してください。",
+  "o": [
+   "暗号化のたびに UpdateKeyDescription でキーの説明に従業員 ID を書き込み、CloudTrail の記録とあとで照合します。",
+   "復号のたびに、従業員 ID と評価内容を含むログを CloudWatch Logs に出力し、CloudTrail の Decrypt イベントの時刻と照合します。",
+   "従業員 ID は DynamoDB の項目の属性にだけ保存し、Decrypt の呼び出しでは KeyId にキーの ARN を毎回明示して呼び出します。",
+   "暗号化と復号の呼び出しで、従業員 ID を暗号化コンテキストとして渡し、CloudTrail の Decrypt イベントに記録されるようにします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) どの従業員の記録をいつ誰が復号したかを CloudTrail だけで追う、(2) 評価内容はログに残さない、の 2 つです。暗号化コンテキストは、暗号化時に渡したキーと値の組を暗号文に結び付ける追加認証データで、復号時にも同じ値を渡さないと失敗します。暗号化コンテキストは CloudTrail の Encrypt や Decrypt のイベントに平文で記録されるため、従業員 ID を入れておけば、イベントの時刻と呼び出したロールと合わせて (1) を満たします。秘密ではない識別子だけを入れるので (2) にも反しません。キーの説明は 1 つのキーに 1 つしかなく、同時に動く処理で上書きされ、Decrypt のイベントとも結び付きません。CloudWatch Logs に評価内容を出すと (2) に反し、CloudTrail だけで追う条件も満たしません。KeyId を明示しても記録されるのはキーの情報だけです。仮に従業員 ID 自体が秘密に当たるなら、内部の連番など公開してよい識別子をコンテキストに使います。",
+  "why": {
+   "0": {
+    "why": "キーの説明は 1 つしかなく同時の処理で上書きされ、Decrypt のイベントと従業員を結び付けられません。",
+    "mark": [
+     "UpdateKeyDescription でキーの説明に従業員 ID を書き込み"
+    ]
+   },
+   "1": {
+    "why": "評価内容をログに出すことは禁止されており、CloudTrail だけで追う条件も満たしません。",
+    "mark": [
+     "従業員 ID と評価内容を含むログを CloudWatch Logs に出力し"
+    ]
+   },
+   "2": {
+    "why": "KeyId を明示しても CloudTrail に残るのはキーの情報だけで、どの従業員の記録かはわかりません。",
+    "mark": [
+     "KeyId にキーの ARN を毎回明示して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html"
+  ],
+  "x": {
+   "axis": "復号ごとに対象の識別子を CloudTrail に残せるのはどれか",
+   "reqs": [
+    "対象を追える",
+    "内容を残さない",
+    "証跡だけで"
+   ],
+   "choices": [
+    {
+     "label": "キーの説明に書き込む",
+     "cells": [
+      "上書きされる",
+      "内容は残さない",
+      "照合が必要"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "評価アプリ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "評価記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "説明を更新",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "説明は 1 つで上書き"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アプリのログと照合",
+     "cells": [
+      "時刻で照合",
+      "評価内容が残る",
+      "別のログが要る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "評価アプリ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "アプリログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "評価内容",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "評価内容がログに残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "KeyId を明示",
+     "cells": [
+      "キーしか残らない",
+      "内容は残さない",
+      "証跡だけで"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "評価アプリ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "評価記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "app",
+       "label": "従業員 ID",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "KeyId 指定",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ct",
+       "label": "キーの情報",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "従業員がわからない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "暗号化コンテキスト",
+     "cells": [
+      "ID が残る",
+      "ID だけ記録",
+      "証跡だけで"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "評価アプリ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "評価記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "ID を添えて",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ct",
+       "label": "コンテキスト",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ddb",
+       "label": "暗号文",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ok",
+       "text": "従業員 ID が記録"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "暗号化コンテキストは、CloudTrail のイベントにどのような形で残りますか?",
+    "暗号化コンテキストに入れてよい値と入れてはいけない値の違いは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "暗号化のたびにキーの説明を書き換えて従業員 ID を入れ、CloudTrail の記録とあとで突き合わせる構成です。",
+     "キーの説明は、キーの用途や担当部署など、キーそのものについての固定の情報を書いておく場合に使います。",
+     "説明はキーに 1 つしかなく同時に動く処理で上書きされ、Decrypt のイベントにも含まれないため「どの従業員の記録が復号されたか」を追えません。",
+     "正解は呼び出しごとに暗号化コンテキストとして従業員 ID を渡すため、Decrypt のイベントそのものに対象が記録されます。"
+    ],
+    "1": [
+     "復号のたびにアプリケーションのログを CloudWatch Logs に出し、CloudTrail の Decrypt イベントと時刻で突き合わせる構成です。",
+     "アプリケーションのログは、処理の流れやエラーの原因を調べたい場合に使います。",
+     "評価内容をログに出すことは「評価内容そのものは、どのログにも残してはいけません」に反し、「CloudTrail のログだけで追える」も満たしません。",
+     "正解は従業員 ID だけを暗号化コンテキストに入れるため、評価内容を残さずに CloudTrail だけで復号の対象を追えます。"
+    ],
+    "2": [
+     "従業員 ID は項目の属性にだけ持ち、Decrypt では KeyId にキーの ARN を明示して呼び出す構成です。",
+     "KeyId の明示は、想定外のキーの暗号文を復号しないよう、使うキーを固定したい場合に使います。",
+     "CloudTrail に残るのはどのキーが使われたかだけで、従業員 ID はイベントに含まれないため「どの従業員の記録が」復号されたかがわかりません。",
+     "正解は従業員 ID を暗号化コンテキストとして渡すため、Decrypt のイベントに対象の従業員が記録されます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S140": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "キーポリシーの kms:EncryptionContext 条件で復号対象を絞る",
+  "q": "ある物流企業は、複数の部署のデータを 1 つの AWS KMS カスタマーマネージドキーで暗号化しており、暗号化時には暗号化コンテキストに dept というキーで部署名を入れています。経理部の AWS Lambda 関数のロールには、dept の値が finance のデータだけを復号させたいと考えています。現在のキーポリシーでは、このロールに条件なしで kms:Decrypt を許可しています。部署ごとにキーを分けることはしません。キーポリシーのこのステートメントに追加する条件として適切なものを選択してください。",
+  "o": [
+   "ForAnyValue:StringEquals 演算子で kms:EncryptionContextKeys に dept を指定し、コンテキストに dept キーがあれば Decrypt を許可します。",
+   "StringEquals 演算子で kms:EncryptionContext:dept に finance を指定し、コンテキストの dept の値が finance の場合だけ Decrypt を許可します。",
+   "StringEquals 演算子で aws:ResourceTag/dept に finance を指定し、KMS キーのタグの値が finance の場合だけ Decrypt を許可します。",
+   "StringEquals 演算子で kms:ViaService に lambda.ap-northeast-1.amazonaws.com を指定し、Lambda 経由の場合だけ Decrypt を許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 1 つのキーを複数の部署で共有したまま、(2) 経理部のロールには dept が finance のデータだけを復号させる、の 2 つです。kms:EncryptionContext:コンテキストキー の条件キーは、リクエストに含まれる暗号化コンテキストの特定のキーの値を評価します。StringEquals で kms:EncryptionContext:dept に finance を指定すると、Decrypt のリクエストのコンテキストが dept=finance のときだけ許可され、暗号化コンテキストは復号時に一致しないと失敗するため、ほかの部署の暗号文は復号できません。kms:EncryptionContextKeys はキーの名前があるかだけを見るため、dept=sales の暗号文も通ってしまいます。aws:ResourceTag はキー自体のタグを見る条件で、全部署で共有する 1 つのキーでは区別になりません。kms:ViaService は呼び出し経路を見る条件で、関数が直接 KMS を呼ぶ場合はむしろ一致しません。仮に部署ごとに別のキーを使うなら、キーごとのキーポリシーやタグで分ける方法も選べます。",
+  "why": {
+   "0": {
+    "why": "kms:EncryptionContextKeys は dept というキーの有無だけを見るため、ほかの部署の値でも許可されます。",
+    "mark": [
+     "kms:EncryptionContextKeys に dept を指定し"
+    ]
+   },
+   "2": {
+    "why": "aws:ResourceTag は KMS キーのタグを見る条件で、共有の 1 つのキーではデータごとに区別できません。",
+    "mark": [
+     "aws:ResourceTag/dept に finance を指定し"
+    ]
+   },
+   "3": {
+    "why": "kms:ViaService は呼び出し経路を見る条件で、どの部署のデータかは区別できません。",
+    "mark": [
+     "kms:ViaService に lambda.ap-northeast-1.amazonaws.com を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html"
+  ],
+  "x": {
+   "axis": "コンテキストの値で復号を許可できる条件キーはどれか",
+   "reqs": [
+    "値で判定",
+    "キーは共有のまま"
+   ],
+   "choices": [
+    {
+     "label": "キー名だけの条件",
+     "cells": [
+      "キー名だけ",
+      "共有のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "経理の関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "共通の KMS キー"
+      },
+      {
+       "id": "d1",
+       "svc": null,
+       "label": "finance の暗号文"
+      },
+      {
+       "id": "d2",
+       "svc": null,
+       "label": "sales の暗号文"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "d1",
+       "label": "復号できる",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "d2",
+       "label": "復号できる",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "d2",
+       "tone": "ng",
+       "text": "sales も復号できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "dept の値の条件",
+     "cells": [
+      "値が一致",
+      "共有のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "経理の関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "共通の KMS キー"
+      },
+      {
+       "id": "d1",
+       "svc": null,
+       "label": "finance の暗号文"
+      },
+      {
+       "id": "d2",
+       "svc": null,
+       "label": "sales の暗号文"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "d1",
+       "label": "復号できる",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "d2",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "finance だけ許可"
+      }
+     ],
+     "cross": [
+      "kms>d2"
+     ]
+    },
+    {
+     "label": "aws:ResourceTag",
+     "cells": [
+      "キーのタグ",
+      "区別できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "経理の関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "共通の KMS キー"
+      },
+      {
+       "id": "d1",
+       "svc": null,
+       "label": "finance の暗号文"
+      },
+      {
+       "id": "d2",
+       "svc": null,
+       "label": "sales の暗号文"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "d1",
+       "label": "タグで判定",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "d2",
+       "label": "タグで判定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "データを区別できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "kms:ViaService",
+     "cells": [
+      "経路を見る",
+      "共有のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "経理の関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "共通の KMS キー"
+      },
+      {
+       "id": "d1",
+       "svc": null,
+       "label": "finance の暗号文"
+      },
+      {
+       "id": "d2",
+       "svc": null,
+       "label": "sales の暗号文"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "直接呼出",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "部署は判定しない"
+      }
+     ],
+     "cross": [
+      "fn>kms"
+     ]
+    }
+   ],
+   "review": [
+    "条件キーが見ているのは、コンテキストの名前ですか、それとも値ですか?",
+    "1 つのキーを共有しているとき、キーのタグでデータを区別できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "kms:EncryptionContextKeys に dept を指定し、暗号化コンテキストに dept というキーが含まれていれば Decrypt を許可する構成です。",
+     "kms:EncryptionContextKeys は、暗号化コンテキストの付与そのものを必須にしたい場合や、使ってよいキー名を限定したい場合に使います。",
+     "キーの名前があるかだけを評価するため、dept=sales のデータも許可され「dept の値が finance のデータだけを復号させたい」を満たしません。",
+     "正解は kms:EncryptionContext:dept で値そのものを finance と比較するため、ほかの部署のデータの復号は拒否されます。"
+    ],
+    "2": [
+     "aws:ResourceTag/dept が finance の場合に Decrypt を許可し、KMS キーに付けたタグで判定する構成です。",
+     "キーのタグによる条件は、部署ごとに別のキーを使っていて、タグで使えるキーを決めたい場合に使います。",
+     "本問は「部署ごとにキーを分けることはしません」とあり、1 つのキーのタグはすべてのデータに共通なので、データの部署を区別できません。",
+     "正解は暗号文ごとに異なる暗号化コンテキストの値を評価するため、共有のキーのままデータ単位で復号を絞れます。"
+    ],
+    "3": [
+     "kms:ViaService に Lambda のサービス名を指定し、Lambda を経由した呼び出しの場合だけ Decrypt を許可する構成です。",
+     "kms:ViaService は、S3 や DynamoDB などのサービスが利用者に代わって KMS を呼ぶ場合に限定したいときに使います。",
+     "関数のコードが直接 KMS を呼ぶ場合はこの条件に一致せず、仮に一致しても部署の区別はないため「finance のデータだけ」を実現できません。",
+     "正解はリクエストの暗号化コンテキストの値を条件にするため、呼び出し経路に関係なく finance のデータだけを復号させられます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S141": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "KMS のグラントで一時的な復号権限を付与・取り消す",
+  "q": "ある製薬企業は、夜間に起動する AWS Batch のジョブで研究データを AWS KMS のカスタマーマネージドキーを使って復号しています。ジョブごとに異なる IAM ロールが作られ、それぞれのロールに Decrypt を一時的に許可し、ジョブの終了後には取り消す必要があります。現在は運用担当者がそのたびにキーポリシーを手作業で書き換えており、記述の誤りでほかのロールの権限まで消えたことがありました。キーポリシーを書き換えずに、プログラムから許可と取り消しを行いたいと考えています。最も適切な方法を選択してください。",
+  "o": [
+   "ジョブの開始時に PutKeyPolicy でジョブのロールを追加したキーポリシーを適用し、終了時に元のキーポリシーを PutKeyPolicy で戻します。",
+   "ジョブの開始時に CreateAlias でジョブ専用のエイリアスを作り、終了時に DeleteAlias でエイリアスを削除して復号の権限を取り消します。",
+   "ジョブの開始時に CreateGrant でジョブのロールに Decrypt を許可するグラントを作り、終了時に RetireGrant か RevokeGrant で取り消します。",
+   "ジョブの開始時に EnableKey でキーを有効にし、終了時に DisableKey でキーを無効にして、ジョブの時間帯以外は誰も使えないようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) ジョブごとのロールに Decrypt を一時的に許可して終了後に取り消す、(2) キーポリシーを書き換えずにプログラムから行う、の 2 つです。グラントは、キーポリシーとは別に、特定のプリンシパルに特定の操作を許可する KMS の仕組みです。CreateGrant で GranteePrincipal にジョブのロール、Operations に Decrypt を指定すると、キーポリシーを変えずに権限を追加でき、終了時は RetireGrant か RevokeGrant で取り消せます。権限が反映されるまでの間は、作成時に返るグラントトークンを使えば直後の呼び出しにも使えます。PutKeyPolicy は結局キーポリシーを丸ごと書き換えるため、(2) に反し、元に戻す際の誤りの危険も残ります。エイリアスはキーの別名で、権限を与える仕組みではありません。EnableKey と DisableKey はキー全体に効くため、ほかのロールや同時に動くジョブにも影響します。仮に権限が恒常的に必要なロールであれば、キーポリシーや IAM ポリシーに書くのが適しています。",
+  "why": {
+   "0": {
+    "why": "PutKeyPolicy はキーポリシーを丸ごと書き換える操作で、書き換えを避けるという条件に反します。",
+    "mark": [
+     "PutKeyPolicy でジョブのロールを追加したキーポリシーを適用し"
+    ]
+   },
+   "1": {
+    "why": "エイリアスはキーの別名にすぎず、作成や削除でロールの復号の権限は変わりません。",
+    "mark": [
+     "CreateAlias でジョブ専用のエイリアスを作り"
+    ]
+   },
+   "3": {
+    "why": "キーの有効と無効はキー全体に効き、ロールごとの許可や取り消しにはなりません。",
+    "mark": [
+     "EnableKey でキーを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/grants.html",
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_CreateGrant.html"
+  ],
+  "x": {
+   "axis": "キーポリシーを変えずに一時的な権限を出し入れできるか",
+   "reqs": [
+    "ロール単位",
+    "ポリシー不変",
+    "取り消し可能"
+   ],
+   "choices": [
+    {
+     "label": "PutKeyPolicy",
+     "cells": [
+      "ロール単位",
+      "書き換える",
+      "戻しが必要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "job1",
+       "svc": "batch",
+       "label": "ジョブ A"
+      },
+      {
+       "id": "job2",
+       "svc": "batch",
+       "label": "ジョブ B"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "kms",
+       "label": "ポリシー更新",
+       "style": "solid"
+      },
+      {
+       "from": "job1",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "ポリシーを丸ごと置換"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアス",
+     "cells": [
+      "権限にならない",
+      "ポリシー不変",
+      "権限は残る"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "job1",
+       "svc": "batch",
+       "label": "ジョブ A"
+      },
+      {
+       "id": "job2",
+       "svc": "batch",
+       "label": "ジョブ B"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job1",
+       "to": "kms",
+       "label": "別名で参照",
+       "style": "solid"
+      },
+      {
+       "from": "job2",
+       "to": "kms",
+       "label": "別名で参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "別名は権限ではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "グラント",
+     "cells": [
+      "ロール単位",
+      "ポリシー不変",
+      "Retire で取消"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "job1",
+       "svc": "batch",
+       "label": "ジョブ A"
+      },
+      {
+       "id": "job2",
+       "svc": "batch",
+       "label": "ジョブ B"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job1",
+       "to": "kms",
+       "label": "グラント A",
+       "style": "solid"
+      },
+      {
+       "from": "job2",
+       "to": "kms",
+       "label": "グラント B",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "ジョブごとに付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "キーの有効化と無効化",
+     "cells": [
+      "キー全体",
+      "ポリシー不変",
+      "全員が止まる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "job1",
+       "svc": "batch",
+       "label": "ジョブ A"
+      },
+      {
+       "id": "job2",
+       "svc": "batch",
+       "label": "ジョブ B"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job1",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "job2",
+       "to": "kms",
+       "label": "無効で失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "全員に影響する"
+      }
+     ],
+     "cross": [
+      "job2>kms"
+     ]
+    }
+   ],
+   "review": [
+    "キーポリシーとは別に、特定のプリンシパルへ操作を許可する KMS の仕組みは何ですか?",
+    "キー全体に効く操作で、ロールごとの権限を管理できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ジョブのたびに PutKeyPolicy でキーポリシーを差し替え、終了後に元のキーポリシーを適用し直す構成です。",
+     "PutKeyPolicy は、キーの管理者や恒常的な利用者を見直すなど、キーポリシーそのものを改める場合に使います。",
+     "キーポリシー全体を書き換える操作であり「キーポリシーを書き換えずに」に反し、戻すときの記述の誤りでほかのロールの権限が消える危険も残ります。",
+     "正解は CreateGrant でキーポリシーとは別に権限を足すため、キーポリシーに触れずにジョブごとの許可と取り消しができます。"
+    ],
+    "1": [
+     "ジョブごとにエイリアスを作り、終了時にエイリアスを削除することで権限を取り消したことにする構成です。",
+     "エイリアスは、コードでキー ID を直接書かずに、わかりやすい名前でキーを参照したい場合に使います。",
+     "エイリアスの作成や削除はロールの権限に影響しないため「Decrypt を一時的に許可し、ジョブの終了後には取り消す」を実現できません。",
+     "正解はグラントでジョブのロールに Decrypt を許可するため、グラントを取り消せば確実に権限がなくなります。"
+    ],
+    "3": [
+     "ジョブの間だけ EnableKey でキーを有効にし、それ以外は DisableKey で無効にしておく構成です。",
+     "キーの無効化は、キーの使用を全面的に止めて影響を確かめたい場合や、不正利用が疑われる場合に使います。",
+     "キー全体の状態を切り替えるため「ジョブごとに異なる IAM ロール」の単位で許可や取り消しができず、同時に動くほかのジョブも止まります。",
+     "正解はロールごとに別のグラントを作るため、あるジョブの権限だけを取り消してもほかのジョブには影響しません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S142": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "キーポリシーで IAM ポリシーによる許可を有効にする",
+  "q": "ある教育サービス企業の開発者は、AWS KMS のカスタマーマネージドキーを AWS CloudFormation で作成し、キーポリシーにはキー管理者のロールだけを許可するステートメントを書きました。その後、AWS Lambda 関数の実行ロールに、このキーの ARN を対象とする kms:Decrypt を許可する IAM ポリシーをアタッチしました。しかし、関数から Decrypt を呼び出すと AccessDeniedException になります。同じアカウントのほかのキーでは、同じ形の IAM ポリシーで復号できています。この問題を解決する方法を選択してください。",
+  "o": [
+   "キーポリシーに、自アカウントのルートプリンシパルに kms:* を許可するステートメントを追加し、IAM ポリシーによる許可を有効にします。",
+   "実行ロールの IAM ポリシーで、Resource をキーの ARN からエイリアスの ARN に書き換え、エイリアスを通じて Decrypt を許可します。",
+   "実行ロールに AWS 管理ポリシーの AdministratorAccess を追加でアタッチし、KMS を含むすべての操作を IAM ポリシーで許可します。",
+   "関数のリソースベースポリシーに kms.amazonaws.com を追加し、KMS のサービスに関数を呼び出す権限を与えて Decrypt を通します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) IAM ポリシーで許可した kms:Decrypt を有効にする、(2) ほかのキーとの違いから原因を特定する、の 2 つです。KMS では、キーポリシーがキーへのアクセスの起点で、キーポリシーが許可しない限り IAM ポリシーだけではキーを使えません。既定のキーポリシーには自アカウントのルートプリンシパルに kms:* を許可するステートメントがあり、これによってアカウント内の IAM ポリシーでの許可が有効になります。ほかのキーで復号できているのはこの既定のステートメントがあるためで、今回のキーは CloudFormation で独自に書いた際にこれが抜けています。ルートへの許可を加えるか、実行ロールを直接キーポリシーに書けば解決します。エイリアスの ARN を Resource にしても、キーポリシーの許可がない点は変わりません。AdministratorAccess も IAM ポリシーなので同じ理由で効きません。Lambda のリソースベースポリシーは関数を呼び出す側の許可で、KMS の呼び出しとは無関係です。仮にキーを別アカウントから使う場合は、キーポリシーで相手のアカウントを許可する必要もあります。",
+  "why": {
+   "1": {
+    "why": "エイリアスの ARN に変えてもキーポリシーの許可がないため、IAM ポリシーは有効になりません。",
+    "mark": [
+     "Resource をキーの ARN からエイリアスの ARN に書き換え"
+    ]
+   },
+   "2": {
+    "why": "AdministratorAccess も IAM ポリシーであり、キーポリシーが IAM での許可を有効にしていなければ効きません。",
+    "mark": [
+     "AdministratorAccess を追加でアタッチし"
+    ]
+   },
+   "3": {
+    "why": "関数のリソースベースポリシーは関数を呼び出す側の許可で、関数から KMS を呼ぶ権限には関係しません。",
+    "mark": [
+     "関数のリソースベースポリシーに kms.amazonaws.com を追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/control-access.html"
+  ],
+  "x": {
+   "axis": "IAM ポリシーの許可が KMS キーで有効になる条件は何か",
+   "reqs": [
+    "IAM 許可が効く",
+    "原因に対処"
+   ],
+   "choices": [
+    {
+     "label": "ルートへの許可を追加",
+     "cells": [
+      "有効になる",
+      "欠落を補う"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "kp",
+       "svc": "kms",
+       "label": "キーポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "role",
+       "label": "Decrypt 許可",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "kp",
+       "label": "Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kp",
+       "tone": "ok",
+       "text": "IAM での許可が有効"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアス ARN に変更",
+     "cells": [
+      "効かない",
+      "原因は残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "kp",
+       "svc": "kms",
+       "label": "キーポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "role",
+       "label": "別名で許可",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "kp",
+       "label": "Decrypt",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kp",
+       "tone": "ng",
+       "text": "キーポリシーが拒む"
+      }
+     ],
+     "cross": [
+      "role>kp"
+     ]
+    },
+    {
+     "label": "AdministratorAccess",
+     "cells": [
+      "効かない",
+      "原因は残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "kp",
+       "svc": "kms",
+       "label": "キーポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "role",
+       "label": "全操作を許可",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "kp",
+       "label": "Decrypt",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kp",
+       "tone": "ng",
+       "text": "IAM だけでは不足"
+      }
+     ],
+     "cross": [
+      "role>kp"
+     ]
+    },
+    {
+     "label": "関数のリソースポリシー",
+     "cells": [
+      "無関係",
+      "原因は残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "kp",
+       "svc": "kms",
+       "label": "キーポリシー"
+      },
+      {
+       "id": "kmsp",
+       "svc": "kms",
+       "label": "KMS サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kmsp",
+       "to": "fn",
+       "label": "関数を呼出",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "kp",
+       "label": "Decrypt",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "呼ばれる側の許可"
+      }
+     ],
+     "cross": [
+      "role>kp"
+     ]
+    }
+   ],
+   "review": [
+    "ほかのキーで同じ IAM ポリシーが効く理由は、キーポリシーのどこにありますか?",
+    "キーポリシーが許可していないとき、IAM ポリシーを強めると状況は変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "実行ロールの IAM ポリシーの Resource にエイリアスの ARN を書き、エイリアスを対象に Decrypt を許可する構成です。",
+     "エイリアスに関する IAM ポリシーは、CreateAlias などエイリアス自体を管理する操作を許可したい場合に使います。",
+     "Decrypt の許可はキーに対して評価され、キーポリシーが IAM での許可を有効にしていないため「AccessDeniedException になります」は解消しません。",
+     "正解はキーポリシーにルートへの許可を加えるため、実行ロールの IAM ポリシーがそのまま有効になります。"
+    ],
+    "2": [
+     "実行ロールに AdministratorAccess を足し、KMS を含むすべての操作を IAM ポリシーで許可する構成です。",
+     "AdministratorAccess は、アカウントの全権を持つ管理者のロールに限って付ける管理ポリシーです。",
+     "IAM ポリシーをいくら強くしてもキーポリシーが IAM での許可を有効にしていなければ効かず、過剰な権限を与えるだけで「AccessDeniedException」は残ります。",
+     "正解はキーポリシー側の欠落を補うため、最小の権限のままで実行ロールの Decrypt が通るようになります。"
+    ],
+    "3": [
+     "関数のリソースベースポリシーで KMS のサービスに関数の呼び出しを許可する構成です。",
+     "関数のリソースベースポリシーは、S3 や API Gateway などから関数を呼び出させたい場合に使います。",
+     "今回は関数が KMS を呼び出す向きであり、関数を呼ばれる側の許可を足しても「関数から Decrypt を呼び出すと」拒否される原因には触れません。",
+     "正解はキーポリシーで IAM ポリシーによる許可を有効にするため、関数から KMS への Decrypt が許可されます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S143": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "S3 バケットキーで SSE-KMS の KMS 呼び出しを減らす",
+  "q": "ある広告配信企業は、クリックログを 1 件ずつ小さなオブジェクトとして Amazon S3 バケットに保存しており、既定の暗号化に AWS KMS カスタマーマネージドキーによる SSE-KMS を設定しています。1 日の PUT は数千万回に上り、KMS のリクエスト料金がストレージ料金を上回るようになりました。セキュリティ方針により、カスタマーマネージドキーによる暗号化は続ける必要があります。アプリケーションのコードは変更しません。KMS のリクエスト料金を減らす方法として最も適切なものを選択してください。",
+  "o": [
+   "バケットの既定の暗号化を SSE-S3 に変更し、オブジェクトごとの KMS の呼び出しをなくしてリクエスト料金を減らします。",
+   "バケットの既定の暗号化を AWS マネージドキー aws/s3 による SSE-KMS に変更し、キーの料金とリクエスト料金を減らします。",
+   "Service Quotas で KMS の暗号化操作のリクエストクォータの引き上げを申請し、スロットリングによる再試行の呼び出しを減らします。",
+   "バケットの既定の暗号化で S3 バケットキーを有効にし、バケット単位のキーを使って KMS への呼び出しの回数を減らします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) KMS のリクエスト料金を減らす、(2) カスタマーマネージドキーによる暗号化を続ける、(3) コードは変更しない、の 3 つです。S3 バケットキーを有効にすると、S3 は KMS からバケット単位のキーを受け取り、一定期間そのキーを使ってオブジェクトごとのデータキーを S3 の中で作ります。オブジェクトごとに KMS を呼び出さなくなるため、KMS のリクエストを大きく減らせます。設定は既定の暗号化の BucketKeyEnabled を有効にするだけで、カスタマーマネージドキーもそのまま使え、アプリケーションの変更も不要です。SSE-S3 は KMS を使わなくなる点で (2) に反します。aws/s3 はカスタマーマネージドキーではなく、オブジェクトごとに KMS を呼ぶ点も変わりません。クォータの引き上げはスロットリングを避けるもので、呼び出しの回数そのものは減りません。仮に既存のオブジェクトにもバケットキーを使わせたい場合は、オブジェクトをコピーし直す必要があります。",
+  "why": {
+   "0": {
+    "why": "SSE-S3 に変えると KMS のカスタマーマネージドキーによる暗号化をやめることになり、方針に反します。",
+    "mark": [
+     "既定の暗号化を SSE-S3 に変更し"
+    ]
+   },
+   "1": {
+    "why": "aws/s3 はカスタマーマネージドキーではなく、オブジェクトごとの KMS の呼び出しも減りません。",
+    "mark": [
+     "AWS マネージドキー aws/s3 による SSE-KMS に変更し"
+    ]
+   },
+   "2": {
+    "why": "クォータの引き上げはスロットリングを避けるもので、リクエストの回数と料金は減りません。",
+    "mark": [
+     "リクエストクォータの引き上げを申請し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html"
+  ],
+  "x": {
+   "axis": "SSE-KMS のまま KMS への呼び出し回数を減らせるか",
+   "reqs": [
+    "料金を削減",
+    "CMK を継続",
+    "コード不変"
+   ],
+   "choices": [
+    {
+     "label": "SSE-S3 に変更",
+     "cells": [
+      "削減できる",
+      "やめてしまう",
+      "コード不変"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "s3k",
+       "svc": "s3",
+       "label": "S3 管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "s3k",
+       "label": "S3 で暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3k",
+       "tone": "ng",
+       "text": "CMK を使わない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws/s3 に変更",
+     "cells": [
+      "減らない",
+      "CMK ではない",
+      "コード不変"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "awsk",
+       "svc": "kms",
+       "label": "aws/s3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "awsk",
+       "label": "毎回呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "awsk",
+       "tone": "ng",
+       "text": "毎回 KMS を呼ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クォータ引き上げ",
+     "cells": [
+      "減らない",
+      "CMK を継続",
+      "コード不変"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "毎回呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "回数は同じまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 バケットキー",
+     "cells": [
+      "大きく削減",
+      "CMK を継続",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "bk",
+       "svc": "s3",
+       "label": "バケットキー"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "PUT",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "bk",
+       "label": "キーを生成",
+       "style": "solid"
+      },
+      {
+       "from": "bk",
+       "to": "kms",
+       "label": "まれに呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bk",
+       "tone": "ok",
+       "text": "呼び出しを集約"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "オブジェクトごとに KMS を呼ばずに済ませる S3 の仕組みは何ですか?",
+    "クォータを引き上げると、リクエストの回数は変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットの既定の暗号化を SSE-S3 に変え、S3 が管理するキーで暗号化して KMS を使わないようにする構成です。",
+     "SSE-S3 は、キーの管理や利用者の制御を S3 に任せてよく、KMS の料金をかけたくない場合に使います。",
+     "KMS のカスタマーマネージドキーを使わなくなるため「カスタマーマネージドキーによる暗号化は続ける必要があります」に反します。",
+     "正解はカスタマーマネージドキーのままバケットキーを使うため、方針を守りながら KMS への呼び出しを減らせます。"
+    ],
+    "1": [
+     "既定の暗号化の KMS キーを AWS マネージドキー aws/s3 に替え、キーの管理の料金を減らす構成です。",
+     "aws/s3 は、キーポリシーを自社で管理する必要がなく、手軽に SSE-KMS を使いたい場合に使います。",
+     "aws/s3 はカスタマーマネージドキーではないため方針に反し、オブジェクトごとに KMS を呼ぶことも変わらないので「リクエスト料金」は減りません。",
+     "正解はキーを替えずにバケットキーで呼び出しを集約するため、方針とリクエスト料金の削減の両方を満たします。"
+    ],
+    "2": [
+     "KMS の暗号化操作のリクエストクォータの引き上げを申請し、スロットリングを避ける構成です。",
+     "クォータの引き上げは、正当な呼び出しが多くてスロットリングが業務に影響している場合に使います。",
+     "上限を上げてもオブジェクトごとの呼び出しの回数は変わらず、料金はリクエスト数に応じてかかるため「KMS のリクエスト料金を減らす」ことになりません。",
+     "正解はバケットキーで KMS への呼び出しそのものを減らすため、料金とスロットリングの両方が下がります。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S144": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "S3 の暗号化方式の選択：カスタマーマネージドキーの SSE-KMS",
+  "q": "ある医療系 SaaS 企業は、診療画像を Amazon S3 に保存しています。新しい方針で、S3 の管理権限を持つ運用担当者であっても、暗号化キーの使用を個別に許可されていなければオブジェクトを読めないようにする必要があります。あわせて、キーの使用履歴を AWS CloudTrail で確認し、キーを使えるプリンシパルを自社で定義したいと考えています。キーの生成と保管は AWS に任せ、アプリケーションでキーを扱うことは避けます。この要件を満たす暗号化の方式を選択してください。",
+  "o": [
+   "既定の暗号化に SSE-S3 を設定し、S3 が管理するキーで暗号化して、読み取りの可否はバケットポリシーだけで制御します。",
+   "既定の暗号化にカスタマーマネージドキーによる SSE-KMS を設定し、キーポリシーで復号を許可するプリンシパルを定義します。",
+   "既定の暗号化に AWS マネージドキー aws/s3 による SSE-KMS を設定し、そのキーポリシーに復号を許可するプリンシパルを追加します。",
+   "アップロード時に SSE-C を指定し、アプリケーションが用意した暗号化キーをリクエストごとに渡してオブジェクトを暗号化します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) S3 の権限だけでは読めず、キーの使用の許可も必要にする、(2) キーの使用履歴を CloudTrail で確認する、(3) キーを使えるプリンシパルを自社で定義する、(4) キーの生成と保管は AWS に任せる、の 4 つです。カスタマーマネージドキーによる SSE-KMS では、オブジェクトを読むのに s3:GetObject に加えて KMS キーの kms:Decrypt が必要になり、S3 の権限とキーの権限を分けて管理できます。キーポリシーは自社で編集でき、キーの使用は CloudTrail に記録されます。SSE-S3 ではキーの使用を個別に制御できず、S3 の権限だけで読めてしまいます。aws/s3 のキーポリシーは AWS が管理しており、利用者が編集することはできません。SSE-C はキーを自社で用意してリクエストごとに渡す方式で、(4) に反し、アプリケーションがキーを扱うことになります。仮にキーを AWS の外で管理することが要件なら、SSE-C やクライアント側暗号化が候補になります。",
+  "why": {
+   "0": {
+    "why": "SSE-S3 ではキーの使用を個別に許可できず、S3 の権限だけでオブジェクトを読めてしまいます。",
+    "mark": [
+     "SSE-S3 を設定し"
+    ]
+   },
+   "2": {
+    "why": "aws/s3 は AWS マネージドキーで、キーポリシーを利用者が編集することはできません。",
+    "mark": [
+     "そのキーポリシーに復号を許可するプリンシパルを追加します"
+    ]
+   },
+   "3": {
+    "why": "SSE-C はキーを自社で用意してリクエストごとに渡す方式で、キーを AWS に任せる要件に反します。",
+    "mark": [
+     "アプリケーションが用意した暗号化キーをリクエストごとに渡して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html"
+  ],
+  "x": {
+   "axis": "S3 の権限とキーの権限を分けて管理できる方式はどれか",
+   "reqs": [
+    "権限の分離",
+    "利用者の定義",
+    "キーは AWS"
+   ],
+   "choices": [
+    {
+     "label": "SSE-S3",
+     "cells": [
+      "S3 権限で読める",
+      "定義できない",
+      "AWS が管理"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "S3 運用担当"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "s3k",
+       "svc": "s3",
+       "label": "S3 管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "s3k",
+       "label": "自動で復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "S3 権限だけで読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CMK の SSE-KMS",
+     "cells": [
+      "Decrypt も必要",
+      "キーポリシー",
+      "AWS が管理"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "S3 運用担当"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ct",
+       "label": "使用履歴",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "許可した者だけ復号"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws/s3 の SSE-KMS",
+     "cells": [
+      "分離できる",
+      "編集できない",
+      "AWS が管理"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "S3 運用担当"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "awsk",
+       "svc": "kms",
+       "label": "aws/s3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "awsk",
+       "label": "Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "awsk",
+       "tone": "ng",
+       "text": "キーポリシー編集不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSE-C",
+     "cells": [
+      "キーで制御",
+      "履歴が残らない",
+      "自社で保管"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "S3 運用担当"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "キーを渡す",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "s3",
+       "label": "キーなしで不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "アプリがキーを扱う"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 の権限とは別に、キーの使用の許可が必要になる方式はどれですか?",
+    "AWS マネージドキーのキーポリシーは、誰が編集できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "既定の暗号化に SSE-S3 を設定し、S3 が管理するキーで暗号化して、アクセスはバケットポリシーで制御する構成です。",
+     "SSE-S3 は、キーの管理を意識せずに保管時の暗号化を有効にしたい場合に使います。",
+     "キーの使用を個別に許可する仕組みがなく、S3 の権限を持つ運用担当者は読めるため「キーの使用を個別に許可されていなければ」読めない状態を作れません。",
+     "正解は SSE-KMS で kms:Decrypt の許可を別に要求するため、S3 の権限だけではオブジェクトを読めなくなります。"
+    ],
+    "2": [
+     "既定の暗号化に aws/s3 を指定し、そのキーポリシーに読み取りを許可するプリンシパルを書き足す構成です。",
+     "aws/s3 は、キーポリシーの管理をせずに SSE-KMS の暗号化と使用履歴を得たい場合に使います。",
+     "AWS マネージドキーのキーポリシーは利用者が編集できないため「キーを使えるプリンシパルを自社で定義したい」を満たせません。",
+     "正解はカスタマーマネージドキーを使うため、キーポリシーを自社で編集して復号できるプリンシパルを定義できます。"
+    ],
+    "3": [
+     "アップロードのたびに SSE-C を指定し、アプリケーションが用意したキーをリクエストに付けて暗号化させる構成です。",
+     "SSE-C は、キーを AWS に預けずに自社で保管し、S3 には暗号化の処理だけを任せたい場合に使います。",
+     "キーを自社で用意して保管し、リクエストごとに渡すため「キーの生成と保管は AWS に任せ、アプリケーションでキーを扱うことは避けます」に反します。",
+     "正解は KMS がキーを生成して保管するため、アプリケーションがキーに触れずに権限の分離と使用履歴を得られます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S145": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "バケットポリシーで SSE-KMS に使うキーを限定する",
+  "q": "ある会計ソフト企業の Amazon S3 バケットには、複数のチームのアプリケーションがアップロード時に SSE-KMS と AWS KMS キーを指定して請求書データを書き込んでいます。監査の結果、一部のアプリケーションが別のチーム用の KMS キーを指定して書き込んでいたことがわかりました。今後は、指定されたカスタマーマネージドキー 1 つ以外を指定した PutObject をすべて拒否する必要があります。キーの指定がない PutObject も拒否してかまいません。この要件を満たすバケットポリシーの設定を選択してください。",
+  "o": [
+   "s3:x-amz-server-side-encryption-aws-kms-key-id が指定のキーの ARN と StringNotEquals の場合に、PutObject を Deny します。",
+   "s3:x-amz-server-side-encryption が aws:kms と StringNotEquals の場合に、PutObject を Deny するステートメントだけを追加します。",
+   "kms:ViaService が s3.ap-northeast-1.amazonaws.com と StringNotEquals の場合に、PutObject を Deny するステートメントを追加します。",
+   "aws:SecureTransport が false の場合に PutObject を Deny し、HTTPS で送られたリクエストだけをバケットで受け付けるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 指定のカスタマーマネージドキー以外を指定した PutObject を拒否する、(2) キーの指定がない PutObject は拒否してよい、の 2 つです。S3 の条件キー s3:x-amz-server-side-encryption-aws-kms-key-id は、リクエストの x-amz-server-side-encryption-aws-kms-key-id ヘッダーで指定された KMS キーの ARN を表します。この値が指定のキーの ARN と StringNotEquals なら PutObject を Deny すると、別のキーを指定した書き込みが拒否されます。ヘッダーがない場合も条件が成り立つため拒否されますが、(2) で許容されています。s3:x-amz-server-side-encryption は SSE-KMS が使われたかどうかだけを見るため、どのキーかは区別できません。kms:ViaService は KMS のキーポリシーで使う条件キーで、S3 のバケットポリシーで書き込みのキーを判定するものではありません。aws:SecureTransport は通信の暗号化を強制するもので、キーの選択には関係しません。仮にキーの指定がないアップロードを許したい場合は、既定の暗号化に同じキーを設定し、条件を工夫する必要があります。",
+  "why": {
+   "1": {
+    "why": "s3:x-amz-server-side-encryption は SSE-KMS かどうかだけを見るため、別のキーの指定を拒否できません。",
+    "mark": [
+     "s3:x-amz-server-side-encryption が aws:kms と StringNotEquals の場合"
+    ]
+   },
+   "2": {
+    "why": "kms:ViaService は KMS のキーポリシーで呼び出し経路を判定する条件キーで、書き込み時のキーは判定しません。",
+    "mark": [
+     "kms:ViaService が s3.ap-northeast-1.amazonaws.com と StringNotEquals の場合"
+    ]
+   },
+   "3": {
+    "why": "aws:SecureTransport は通信経路の暗号化を強制する条件で、どのキーを使うかは制御しません。",
+    "mark": [
+     "aws:SecureTransport が false の場合に PutObject を Deny し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html",
+   "https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html"
+  ],
+  "x": {
+   "axis": "PutObject で指定されたキーそのものを判定する条件はどれか",
+   "reqs": [
+    "キーを限定",
+    "S3 側で判定"
+   ],
+   "choices": [
+    {
+     "label": "kms-key-id の条件",
+     "cells": [
+      "指定キーだけ",
+      "バケットで判定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "a1",
+       "svc": "ecs",
+       "label": "チーム A"
+      },
+      {
+       "id": "a2",
+       "svc": "ecs",
+       "label": "チーム B"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "請求書バケット"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "指定のキー"
+      },
+      {
+       "id": "k2",
+       "svc": "kms",
+       "label": "別チームのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a1",
+       "to": "s3",
+       "label": "指定のキー",
+       "style": "solid"
+      },
+      {
+       "from": "a2",
+       "to": "s3",
+       "label": "別のキー",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "k1",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "別キーの PUT を拒否"
+      }
+     ],
+     "cross": [
+      "a2>s3"
+     ]
+    },
+    {
+     "label": "encryption の条件",
+     "cells": [
+      "区別できない",
+      "バケットで判定"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "a1",
+       "svc": "ecs",
+       "label": "チーム A"
+      },
+      {
+       "id": "a2",
+       "svc": "ecs",
+       "label": "チーム B"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "請求書バケット"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "指定のキー"
+      },
+      {
+       "id": "k2",
+       "svc": "kms",
+       "label": "別チームのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a1",
+       "to": "s3",
+       "label": "指定のキー",
+       "style": "solid"
+      },
+      {
+       "from": "a2",
+       "to": "s3",
+       "label": "別のキー",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "k2",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "k2",
+       "tone": "ng",
+       "text": "別のキーも通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "kms:ViaService",
+     "cells": [
+      "判定しない",
+      "KMS 側の条件"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a1",
+       "svc": "ecs",
+       "label": "チーム A"
+      },
+      {
+       "id": "a2",
+       "svc": "ecs",
+       "label": "チーム B"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "請求書バケット"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "指定のキー"
+      },
+      {
+       "id": "k2",
+       "svc": "kms",
+       "label": "別チームのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a2",
+       "to": "s3",
+       "label": "別のキー",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "k2",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "S3 では評価されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws:SecureTransport",
+     "cells": [
+      "区別できない",
+      "通信だけ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "a1",
+       "svc": "ecs",
+       "label": "チーム A"
+      },
+      {
+       "id": "a2",
+       "svc": "ecs",
+       "label": "チーム B"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "請求書バケット"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "指定のキー"
+      },
+      {
+       "id": "k2",
+       "svc": "kms",
+       "label": "別チームのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a1",
+       "to": "s3",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "a2",
+       "to": "s3",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "k2",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "k2",
+       "tone": "ng",
+       "text": "キーは制御しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SSE-KMS が使われたかどうかと、どのキーが使われたかを見分ける条件キーは同じですか?",
+    "kms: で始まる条件キーは、どのポリシーで評価されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "s3:x-amz-server-side-encryption が aws:kms でない PutObject を拒否し、SSE-KMS の使用を強制する構成です。",
+     "この条件は、暗号化の方式として SSE-KMS を必ず使わせたい場合に使います。",
+     "SSE-KMS であればどの KMS キーでも通るため「指定されたカスタマーマネージドキー 1 つ以外を指定した PutObject をすべて拒否」を満たしません。",
+     "正解は s3:x-amz-server-side-encryption-aws-kms-key-id でキーの ARN そのものを比べるため、別のキーの指定を拒否できます。"
+    ],
+    "2": [
+     "kms:ViaService が S3 でない場合に PutObject を拒否するステートメントをバケットポリシーに書く構成です。",
+     "kms:ViaService は、KMS のキーポリシーで、キーの使用を S3 など特定のサービスからの呼び出しに限定したい場合に使います。",
+     "S3 のバケットポリシーで PutObject に指定されたキーを判定する条件ではないため「別のチーム用の KMS キーを指定して書き込んで」いる状態を止められません。",
+     "正解は S3 の条件キーで指定されたキーの ARN を判定するため、バケットポリシーだけで書き込みのキーを限定できます。"
+    ],
+    "3": [
+     "aws:SecureTransport が false のリクエストを拒否し、HTTPS の通信だけを受け付ける構成です。",
+     "aws:SecureTransport は、通信中のデータを TLS で保護することをバケットで強制したい場合に使います。",
+     "通信経路が暗号化されるだけで、PutObject に指定された KMS キーは判定しないため「別のチーム用の KMS キー」での書き込みは続きます。",
+     "正解は指定されたキーの ARN と比べて拒否するため、書き込みに使われるキーを 1 つに限定できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S146": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "クライアント側暗号化：Amazon S3 Encryption Client と KMS",
+  "q": "ある法律事務所向けの文書管理サービスは、顧客の契約書を Amazon S3 に保存しています。顧客との契約で、文書はアプリケーションのサーバー内で暗号化してから送信し、S3 には平文が一度も届かないようにする必要があります。暗号化キーは AWS KMS のカスタマーマネージドキーで保護し、暗号処理を自作せずに AWS が提供するライブラリを使いたいと考えています。アップロードのコードは変更できます。この要件を満たす方法を選択してください。",
+  "o": [
+   "バケットの既定の暗号化にカスタマーマネージドキーによる SSE-KMS を設定し、アップロードされた文書を S3 側で暗号化します。",
+   "バケットポリシーで aws:SecureTransport が false のリクエストを拒否し、TLS で暗号化された経路だけで文書をアップロードします。",
+   "Amazon S3 Encryption Client に KMS キーを指定し、アプリケーションの中で文書を暗号化してから S3 へアップロードします。",
+   "アップロード時に SSE-C を指定し、KMS の GenerateDataKey で得た平文のデータキーをリクエストに付けて S3 側で暗号化させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) サーバー内で暗号化してから送信し、S3 に平文を届けない、(2) キーは KMS のカスタマーマネージドキーで保護する、(3) 暗号処理は AWS のライブラリに任せる、の 3 つです。Amazon S3 Encryption Client はクライアント側暗号化のためのライブラリで、KMS キーを指定するとオブジェクトごとのデータキーを KMS で作り、アプリケーションの中で文書を暗号化してから S3 に送ります。暗号化済みのデータキーはオブジェクトのメタデータなどに保存され、読み取り時にはライブラリが復号まで行います。SSE-KMS は S3 が受け取ってから暗号化するため、S3 には平文が届きます。TLS の強制は通信経路を守るだけで、S3 側では平文として扱われます。SSE-C もキーを渡すだけで暗号化は S3 側で行われ、平文の文書が S3 に届きます。仮に S3 以外の保存先にも同じ方式を使いたい場合は、AWS Encryption SDK で暗号化してから保存する方法が適しています。",
+  "why": {
+   "0": {
+    "why": "SSE-KMS は S3 が受け取ってから暗号化する方式で、平文の文書が S3 に届きます。",
+    "mark": [
+     "アップロードされた文書を S3 側で暗号化します"
+    ]
+   },
+   "1": {
+    "why": "TLS の強制は通信経路を守るだけで、S3 は平文の文書を受け取ります。",
+    "mark": [
+     "TLS で暗号化された経路だけで文書をアップロードします"
+    ]
+   },
+   "3": {
+    "why": "SSE-C でも暗号化は S3 側で行われ、平文の文書が S3 に届くうえ平文のデータキーも送ります。",
+    "mark": [
+     "S3 側で暗号化させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/amazon-s3-encryption-client/latest/developerguide/what-is-s3-encryption-client.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingClientSideEncryption.html"
+  ],
+  "x": {
+   "axis": "S3 に届く前に暗号化を終える方式はどれか",
+   "reqs": [
+    "送信前に暗号化",
+    "KMS で保護",
+    "既製ライブラリ"
+   ],
+   "choices": [
+    {
+     "label": "SSE-KMS",
+     "cells": [
+      "S3 側で暗号化",
+      "CMK で保護",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "文書アプリ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "文書バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "平文を送信",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "データキー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "平文が S3 に届く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TLS の強制",
+     "cells": [
+      "通信だけ保護",
+      "キーと無関係",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "文書アプリ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "文書バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "TLS で平文",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "S3 では平文"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 暗号化クライアント",
+     "cells": [
+      "送信前に暗号化",
+      "CMK で保護",
+      "AWS 提供"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "文書アプリ"
+      },
+      {
+       "id": "lib",
+       "svc": "encryptionsdk",
+       "label": "S3 暗号化クライアント"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "文書バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "lib",
+       "label": "文書",
+       "style": "solid"
+      },
+      {
+       "from": "lib",
+       "to": "kms",
+       "label": "データキー",
+       "style": "solid"
+      },
+      {
+       "from": "lib",
+       "to": "s3",
+       "label": "暗号文",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lib",
+       "tone": "ok",
+       "text": "アプリ内で暗号化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSE-C",
+     "cells": [
+      "S3 側で暗号化",
+      "平文キーを送る",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "文書アプリ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "文書バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "app",
+       "label": "平文キー",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "文書とキー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "平文が S3 に届く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "暗号化が行われる場所は、アプリケーションのサーバーと S3 のどちらですか?",
+    "通信経路の暗号化と保存データの暗号化は、同じ意味ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットの既定の暗号化に SSE-KMS を設定し、S3 が受け取ったオブジェクトをカスタマーマネージドキーで暗号化する構成です。",
+     "SSE-KMS は、アプリケーションを変えずに保管時の暗号化とキーの使用の制御を行いたい場合に使います。",
+     "暗号化は S3 が受け取ったあとに行われるため「S3 には平文が一度も届かないようにする」を満たしません。",
+     "正解は S3 Encryption Client でアプリケーションの中で暗号化してから送るため、S3 には暗号文しか届きません。"
+    ],
+    "1": [
+     "バケットポリシーで HTTPS 以外のリクエストを拒否し、TLS の経路だけでアップロードさせる構成です。",
+     "TLS の強制は、通信中のデータを盗聴や改ざんから守りたい場合に使います。",
+     "TLS は通信経路を暗号化するだけで、S3 は復号された平文の文書を受け取るため「S3 には平文が一度も届かない」を満たしません。",
+     "正解はアプリケーションの中で文書そのものを暗号化するため、通信の暗号化に関係なく S3 には暗号文だけが保存されます。"
+    ],
+    "3": [
+     "KMS の GenerateDataKey で得た平文のデータキーを SSE-C のキーとしてリクエストに付け、S3 に暗号化させる構成です。",
+     "SSE-C は、キーを AWS に保管させず、自社で管理するキーで S3 に暗号化を任せたい場合に使います。",
+     "暗号化は S3 側で行われるため平文の文書が S3 に届き、平文のデータキーまで送ることになるので「サーバー内で暗号化してから送信」を満たしません。",
+     "正解はライブラリがサーバー内で暗号化を終えるため、文書も平文のデータキーも S3 に送られません。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S147": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "ReEncrypt で暗号化済みデータキーを新しいキーへ移す",
+  "q": "ある決済代行企業は、会員データの暗号化に使ったデータキーを旧 AWS KMS キーで暗号化し、Amazon DynamoDB に約 50 万件保存しています。キーの統合のため、これらの暗号化済みデータキーを新しいカスタマーマネージドキーの下に移し替えることになりました。移し替えを実行する AWS Lambda 関数のメモリにも、平文のデータキーを出してはいけません。データ本体は暗号化し直さない方針です。この要件を満たす方法を選択してください。",
+  "o": [
+   "旧キーで Decrypt して平文のデータキーを得てから、すぐに新しいキーで Encrypt し直し、その暗号文で DynamoDB の項目を更新します。",
+   "新しいキーで GenerateDataKey を呼び出して新しいデータキーを作り、その暗号化済みデータキーで DynamoDB の項目を上書きします。",
+   "旧キーのエイリアスを UpdateAlias で新しいキーに向け直し、DynamoDB の暗号化済みデータキーはそのまま新しいキーで復号させます。",
+   "暗号化済みデータキーを ReEncrypt に渡して DestinationKeyId に新しいキーを指定し、返された暗号文で DynamoDB の項目を更新します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 暗号化済みデータキーを新しいキーの下に移す、(2) 関数のメモリに平文のデータキーを出さない、(3) データ本体は暗号化し直さない、の 3 つです。ReEncrypt は、暗号文を KMS の中で復号し、DestinationKeyId に指定したキーで暗号化し直して返す API で、平文は KMS の外に出ません。暗号化済みデータキーを ReEncrypt に通せば、中身の平文のデータキーは同じまま新しいキーの暗号文になるので、データ本体を暗号化し直す必要もありません。権限は旧キーの kms:ReEncryptFrom と新キーの kms:ReEncryptTo が必要です。Decrypt と Encrypt を続けて呼ぶ方法は、一瞬でも関数のメモリに平文のデータキーが載るため (2) に反します。新しいデータキーを作ると、既存のデータ本体を復号できなくなります。エイリアスを向け直しても、既存の暗号文は旧キーでしか復号できません。仮にデータ本体も新しいデータキーで守り直す方針なら、本体の再暗号化が必要になります。",
+  "why": {
+   "0": {
+    "why": "Decrypt の時点で平文のデータキーが関数のメモリに載るため、平文を出さない条件に反します。",
+    "mark": [
+     "平文のデータキーを得てから"
+    ]
+   },
+   "1": {
+    "why": "新しいデータキーを作ると、既存のデータ本体を暗号化したデータキーが失われ、復号できなくなります。",
+    "mark": [
+     "新しいデータキーを作り"
+    ]
+   },
+   "2": {
+    "why": "既存の暗号文は旧キーに結び付いており、エイリアスを向け直しても新しいキーでは復号できません。",
+    "mark": [
+     "そのまま新しいキーで復号させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_ReEncrypt.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/data-keys.html"
+  ],
+  "x": {
+   "axis": "平文を外に出さずに暗号文のキーを変える API はどれか",
+   "reqs": [
+    "新キーへ移す",
+    "平文を出さない",
+    "本体はそのまま"
+   ],
+   "choices": [
+    {
+     "label": "Decrypt と Encrypt",
+     "cells": [
+      "移せる",
+      "メモリに平文",
+      "そのまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "移行関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "データキー表"
+      },
+      {
+       "id": "old",
+       "svc": "kms",
+       "label": "旧キー"
+      },
+      {
+       "id": "new",
+       "svc": "kms",
+       "label": "新キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "old",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "old",
+       "to": "fn",
+       "label": "平文キー",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "new",
+       "label": "Encrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "平文がメモリに載る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "新しいデータキー",
+     "cells": [
+      "キーが変わる",
+      "平文は出ない",
+      "本体が読めない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "移行関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "データキー表"
+      },
+      {
+       "id": "new",
+       "svc": "kms",
+       "label": "新キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "new",
+       "label": "新規作成",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "上書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddb",
+       "tone": "ng",
+       "text": "元のキーが失われる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアスの付け替え",
+     "cells": [
+      "移せない",
+      "平文は出ない",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "移行関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "データキー表"
+      },
+      {
+       "id": "old",
+       "svc": "kms",
+       "label": "旧キー"
+      },
+      {
+       "id": "new",
+       "svc": "kms",
+       "label": "新キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "new",
+       "label": "復号",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "旧キーの暗号文"
+      }
+     ],
+     "cross": [
+      "ddb>new"
+     ]
+    },
+    {
+     "label": "ReEncrypt",
+     "cells": [
+      "新キーの暗号文",
+      "KMS の中だけ",
+      "そのまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "移行関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "データキー表"
+      },
+      {
+       "id": "old",
+       "svc": "kms",
+       "label": "旧キー"
+      },
+      {
+       "id": "new",
+       "svc": "kms",
+       "label": "新キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "old",
+       "label": "ReEncrypt",
+       "style": "solid"
+      },
+      {
+       "from": "old",
+       "to": "new",
+       "label": "KMS 内で移す",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "old",
+       "tone": "ok",
+       "text": "平文は外に出ない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "KMS の中で復号と暗号化をまとめて行う API は何ですか?",
+    "データキーの中身が変わらないなら、データ本体を暗号化し直す必要はありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "旧キーで Decrypt して平文のデータキーを取り出し、新しいキーで Encrypt し直して項目を更新する構成です。",
+     "Decrypt と Encrypt の組み合わせは、アプリケーションで平文を扱ってよい処理で値を移し替える場合に使います。",
+     "Decrypt の応答で平文のデータキーが関数に返るため「Lambda 関数のメモリにも、平文のデータキーを出してはいけません」に反します。",
+     "正解は ReEncrypt で復号と暗号化を KMS の中で済ませるため、関数は暗号文しか受け取りません。"
+    ],
+    "1": [
+     "新しいキーで新しいデータキーを作り、その暗号化済みデータキーで既存の項目を上書きする構成です。",
+     "新しいデータキーの作成は、これから暗号化するデータのためにキーを用意する場合に使います。",
+     "既存のデータ本体は元のデータキーで暗号化されており、上書きすると元のデータキーが失われ、「データ本体は暗号化し直さない」のままでは復号できなくなります。",
+     "正解は元のデータキーの中身を保ったまま新しいキーの暗号文に変えるため、データ本体をそのまま復号できます。"
+    ],
+    "2": [
+     "旧キーのエイリアスを新しいキーに付け替え、既存の暗号文を新しいキーで復号させる構成です。",
+     "エイリアスの付け替えは、これから暗号化に使うキーをコードの変更なしに切り替えたい場合に使います。",
+     "既存の暗号文は旧キーで暗号化されたもので、エイリアスを替えても新しいキーでは復号できないため「新しいカスタマーマネージドキーの下に移し替える」ことになりません。",
+     "正解は ReEncrypt で暗号文そのものを新しいキーのものに作り直すため、移し替えが実際に完了します。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S148": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "kms:ViaService で KMS キーの使用を S3 経由に限定する",
+  "q": "ある旅行予約サービスは、予約データを Amazon S3 に SSE-KMS で保存しており、アプリケーションの IAM ロールにはカスタマーマネージドキーの kms:Decrypt が許可されています。セキュリティ監査で、このロールの認証情報を使えば、S3 を経由せずに AWS KMS の API を直接呼び出せることが指摘されました。このロールによるキーの使用を、S3 が代わりに行うリクエストだけに限定する必要があります。S3 の暗号化の設定は変えません。キーポリシーに追加する条件として適切なものを選択してください。",
+  "o": [
+   "kms:CallerAccount に自アカウントの ID を指定し、同じアカウントのプリンシパルからの呼び出しの場合だけ Decrypt を許可します。",
+   "kms:ViaService に s3.ap-northeast-1.amazonaws.com を指定し、S3 が代わりに KMS を呼び出す場合だけ Decrypt を許可します。",
+   "aws:SourceIp に S3 のパブリック IP アドレスの範囲を指定し、その範囲から届いた呼び出しの場合だけ Decrypt を許可します。",
+   "kms:GrantIsForAWSResource に true を指定し、AWS のサービスとの連携で作られたグラントの場合だけ Decrypt を許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ロールによるキーの使用を S3 が代わりに行うリクエストだけに限る、(2) S3 の暗号化の設定は変えない、の 2 つです。kms:ViaService は、KMS へのリクエストが指定した AWS のサービスを経由して届いたかを評価する条件キーです。s3.ap-northeast-1.amazonaws.com を指定すると、ロールが S3 で GetObject を実行し、S3 がそのロールに代わって KMS を呼ぶ場合だけ Decrypt が許可され、ロールが直接 KMS を呼ぶと拒否されます。キーポリシーに条件を足すだけなので S3 の設定も変わりません。kms:CallerAccount は呼び出し元のアカウントを見るだけで、同じロールの直接の呼び出しも通ります。S3 が代わりに呼ぶリクエストの送信元は利用者の IP ではないため、aws:SourceIp で S3 の範囲を指定する方法は経路の判定として成り立ちません。kms:GrantIsForAWSResource はグラントの作成などを AWS のサービスとの連携に限る条件で、Decrypt の経路は判定しません。仮に DynamoDB からの使用も許すなら、kms:ViaService に複数のサービス名を並べます。",
+  "why": {
+   "0": {
+    "why": "kms:CallerAccount は呼び出し元のアカウントだけを見るため、同じロールによる直接の呼び出しも許可されます。",
+    "mark": [
+     "kms:CallerAccount に自アカウントの ID を指定し"
+    ]
+   },
+   "2": {
+    "why": "S3 が代わりに行う呼び出しは送信元の IP で判定するものではなく、経路を限定する方法として成り立ちません。",
+    "mark": [
+     "aws:SourceIp に S3 のパブリック IP アドレスの範囲を指定し"
+    ]
+   },
+   "3": {
+    "why": "kms:GrantIsForAWSResource はグラントの操作に使う条件で、Decrypt の呼び出し経路は判定しません。",
+    "mark": [
+     "kms:GrantIsForAWSResource に true を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html"
+  ],
+  "x": {
+   "axis": "KMS への呼び出しがどのサービス経由かを判定する条件はどれか",
+   "reqs": [
+    "S3 経由に限定",
+    "設定は不変"
+   ],
+   "choices": [
+    {
+     "label": "kms:CallerAccount",
+     "cells": [
+      "直接も通る",
+      "設定は不変"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "予約バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "直接の呼び出し"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "kms",
+       "label": "直接 Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cli",
+       "tone": "ng",
+       "text": "直接の呼び出しも可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "kms:ViaService",
+     "cells": [
+      "S3 経由だけ",
+      "設定は不変"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "予約バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "直接の呼び出し"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "kms",
+       "label": "直接 Decrypt",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "S3 経由だけ許可"
+      }
+     ],
+     "cross": [
+      "cli>kms"
+     ]
+    },
+    {
+     "label": "aws:SourceIp",
+     "cells": [
+      "判定できない",
+      "設定は不変"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "予約バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "直接の呼び出し"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "dashed"
+      },
+      {
+       "from": "cli",
+       "to": "kms",
+       "label": "直接 Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "IP では経路を判定不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "GrantIsForAWSResource",
+     "cells": [
+      "対象外の操作",
+      "設定は不変"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "予約バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "直接の呼び出し"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "kms",
+       "label": "直接 Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "グラント用の条件"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 がロールに代わって KMS を呼ぶとき、そのリクエストを見分ける条件キーは何ですか?",
+    "呼び出し元のアカウントを限定すると、経路まで限定できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "kms:CallerAccount に自アカウントを指定し、同じアカウントのプリンシパルからの Decrypt だけを許可する構成です。",
+     "kms:CallerAccount は、kms:ViaService と組み合わせて、特定のアカウントがサービス経由で使う場合に限定したいときに使います。",
+     "呼び出し元のアカウントは直接の呼び出しでも同じなので「S3 が代わりに行うリクエストだけに限定する」を満たしません。",
+     "正解は kms:ViaService で経由したサービスを判定するため、同じロールでも直接の呼び出しは拒否されます。"
+    ],
+    "2": [
+     "aws:SourceIp に S3 の IP アドレスの範囲を指定し、その範囲からの Decrypt だけを許可する構成です。",
+     "aws:SourceIp は、社内ネットワークなど、利用者が直接リクエストを送る送信元を限定したい場合に使います。",
+     "S3 が利用者に代わって行う呼び出しを送信元の IP で見分ける仕組みはなく、範囲の指定で「S3 が代わりに行うリクエストだけ」を確実に判定できません。",
+     "正解は KMS が持つ kms:ViaService で経由したサービスを判定するため、IP に頼らず経路を限定できます。"
+    ],
+    "3": [
+     "kms:GrantIsForAWSResource を true にし、AWS のサービスとの連携で作られたグラントの場合だけ Decrypt を許可する構成です。",
+     "kms:GrantIsForAWSResource は、CreateGrant などのグラントの操作を、AWS のサービスが利用者に代わって行う場合に限定したいときに使います。",
+     "Decrypt の呼び出し経路を判定する条件ではないため「S3 を経由せずに AWS KMS の API を直接呼び出せる」状態を止められません。",
+     "正解は kms:ViaService で Decrypt のリクエストが S3 経由かを評価するため、直接の呼び出しだけを拒否できます。"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S149": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "不要と思われる KMS キーを安全に削除する手順",
+  "q": "ある自治体向けシステムの開発チームは、数年前に作成された AWS KMS カスタマーマネージドキーを、もう使われていないと考えて削除しようとしています。ただし、どこかのアプリケーションやバックアップがまだこのキーに依存している可能性を否定できません。キーを削除すると、そのキーで暗号化されたデータは二度と復号できなくなります。依存の有無を確かめる時間をできるだけ確保しつつ、最終的にはキーを削除したいと考えています。この要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "DeleteAlias でキーのエイリアスを削除し、エイリアスでキーを参照していたアプリケーションのエラーを確かめてから運用を終えます。",
+   "DisableKey でキーを無効にし、CloudTrail で無効なキーを使おうとして失敗した呼び出しがないかを一定期間確認します。",
+   "ScheduleKeyDeletion の PendingWindowInDays を最短の 7 日に設定し、待機期間が終わるまでに依存がないことを確かめます。",
+   "ScheduleKeyDeletion の PendingWindowInDays に 30 を指定し、待機期間中に必要とわかれば CancelKeyDeletion で取り消します。",
+   "キーの自動ローテーションを無効にしてから ScheduleKeyDeletion を実行し、古いキーマテリアルだけを先に削除させます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) まだ依存しているものがないかを確かめる時間を確保する、(2) 最終的にはキーを削除する、の 2 つです。DisableKey は元に戻せる操作で、無効にしたキーを使おうとした呼び出しは失敗し、CloudTrail にその記録が残ります。これで依存しているアプリケーションやバックアップを見つけられます。削除は ScheduleKeyDeletion で予約し、PendingWindowInDays は 7〜30 日の範囲で指定できるので、最長の 30 日にすれば確認の時間を最大にでき、必要とわかれば CancelKeyDeletion で取り消せます。無効化での確認と、長い待機期間での削除の予約は役割が違い、両方で要件を満たします。エイリアスの削除はキー本体を残したままで、キー ID で参照している利用者は見つけられません。待機期間を 7 日にすると確認の時間が最短になります。キーマテリアルの一部だけを先に削除する操作はありません。仮に依存がないことが記録から確実に言えるなら、無効化の期間を短くしてもかまいません。",
+  "why": {
+   "0": {
+    "why": "エイリアスを消してもキー本体は残り、キー ID で直接参照している利用者は見つけられず削除にもなりません。",
+    "mark": [
+     "DeleteAlias でキーのエイリアスを削除し"
+    ]
+   },
+   "2": {
+    "why": "待機期間を最短の 7 日にすると、依存を確かめる時間をできるだけ確保する条件に反します。",
+    "mark": [
+     "最短の 7 日に設定し"
+    ]
+   },
+   "4": {
+    "why": "古いキーマテリアルだけを先に削除する操作はなく、ローテーションの設定は削除の安全性と関係しません。",
+    "mark": [
+     "古いキーマテリアルだけを先に削除させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/enabling-keys.html"
+  ],
+  "x": {
+   "axis": "削除する前に依存を確かめ、取り消せる猶予を残せるか",
+   "reqs": [
+    "依存の確認",
+    "確認の時間",
+    "最後に削除"
+   ],
+   "choices": [
+    {
+     "label": "エイリアスの削除",
+     "cells": [
+      "一部しか不明",
+      "期間なし",
+      "キーは残る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "古い関数"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "バックアップ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "古い CMK"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "別名を削除",
+       "style": "solid"
+      },
+      {
+       "from": "bk",
+       "to": "kms",
+       "label": "ID で参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bk",
+       "tone": "ng",
+       "text": "ID 参照は見えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "無効化して観察",
+     "cells": [
+      "失敗が記録",
+      "戻せる",
+      "削除は別"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "古い関数"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "バックアップ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "古い CMK"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "kms",
+       "to": "ct",
+       "label": "失敗を記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ok",
+       "text": "依存先がわかる"
+      }
+     ],
+     "cross": [
+      "app>kms"
+     ]
+    },
+    {
+     "label": "待機 7 日で予約",
+     "cells": [
+      "期間内だけ",
+      "最短になる",
+      "削除できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "古い関数"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "バックアップ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "古い CMK"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "7 日で予約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "確認の時間が最短"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "待機 30 日で予約",
+     "cells": [
+      "期間中に判明",
+      "最長の猶予",
+      "削除できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "古い関数"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "バックアップ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "古い CMK"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "30 日で予約",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "取り消し可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "30 日は取り消せる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ローテーション停止",
+     "cells": [
+      "確認できない",
+      "期間なし",
+      "一部削除不可"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "古い関数"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "バックアップ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "古い CMK"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "一部を削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "一部削除の操作はない"
+      }
+     ],
+     "cross": [
+      "dev>kms"
+     ]
+    }
+   ],
+   "review": [
+    "削除と違って元に戻せる操作で、依存を見つけるにはどうしますか?",
+    "削除の待機期間に指定できる最長の日数はいくつですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "キーのエイリアスを削除し、エイリアスを使っていたアプリケーションにエラーが出るかで依存を確かめる構成です。",
+     "エイリアスの削除は、使わなくなった別名を整理したい場合に使います。",
+     "キー本体は残るためキー ID で参照している利用者は見つけられず「最終的にはキーを削除したい」にも進みません。",
+     "正解は無効化でキー本体への呼び出しの失敗を記録し、30 日の待機期間で削除を予約するため、依存の確認と削除の両方を満たします。"
+    ],
+    "2": [
+     "ScheduleKeyDeletion の待機期間を最短の 7 日にして削除を予約し、その間に依存を確かめる構成です。",
+     "待機期間を短くするのは、キーが不要であることがすでに確実で、早く削除したい場合に使います。",
+     "待機期間が短いほど確認の時間が減るため「依存の有無を確かめる時間をできるだけ確保しつつ」に反します。",
+     "正解は最長の 30 日を指定し、無効化での確認と合わせて取り消しの余地を最大にします。"
+    ],
+    "4": [
+     "自動ローテーションを無効にしてから削除を予約し、古いキーマテリアルだけを先に消す構成です。",
+     "自動ローテーションの設定は、キーマテリアルを定期的に新しくするかどうかを決める場合に使います。",
+     "キーマテリアルの一部だけを削除する操作はなく、ローテーションの設定を変えても「依存の有無を確かめる時間」は確保されません。",
+     "正解は無効化と 30 日の待機期間を組み合わせるため、依存を確かめたうえで安全にキーを削除できます。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では依存は確かめられますがキーの削除に進めず、30 日の待機期間で削除を予約する手順が補います。",
+    "3": "この選択肢単独では待機期間中に依存を見つける手段が弱く、キーを無効にして失敗した呼び出しを観察する手順が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "依存の確認",
+     "該当なし",
+     "削除の予約",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S150": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "SSE-KMS で暗号化されたオブジェクトの S3 レプリケーション",
+  "q": "ある小売企業は、東京リージョンの Amazon S3 バケットの売上データを、大阪リージョンのバケットへ S3 レプリケーションで複製しています。売上データは AWS KMS のカスタマーマネージドキーによる SSE-KMS で暗号化されていますが、これらのオブジェクトだけが複製されていません。複製先では、大阪リージョンにあるカスタマーマネージドキーで暗号化する必要があります。レプリケーション用の IAM ロールは、S3 の読み書きの権限だけを持っています。必要な設定を選択してください。(2 つ選択)",
+  "o": [
+   "レプリケーションルールで SseKmsEncryptedObjects を有効にし、ReplicaKmsKeyID に大阪リージョンのキーを指定します。",
+   "レプリケーションルールの ReplicaKmsKeyID に東京リージョンのキーの ARN を指定し、複製先でも同じキーで暗号化させます。",
+   "複製元バケットの既定の暗号化を SSE-S3 に切り替え、既存の売上データも SSE-S3 で暗号化し直してから複製させます。",
+   "複製元バケットで S3 バケットキーを有効にし、KMS への呼び出しを減らして複製がスロットリングされないようにします。",
+   "レプリケーション用のロールに、東京のキーでの kms:Decrypt と大阪のキーでの kms:Encrypt を許可します。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "要件は、(1) SSE-KMS で暗号化されたオブジェクトを複製する、(2) 複製先は大阪リージョンのカスタマーマネージドキーで暗号化する、の 2 つです。S3 レプリケーションは、既定では SSE-KMS のオブジェクトを複製しません。レプリケーションルールの SourceSelectionCriteria で SseKmsEncryptedObjects を有効にし、Destination の EncryptionConfiguration の ReplicaKmsKeyID に大阪のキーを指定すると、複製の対象になり、複製先のキーも決まります。そのうえで、レプリケーション用のロールが複製元のオブジェクトを復号し、複製先で暗号化できるよう、東京のキーの kms:Decrypt と大阪のキーの kms:Encrypt を許可します。ルールの設定と権限は役割が違い、どちらが欠けても複製されません。単一リージョンのキーは別のリージョンでは使えないため、東京のキーを複製先に指定する方法は成り立ちません。SSE-S3 への切り替えはカスタマーマネージドキーの要件に反します。バケットキーは呼び出しを減らすだけで、複製の対象にはなりません。仮に両リージョンで同じキーを使いたいなら、マルチリージョンキーを検討します。",
+  "why": {
+   "1": {
+    "why": "東京リージョンのキーは大阪リージョンでは使えず、大阪のキーで暗号化する要件にも反します。",
+    "mark": [
+     "東京リージョンのキーの ARN を指定し"
+    ]
+   },
+   "2": {
+    "why": "SSE-S3 に切り替えるとカスタマーマネージドキーによる暗号化をやめることになり、方針に反します。",
+    "mark": [
+     "既定の暗号化を SSE-S3 に切り替え"
+    ]
+   },
+   "3": {
+    "why": "バケットキーは KMS への呼び出しを減らす機能で、SSE-KMS のオブジェクトを複製の対象にはしません。",
+    "mark": [
+     "S3 バケットキーを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-config-for-kms-objects.html"
+  ],
+  "x": {
+   "axis": "SSE-KMS のオブジェクトを複製するために必要な設定は何か",
+   "reqs": [
+    "複製の対象",
+    "大阪のキー",
+    "KMS の権限"
+   ],
+   "choices": [
+    {
+     "label": "ルールで有効化",
+     "cells": [
+      "対象になる",
+      "大阪を指定",
+      "権限は別"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "複製ロール"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "dst",
+       "svc": "s3",
+       "label": "大阪バケット"
+      },
+      {
+       "id": "k2",
+       "svc": "kms",
+       "label": "大阪のキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "role",
+       "label": "SSE-KMS も",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "dst",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "dst",
+       "to": "k2",
+       "label": "大阪で暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "複製の対象に含める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京のキーを指定",
+     "cells": [
+      "対象は別",
+      "使えない",
+      "権限は別"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "複製ロール"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "dst",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "dst",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "dst",
+       "to": "k1",
+       "label": "他リージョン",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "k1",
+       "tone": "ng",
+       "text": "大阪では使えない"
+      }
+     ],
+     "cross": [
+      "dst>k1"
+     ]
+    },
+    {
+     "label": "SSE-S3 に切替",
+     "cells": [
+      "複製される",
+      "CMK でない",
+      "不要になる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "複製ロール"
+      },
+      {
+       "id": "dst",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "role",
+       "label": "SSE-S3",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "dst",
+       "label": "複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "src",
+       "tone": "ng",
+       "text": "CMK の方針に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バケットキー",
+     "cells": [
+      "対象にならない",
+      "指定しない",
+      "権限は別"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "複製ロール"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "dst",
+       "svc": "s3",
+       "label": "大阪バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "k1",
+       "label": "呼出を集約",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "role",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "src",
+       "tone": "ng",
+       "text": "複製の対象外のまま"
+      }
+     ],
+     "cross": [
+      "src>role"
+     ]
+    },
+    {
+     "label": "ロールに KMS 権限",
+     "cells": [
+      "設定は別",
+      "権限で可能",
+      "復号と暗号化"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "東京バケット"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "複製ロール"
+      },
+      {
+       "id": "k1",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "dst",
+       "svc": "s3",
+       "label": "大阪バケット"
+      },
+      {
+       "id": "k2",
+       "svc": "kms",
+       "label": "大阪のキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "k1",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "k2",
+       "label": "Encrypt",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "dst",
+       "label": "複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "両方のキーを使える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 レプリケーションは、既定で SSE-KMS のオブジェクトを複製しますか?",
+    "複製のロールは、複製元と複製先でそれぞれどの KMS 操作を行いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "レプリケーションルールの ReplicaKmsKeyID に東京リージョンのキーを指定し、複製先でも同じキーを使わせる構成です。",
+     "同じキーを複数のリージョンで使いたい場合は、マルチリージョンキーを作成して各リージョンのレプリカキーを使います。",
+     "単一リージョンのキーは大阪リージョンでは使えず「複製先では、大阪リージョンにあるカスタマーマネージドキーで暗号化する」にも反します。",
+     "正解は ReplicaKmsKeyID に大阪のキーを指定し、ロールに大阪のキーの kms:Encrypt を許可するため、複製先で正しく暗号化されます。"
+    ],
+    "2": [
+     "複製元の既定の暗号化を SSE-S3 に変え、既存の売上データも SSE-S3 にしてから複製させる構成です。",
+     "SSE-S3 は、キーの使用を個別に管理する必要がなく、追加の設定なしで複製や保管時の暗号化を行いたい場合に使います。",
+     "カスタマーマネージドキーによる暗号化をやめることになり「大阪リージョンにあるカスタマーマネージドキーで暗号化する必要があります」を満たしません。",
+     "正解は SSE-KMS のままルールで複製の対象に含めるため、暗号化の方針を変えずに複製できます。"
+    ],
+    "3": [
+     "複製元バケットで S3 バケットキーを有効にし、KMS への呼び出しを減らす構成です。",
+     "バケットキーは、SSE-KMS の KMS へのリクエストの料金やスロットリングを減らしたい場合に使います。",
+     "複製されない原因は SSE-KMS のオブジェクトがルールの対象外で権限もないことであり、呼び出しを減らしても「これらのオブジェクトだけが複製されていません」は解消しません。",
+     "正解はルールで SseKmsEncryptedObjects を有効にし、ロールに KMS の権限を与えるため、複製の対象と実行の両方が整います。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では複製の対象と複製先のキーは決まりますが、ロールにキーを使う権限がなく、KMS の権限を許可する設定が補います。",
+    "4": "この選択肢単独ではロールがキーを使えても SSE-KMS のオブジェクトが複製の対象にならず、ルールで有効にする設定が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "対象とキー",
+     "該当なし",
+     "該当なし",
+     "該当なし",
+     "KMS の権限"
+    ]
+   }
+  }
+ },
+ "DVA-C03-S151": {
+  "d": 2,
+  "t": "暗号化と機密データの管理",
+  "tier": "standard",
+  "lv": 2,
+  "c": "非対称 KMS キーの Sign と公開鍵によるオフライン検証",
+  "q": "あるゲーム会社は、利用者に配布するライセンスファイルに電子署名を付けたいと考えています。署名用の秘密鍵は AWS KMS の外に出さず、署名の処理は AWS Lambda 関数で行います。ライセンスの検証は、インターネットに接続できない環境で動く利用者側のゲーム端末が行う必要があります。ゲーム端末には AWS の認証情報を持たせることはできません。この要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "キー仕様が HMAC_256 の KMS キーを作成し、Lambda 関数で GenerateMac を呼び出してライセンスファイルの MAC を作成して付けます。",
+   "対称の KMS キーを作成し、Lambda 関数で Encrypt を呼び出してライセンスファイルのハッシュ値を暗号化し、署名として付けます。",
+   "キーの用途が SIGN_VERIFY の非対称 KMS キーを作成し、Lambda 関数で Sign を呼び出してライセンスファイルに署名を付けます。",
+   "GetPublicKey で取得した公開鍵をゲーム端末のプログラムに組み込み、端末の中で署名をオフラインで検証させます。",
+   "ゲーム端末からライセンスファイルを KMS の Verify に送り、署名が正しいと判定された場合だけゲームを起動させます。"
+  ],
+  "a": [
+   2,
+   3
+  ],
+  "e": "要件は、(1) 秘密鍵を KMS の外に出さずに署名する、(2) 認証情報のないゲーム端末がオフラインで検証する、の 2 つです。キーの用途が SIGN_VERIFY の非対称 KMS キーを使うと、秘密鍵は KMS の中にとどまり、Lambda 関数は Sign を呼び出して署名だけを受け取ります。公開鍵は GetPublicKey で取り出せるので、ゲーム端末に組み込めば、端末は KMS を呼ばずに標準の暗号ライブラリで署名を検証できます。署名と、公開鍵の配布による検証は役割が違い、両方がそろって要件を満たします。HMAC は共通の秘密鍵を使う方式で、検証にも VerifyMac で KMS を呼ぶ必要があります。対称キーの Encrypt も、検証には KMS の Decrypt が必要です。KMS の Verify を端末から呼ぶ方法は、オフラインで動かず、認証情報も必要になります。仮に検証する側が社内のサーバーで KMS を呼べるなら、HMAC キーの VerifyMac も候補になります。",
+  "why": {
+   "0": {
+    "why": "HMAC は共通の秘密鍵を使う方式で、検証にも KMS の VerifyMac を呼ぶ必要があり、オフラインで検証できません。",
+    "mark": [
+     "キー仕様が HMAC_256 の KMS キーを作成し"
+    ]
+   },
+   "1": {
+    "why": "対称キーの暗号文は KMS の Decrypt でしか戻せず、認証情報のない端末では検証できません。",
+    "mark": [
+     "Encrypt を呼び出してライセンスファイルのハッシュ値を暗号化し"
+    ]
+   },
+   "4": {
+    "why": "KMS の Verify を呼ぶにはネットワークと AWS の認証情報が必要で、オフラインの端末では使えません。",
+    "mark": [
+     "KMS の Verify に送り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/symmetric-asymmetric.html",
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html",
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_Sign.html"
+  ],
+  "x": {
+   "axis": "秘密鍵を出さずに署名し、KMS なしで検証できるか",
+   "reqs": [
+    "秘密鍵を守る",
+    "オフライン検証",
+    "認証情報なし"
+   ],
+   "choices": [
+    {
+     "label": "HMAC キー",
+     "cells": [
+      "KMS 内に保管",
+      "KMS が必要",
+      "持たせる必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名用キー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "ゲーム端末"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "GenerateMac",
+       "style": "solid"
+      },
+      {
+       "from": "cl",
+       "to": "kms",
+       "label": "VerifyMac",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ng",
+       "text": "検証に KMS が要る"
+      }
+     ],
+     "cross": [
+      "cl>kms"
+     ]
+    },
+    {
+     "label": "対称キーで暗号化",
+     "cells": [
+      "KMS 内に保管",
+      "KMS が必要",
+      "持たせる必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名用キー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "ゲーム端末"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "Encrypt",
+       "style": "solid"
+      },
+      {
+       "from": "cl",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ng",
+       "text": "復号に KMS が要る"
+      }
+     ],
+     "cross": [
+      "cl>kms"
+     ]
+    },
+    {
+     "label": "非対称キーで Sign",
+     "cells": [
+      "KMS 内に保管",
+      "公開鍵で可能",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名用キー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "ゲーム端末"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "Sign",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "署名付き",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "cl",
+       "label": "配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "秘密鍵は外に出ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "公開鍵を組み込む",
+     "cells": [
+      "署名は別",
+      "公開鍵で可能",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名用キー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "ゲーム端末"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "fn",
+       "label": "GetPublicKey",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "公開鍵",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "cl",
+       "label": "組み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ok",
+       "text": "端末だけで検証"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "端末から Verify",
+     "cells": [
+      "KMS 内に保管",
+      "通信が必要",
+      "持たせる必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "署名関数"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名用キー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "cl",
+       "svc": "user",
+       "label": "ゲーム端末"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "kms",
+       "label": "Sign",
+       "style": "solid"
+      },
+      {
+       "from": "cl",
+       "to": "kms",
+       "label": "Verify",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ng",
+       "text": "オフラインで不可"
+      }
+     ],
+     "cross": [
+      "cl>kms"
+     ]
+    }
+   ],
+   "review": [
+    "KMS を呼ばずに第三者が検証できるのは、共通鍵と公開鍵のどちらの方式ですか?",
+    "非対称キーの公開鍵は、どの API で取り出せますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "HMAC_256 の KMS キーで GenerateMac を呼び出し、ライセンスファイルの MAC を作って付ける構成です。",
+     "HMAC キーは、改ざんの検出を行う側も KMS を呼び出せるサーバー間の通信で、メッセージの完全性を確かめたい場合に使います。",
+     "HMAC は同じ秘密鍵で作成と検証を行うため検証にも KMS の VerifyMac が必要で「インターネットに接続できない」端末では検証できません。",
+     "正解は非対称キーで署名し、公開鍵を端末に組み込むため、端末は KMS を呼ばずに署名を検証できます。"
+    ],
+    "1": [
+     "対称の KMS キーでライセンスファイルのハッシュ値を Encrypt し、その暗号文を署名の代わりに付ける構成です。",
+     "対称キーの Encrypt は、小さな秘密の値を暗号化して保管したい場合に使います。",
+     "対称キーの暗号文は KMS の Decrypt でしか戻せないため、「AWS の認証情報を持たせることはできません」という端末では検証できません。",
+     "正解は公開鍵で検証できる電子署名を使うため、認証情報のない端末でも署名の正しさを確かめられます。"
+    ],
+    "4": [
+     "ゲーム端末からライセンスファイルと署名を KMS の Verify に送り、判定結果でゲームを起動させる構成です。",
+     "KMS の Verify は、KMS を呼び出せるサーバーで、公開鍵を配らずに署名を検証したい場合に使います。",
+     "Verify を呼ぶにはネットワークと AWS の認証情報が必要で「インターネットに接続できない環境」かつ認証情報のない端末では使えません。",
+     "正解は GetPublicKey の公開鍵を端末に組み込むため、端末の中だけで署名をオフラインで検証できます。"
+    ]
+   },
+   "alone": {
+    "2": "この選択肢単独では署名は作れますが端末が検証に使う公開鍵が届かず、公開鍵を端末に組み込む手順が補います。",
+    "3": "この選択肢単独では検証の仕組みはできますが署名そのものが作られず、非対称キーで Sign を呼ぶ手順が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "該当なし",
+     "署名の作成",
+     "署名の検証",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}
