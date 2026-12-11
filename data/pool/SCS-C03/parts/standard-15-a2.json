@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S318": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "Guard フックで既存の Guard ルールをコンソールの作成にも適用する",
+  "q": "ある小売企業は、AWS CloudFormation Guard のルールで Amazon S3 バケットの暗号化とパブリックアクセスのブロックを検査し、そのルールを AWS CodePipeline の中の AWS CodeBuild で実行しています。ところが、一部の担当者がコンソールから直接スタックを作成し、検査を通らない S3 バケットが 4 つ作られていました。どの経路でスタックを作っても作成前に検査する必要があり、既存の Guard ルールをそのまま使って、検査のためのコードは書かないことが求められています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CloudFormation の Guard フックを有効にし、既存の Guard ルールを S3 から読み込ませて、スタックの作成前に違反があれば失敗させます。",
+   "CloudFormation の Lambda フックを有効にし、Guard ルールと同じ検査を関数のコードで書き直して、スタックの作成前に違反を止めます。",
+   "AWS Config の S3 のマネージドルールを有効にし、検査を通らないバケットが作られたら、担当者に通知して手作業で設定を直させます。",
+   "CodeBuild で Guard ルールを実行する頻度を上げ、パイプラインの起動ごとに加えて 1 時間ごとにも、リポジトリのテンプレートを検査します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) どの経路でスタックを作っても作成前に検査する、(2) 既存の Guard ルールを使いコードは書かない、の 2 つです。Guard フックは CloudFormation のフックの一種で、S3 に置いた Guard ルールをスタックの作成や更新の前に評価し、違反があれば操作を失敗させます。フックはアカウントとリージョンで有効になるため、パイプラインでもコンソールでも検査され、ルールも書き直さずに済みます。Lambda フックも作成前に止められますが、検査を関数のコードで書くことになり (2) に反します。Config のルールはバケットが作られた後に評価するため、作成前には止められません。CodeBuild の実行頻度を上げても、コンソールから直接作るスタックは通らないので (1) を満たしません。仮に Guard では書けない外部システムへの問い合わせが検査に要るなら、Lambda フックが正解になります。",
+  "why": {
+   "1": {"why": "作成前に止められますが、Guard ルールと同じ検査を関数のコードで書き直すことになります。", "mark": ["関数のコードで書き直して"]},
+   "2": {"why": "バケットが作られた後に評価して知らせる仕組みで、作成前に止められません。", "mark": ["検査を通らないバケットが作られたら"]},
+   "3": {"why": "パイプラインの中のテンプレートを検査するだけで、コンソールから直接作るスタックは検査されません。", "mark": ["パイプラインの起動ごとに加えて 1 時間ごとにも"]}
+  },
+  "src": ["https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/guard-hooks.html", "https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/what-is-cloudformation-hooks.html"],
+  "x": {
+   "axis": "経路を問わず作成前に Guard ルールで止められるか",
+   "reqs": ["全経路で作成前", "コード不要"],
+   "choices": [
+    {"label": "Guard フック", "cells": ["作成前に失敗", "ルールを再利用"], "ok": [true, true],
+     "nodes": [{"id": "op", "svc": "user", "label": "担当者"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cfn", "svc": "cfn", "label": "CFn スタック"}, {"id": "rule", "svc": "s3", "label": "Guard ルール"}, {"id": "bkt", "svc": "s3", "label": "S3 バケット"}],
+     "edges": [{"from": "op", "to": "cfn", "label": "コンソール", "style": "solid"}, {"from": "cp", "to": "cfn", "label": "デプロイ", "style": "solid"}, {"from": "rule", "to": "cfn", "label": "フック評価", "style": "solid"}, {"from": "cfn", "to": "bkt", "label": "準拠時のみ", "style": "solid"}],
+     "callouts": [{"at": "cfn", "tone": "ok", "text": "どの経路も作成前に検査"}], "cross": []},
+    {"label": "Lambda フック", "cells": ["作成前に失敗", "コードが必要"], "ok": [true, false],
+     "nodes": [{"id": "op", "svc": "user", "label": "担当者"}, {"id": "cfn", "svc": "cfn", "label": "CFn スタック"}, {"id": "fn", "svc": "lambda", "label": "検査関数"}, {"id": "bkt", "svc": "s3", "label": "S3 バケット"}],
+     "edges": [{"from": "op", "to": "cfn", "label": "コンソール", "style": "solid"}, {"from": "cfn", "to": "fn", "label": "フック評価", "style": "solid"}, {"from": "cfn", "to": "bkt", "label": "準拠時のみ", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "検査を書き直す"}], "cross": []},
+    {"label": "Config で検出", "cells": ["作成後に検出", "不要"], "ok": [false, true],
+     "nodes": [{"id": "op", "svc": "user", "label": "担当者"}, {"id": "cfn", "svc": "cfn", "label": "CFn スタック"}, {"id": "bkt", "svc": "s3", "label": "S3 バケット"}, {"id": "cfg", "svc": "config", "label": "Config ルール"}],
+     "edges": [{"from": "op", "to": "cfn", "label": "コンソール", "style": "solid"}, {"from": "cfn", "to": "bkt", "label": "作成", "style": "solid"}, {"from": "cfg", "to": "bkt", "label": "後で評価", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "作られた後に通知"}], "cross": []},
+    {"label": "CodeBuild の頻度増", "cells": ["パイプラインのみ", "不要"], "ok": [false, true],
+     "nodes": [{"id": "op", "svc": "user", "label": "担当者"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cb", "svc": "codebuild", "label": "Guard 実行"}, {"id": "cfn", "svc": "cfn", "label": "CFn スタック"}],
+     "edges": [{"from": "cp", "to": "cb", "label": "検査", "style": "solid"}, {"from": "cb", "to": "cfn", "label": "合格時", "style": "solid"}, {"from": "op", "to": "cfn", "label": "検査なし", "style": "dashed"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "コンソールは素通り"}], "cross": []}
+   ],
+   "review": ["検査をパイプラインに置く場合と、CloudFormation 自体に置く場合で、通る経路はどう違うでしょうか?", "「検査のためのコードは書かない」で外れる選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["CloudFormation の Lambda フックを有効にし、Guard ルールと同じ検査を関数のコードで書き直す構成です。", "Lambda フックは、Guard の書式では表せない検査や、外部のシステムへの問い合わせを作成前の判定に組み込みたいときに使います。", "作成前に止めることはできますが、既存のルールを関数に移植し、保守し続けることになります。「既存の Guard ルールをそのまま使って、検査のためのコードは書かない」に反します。", "Guard フックなら、S3 に置いた既存の Guard ルールをそのまま読み込ませるだけで同じ位置で検査できます。"],
+    "2": ["Config の S3 のマネージドルールで、検査を通らないバケットを見つけて担当者に直させる構成です。", "Config のルールは、すでにあるリソースの設定が基準に合っているかを継続して評価し、違反の推移を記録したいときに使います。", "評価はバケットが作られた後で、作成そのものは止められません。「どの経路でスタックを作っても作成前に検査する」を満たさず、直すのも人の手作業です。", "Guard フックは CloudFormation がリソースを作る前に評価し、違反があれば作成を失敗させます。"],
+    "3": ["CodeBuild で Guard ルールを実行する頻度を上げ、リポジトリのテンプレートを 1 時間ごとにも検査する構成です。", "パイプラインでの Guard の実行は、テンプレートの変更をマージやデプロイの前に検査し、早めに開発者へ知らせたいときに使います。", "検査するのはリポジトリのテンプレートだけで、コンソールから直接作るスタックは CodeBuild を通りません。今回の 4 つのバケットと同じ抜け道が残り「どの経路でスタックを作っても」を満たせません。", "Guard フックは CloudFormation の側で動くため、パイプラインでもコンソールでも同じルールで作成前に検査します。"]
+   }
+  }
+ },
+ "SCS-C03-S319": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "変更セットの作成と実行の権限を分けて反映前に確認する",
+  "q": "ある証券会社は、本番の AWS CloudFormation スタックで Amazon VPC とセキュリティグループを管理しています。開発者が更新したテンプレートをそのまま本番に反映した結果、インバウンドルールが意図せず置き換わり、取引システムへの接続が 20 分途切れました。今後は、どのリソースが変更・置換されるかを反映の前にリリース担当者が確認し、確認した内容だけを反映する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "スタックのドリフト検出を 1 時間ごとに実行し、テンプレートと実際の設定の差分が見つかったら、リリース担当者に通知して確認させます。",
+   "スタックに削除保護を有効にして誤った削除を防いだうえで、開発者が更新したテンプレートを、今までどおり本番のスタックに直接反映します。",
+   "スタックの更新にロールバックトリガーを設定し、反映後に接続エラーのアラームが鳴ったら、CloudFormation に変更を自動で元に戻させます。",
+   "開発者には変更セットの作成だけを許可し、リリース担当者が変更と置換の内容を変更セットで確認して、確認した変更セットを実行します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 変更・置換されるリソースを反映の前に確認する、(2) 確認した内容だけを反映する、の 2 つです。変更セットはテンプレートの更新で起きる変更を、追加・変更・削除と置換の有無として反映前に一覧にするもので、実行するまでスタックは変わりません。開発者には CreateChangeSet だけを、リリース担当者には ExecuteChangeSet を許可すれば、確認した変更セットだけが反映され (1)(2) を満たします。ドリフト検出は反映後の手作業の変更を見つけるもので、更新の前の確認には使えません。削除保護はスタックの削除を防ぐだけで、更新による置換は止まりません。ロールバックトリガーは反映後に異常を見て戻す仕組みで、接続はいったん途切れます。仮に反映後の異常を自動で戻すことが要件なら、ロールバックトリガーが正解になります。",
+  "why": {
+   "0": {"why": "ドリフト検出は反映後に手作業の変更を見つけるもので、更新の前に変更内容を確認できません。", "mark": ["スタックのドリフト検出を 1 時間ごとに実行し"]},
+   "1": {"why": "削除保護はスタックの削除を防ぐだけで、更新によるリソースの置換は止められません。", "mark": ["本番のスタックに直接反映します"]},
+   "2": {"why": "反映した後に異常を見て戻す仕組みで、接続が途切れること自体は防げません。", "mark": ["反映後に接続エラーのアラームが鳴ったら"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html"],
+  "x": {
+   "axis": "反映の前に変更と置換を確かめてから反映できるか",
+   "reqs": ["反映前に確認", "確認分だけ反映"],
+   "choices": [
+    {"label": "ドリフト検出", "cells": ["反映後に検出", "直接反映"], "ok": [false, false],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "rel", "svc": "user", "label": "リリース担当"}],
+     "edges": [{"from": "dev", "to": "cfn", "label": "直接更新", "style": "solid"}, {"from": "cfn", "to": "sg", "label": "置換", "style": "solid"}, {"from": "cfn", "to": "rel", "label": "差分通知", "style": "dashed"}],
+     "callouts": [{"at": "rel", "tone": "ng", "text": "反映後に知る"}], "cross": []},
+    {"label": "削除保護", "cells": ["確認なし", "直接反映"], "ok": [false, false],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}, {"id": "sg", "svc": "security-group", "label": "SG"}],
+     "edges": [{"from": "dev", "to": "cfn", "label": "直接更新", "style": "solid"}, {"from": "cfn", "to": "sg", "label": "置換", "style": "solid"}],
+     "callouts": [{"at": "cfn", "tone": "ng", "text": "更新の置換は防げない"}], "cross": []},
+    {"label": "ロールバックトリガー", "cells": ["確認なし", "反映後に戻す"], "ok": [false, false],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}],
+     "edges": [{"from": "dev", "to": "cfn", "label": "直接更新", "style": "solid"}, {"from": "cfn", "to": "sg", "label": "置換", "style": "solid"}, {"from": "cw", "to": "cfn", "label": "戻す", "style": "dashed"}],
+     "callouts": [{"at": "cw", "tone": "ng", "text": "接続は一度途切れる"}], "cross": []},
+    {"label": "変更セットで分担", "cells": ["置換を一覧化", "実行は担当者"], "ok": [true, true],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "cs", "svc": "cfn", "label": "変更セット"}, {"id": "rel", "svc": "user", "label": "リリース担当"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}, {"id": "sg", "svc": "security-group", "label": "SG"}],
+     "edges": [{"from": "dev", "to": "cs", "label": "作成のみ", "style": "solid"}, {"from": "rel", "to": "cs", "label": "確認", "style": "solid"}, {"from": "cs", "to": "cfn", "label": "実行", "style": "solid"}, {"from": "cfn", "to": "sg", "label": "確認済み", "style": "solid"}],
+     "callouts": [{"at": "cs", "tone": "ok", "text": "実行まで変わらない"}], "cross": []}
+   ],
+   "review": ["スタックが実際に変わるのは、どの操作をしたときでしょうか?", "「反映の前に」確かめる仕組みと、反映した後に気付く仕組みはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ドリフト検出を 1 時間ごとに実行し、テンプレートと実際の設定の差分をリリース担当者に知らせる構成です。", "ドリフト検出は、スタックの外でコンソールなどから手作業の変更がされていないかを見つけたいときに使います。", "テンプレートの更新は今までどおり直接反映され、差分が分かるのは反映した後です。「反映の前にリリース担当者が確認し、確認した内容だけを反映する」を満たせません。", "変更セットなら、反映の前に変更と置換の一覧を確認し、確認した変更セットだけを実行できます。"],
+    "1": ["スタックに削除保護を有効にし、テンプレートの更新は開発者が今までどおり直接反映する構成です。", "削除保護は、本番のスタックが操作の誤りで丸ごと削除されることを防ぎたいときに使います。", "防げるのはスタックの削除だけで、更新によるセキュリティグループのルールの置換は止まりません。今回の 20 分の切断と同じことが起き、反映前の確認も行われません。", "変更セットを使えば、置換が起きるリソースを反映の前に確認し、承認したものだけを実行できます。"],
+    "2": ["スタックの更新にロールバックトリガーを付け、反映後にアラームが鳴ったら変更を自動で戻す構成です。", "ロールバックトリガーは、デプロイ直後の一定時間に異常の指標を見張り、問題があれば自動で前の状態へ戻したいときに使います。", "更新は確認されないまま反映され、アラームが鳴るまでの間は接続が途切れます。「反映の前にリリース担当者が確認し」という要件を満たしません。", "変更セットは反映の前に止めて確認する仕組みなので、置換による切断を起こす前に気付けます。"]
+   }
+  }
+ },
+ "SCS-C03-S320": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "手動承認の結果を送れる人を PutApprovalResult で絞る",
+  "q": "ある医療機器メーカーは、AWS CodePipeline の本番デプロイの前に手動承認のアクションを置いています。監査で、承認したのが品質保証の担当者ではなく、パイプラインを操作できる開発者だった記録が 2 件見つかりました。開発者はパイプラインの実行や失敗した段階の再試行を今後も続ける必要があります。承認の結果を送れるのは品質保証の担当者だけにしなければなりません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "開発者の IAM ポリシーから codepipeline:StartPipelineExecution を外し、品質保証の担当者だけがパイプラインを開始できるようにします。",
+   "品質保証の担当者だけに承認アクションの ARN を対象とした codepipeline:PutApprovalResult を許可し、開発者のポリシーからは外します。",
+   "承認アクションに Amazon SNS のトピックを設定し、品質保証の担当者のメールアドレスにだけ、承認の依頼が届くように通知を設定します。",
+   "承認アクションのコメント欄に品質保証の担当者名の記入を求め、記入のない承認をリリース後に監査担当者がまとめて確認します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 承認の結果を送れるのは品質保証の担当者だけ、(2) 開発者は実行と再試行を続ける、の 2 つです。手動承認の結果は codepipeline:PutApprovalResult の API で送られ、リソースにはパイプライン名・段階名・アクション名からなる承認アクションの ARN を指定できます。品質保証の担当者だけにこの権限を与え、開発者のポリシーから外せば、開発者は実行や再試行を続けたまま承認だけができなくなり (1)(2) を満たします。StartPipelineExecution を外すと開発者が実行できなくなり (2) に反し、承認の権限も残ります。SNS の通知は依頼の届け先を決めるだけで、承認できる人は絞れません。コメント欄の確認は事後の手作業で、誤った承認そのものは防げません。仮に承認の依頼を担当者へ確実に届けることが課題なら、SNS の通知が正解になります。",
+  "why": {
+   "0": {"why": "開発者がパイプラインを実行できなくなるうえ、承認の結果を送る権限は残ったままです。", "mark": ["codepipeline:StartPipelineExecution を外し"]},
+   "2": {"why": "通知の届け先を決めるだけで、コンソールから承認できる人は絞られません。", "mark": ["承認の依頼が届くように通知を設定します"]},
+   "3": {"why": "リリース後の手作業の確認で、開発者による承認そのものは防げません。", "mark": ["リリース後に監査担当者がまとめて確認します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals-iam-permissions.html"],
+  "x": {
+   "axis": "承認できる人だけを IAM で絞れるのはどれか",
+   "reqs": ["承認者を限定", "開発者は実行可"],
+   "choices": [
+    {"label": "実行権限を外す", "cells": ["承認は残る", "実行できない"], "ok": [false, false],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "qa", "svc": "user", "label": "品質保証"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}, {"id": "appr", "svc": "codepipeline", "label": "承認アクション"}],
+     "edges": [{"from": "qa", "to": "cp", "label": "開始", "style": "solid"}, {"from": "dev", "to": "appr", "label": "承認可能", "style": "dashed"}, {"from": "cp", "to": "appr", "label": "待機", "style": "solid"}],
+     "callouts": [{"at": "dev", "tone": "ng", "text": "実行できず承認は可能"}], "cross": []},
+    {"label": "PutApprovalResult", "cells": ["QA だけ承認", "実行・再試行可"], "ok": [true, true],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "qa", "svc": "user", "label": "品質保証"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}, {"id": "appr", "svc": "codepipeline", "label": "承認アクション"}, {"id": "pol", "svc": "iam-policy", "label": "承認ポリシー"}],
+     "edges": [{"from": "dev", "to": "cp", "label": "実行・再試行", "style": "solid"}, {"from": "cp", "to": "appr", "label": "待機", "style": "solid"}, {"from": "pol", "to": "qa", "label": "許可", "style": "solid"}, {"from": "qa", "to": "appr", "label": "承認", "style": "solid"}],
+     "callouts": [{"at": "pol", "tone": "ok", "text": "承認アクションに限定"}], "cross": []},
+    {"label": "SNS で通知", "cells": ["誰でも承認可", "実行できる"], "ok": [false, true],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "qa", "svc": "user", "label": "品質保証"}, {"id": "appr", "svc": "codepipeline", "label": "承認アクション"}, {"id": "sns", "svc": "sns", "label": "通知"}],
+     "edges": [{"from": "appr", "to": "sns", "label": "依頼", "style": "solid"}, {"from": "sns", "to": "qa", "label": "メール", "style": "solid"}, {"from": "dev", "to": "appr", "label": "承認可能", "style": "dashed"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "届け先だけが変わる"}], "cross": []},
+    {"label": "コメントを事後確認", "cells": ["事後に確認", "実行できる"], "ok": [false, true],
+     "nodes": [{"id": "dev", "svc": "user", "label": "開発者"}, {"id": "appr", "svc": "codepipeline", "label": "承認アクション"}, {"id": "aud", "svc": "user", "label": "監査担当"}],
+     "edges": [{"from": "dev", "to": "appr", "label": "承認可能", "style": "solid"}, {"from": "aud", "to": "appr", "label": "後で確認", "style": "dashed"}],
+     "callouts": [{"at": "aud", "tone": "ng", "text": "承認は防げない"}], "cross": []}
+   ],
+   "review": ["手動承認の結果は、どの API の呼び出しとして送られるのでしょうか?", "「実行や再試行を今後も続ける」を壊してしまう選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["開発者のポリシーから StartPipelineExecution を外し、パイプラインの開始を品質保証の担当者に限る構成です。", "パイプラインを開始できる人を絞る方法は、本番へのデプロイを決まった担当者の操作に限りたいときに使います。", "開発者は「パイプラインの実行や失敗した段階の再試行を今後も続ける」ことができなくなります。一方で承認の結果を送る権限は外していないので、開発者による承認は防げません。", "PutApprovalResult を品質保証の担当者だけに許可すれば、開発者は実行を続けたまま承認だけができなくなります。"],
+    "2": ["承認アクションに SNS のトピックを付け、承認の依頼を品質保証の担当者のメールにだけ届ける構成です。", "SNS の通知は、承認を待っているパイプラインがあることを担当者に知らせ、承認の遅れを防ぎたいときに使います。", "通知の宛先を絞っても、権限を持つ開発者はコンソールから承認できます。「承認の結果を送れるのは品質保証の担当者だけ」にはなりません。", "IAM で PutApprovalResult の権限そのものを絞れば、通知の有無にかかわらず開発者は承認できなくなります。"],
+    "3": ["承認時のコメントに品質保証の担当者名を書かせ、記入のない承認を監査担当者が後から確認する構成です。", "承認のコメントは、承認の理由や確認した内容を記録に残し、あとで経緯をたどりたいときに使います。", "コメントは誰でも書けるため、開発者の承認は防げません。確認もリリース後の手作業で、誤った承認による本番へのデプロイはすでに終わっています。", "IAM で承認アクションの権限を品質保証の担当者に限れば、誤った承認はそもそも行えなくなります。"]
+   }
+  }
+ },
+ "SCS-C03-S321": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "CodeArtifact のオリジン制御で社内パッケージの上流取り込みを止める",
+  "q": "あるゲーム会社は、AWS CodeArtifact のリポジトリに社内の npm パッケージを公開し、同じリポジトリの上流に公開の npm リポジトリを接続して、AWS CodeBuild でビルドしています。社内パッケージと同じ名前のパッケージが公開リポジトリに置かれると、ビルドがそれを取り込むおそれがあると指摘されました。社内パッケージの公開と、それ以外の公開パッケージの取得は今後も続ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "リポジトリから公開の npm リポジトリへの上流の接続を削除し、ビルドに必要な公開パッケージは担当者が手作業で取り込みます。",
+   "CodeBuild のビルド環境を VPC の中に置き、インターネットへの出口を NAT ゲートウェイ経由にして、パッケージの取得元の通信を記録します。",
+   "社内パッケージにパッケージオリジン制御を設定し、直接の公開を許可して上流からの取り込みをブロックし、公開パッケージは今までどおり取得します。",
+   "社内パッケージにパッケージオリジン制御を設定し、上流からの取り込みを許可して直接の公開をブロックし、公開パッケージは今までどおり取得します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 社内パッケージと同名の公開パッケージを取り込まない、(2) 社内パッケージの公開を続ける、(3) それ以外の公開パッケージは取得を続ける、の 3 つです。パッケージオリジン制御は、パッケージごとに直接の公開と上流からの取り込みを許可するかブロックするかを決める設定です。社内パッケージを直接の公開は許可、上流はブロックにすれば、同名の公開パッケージは取り込まれず (1)(2) を満たし、他のパッケージは上流から取得できるので (3) も満たします。上流の接続を削除すると (3) が手作業になります。VPC と NAT ゲートウェイは通信の経路を変えるだけで、取り込むパッケージは変わりません。許可とブロックを逆にすると、社内パッケージを公開できず、公開リポジトリの同名パッケージを取り込むようになります。仮にすべてのパッケージを社内で審査してから使うなら、上流を外す運用が正解になります。",
+  "why": {
+   "0": {"why": "上流を外すと、社内パッケージ以外の公開パッケージの取得が手作業になります。", "mark": ["担当者が手作業で取り込みます"]},
+   "1": {"why": "通信の経路を変えて記録するだけで、同名の公開パッケージの取り込みは止まりません。", "mark": ["インターネットへの出口を NAT ゲートウェイ経由にして"]},
+   "3": {"why": "許可とブロックが逆で、社内パッケージを公開できず、同名の公開パッケージを取り込みます。", "mark": ["上流からの取り込みを許可して直接の公開をブロックし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/codeartifact/latest/ug/package-origin-controls.html"],
+  "x": {
+   "axis": "社内パッケージだけ上流からの取り込みを止められるか",
+   "reqs": ["同名を取り込まない", "社内は公開可", "他は取得可"],
+   "choices": [
+    {"label": "上流を削除", "cells": ["取り込まない", "公開できる", "手作業になる"], "ok": [true, true, false],
+     "nodes": [{"id": "cb", "svc": "codebuild", "label": "CodeBuild"}, {"id": "ca", "svc": "codeartifact", "label": "社内リポジトリ"}, {"id": "npm", "svc": "internet", "label": "公開 npm"}, {"id": "op", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "cb", "to": "ca", "label": "取得", "style": "solid"}, {"from": "op", "to": "ca", "label": "手で取り込み", "style": "dashed"}, {"from": "ca", "to": "npm", "label": "接続なし", "style": "dashed"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "公開パッケージが手作業"}], "cross": ["ca>npm"]},
+    {"label": "VPC と NAT 経由", "cells": ["取り込む", "公開できる", "取得できる"], "ok": [false, true, true],
+     "nodes": [{"id": "cb", "svc": "codebuild", "label": "CodeBuild"}, {"id": "nat", "svc": "natgw", "label": "NAT GW"}, {"id": "ca", "svc": "codeartifact", "label": "社内リポジトリ"}, {"id": "npm", "svc": "internet", "label": "公開 npm"}],
+     "edges": [{"from": "cb", "to": "nat", "label": "経由", "style": "solid"}, {"from": "nat", "to": "ca", "label": "取得", "style": "solid"}, {"from": "ca", "to": "npm", "label": "同名も取得", "style": "solid"}],
+     "callouts": [{"at": "nat", "tone": "ng", "text": "取り込みは変わらない"}], "cross": []},
+    {"label": "公開許可・上流ブロック", "cells": ["取り込まない", "公開できる", "取得できる"], "ok": [true, true, true],
+     "nodes": [{"id": "cb", "svc": "codebuild", "label": "CodeBuild"}, {"id": "dev", "svc": "user", "label": "社内開発者"}, {"id": "ca", "svc": "codeartifact", "label": "社内リポジトリ"}, {"id": "npm", "svc": "internet", "label": "公開 npm"}],
+     "edges": [{"from": "dev", "to": "ca", "label": "社内を公開", "style": "solid"}, {"from": "cb", "to": "ca", "label": "取得", "style": "solid"}, {"from": "ca", "to": "npm", "label": "他のみ取得", "style": "solid"}],
+     "callouts": [{"at": "ca", "tone": "ok", "text": "社内名は上流ブロック"}], "cross": []},
+    {"label": "上流許可・公開ブロック", "cells": ["取り込む", "公開できない", "取得できる"], "ok": [false, false, true],
+     "nodes": [{"id": "cb", "svc": "codebuild", "label": "CodeBuild"}, {"id": "dev", "svc": "user", "label": "社内開発者"}, {"id": "ca", "svc": "codeartifact", "label": "社内リポジトリ"}, {"id": "npm", "svc": "internet", "label": "公開 npm"}],
+     "edges": [{"from": "dev", "to": "ca", "label": "公開不可", "style": "dashed"}, {"from": "cb", "to": "ca", "label": "取得", "style": "solid"}, {"from": "ca", "to": "npm", "label": "同名も取得", "style": "solid"}],
+     "callouts": [{"at": "ca", "tone": "ng", "text": "同名を上流から取得"}], "cross": ["dev>ca"]}
+   ],
+   "review": ["社内パッケージの名前は、どこから入ってきてよく、どこからは入ってきてはいけないでしょうか?", "上流の接続をすべて外すと、どの要件が手作業になるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["リポジトリから公開の npm リポジトリへの上流の接続を外し、必要な公開パッケージは担当者が手で取り込む構成です。", "上流を外す運用は、外部のパッケージをすべて社内で審査してから使うと決めている、閉じた開発環境で使います。", "同名のパッケージは取り込まれなくなりますが「それ以外の公開パッケージの取得は今後も続ける」が担当者の手作業になり、ビルドのたびに不足が出るおそれがあります。", "パッケージオリジン制御なら、社内パッケージだけ上流をブロックし、他の公開パッケージは今までどおり自動で取得できます。"],
+    "1": ["CodeBuild のビルド環境を VPC に置き、NAT ゲートウェイ経由で外へ出して通信を記録する構成です。", "VPC 内でのビルドは、社内のデータベースなど VPC の中の資源にビルドからアクセスしたいときに使います。", "通信の経路と記録が変わるだけで、CodeArtifact が上流から何を取り込むかは変わりません。社内パッケージと同名の公開パッケージは今までどおり取り込まれます。", "パッケージオリジン制御はパッケージの名前ごとに取り込み元を決めるので、同名の公開パッケージを取り込まなくできます。"],
+    "3": ["社内パッケージのオリジン制御で、上流からの取り込みを許可し、直接の公開をブロックする構成です。", "上流を許可して公開をブロックする設定は、外部の公開パッケージを社内で勝手に上書きされないようにしたいときに使います。", "社内パッケージを社内で公開できなくなり、上流の公開リポジトリにある同名のパッケージを取り込むようになります。「社内パッケージの公開」と「同名を取り込まない」の両方に反します。", "直接の公開を許可し、上流をブロックする向きにすれば、社内で公開したものだけが社内パッケージの名前で使われます。"]
+   }
+  }
+ },
+ "SCS-C03-S322": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "CodeConnections で個人のトークンを使わずに GitHub と接続する",
+  "q": "あるメディア企業は、GitHub のリポジトリを AWS CodePipeline のソースにしており、その接続に退職した開発者の個人アクセストークンを使っていたことが分かりました。トークンには有効期限がなく、組織のすべてのリポジトリを読み書きできる権限がありました。今後は個人に結び付いた長期のトークンを使わずに接続し、接続できるリポジトリを組織の管理者が選べるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS CodeConnections で GitHub への接続を作成し、GitHub App をインストールして対象のリポジトリを選び、パイプラインのソースに指定します。",
+   "別の開発者の個人アクセストークンを AWS Secrets Manager に保存し、自動ローテーションを設定して、パイプラインのソースから参照します。",
+   "GitHub のリポジトリを Amazon S3 へ毎時コピーするスクリプトを EC2 で動かし、パイプラインのソースを S3 のバケットに切り替えます。",
+   "パイプラインの IAM ロールに GitHub の OIDC プロバイダーへの信頼を追加し、そのロールの権限で、リポジトリからソースを取得します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 個人に結び付いた長期のトークンを使わない、(2) 接続できるリポジトリを組織の管理者が選べる、の 2 つです。CodeConnections の GitHub 接続は、GitHub 側に AWS Connector の GitHub App をインストールして使います。認証は個人のトークンではなくアプリのインストールに基づき、インストールの際に対象のリポジトリを選べるため (1)(2) を満たします。別の開発者のトークンを Secrets Manager に入れても、個人に結び付いた長期のトークンであることは変わりません。S3 へコピーするスクリプトも GitHub の認証情報が必要で、EC2 の運用も増えます。GitHub の OIDC は GitHub Actions から AWS へ入るための仕組みで、パイプラインのロールから GitHub を読む向きには使えません。仮に GitHub Actions のワークフローから AWS へデプロイすることが要件なら、OIDC プロバイダーの信頼が正解になります。",
+  "why": {
+   "1": {"why": "保管場所が変わるだけで、個人に結び付いた長期のトークンを使い続けることになります。", "mark": ["別の開発者の個人アクセストークンを"]},
+   "2": {"why": "コピーするスクリプトにも GitHub の認証情報が必要で、EC2 の運用も新たに増えます。", "mark": ["毎時コピーするスクリプトを EC2 で動かし"]},
+   "3": {"why": "GitHub の OIDC は GitHub Actions から AWS へ入る向きの仕組みで、ロールから GitHub は読めません。", "mark": ["GitHub の OIDC プロバイダーへの信頼を追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/dtconsole/latest/userguide/connections-create-github.html", "https://docs.aws.amazon.com/codepipeline/latest/userguide/connections-github.html"],
+  "x": {
+   "axis": "個人のトークンなしでリポジトリを選んで接続できるか",
+   "reqs": ["個人トークン不要", "対象を選べる"],
+   "choices": [
+    {"label": "CodeConnections", "cells": ["App で認証", "インストール時"], "ok": [true, true],
+     "nodes": [{"id": "gh", "svc": null, "label": "GitHub"}, {"id": "app", "svc": null, "label": "GitHub App"}, {"id": "conn", "svc": "codeconnections", "label": "接続"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}],
+     "edges": [{"from": "app", "to": "gh", "label": "対象を選択", "style": "solid"}, {"from": "conn", "to": "app", "label": "認可", "style": "solid"}, {"from": "cp", "to": "conn", "label": "ソース", "style": "solid"}],
+     "callouts": [{"at": "conn", "tone": "ok", "text": "個人に結び付かない"}], "cross": []},
+    {"label": "別の個人トークン", "cells": ["個人のまま", "全リポジトリ"], "ok": [false, false],
+     "nodes": [{"id": "gh", "svc": null, "label": "GitHub"}, {"id": "sm", "svc": "secrets", "label": "トークン"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}],
+     "edges": [{"from": "cp", "to": "sm", "label": "参照", "style": "solid"}, {"from": "sm", "to": "gh", "label": "個人の権限", "style": "solid"}],
+     "callouts": [{"at": "sm", "tone": "ng", "text": "個人のトークンのまま"}], "cross": []},
+    {"label": "S3 へ定期コピー", "cells": ["認証情報が要る", "スクリプト次第"], "ok": [false, true],
+     "nodes": [{"id": "gh", "svc": null, "label": "GitHub"}, {"id": "ec2", "svc": "ec2", "label": "コピー用 EC2"}, {"id": "s3", "svc": "s3", "label": "ソース置き場"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}],
+     "edges": [{"from": "ec2", "to": "gh", "label": "毎時取得", "style": "solid"}, {"from": "ec2", "to": "s3", "label": "コピー", "style": "solid"}, {"from": "cp", "to": "s3", "label": "ソース", "style": "solid"}],
+     "callouts": [{"at": "ec2", "tone": "ng", "text": "認証情報と運用が残る"}], "cross": []},
+    {"label": "OIDC の信頼を追加", "cells": ["向きが逆", "選べない"], "ok": [false, false],
+     "nodes": [{"id": "gh", "svc": null, "label": "GitHub"}, {"id": "role", "svc": "iam-role", "label": "パイプラインロール"}, {"id": "cp", "svc": "codepipeline", "label": "パイプライン"}],
+     "edges": [{"from": "cp", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "gh", "label": "読めない", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "Actions→AWS の仕組み"}], "cross": ["role>gh"]}
+   ],
+   "review": ["接続の認証が個人ではなく何に結び付いていれば、退職の影響を受けないでしょうか?", "GitHub の OIDC は、どちらからどちらへ入るための仕組みでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["別の開発者の個人アクセストークンを Secrets Manager に保存し、ローテーションを設定してパイプラインから参照する構成です。", "Secrets Manager は、アプリケーションが使うパスワードやトークンを暗号化して保管し、取得の権限を IAM で絞りたいときに使います。", "保管場所が安全になっても、そのトークンは別の開発者という個人に結び付いたままです。「個人に結び付いた長期のトークンを使わずに接続」に反し、その人が退職すれば同じ問題が起きます。", "CodeConnections なら、GitHub App のインストールで認証するため、特定の個人のトークンに頼らずに接続できます。"],
+    "2": ["EC2 で GitHub のリポジトリを S3 へ毎時コピーし、パイプラインのソースを S3 に切り替える構成です。", "S3 をソースにする方法は、ビルド済みの成果物や、外部のシステムが出力したファイルをパイプラインに渡したいときに使います。", "コピーするスクリプトにも GitHub の認証情報が必要で、トークンの問題は EC2 へ移るだけです。コピーの間隔だけ反映が遅れ、EC2 の運用も新たに増えます。", "CodeConnections の接続を使えば、追加のサーバーなしで GitHub の変更をパイプラインが直接受け取れます。"],
+    "3": ["パイプラインの IAM ロールに GitHub の OIDC プロバイダーへの信頼を足し、ロールの権限でソースを取得しようとする構成です。", "GitHub の OIDC プロバイダーは、GitHub Actions のワークフローが長期のアクセスキーなしで AWS のロールを引き受けたいときに使います。", "この信頼は GitHub から AWS へ入る向きのもので、AWS のロールの権限では GitHub のリポジトリは読めません。そのような取得の仕組みはなく、パイプラインはソースを取れません。", "CodeConnections の GitHub 接続なら、AWS から GitHub へ向けた接続を GitHub App で認可できます。"]
+   }
+  }
+ }
+}

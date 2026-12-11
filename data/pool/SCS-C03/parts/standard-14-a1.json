@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S291": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "SCP の許可リストで OU が使えるサービスを絞る",
+  "q": "ある企業は、AWS Organizations で 45 のアカウントを管理し、研修用の Sandbox OU に 12 のアカウントを置いています。Sandbox OU には FullAWSAccess だけが付いており、受講者が研修で使わない高額なサービスまで起動できる状態です。研修で使うのは Amazon EC2、Amazon S3、AWS Lambda の 3 つだけですが、本番用の OU のアカウントでは多数のサービスを使っています。AWS が今後追加する新しいサービスも、Sandbox OU では明示的に許可するまで使えないようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Sandbox OU に研修で使わないサービスを Deny で列挙した SCP を付け、FullAWSAccess は残したままにして、高額なサービスの起動を拒否します。",
+   "Sandbox OU の各アカウントで IAM のアクセス許可の境界を作成し、EC2、S3、Lambda だけを許可して、受講者のロールに境界を設定します。",
+   "Sandbox OU から FullAWSAccess を外し、EC2、S3、Lambda のアクションだけを Allow する SCP を付けて、ほかのサービスを使えなくします。",
+   "組織のルートから FullAWSAccess を外し、EC2、S3、Lambda のアクションだけを Allow する SCP を付けて、ほかのサービスを使えなくします。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) Sandbox OU では EC2、S3、Lambda だけを使わせる、(2) 新しいサービスも許可するまで使えない、(3) 本番用の OU には影響させない、の 3 つです。SCP は許可を与えるものではなく、各階層で Allow されたアクションの共通部分だけが使える上限になります。Sandbox OU の FullAWSAccess を 3 サービスの Allow に置き換えると、リストにないサービスは新しく追加されたものも含めて使えず、(1)(2) を満たします。ルートには FullAWSAccess が残るため (3) も守れます。Deny の列挙は新しいサービスが既定で通るため (2) に反します。アクセス許可の境界はアカウントごとの設定で、外せる管理者がいれば効かなくなり、組織での上限にはなりません。ルートで許可リストに置き換えると、本番用の OU まで 3 サービスに絞られ (3) に反します。仮に新しいサービスを気にせず、特定の高額サービスだけを止めればよいなら、Deny を列挙する方法でも足ります。",
+  "why": {
+   "0": {"why": "Deny の列挙では、AWS が新しく追加したサービスは既定で許可されたままになります。", "mark": ["研修で使わないサービスを Deny で列挙した SCP を付け"]},
+   "1": {"why": "境界はアカウントごとの IAM の設定で、管理者が外せるため組織として上限をかけられません。", "mark": ["各アカウントで IAM のアクセス許可の境界を作成し"]},
+   "3": {"why": "ルートで許可リストに置き換えると、本番用の OU のアカウントも 3 サービスしか使えなくなります。", "mark": ["組織のルートから FullAWSAccess を外し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_evaluation.html", "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_strategies.html"],
+  "x": {
+   "axis": "新しいサービスも既定で使えなくする SCP の置き方はどれか",
+   "reqs": ["3 サービス限定", "新サービス拒否", "本番に影響なし"],
+   "choices": [
+    {"label": "Deny の列挙", "cells": ["列挙分のみ拒否", "既定で通る", "影響なし"], "ok": [true, false, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "sb", "svc": null, "label": "Sandbox OU"}, {"id": "acta", "svc": "aws-account", "label": "アカウントA"}, {"id": "actb", "svc": "aws-account", "label": "アカウントB"}],
+     "edges": [{"from": "root", "to": "sb", "label": "FullAccess", "style": "solid"}, {"from": "sb", "to": "acta", "label": "Deny 列挙", "style": "solid"}, {"from": "sb", "to": "actb", "label": "Deny 列挙", "style": "solid"}],
+     "callouts": [{"at": "sb", "tone": "ng", "text": "新サービスは通る"}], "cross": []},
+    {"label": "アクセス許可の境界", "cells": ["ロール単位", "境界次第", "影響なし"], "ok": [false, false, true],
+     "nodes": [{"id": "sb", "svc": null, "label": "Sandbox OU"}, {"id": "acta", "svc": "aws-account", "label": "アカウントA"}, {"id": "actb", "svc": "aws-account", "label": "アカウントB"}, {"id": "iam", "svc": "iam", "label": "境界ポリシー"}],
+     "edges": [{"from": "sb", "to": "acta", "label": "所属", "style": "solid"}, {"from": "sb", "to": "actb", "label": "所属", "style": "solid"}, {"from": "iam", "to": "acta", "label": "個別に設定", "style": "dashed"}],
+     "callouts": [{"at": "iam", "tone": "ng", "text": "管理者が外せる"}], "cross": []},
+    {"label": "OU で許可リスト", "cells": ["Allow で限定", "既定で拒否", "影響なし"], "ok": [true, true, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "sb", "svc": null, "label": "Sandbox OU"}, {"id": "prod", "svc": null, "label": "本番 OU"}, {"id": "acta", "svc": "aws-account", "label": "アカウントA"}, {"id": "actb", "svc": "aws-account", "label": "アカウントB"}],
+     "edges": [{"from": "root", "to": "sb", "label": "FullAccess", "style": "solid"}, {"from": "root", "to": "prod", "label": "FullAccess", "style": "solid"}, {"from": "sb", "to": "acta", "label": "3 サービス", "style": "solid"}, {"from": "sb", "to": "actb", "label": "3 サービス", "style": "solid"}],
+     "callouts": [{"at": "sb", "tone": "ok", "text": "リスト外は使えない"}], "cross": []},
+    {"label": "ルートで許可リスト", "cells": ["Allow で限定", "既定で拒否", "本番も絞られる"], "ok": [true, true, false],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "sb", "svc": null, "label": "Sandbox OU"}, {"id": "prod", "svc": null, "label": "本番 OU"}],
+     "edges": [{"from": "root", "to": "sb", "label": "3 サービス", "style": "solid"}, {"from": "root", "to": "prod", "label": "3 サービス", "style": "solid"}],
+     "callouts": [{"at": "prod", "tone": "ng", "text": "本番も 3 つに制限"}], "cross": ["root>prod"]}
+   ],
+   "review": ["SCP は許可を与えるのか、上限を決めるのか?", "「新しいサービスも許可するまで使えない」に効くのは Allow と Deny のどちらでしょうか?", "許可リストをどの階層に付ければ本番を巻き込まないでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["FullAWSAccess を残したまま、研修で使わない高額なサービスのアクションを Deny で列挙した SCP を Sandbox OU に付ける構成です。", "Deny の列挙は、大半のサービスを使わせつつ、特定の危険な操作やサービスだけを止めたいときに向く拒否リストの書き方です。", "本問では AWS が今後追加する新しいサービスも、許可するまで使えないことが求められています。拒否リストに載っていない新しいサービスは FullAWSAccess で通ってしまい、この条件を満たしません。", "許可リストなら Allow に書いた 3 サービス以外は既定で使えないため、新しいサービスが出ても SCP を直す必要がありません。"],
+    "1": ["Sandbox OU の各アカウントで IAM のアクセス許可の境界を作り、受講者のロールに設定して 3 サービスに絞る構成です。", "アクセス許可の境界は、アカウントの中で開発者が作るロールの最大の権限を、アカウントの管理者が決めるときに使います。", "境界はアカウントごとに作って付ける IAM の設定で、そのアカウントの管理者が外したり、境界のないロールを作ったりできます。12 のアカウントに組織として上限をかけることにはなりません。", "SCP の許可リストは OU に付けるだけで配下のすべてのアカウントとロールに上限がかかり、アカウントの管理者も外せません。"],
+    "3": ["組織のルートから FullAWSAccess を外し、EC2、S3、Lambda だけを Allow する SCP をルートに付ける構成です。", "組織のすべてのアカウントで使えるサービスを絞りたいときには、ルートで許可リストを使う方法が向きます。", "本番用の OU のアカウントでは多数のサービスを使っています。ルートの上限が 3 サービスになると、その下の本番用の OU も同じ 3 サービスしか使えず、業務が止まります。", "Sandbox OU にだけ許可リストを付ければ、ルートと本番用の OU は FullAWSAccess のままで、研修用のアカウントだけを絞れます。"]
+   }
+  }
+ },
+ "SCS-C03-S292": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "SCP は管理アカウントに効かないためワークロードを移す",
+  "q": "ある企業は、AWS Organizations で 30 のアカウントを管理し、組織のルートに東京リージョン以外での操作を拒否する SCP を付けています。監査で、管理アカウントにだけバージニア北部リージョンの Amazon EC2 インスタンスが残っていることが見つかりました。管理アカウントでは、請求担当のチームが検証用の環境を作っていました。検証の作業は今後も続けますが、どのワークロードもリージョンの制限から漏れない状態にする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SCP は管理アカウントに効かないため、検証用の環境をメンバーアカウントへ移し、管理アカウントではワークロードを動かさない運用にします。",
+   "リージョン制限の SCP を管理アカウントにも直接アタッチし、組織のルートと管理アカウントの両方で、東京以外のリージョンでの操作を拒否します。",
+   "管理アカウントから FullAWSAccess を外し、東京リージョンだけを許可する SCP を管理アカウントに付けて、ほかのリージョンでの操作を止めます。",
+   "管理アカウントで AWS Config のルールを有効にし、東京以外のリージョンで EC2 インスタンスが作られたら検出して、担当者に通知します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 検証の作業は続ける、(2) どのワークロードもリージョンの制限から漏れない、の 2 つです。SCP は組織のメンバーアカウントのプリンシパルにだけ効き、管理アカウントのユーザーやロールには、どこに付けても適用されません。そのため、検証用の環境を SCP の効くメンバーアカウントへ移し、管理アカウントではワークロードを動かさないのが決め手です。(1) も新しいアカウントで続けられます。管理アカウントへ SCP を直接付けても、FullAWSAccess を外して許可リストにしても、管理アカウントには効かないため結果は変わりません。Config のルールは作られた後に見つけるだけで、制限から漏れた状態を防げず、別リージョンでは記録の設定も要ります。仮に管理アカウントでの作業をやめられず、検出だけでよいなら、Config のルールで見張る方法も候補になります。",
+  "why": {
+   "1": {"why": "SCP は管理アカウントには効かないため、直接アタッチしても東京以外での操作は止まりません。", "mark": ["管理アカウントにも直接アタッチし"]},
+   "2": {"why": "管理アカウントでは SCP が評価されないため、FullAWSAccess を外しても許可リストにしても効果がありません。", "mark": ["管理アカウントから FullAWSAccess を外し"]},
+   "3": {"why": "Config のルールは作成後に検出するだけで、ワークロードが制限から漏れること自体は防げません。", "mark": ["検出して、担当者に通知します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html", "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html"],
+  "x": {
+   "axis": "SCP が効かないアカウントにワークロードを置かない方法はどれか",
+   "reqs": ["検証を継続", "制限から漏れない"],
+   "choices": [
+    {"label": "メンバーへ移す", "cells": ["新アカウントで", "SCP が効く"], "ok": [true, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "mgmt", "svc": "aws-account", "label": "管理アカウント"}, {"id": "mem", "svc": "aws-account", "label": "検証アカウント"}, {"id": "ec2", "svc": "ec2", "label": "検証環境"}],
+     "edges": [{"from": "root", "to": "mem", "label": "リージョン制限", "style": "solid"}, {"from": "mgmt", "to": "mem", "label": "環境を移す", "style": "dashed"}, {"from": "mem", "to": "ec2", "label": "東京のみ", "style": "solid"}],
+     "callouts": [{"at": "mem", "tone": "ok", "text": "SCP の対象になる"}], "cross": []},
+    {"label": "管理に直接アタッチ", "cells": ["継続できる", "効かない"], "ok": [true, false],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "mgmt", "svc": "aws-account", "label": "管理アカウント"}, {"id": "ec2", "svc": "ec2", "label": "検証環境"}],
+     "edges": [{"from": "root", "to": "mgmt", "label": "SCP を付与", "style": "solid"}, {"from": "mgmt", "to": "ec2", "label": "他リージョン", "style": "solid"}],
+     "callouts": [{"at": "mgmt", "tone": "ng", "text": "SCP が評価されない"}], "cross": []},
+    {"label": "管理で許可リスト", "cells": ["継続できる", "効かない"], "ok": [true, false],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "mgmt", "svc": "aws-account", "label": "管理アカウント"}, {"id": "ec2", "svc": "ec2", "label": "検証環境"}],
+     "edges": [{"from": "root", "to": "mgmt", "label": "東京のみ許可", "style": "solid"}, {"from": "mgmt", "to": "ec2", "label": "他リージョン", "style": "solid"}],
+     "callouts": [{"at": "mgmt", "tone": "ng", "text": "許可リストも無効"}], "cross": []},
+    {"label": "Config で検出", "cells": ["継続できる", "作成後に検出"], "ok": [true, false],
+     "nodes": [{"id": "mgmt", "svc": "aws-account", "label": "管理アカウント"}, {"id": "ec2", "svc": "ec2", "label": "検証環境"}, {"id": "cfg", "svc": "config", "label": "Config ルール"}],
+     "edges": [{"from": "mgmt", "to": "ec2", "label": "他リージョン", "style": "solid"}, {"from": "cfg", "to": "ec2", "label": "後から検出", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "作成は防げない"}], "cross": []}
+   ],
+   "review": ["SCP が評価されないのは組織のどのアカウントでしょうか?", "「制限から漏れない」は作成後の検出で満たせるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["組織のルートに付けたリージョン制限の SCP を、管理アカウントにも直接アタッチして二重にかける構成です。", "SCP を特定のアカウントに直接付ける方法は、OU とは別に一部のメンバーアカウントだけを追加で絞りたいときに使います。", "SCP は管理アカウントのユーザーやロールには適用されません。直接アタッチしても管理アカウントでの東京以外の操作は止まらず、「どのワークロードもリージョンの制限から漏れない」を満たせません。", "検証用の環境をメンバーアカウントへ移せば、ルートの SCP がそのまま効き、東京以外では作業できなくなります。"],
+    "2": ["管理アカウントの FullAWSAccess を外し、東京リージョンだけを許可する SCP に置き換えて、ほかのリージョンを止めようとする構成です。", "FullAWSAccess を許可リストに置き換える方法は、メンバーアカウントや OU で使えるサービスやリージョンを絞りたいときに使います。", "管理アカウントでは SCP 自体が評価されないため、FullAWSAccess を外しても許可リストにしても、バージニア北部での操作は止まりません。検証用の環境は制限から漏れたままです。", "メンバーアカウントへ移せば、ルートの SCP の評価対象になり、許可リストに書き換える作業も要りません。"],
+    "3": ["管理アカウントで AWS Config のルールを有効にし、東京以外で EC2 インスタンスが作られたら担当者に通知する構成です。", "Config のルールは、リソースの設定が社内の基準に合っているかを継続的に評価し、違反を見つけて知らせるときに使います。", "本問では、どのワークロードもリージョンの制限から漏れない状態が求められています。Config は作成された後に見つけるだけで、インスタンスが東京以外で動く状態は起きてしまいます。", "メンバーアカウントへ移す方法なら、SCP が東京以外での作成そのものを拒否するため、漏れが起きません。"]
+   }
+  }
+ },
+ "SCS-C03-S293": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "RCP で組織内の S3 への TLS を使わない要求を拒否",
+  "q": "ある企業は、AWS Organizations で 70 のアカウントを管理し、各チームが Amazon S3 バケットとバケットポリシーを自分で管理しています。監査で、一部のバケットが暗号化されていない HTTP の要求を受け付けていることが指摘されました。バケットは毎週のように増えており、セキュリティチームが各バケットポリシーを書き換えて回ることはできません。組織内のすべてのバケットで、組織外の取引先からの要求も含めて、TLS を使わない要求を拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに SCP を付け、aws:SecureTransport が false の s3:* を拒否して、組織内のバケットへの HTTP の要求を拒否します。",
+   "AWS Config のマネージドルール s3-bucket-ssl-requests-only を組織に展開し、非準拠のバケットを検出して、各チームに修正を依頼します。",
+   "各バケットの既定の暗号化に SSE-KMS を設定してバケットキーを有効にし、保存されるオブジェクトをカスタマー管理キーで暗号化します。",
+   "組織のルートに RCP を付け、aws:SecureTransport が false の s3:* を拒否して、組織内のバケットへの HTTP の要求を拒否します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 各バケットポリシーを書き換えない、(2) 組織外の取引先からの要求も含めて TLS なしを拒否する、の 2 つです。RCP(リソースコントロールポリシー)は、組織内のリソースに対して、誰が呼び出したかに関係なくアクセスの上限を決めます。ルートに付ければ、新しく増えたバケットも含めて aws:SecureTransport が false の要求が拒否され、(1)(2) を満たします。SCP は組織内のプリンシパルの操作だけを制限するため、組織外の取引先からの HTTP の要求は止まらず (2) に反します。Config のルールは検出だけで、修正は各チームの手作業になります。既定の暗号化は保管中のデータを守るもので、転送中の暗号化とは関係がありません。仮に要求元が組織内のプリンシパルだけなら、SCP でも同じ拒否ができます。",
+  "why": {
+   "0": {"why": "SCP は組織内のプリンシパルにだけ効くため、組織外の取引先からの HTTP の要求は拒否できません。", "mark": ["組織のルートに SCP を付け"]},
+   "1": {"why": "検出して依頼するだけで、修正は各チームのバケットポリシーの書き換えに頼ることになります。", "mark": ["非準拠のバケットを検出して、各チームに修正を依頼します"]},
+   "2": {"why": "既定の暗号化は保管中のデータを守る設定で、HTTP での要求を拒否する効果はありません。", "mark": ["既定の暗号化に SSE-KMS を設定してバケットキーを有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/security-best-practices.html"],
+  "x": {
+   "axis": "誰からの要求でもバケット側で TLS を強制できるのはどれか",
+   "reqs": ["ポリシー改修なし", "組織外も拒否", "転送中の保護"],
+   "choices": [
+    {"label": "SCP で拒否", "cells": ["不要", "組織内のみ", "対象になる"], "ok": [true, false, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "s3a", "svc": "s3", "label": "バケットA"}, {"id": "s3b", "svc": "s3", "label": "バケットB"}, {"id": "ext", "svc": null, "label": "取引先"}],
+     "edges": [{"from": "root", "to": "s3a", "label": "社内の呼出", "style": "solid"}, {"from": "ext", "to": "s3b", "label": "HTTP", "style": "solid"}],
+     "callouts": [{"at": "ext", "tone": "ng", "text": "組織外は止まらない"}], "cross": []},
+    {"label": "Config で検出", "cells": ["各チームが改修", "検出のみ", "検出のみ"], "ok": [false, false, false],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config ルール"}, {"id": "s3a", "svc": "s3", "label": "バケットA"}, {"id": "s3b", "svc": "s3", "label": "バケットB"}],
+     "edges": [{"from": "cfg", "to": "s3a", "label": "評価", "style": "dashed"}, {"from": "cfg", "to": "s3b", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "修正は手作業"}], "cross": []},
+    {"label": "既定の暗号化", "cells": ["各バケット設定", "効果なし", "保管中のみ"], "ok": [false, false, false],
+     "nodes": [{"id": "s3a", "svc": "s3", "label": "バケットA"}, {"id": "kms", "svc": "kms", "label": "KMS キー"}, {"id": "ext", "svc": null, "label": "取引先"}],
+     "edges": [{"from": "kms", "to": "s3a", "label": "保管時暗号化", "style": "solid"}, {"from": "ext", "to": "s3a", "label": "HTTP", "style": "solid"}],
+     "callouts": [{"at": "s3a", "tone": "ng", "text": "HTTP は受け付ける"}], "cross": []},
+    {"label": "RCP で拒否", "cells": ["不要", "拒否できる", "対象になる"], "ok": [true, true, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "s3a", "svc": "s3", "label": "バケットA"}, {"id": "s3b", "svc": "s3", "label": "バケットB"}, {"id": "ext", "svc": null, "label": "取引先"}],
+     "edges": [{"from": "root", "to": "s3a", "label": "RCP", "style": "solid"}, {"from": "root", "to": "s3b", "label": "RCP", "style": "solid"}, {"from": "ext", "to": "s3b", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "s3b", "tone": "ok", "text": "呼出元を問わず拒否"}], "cross": ["ext>s3b"]}
+   ],
+   "review": ["SCP と RCP は、それぞれ何に対して上限をかけるでしょうか?", "「組織外の取引先からの要求も含めて」に効くのはどちらの側の制御でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["組織のルートに SCP を付け、aws:SecureTransport が false の S3 の操作を拒否して、HTTP の要求を止めようとする構成です。", "SCP は、組織内のユーザーやロールがどの操作を呼び出せるかに上限をかけたいときに使います。", "本問では組織外の取引先からの要求も含めて拒否することが求められています。取引先のプリンシパルは組織外にあるため SCP の対象にならず、HTTP の要求はそのまま通ります。", "RCP はバケットの側に上限をかけるため、呼び出し元が組織内でも組織外でも、TLS なしの要求を拒否できます。"],
+    "1": ["Config のマネージドルール s3-bucket-ssl-requests-only を組織に展開し、TLS を強制していないバケットを見つけて各チームに直させる構成です。", "このルールは、バケットポリシーが HTTPS の要求だけを許可しているかを評価し、基準に合わないバケットを一覧にするときに使います。", "本問では、セキュリティチームが各バケットポリシーを書き換えて回れないことが制約です。検出後の修正は各チームのバケットポリシーの書き換えに頼るため、増え続けるバケットで漏れが残ります。", "RCP なら組織のルートに 1 つ付けるだけで、バケットポリシーに手を入れずにすべてのバケットで拒否が効きます。"],
+    "2": ["各バケットの既定の暗号化に SSE-KMS を設定し、バケットキーを有効にしてオブジェクトを暗号化する構成です。", "既定の暗号化は、バケットに保存されるオブジェクトを保管中に暗号化し、キーの利用を制御したいときに使います。", "指摘されたのは、暗号化されていない HTTP の要求を受け付けていることです。保管中の暗号化を設定しても、転送中の通信は HTTP のまま受け付けられ、要件を満たしません。", "RCP で aws:SecureTransport が false の要求を拒否すれば、転送中の通信を TLS に限定できます。"]
+   }
+  }
+ },
+ "SCS-C03-S294": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "EC2 の宣言型ポリシーで許可された AMI を組織に強制",
+  "q": "ある企業は、AWS Organizations で 90 のアカウントを管理しています。開発者が、コミュニティで公開されている出所の分からない AMI から Amazon EC2 インスタンスを起動していたことが分かり、社内のイメージ用アカウントで作った AMI だけを使わせる方針になりました。各アカウントの管理者が設定を変えて方針を外せないようにし、今後作るアカウントにも同じ設定が自動で適用される必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各アカウントの EC2 の設定で許可された AMI を有効にし、イメージ用アカウントをイメージの提供元に指定して、起動できる AMI を絞ります。",
+   "EC2 の宣言型ポリシーを組織のルートに付け、許可された AMI でイメージ用アカウントを提供元に指定して、ほかの AMI からの起動を止めます。",
+   "Amazon Inspector を組織全体で有効にし、出所の分からない AMI から起動したインスタンスの脆弱性を検出して、担当者に停止を依頼します。",
+   "EC2 の宣言型ポリシーを組織のルートに付け、インスタンスメタデータの既定値で IMDSv2 を必須にして、ほかの AMI からの起動を止めます。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) イメージ用アカウントの AMI だけを使わせる、(2) 各アカウントの管理者が外せない、(3) 新しいアカウントにも自動で適用する、の 3 つです。EC2 の宣言型ポリシーは、サービスの設定を組織のルートや OU から強制する Organizations のポリシーで、許可された AMI の設定を含められます。提供元にイメージ用アカウントを指定すると、ほかの AMI からは起動できず (1) を満たし、アカウント側では設定を変更できないため (2) も満たします。ルートに付ければ新しいアカウントにも適用され (3) を満たします。各アカウントでの設定は (2)(3) に反します。Inspector は脆弱性を見つけるだけで起動は止めません。IMDSv2 の既定値は、どの AMI から起動するかとは関係がありません。仮に一部のアカウントだけで試すなら、そのアカウントの EC2 の設定で許可された AMI を監査モードにする方法も候補です。",
+  "why": {
+   "0": {"why": "アカウントごとの設定はその管理者が変更でき、新しいアカウントにも自動では入りません。", "mark": ["各アカウントの EC2 の設定で許可された AMI を有効にし"]},
+   "2": {"why": "Inspector は起動後のインスタンスの脆弱性を見つけるだけで、AMI からの起動を止めません。", "mark": ["脆弱性を検出して、担当者に停止を依頼します"]},
+   "3": {"why": "IMDSv2 の既定値はメタデータへのアクセス方法の設定で、起動に使う AMI は絞れません。", "mark": ["インスタンスメタデータの既定値で IMDSv2 を必須にして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html", "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-allowed-amis.html"],
+  "x": {
+   "axis": "起動できる AMI を組織から変更できない形で絞るのはどれか",
+   "reqs": ["AMI を限定", "管理者が外せない", "新規に自動適用"],
+   "choices": [
+    {"label": "各アカウントで設定", "cells": ["限定できる", "変更できる", "手作業"], "ok": [true, false, false],
+     "nodes": [{"id": "acta", "svc": "aws-account", "label": "アカウントA"}, {"id": "actb", "svc": "aws-account", "label": "アカウントB"}, {"id": "ec2a", "svc": "ec2", "label": "許可 AMI 設定"}],
+     "edges": [{"from": "acta", "to": "ec2a", "label": "個別に設定", "style": "solid"}, {"from": "actb", "to": "ec2a", "label": "個別に設定", "style": "dashed"}],
+     "callouts": [{"at": "ec2a", "tone": "ng", "text": "管理者が外せる"}], "cross": []},
+    {"label": "宣言型で許可 AMI", "cells": ["限定できる", "変更できない", "ルートで適用"], "ok": [true, true, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "acta", "svc": "aws-account", "label": "アカウントA"}, {"id": "actb", "svc": "aws-account", "label": "アカウントB"}, {"id": "img", "svc": "aws-account", "label": "イメージ用"}],
+     "edges": [{"from": "root", "to": "acta", "label": "宣言型", "style": "solid"}, {"from": "root", "to": "actb", "label": "宣言型", "style": "solid"}, {"from": "img", "to": "acta", "label": "AMI を共有", "style": "dashed"}],
+     "callouts": [{"at": "root", "tone": "ok", "text": "提供元を組織で固定"}], "cross": []},
+    {"label": "Inspector で検出", "cells": ["限定しない", "検出のみ", "自動有効化"], "ok": [false, false, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンス"}, {"id": "acta", "svc": "aws-account", "label": "アカウントA"}],
+     "edges": [{"from": "acta", "to": "ec2a", "label": "不明な AMI", "style": "solid"}, {"from": "insp", "to": "ec2a", "label": "スキャン", "style": "dashed"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "起動は止まらない"}], "cross": []},
+    {"label": "宣言型で IMDSv2", "cells": ["限定しない", "変更できない", "ルートで適用"], "ok": [false, true, true],
+     "nodes": [{"id": "root", "svc": "orgs", "label": "組織のルート"}, {"id": "acta", "svc": "aws-account", "label": "アカウントA"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンス"}],
+     "edges": [{"from": "root", "to": "acta", "label": "IMDSv2 必須", "style": "solid"}, {"from": "acta", "to": "ec2a", "label": "不明な AMI", "style": "solid"}],
+     "callouts": [{"at": "ec2a", "tone": "ng", "text": "AMI は絞れない"}], "cross": []}
+   ],
+   "review": ["アカウントの管理者が変えられない設定は、どこから適用するものでしょうか?", "宣言型ポリシーのどの属性が、起動に使う AMI と関係するでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["90 のアカウントそれぞれで EC2 の許可された AMI を有効にし、イメージ用アカウントを提供元に指定する構成です。", "アカウント単位の許可された AMI は、特定のアカウントで使える AMI を試しに絞ったり、監査モードで影響を確かめたりするときに使います。", "本問では各アカウントの管理者が設定を変えて方針を外せないこと、今後作るアカウントにも自動で適用することが求められています。アカウント単位の設定は管理者が変更でき、新しいアカウントには入りません。", "宣言型ポリシーで組織のルートから設定すれば、アカウント側では変更できず、新しいアカウントにも同じ設定が自動で適用されます。"],
+    "2": ["Amazon Inspector を組織全体で有効にし、出所の分からない AMI から起動したインスタンスの脆弱性を見つけて止めさせる構成です。", "Inspector は、EC2 インスタンスやコンテナイメージのソフトウェアの脆弱性を継続的にスキャンし、修正の優先度を決めるときに使います。", "本問では社内の AMI だけを使わせることが求められています。Inspector は起動した後のインスタンスを調べるだけで、出所の分からない AMI からの起動そのものは止まりません。", "宣言型ポリシーの許可された AMI なら、許可していない提供元の AMI では起動できない状態を組織で強制できます。"],
+    "3": ["EC2 の宣言型ポリシーを組織のルートに付け、インスタンスメタデータの既定値で IMDSv2 を必須にする構成です。", "IMDSv2 の必須化は、インスタンスのメタデータへのアクセスにセッショントークンを求め、認証情報の盗み出しを防ぎたいときに使います。", "宣言型ポリシーを使う点は同じですが、メタデータの既定値は起動に使う AMI とは関係がありません。出所の分からない AMI からの起動は止まらず、社内の AMI に絞れません。", "同じ宣言型ポリシーでも、許可された AMI の属性でイメージ用アカウントを提供元に指定すれば、起動できる AMI を絞れます。"]
+   }
+  }
+ },
+ "SCS-C03-S295": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "Control Tower のプロアクティブなコントロールで作成前に止める",
+  "q": "ある企業は、AWS Control Tower で 40 のアカウントを管理し、各チームが AWS CloudFormation でリソースをデプロイしています。現在は検出のコントロールだけを有効にしているため、サーバーアクセスログが無効な Amazon S3 バケットが作成されてから見つかり、作り直しの手戻りが月に 10 件ほど起きています。セキュリティチームは、要件に合わないバケットを CloudFormation が作成する前に止めたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Control Tower の検出のコントロールを OU に追加し、サーバーアクセスログが無効なバケットを見つけたら、Amazon SNS で各チームに通知します。",
+   "CloudFormation のスタックでドリフト検出を定期的に実行し、テンプレートと異なるバケットの設定を見つけたら、各チームに通知します。",
+   "Control Tower のプロアクティブなコントロールを OU で有効にし、CloudFormation フックで要件に合わないバケットの作成を事前に止めます。",
+   "Control Tower の検出のコントロールを OU に追加し、AWS Config の自動修復で、作成後のバケットのサーバーアクセスログを有効にします。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) CloudFormation でのデプロイを続ける、(2) 要件に合わないバケットを作成する前に止める、の 2 つです。Control Tower のプロアクティブなコントロールは CloudFormation フックとして動き、スタックがリソースを作成または更新する前にプロパティを評価して、基準に合わなければその操作を失敗させます。OU で有効にすれば配下のアカウントにまとめて適用され、(1)(2) を満たします。検出のコントロールは作成された後に AWS Config で評価するため、通知しても自動修復しても作成前には止まりません。ドリフト検出は、スタックのリソースがテンプレートから変わったかを見るもので、テンプレート自体が基準に合わないバケットは差分として出ません。仮に作成後に自動で直せば足りるなら、検出のコントロールと Config の自動修復の組み合わせも候補です。",
+  "why": {
+   "0": {"why": "検出のコントロールは作成後に評価して通知するだけで、作成そのものは止まりません。", "mark": ["Control Tower の検出のコントロールを OU に追加し"]},
+   "1": {"why": "ドリフト検出はテンプレートとの差分を見るだけで、テンプレートどおりに作られた不適合なバケットは見つかりません。", "mark": ["ドリフト検出を定期的に実行し"]},
+   "3": {"why": "自動修復は作成された後に設定を直す仕組みで、作成前に止める要件を満たしません。", "mark": ["作成後のバケットのサーバーアクセスログを有効にします"]}
+  },
+  "src": ["https://docs.aws.amazon.com/controltower/latest/controlreference/proactive-controls.html", "https://docs.aws.amazon.com/controltower/latest/controlreference/controls.html"],
+  "x": {
+   "axis": "CloudFormation が作る前に不適合なリソースを止めるのはどれか",
+   "reqs": ["CFN を継続", "作成前に止める"],
+   "choices": [
+    {"label": "検出 + 通知", "cells": ["継続できる", "作成後に検出"], "ok": [true, false],
+     "nodes": [{"id": "cfn", "svc": "cfn", "label":"CFn"}, {"id": "s3", "svc": "s3", "label": "バケット"}, {"id": "ct", "svc": "controltower", "label": "検出コントロール"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "cfn", "to": "s3", "label": "作成", "style": "solid"}, {"from": "ct", "to": "s3", "label": "後から評価", "style": "dashed"}, {"from": "ct", "to": "sns", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "作成されてしまう"}], "cross": []},
+    {"label": "ドリフト検出", "cells": ["継続できる", "差分のみ"], "ok": [true, false],
+     "nodes": [{"id": "cfn", "svc": "cfn", "label":"CFn"}, {"id": "s3", "svc": "s3", "label": "バケット"}],
+     "edges": [{"from": "cfn", "to": "s3", "label": "作成", "style": "solid"}, {"from": "cfn", "to": "s3", "label": "差分を確認", "style": "dashed"}],
+     "callouts": [{"at": "cfn", "tone": "ng", "text": "テンプレート通りは差分なし"}], "cross": []},
+    {"label": "プロアクティブ", "cells": ["継続できる", "フックで拒否"], "ok": [true, true],
+     "nodes": [{"id": "cfn", "svc": "cfn", "label":"CFn"}, {"id": "s3", "svc": "s3", "label": "バケット"}, {"id": "ct", "svc": "controltower", "label": "プロアクティブ"}],
+     "edges": [{"from": "cfn", "to": "ct", "label": "作成前に評価", "style": "solid"}, {"from": "ct", "to": "s3", "label": "適合時のみ", "style": "dashed"}],
+     "callouts": [{"at": "ct", "tone": "ok", "text": "作成前に失敗させる"}], "cross": []},
+    {"label": "検出 + 自動修復", "cells": ["継続できる", "作成後に修復"], "ok": [true, false],
+     "nodes": [{"id": "cfn", "svc": "cfn", "label":"CFn"}, {"id": "s3", "svc": "s3", "label": "バケット"}, {"id": "cfg", "svc": "config", "label": "自動修復"}],
+     "edges": [{"from": "cfn", "to": "s3", "label": "作成", "style": "solid"}, {"from": "cfg", "to": "s3", "label": "後から修正", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "作成前には止まらない"}], "cross": []}
+   ],
+   "review": ["予防・検出・プロアクティブの 3 種類のコントロールは、それぞれいつ働くでしょうか?", "「作成する前に止めたい」に合うのは、どの仕組みを使うコントロールでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Control Tower の検出のコントロールを OU に追加し、サーバーアクセスログが無効なバケットを見つけて SNS で各チームに知らせる構成です。", "検出のコントロールは AWS Config のルールとして動き、すでにあるリソースが基準に合っているかを継続的に評価するときに使います。", "本問では要件に合わないバケットを作成する前に止めることが求められています。検出のコントロールは作成された後に評価するため、手戻りの原因である作成そのものは防げません。", "プロアクティブなコントロールなら、CloudFormation がバケットを作る前に評価して、基準に合わない操作を失敗させます。"],
+    "1": ["CloudFormation のスタックでドリフト検出を定期的に実行し、テンプレートと異なるバケットの設定を見つけて通知する構成です。", "ドリフト検出は、コンソールなどでスタックの外から変更されたリソースを見つけ、テンプレートとの食い違いを確かめるときに使います。", "問題のバケットは、サーバーアクセスログを設定していないテンプレートのとおりに作られています。テンプレートとの差分は生じないため見つからず、作成前に止めることもできません。", "プロアクティブなコントロールは、テンプレートのプロパティそのものを作成前に評価するため、不適合なバケットを作らせません。"],
+    "3": ["検出のコントロールで違反を見つけ、AWS Config の自動修復で作成後のバケットのサーバーアクセスログを有効にする構成です。", "Config の自動修復は、設定の誤りを見つけたら Systems Manager Automation で自動的に直し、手作業の修正を減らしたいときに使います。", "本問では作成する前に止めることが求められています。自動修復は作成された後に設定を書き換えるため、不適合なバケットが一度は作られ、テンプレートと実際の設定もずれていきます。", "プロアクティブなコントロールなら、テンプレートの段階で不適合を止めるため、作成後の修正やテンプレートとのずれが起きません。"]
+   }
+  }
+ }
+}

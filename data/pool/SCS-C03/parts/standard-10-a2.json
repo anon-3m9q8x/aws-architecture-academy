@@ -1,0 +1,1747 @@
+{
+ "SCS-C03-S208": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 4,
+  "t": "認可戦略",
+  "date": "2026-12-11",
+  "c": "aws:SourceVpce でバケットへの経路を特定のエンドポイントに限定",
+  "q": "ある企業は、医療画像の解析基盤を 1 つの VPC で運用し、プライベートサブネットの Amazon EC2 インスタンスから S3 のゲートウェイエンドポイント経由で Amazon S3 バケットへ画像を保存しています。セキュリティ診断で、このバケットはアクセスキーさえあれば社外のネットワークからも読み取れる状態だと指摘されました。インスタンスで動くアプリケーションのコードは変更できません。バケットへのアクセスを、このゲートウェイエンドポイントを通る要求だけに制限する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーに、aws:SourceIp が VPC の CIDR 範囲と一致しない要求の s3:* を拒否するステートメントを追加します。",
+   "バケットポリシーに、aws:SourceVpce がこのゲートウェイエンドポイントの ID と一致しない要求の s3:* を拒否するステートメントを追加します。",
+   "ゲートウェイエンドポイントのエンドポイントポリシーで、このバケットへの s3:* だけを許可し、ほかのバケットへの要求を拒否します。",
+   "ゲートウェイエンドポイントにセキュリティグループを関連付け、インバウンドで VPC の CIDR 範囲からの HTTPS だけを許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) バケットへのアクセスをこのゲートウェイエンドポイント経由の要求だけにする、(2) アプリケーションのコードを変えない、の 2 つです。ゲートウェイエンドポイントを通った要求には aws:SourceVpce にエンドポイントの ID が入るため、バケットポリシーでこの ID と一致しない要求を拒否すれば、社外のネットワークからの要求はアクセスキーが正しくても拒否され、アプリケーションはそのまま動きます。エンドポイントを通る要求では aws:SourceIp に VPC の私有アドレスが入らないため、CIDR で絞る条件ではアプリケーションの要求まで拒否されます。エンドポイントポリシーはエンドポイントを通る要求を絞るだけで、インターネット経由の要求には効きません。ゲートウェイエンドポイントにはセキュリティグループを関連付けられません。仮に同じ VPC のどのエンドポイントから来てもよいなら、aws:SourceVpc で VPC 単位に絞る条件が正解になります。",
+  "why": {
+   "0": {
+    "why": "ゲートウェイエンドポイント経由の要求には VPC の私有アドレスが aws:SourceIp として入らないため、アプリケーションの要求まで拒否されます。",
+    "mark": [
+     "aws:SourceIp が VPC の CIDR 範囲と一致しない要求"
+    ]
+   },
+   "2": {
+    "why": "エンドポイントポリシーはエンドポイントを通る要求だけを絞るもので、社外のネットワークから直接届く要求は止められません。",
+    "mark": [
+     "エンドポイントポリシーで、このバケットへの s3:* だけを許可し"
+    ]
+   },
+   "3": {
+    "why": "ゲートウェイエンドポイントはセキュリティグループを関連付けられない種類のエンドポイントで、この設定はできません。",
+    "mark": [
+     "ゲートウェイエンドポイントにセキュリティグループを関連付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html"
+  ],
+  "x": {
+   "axis": "社外からの要求とエンドポイント経由を区別できる条件はどれか",
+   "reqs": [
+    "社外を拒否",
+    "アプリは動く",
+    "設定できる"
+   ],
+   "choices": [
+    {
+     "label": "SourceIp で拒否",
+     "cells": [
+      "拒否される",
+      "これも拒否",
+      "できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "解析サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "S3 GW"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "out",
+       "svc": "internet",
+       "label": "社外ネットワーク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gw",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "bkt",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "bkt",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "経由の要求も拒否"
+      }
+     ],
+     "cross": [
+      "out>bkt",
+      "gw>bkt"
+     ]
+    },
+    {
+     "label": "SourceVpce で拒否",
+     "cells": [
+      "拒否される",
+      "そのまま動く",
+      "できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "解析サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "S3 GW"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "out",
+       "svc": "internet",
+       "label": "社外ネットワーク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gw",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "bkt",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "bkt",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ok",
+       "text": "この ID だけ通す"
+      }
+     ],
+     "cross": [
+      "out>bkt"
+     ]
+    },
+    {
+     "label": "エンドポイントポリシー",
+     "cells": [
+      "拒否されない",
+      "そのまま動く",
+      "できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "解析サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "S3 GW"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "out",
+       "svc": "internet",
+       "label": "社外ネットワーク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gw",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "bkt",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "bkt",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "out",
+       "tone": "ng",
+       "text": "直接の要求は素通り"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG を関連付け",
+     "cells": [
+      "拒否されない",
+      "そのまま動く",
+      "関連付け不可"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "解析サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "S3 GW"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "画像バケット"
+      },
+      {
+       "id": "out",
+       "svc": "internet",
+       "label": "社外ネットワーク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gw",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "bkt",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "bkt",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "SG を付けられない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "社外からの要求とエンドポイント経由の要求を見分けられる条件キーはどれか?",
+    "ゲートウェイエンドポイントを通った要求の送信元 IP は、何として届くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットポリシーで、送信元 IP が VPC の CIDR 範囲に入らない要求をすべて拒否する構成です。",
+     "aws:SourceIp は、社内の固定のグローバル IP やインターネット経由の送信元を許可・拒否するときに使います。",
+     "ゲートウェイエンドポイント経由の要求では、VPC の私有アドレスが aws:SourceIp として評価されません。そのため、エンドポイントを通るアプリケーションの要求も拒否され、コードを変えずに動かすという前提が崩れます。",
+     "aws:SourceVpce はエンドポイントの ID で判定するため、エンドポイント経由の要求だけを通して社外の要求を拒否できます。"
+    ],
+    "2": [
+     "ゲートウェイエンドポイントのエンドポイントポリシーで、このバケットへの操作だけを許可する構成です。",
+     "エンドポイントポリシーは、VPC の中からエンドポイントを通って使えるバケットや操作を絞り、持ち出し先を限定するときに使います。",
+     "エンドポイントポリシーが効くのはエンドポイントを通る要求だけです。社外のネットワークから届く要求はエンドポイントを通らないため、「このゲートウェイエンドポイントを通る要求だけに制限する」ことはできません。",
+     "バケットポリシーの aws:SourceVpce の条件はバケットの側で判定するため、どの経路から来た要求にも効きます。"
+    ],
+    "3": [
+     "ゲートウェイエンドポイントにセキュリティグループを付け、VPC 内からの HTTPS だけを受け付ける構成です。",
+     "セキュリティグループは、インターフェイスエンドポイントや EC2 インスタンスなど、ENI を持つ資源への通信を絞るときに使います。",
+     "ゲートウェイエンドポイントはルートテーブルの経路として働き、ENI を持たないため、セキュリティグループを関連付ける機能はありません。また仮に付けられても、社外からバケットへ直接届く要求は止められません。",
+     "バケットポリシーで aws:SourceVpce を判定すれば、バケットに届くすべての要求をエンドポイントの ID で選別できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S209": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 4,
+  "t": "認可戦略",
+  "date": "2026-12-11",
+  "c": "aws:PrincipalOrgID で組織内のアカウントだけに読み取りを許可",
+  "q": "ある企業は、AWS Organizations で 35 のアカウントを運用し、共有サービスのアカウントにある Amazon S3 バケットで社内向けのソフトウェアパッケージを配布しています。バケットポリシーには、読み取りを許可するアカウント ID を 1 つずつ列挙しています。毎月アカウントが追加されるたびにポリシーの更新漏れが起き、新しいアカウントのビルドが失敗しています。今後アカウントが増えてもバケットポリシーを書き換えずに、組織内のアカウントだけに読み取りを許可する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーの Principal に組織の管理アカウントの ID を指定し、管理アカウントからメンバーアカウントへ読み取りを委ねます。",
+   "バケットポリシーの Principal に組織内の全アカウントのロールを入れた IAM グループを指定し、新しいロールをグループへ追加します。",
+   "AWS RAM でこの S3 バケットを組織全体と共有し、組織に追加されたアカウントのプリンシパルへ読み取りのアクセスを自動で付与します。",
+   "バケットポリシーで Principal を \"*\" とし、aws:PrincipalOrgID が自組織の ID と一致する場合だけ読み取りを許可します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 組織内のアカウントだけに読み取りを許可する、(2) アカウントが増えてもバケットポリシーを書き換えない、の 2 つです。aws:PrincipalOrgID は要求したプリンシパルが属する組織の ID を表すため、Principal を \"*\" にしてこの条件で組織の ID と一致する場合だけ許可すれば、組織に追加されたアカウントは自動で対象になり、組織外は許可されません。各アカウントのロールにも読み取りの許可が要る点は従来どおりです。管理アカウントを Principal に書いても許可されるのは管理アカウントのプリンシパルだけで、委ねる仕組みはありません。IAM グループは Principal に指定できず、ロールも入れられません。AWS RAM は S3 バケットの共有に対応していません。仮に特定の OU のアカウントだけに絞りたいなら、aws:PrincipalOrgPaths を使う条件が正解になります。",
+  "why": {
+   "0": {
+    "why": "Principal に管理アカウントを書いても許可されるのは管理アカウントのプリンシパルだけで、メンバーアカウントへ委ねる仕組みはありません。",
+    "mark": [
+     "管理アカウントからメンバーアカウントへ読み取りを委ねます"
+    ]
+   },
+   "1": {
+    "why": "IAM グループはポリシーの Principal に指定できず、グループにロールを入れることもできません。",
+    "mark": [
+     "Principal に組織内の全アカウントのロールを入れた IAM グループを指定し"
+    ]
+   },
+   "2": {
+    "why": "AWS RAM は S3 バケットの共有に対応していないため、この方法では読み取りを許可できません。",
+    "mark": [
+     "AWS RAM でこの S3 バケットを組織全体と共有し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_examples.html"
+  ],
+  "x": {
+   "axis": "アカウントが増えても書き換えずに組織内を許可できるか",
+   "reqs": [
+    "組織内だけ",
+    "書き換え不要",
+    "設定できる"
+   ],
+   "choices": [
+    {
+     "label": "管理アカウント指定",
+     "cells": [
+      "管理だけ許可",
+      "不要",
+      "できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ra",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "rn",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "pkg",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "pkg",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "rn",
+       "to": "pkg",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ng",
+       "text": "委任の仕組みはない"
+      }
+     ],
+     "cross": [
+      "ra>pkg",
+      "rn>pkg"
+     ]
+    },
+    {
+     "label": "IAM グループ指定",
+     "cells": [
+      "指定できない",
+      "追加が要る",
+      "指定不可"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "grp",
+       "svc": "iam",
+       "label": "IAM グループ"
+      },
+      {
+       "id": "ra",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "rn",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "grp",
+       "to": "pkg",
+       "label": "Principal",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "grp",
+       "label": "追加",
+       "style": "dashed"
+      },
+      {
+       "from": "rn",
+       "to": "grp",
+       "label": "追加",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "grp",
+       "tone": "ng",
+       "text": "Principal に不可"
+      }
+     ],
+     "cross": [
+      "grp>pkg"
+     ]
+    },
+    {
+     "label": "AWS RAM で共有",
+     "cells": [
+      "共有できない",
+      "不要",
+      "非対応"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "AWS RAM"
+      },
+      {
+       "id": "ra",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "rn",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ram",
+       "to": "pkg",
+       "label": "共有",
+       "style": "dashed"
+      },
+      {
+       "from": "ram",
+       "to": "ra",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "rn",
+       "label": "付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ram",
+       "tone": "ng",
+       "text": "S3 バケットは非対応"
+      }
+     ],
+     "cross": [
+      "ram>pkg"
+     ]
+    },
+    {
+     "label": "PrincipalOrgID",
+     "cells": [
+      "組織内だけ",
+      "不要",
+      "できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "s3",
+       "label": "配布バケット"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "AWS組織"
+      },
+      {
+       "id": "ra",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "rn",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ra",
+       "to": "pkg",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "rn",
+       "to": "pkg",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "pkg",
+       "label": "組織 ID",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pkg",
+       "tone": "ok",
+       "text": "組織 ID で判定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "要求したプリンシパルがどの組織に属するかを表す条件キーはどれか?",
+    "新しいアカウントが加わったとき、書き換えが要らないのはどの書き方か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットポリシーの Principal に組織の管理アカウントを書き、そこから各アカウントへ読み取りを渡そうとする構成です。",
+     "Principal にアカウント ID を書く方法は、特定の 1 アカウントのプリンシパルにアクセスを許可するときに使います。",
+     "Principal に管理アカウントを書いて許可されるのは、管理アカウントの中のプリンシパルだけです。Organizations には、その許可をメンバーアカウントへ委ねる仕組みはなく、「組織内のアカウントだけに読み取りを許可する」ことにはなりません。",
+     "aws:PrincipalOrgID の条件なら、組織に属するすべてのアカウントのプリンシパルを 1 つの文で許可できます。"
+    ],
+    "1": [
+     "組織内のロールをまとめた IAM グループをバケットポリシーの Principal に書き、新しいロールをグループへ追加する構成です。",
+     "IAM グループは、同じアカウントの IAM ユーザーに共通の権限をまとめて付けるときに使います。",
+     "IAM グループはリソースベースポリシーの Principal に指定できない種類のエンティティで、メンバーにできるのも IAM ユーザーだけです。また、追加のたびにグループを更新する作業は「書き換えずに」の要件にも合いません。",
+     "aws:PrincipalOrgID の条件は組織への所属で判定するため、メンバーを管理する作業そのものが要りません。"
+    ],
+    "2": [
+     "AWS RAM で S3 バケットを組織全体と共有し、組織に加わったアカウントへ読み取りを自動で付与する構成です。",
+     "AWS RAM は、サブネットや Transit Gateway など対応するリソースを、組織や OU 単位で共有するときに使います。",
+     "S3 バケットは AWS RAM で共有できるリソースに含まれていません。バケットのアカウント間の共有はバケットポリシーで行うため、この方法では新しいアカウントのビルドの失敗は解消しません。",
+     "バケットポリシーに aws:PrincipalOrgID の条件を書けば、RAM を使わずに組織全体へ読み取りを許可できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S210": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 4,
+  "t": "認可戦略",
+  "date": "2026-12-11",
+  "c": "aws:ResourceTag とプリンシパルタグの一致による ABAC",
+  "q": "ある企業は、1 つの AWS アカウントの AWS Secrets Manager に、12 の開発チームが使う外部サービスの API キーを保存しています。現在はチームごとに IAM ポリシーを作り、読み取れるシークレットの ARN を列挙しています。チームの新設や再編が頻繁にあり、そのたびにポリシーを作り直す作業が負担になっています。チームが増えても IAM ポリシーを追加・変更せずに、各チームのロールが自チームのシークレットだけを読み取れるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "シークレットとロールに同じ team タグを付け、1 つのポリシーで aws:RequestTag/team が aws:PrincipalTag/team と一致する場合に読み取りを許可します。",
+   "シークレットの名前にチーム名の接頭辞を付け、チームごとに作るポリシーで、その接頭辞に一致するシークレットの ARN にだけ読み取りを許可します。",
+   "シークレットとロールに同じ team タグを付け、1 つのポリシーで aws:ResourceTag/team が aws:PrincipalTag/team と一致する場合に読み取りを許可します。",
+   "AWS Resource Groups でチームごとのリソースグループを作ってシークレットを登録し、グループ単位で読み取り権限を各チームのロールに付与します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 各チームが自チームのシークレットだけを読み取る、(2) チームが増えても IAM ポリシーを追加・変更しない、の 2 つです。シークレットとロールに同じ team タグを付け、aws:ResourceTag/team が ${aws:PrincipalTag/team} と一致する場合に読み取りを許可する ABAC なら、1 つの共通ポリシーで全チームを扱え、新しいチームはタグを付けるだけで加わります。タグを勝手に書き換えられないよう、タグ操作の権限は別に絞ります。aws:RequestTag は要求の中で付けようとしているタグを表すもので、既存のシークレットのタグとは比べられません。名前の接頭辞で絞る方法はチームごとのポリシーが残ります。Resource Groups は権限を与える仕組みではありません。仮にチームの数が少なく増減もないなら、ARN を列挙するチームごとのポリシーでも要件を満たします。",
+  "why": {
+   "0": {
+    "why": "aws:RequestTag は要求で付けようとしているタグを表し、読み取り対象のシークレットに付いているタグとは比べられません。",
+    "mark": [
+     "aws:RequestTag/team が aws:PrincipalTag/team と一致する場合"
+    ]
+   },
+   "1": {
+    "why": "接頭辞で絞ってもチームごとのポリシーが必要で、チームが増えるたびにポリシーの追加が残ります。",
+    "mark": [
+     "チームごとに作るポリシーで"
+    ]
+   },
+   "3": {
+    "why": "Resource Groups はリソースをまとめて表示・操作する仕組みで、グループ単位で権限を与える機能はありません。",
+    "mark": [
+     "グループ単位で読み取り権限を各チームのロールに付与します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction_attribute-based-access-control.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples.html"
+  ],
+  "x": {
+   "axis": "ポリシーを増やさずにチームとシークレットを対応させられるか",
+   "reqs": [
+    "自チームだけ",
+    "ポリシー不変"
+   ],
+   "choices": [
+    {
+     "label": "RequestTag で比較",
+     "cells": [
+      "判定できない",
+      "1 つで済む"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "共通ポリシー"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "チームAロール"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "チームBロール"
+      },
+      {
+       "id": "sa",
+       "svc": "secrets",
+       "label": "Aのシークレット"
+      },
+      {
+       "id": "sb",
+       "svc": "secrets",
+       "label": "Bのシークレット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "ra",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "rb",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "ra",
+       "to": "sa",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "既存のタグを見ない"
+      }
+     ],
+     "cross": [
+      "ra>sa",
+      "rb>sb"
+     ]
+    },
+    {
+     "label": "名前の接頭辞",
+     "cells": [
+      "自チームだけ",
+      "毎回追加"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pa",
+       "svc": "iam-policy",
+       "label": "Aのポリシー"
+      },
+      {
+       "id": "pb",
+       "svc": "iam-policy",
+       "label": "Bのポリシー"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "チームAロール"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "チームBロール"
+      },
+      {
+       "id": "sa",
+       "svc": "secrets",
+       "label": "Aのシークレット"
+      },
+      {
+       "id": "sb",
+       "svc": "secrets",
+       "label": "Bのシークレット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pa",
+       "to": "ra",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "pb",
+       "to": "rb",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "ra",
+       "to": "sa",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pa",
+       "tone": "ng",
+       "text": "チームごとに要る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ResourceTag で比較",
+     "cells": [
+      "自チームだけ",
+      "1 つで済む"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "共通ポリシー"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "チームAロール"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "チームBロール"
+      },
+      {
+       "id": "sa",
+       "svc": "secrets",
+       "label": "Aのシークレット"
+      },
+      {
+       "id": "sb",
+       "svc": "secrets",
+       "label": "Bのシークレット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "ra",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "rb",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "ra",
+       "to": "sa",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "タグの一致で判定"
+      }
+     ],
+     "cross": [
+      "ra>sb"
+     ]
+    },
+    {
+     "label": "Resource Groups",
+     "cells": [
+      "与えられない",
+      "グループ追加"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rg",
+       "svc": "resourcegroups",
+       "label": "リソースグループ"
+      },
+      {
+       "id": "ra",
+       "svc": "iam-role",
+       "label": "チームAロール"
+      },
+      {
+       "id": "rb",
+       "svc": "iam-role",
+       "label": "チームBロール"
+      },
+      {
+       "id": "sa",
+       "svc": "secrets",
+       "label": "Aのシークレット"
+      },
+      {
+       "id": "sb",
+       "svc": "secrets",
+       "label": "Bのシークレット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rg",
+       "to": "sa",
+       "label": "まとめる",
+       "style": "dashed"
+      },
+      {
+       "from": "rg",
+       "to": "ra",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "sa",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rg",
+       "tone": "ng",
+       "text": "権限を与えない"
+      }
+     ],
+     "cross": [
+      "rg>ra"
+     ]
+    }
+   ],
+   "review": [
+    "既に付いているリソースのタグを表す条件キーと、要求で付けるタグを表す条件キーはどう違うか?",
+    "新しいチームが加わったとき、ポリシーを触らずに済むのはどの方式か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "シークレットとロールに team タグを付け、aws:RequestTag/team とプリンシパルのタグを比べて読み取りを許可する構成です。",
+     "aws:RequestTag は、リソースを作るときやタグを付けるときに、指定されたタグの値を強制・制限するときに使います。",
+     "シークレットの値を読み取る要求にはタグが含まれないため、aws:RequestTag はシークレットに付いた team タグを表しません。条件が一致せず、「自チームのシークレットだけを読み取れる」ようにはなりません。",
+     "aws:ResourceTag なら、読み取り対象のシークレットに既に付いているタグをプリンシパルのタグと比べられます。"
+    ],
+    "1": [
+     "シークレット名にチーム名の接頭辞を付け、チームごとのポリシーでその接頭辞の ARN にだけ読み取りを許可する構成です。",
+     "名前の規則で ARN をワイルドカード指定する方法は、チームの数が少なく変わらない場合の役割ベースの管理に使います。",
+     "ポリシーはチームごとに必要なままで、チームの新設や再編のたびにポリシーを作り直す負担は減りません。「チームが増えても IAM ポリシーを追加・変更せずに」という要件に合いません。",
+     "タグの一致で判定する ABAC なら、全チームを 1 つの共通ポリシーで扱え、新しいチームはタグを付けるだけで済みます。"
+    ],
+    "3": [
+     "AWS Resource Groups でチームごとにシークレットをまとめ、グループ単位で読み取り権限を与えようとする構成です。",
+     "Resource Groups は、タグなどでまとめたリソースを一覧したり、Systems Manager などで一括操作したりするときに使います。",
+     "リソースグループには、IAM のプリンシパルにアクセス権限を与える機能はありません。また、チームが増えるたびにグループを作る作業も残り、ポリシーを変えずに済ませる要件にも合いません。",
+     "aws:ResourceTag を使う ABAC は IAM ポリシーそのものでタグを判定するため、別の仕組みを足さずに権限を分けられます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S211": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 4,
+  "t": "認可戦略",
+  "date": "2026-12-11",
+  "c": "IAM Access Analyzer の外部アクセスアナライザーで組織外との共有を検出",
+  "q": "ある企業は、AWS Organizations で 50 のアカウントを管理しています。過去の移行作業の影響で、Amazon S3 バケット、AWS KMS キー、IAM ロールの信頼ポリシーなどに、社外の委託先アカウントへのアクセス許可が残っているおそれがあります。セキュリティチームは、各アカウントのポリシーを担当者が手作業で読み比べる方法を避けたいと考えています。組織の外部と共有されているリソースを全アカウントで洗い出し、新たな共有も継続して検出する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "委任管理者のアカウントで IAM Access Analyzer の外部アクセスアナライザーを組織を信頼ゾーンとして作成し、検出結果を確認します。",
+   "委任管理者のアカウントで IAM Access Analyzer の未使用アクセスアナライザーを組織を対象として作成し、検出結果を確認します。",
+   "Amazon Macie を組織で有効化し、全アカウントの S3 バケットに機密データ検出ジョブを定期実行して、共有先を確認します。",
+   "各アカウントで AWS Trusted Advisor を開き、S3 バケットのアクセス許可のチェック結果から外部と共有されたリソースを洗い出します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) S3・KMS キー・IAM ロールなどの組織外との共有を洗い出す、(2) 全アカウントを手作業なしで対象にする、(3) 新たな共有も継続して検出する、の 3 つです。組織を信頼ゾーンとする外部アクセスアナライザーは、対応するリソースのポリシーを分析し、組織外のプリンシパルにアクセスを許すものを検出結果にします。ポリシーが変わると再分析されるため、新しい共有も検出され続けます。未使用アクセスアナライザーは使われていないロールや権限を見つけるもので、共有先は分かりません。Macie は S3 の機密データの検出が目的で、KMS キーやロールは対象外です。Trusted Advisor を各アカウントで見る方法は手作業で、S3 以外を扱えません。仮に使われていない権限を洗い出して削りたいなら、未使用アクセスアナライザーが正解になります。",
+  "why": {
+   "1": {
+    "why": "未使用アクセスアナライザーは使われていないロールや権限を見つけるもので、組織外との共有は検出しません。",
+    "mark": [
+     "未使用アクセスアナライザー"
+    ]
+   },
+   "2": {
+    "why": "Macie は S3 の機密データを見つけるもので、KMS キーや IAM ロールの信頼ポリシーの共有は対象外です。",
+    "mark": [
+     "全アカウントの S3 バケットに機密データ検出ジョブを定期実行して"
+    ]
+   },
+   "3": {
+    "why": "各アカウントで担当者が確認する手作業で、S3 以外のリソースの共有も洗い出せません。",
+    "mark": [
+     "各アカウントで AWS Trusted Advisor を開き"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-resources.html"
+  ],
+  "x": {
+   "axis": "組織外との共有をリソースの種類を問わず検出できるか",
+   "reqs": [
+    "外部共有",
+    "全アカウント",
+    "継続検出"
+   ],
+   "choices": [
+    {
+     "label": "外部アクセス",
+     "cells": [
+      "検出できる",
+      "委任管理者で",
+      "変更で再分析"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "アナライザー"
+      },
+      {
+       "id": "ma",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "mb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "委託先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "ma",
+       "label": "分析",
+       "style": "dashed"
+      },
+      {
+       "from": "aa",
+       "to": "mb",
+       "label": "分析",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "ma",
+       "label": "アクセス",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ok",
+       "text": "組織外を検出"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "未使用アクセス",
+     "cells": [
+      "検出しない",
+      "委任管理者で",
+      "継続する"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "アナライザー"
+      },
+      {
+       "id": "ma",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "mb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "委託先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "ma",
+       "label": "分析",
+       "style": "dashed"
+      },
+      {
+       "from": "aa",
+       "to": "mb",
+       "label": "分析",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "ma",
+       "label": "アクセス",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "共有先は見ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Macie の検出ジョブ",
+     "cells": [
+      "S3 だけ",
+      "組織で有効化",
+      "定期実行"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "mac",
+       "svc": "macie",
+       "label": "Macie"
+      },
+      {
+       "id": "ma",
+       "svc": "s3",
+       "label": "アカウントA"
+      },
+      {
+       "id": "mb",
+       "svc": "s3",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "委託先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mac",
+       "to": "ma",
+       "label": "ジョブ",
+       "style": "dashed"
+      },
+      {
+       "from": "mac",
+       "to": "mb",
+       "label": "ジョブ",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "ma",
+       "label": "アクセス",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mac",
+       "tone": "ng",
+       "text": "KMS やロールは対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Trusted Advisor",
+     "cells": [
+      "S3 だけ",
+      "1 つずつ確認",
+      "人が見るだけ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ta",
+       "svc": "trustedadvisor",
+       "label": "チェック結果"
+      },
+      {
+       "id": "ma",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "mb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "委託先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ta",
+       "to": "ma",
+       "label": "確認",
+       "style": "dashed"
+      },
+      {
+       "from": "ta",
+       "to": "mb",
+       "label": "確認",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "ma",
+       "label": "アクセス",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ta",
+       "tone": "ng",
+       "text": "手作業で確認"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 以外に KMS キーや IAM ロールも対象にできるのは、どのサービスか?",
+    "「新たな共有も継続して検出」に応えるには、何をきっかけに分析が動く必要があるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "委任管理者のアカウントで、組織を対象とする IAM Access Analyzer の未使用アクセスアナライザーを作る構成です。",
+     "未使用アクセスアナライザーは、一定期間使われていないロールやアクセスキー、権限を見つけ、権限を削るときに使います。",
+     "見ているのは各アカウントの中の権限が使われているかどうかで、リソースのポリシーが組織外のプリンシパルにアクセスを許しているかは分析しません。「組織の外部と共有されているリソース」を洗い出せません。",
+     "外部アクセスアナライザーはリソースのポリシーを分析し、信頼ゾーンの外に許可を与えているものを検出します。"
+    ],
+    "2": [
+     "Amazon Macie を組織で有効化し、S3 バケットの機密データ検出ジョブを定期的に動かして共有先を確かめる構成です。",
+     "Macie は、S3 バケットに個人情報や認証情報などの機密データが含まれていないかを見つけるときに使います。",
+     "Macie の対象は S3 だけで、本問で疑われている KMS キーや IAM ロールの信頼ポリシーの共有は洗い出せません。また、検出ジョブは中身の分類が目的で、共有の検出には向きません。",
+     "外部アクセスアナライザーは S3・KMS キー・IAM ロールなどのポリシーをまとめて分析し、組織外との共有を検出します。"
+    ],
+    "3": [
+     "各アカウントで AWS Trusted Advisor を開き、S3 バケットのアクセス許可のチェック結果から外部との共有を探す構成です。",
+     "Trusted Advisor は、アカウントの設定をベストプラクティスと照らし、改善の候補を一覧で確かめるときに使います。",
+     "50 のアカウントで担当者が 1 つずつ確認する方法は、「手作業で読み比べる方法を避けたい」という制約に反します。チェックは S3 の公開設定が中心で、KMS キーや IAM ロールの共有も扱えません。",
+     "外部アクセスアナライザーは委任管理者のアカウントから組織全体を自動で分析し、検出結果を 1 か所にまとめます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S212": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 4,
+  "t": "認可戦略",
+  "date": "2026-12-11",
+  "c": "Access Analyzer のポリシー生成で CloudTrail の記録から最小権限を作る",
+  "q": "ある企業は、夜間のデータ集計に使う AWS Lambda 関数の実行ロールに、開発初期から AmazonS3FullAccess と AmazonDynamoDBFullAccess を付けたままにしています。監査で最小権限になっていないと指摘されましたが、関数のコードを書いた担当者はすでに退職しており、実際に呼び出している API の一覧が分かりません。関数は過去 90 日間毎晩動いており、その記録は AWS CloudTrail の証跡に残っています。実際の利用に基づいて最小権限のポリシーを作る必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "IAM Access Analyzer のポリシー検証で実行ロールの管理ポリシーを検査し、出てきた警告と提案に従って不要な操作を削除します。",
+   "IAM の最終アクセス情報で実行ロールが使ったサービスを確認し、使われていないサービスに対するポリシーだけを外して運用します。",
+   "AWS Config のマネージドルールで実行ロールに付いた管理ポリシーを評価し、非準拠となったポリシーを自動修復で外します。",
+   "IAM Access Analyzer のポリシー生成で CloudTrail の証跡から 90 日分の活動を分析し、生成されたポリシーを確認して付けます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 実際に呼び出している API が分からない状態から、(2) 利用の記録に基づいて最小権限のポリシーを作る、の 2 つです。IAM Access Analyzer のポリシー生成は、指定した CloudTrail の証跡から最大 90 日分のロールの活動を分析し、使われたサービスと操作に基づくポリシーのひな形を作ります。生成結果を確認し、必要に応じてリソースの ARN を絞ってから付ければ、FullAccess を外せます。ポリシー検証は文法やセキュリティ上の問題を指摘するもので、どの操作が使われたかは分かりません。最終アクセス情報は S3 と DynamoDB の両方が使われていると示すだけで、FullAccess のまま残ります。Config のルールは評価と修復が目的で、ポリシーを外すと関数が止まります。仮に新しく書くポリシーの書き方の誤りを見つけたいなら、ポリシー検証が正解になります。",
+  "why": {
+   "0": {
+    "why": "ポリシー検証は文法やベストプラクティス上の問題を指摘するもので、実際に使われた操作は分かりません。",
+    "mark": [
+     "IAM Access Analyzer のポリシー検証で実行ロールの管理ポリシーを検査し"
+    ]
+   },
+   "1": {
+    "why": "S3 と DynamoDB はどちらも使われているため、サービス単位で外すだけでは FullAccess の権限が残ります。",
+    "mark": [
+     "使われていないサービスに対するポリシーだけを外して運用します"
+    ]
+   },
+   "2": {
+    "why": "Config のルールは設定を評価して修復するもので、使われた操作に基づくポリシーは作れず、外すと関数が止まります。",
+    "mark": [
+     "非準拠となったポリシーを自動修復で外します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_last-accessed.html"
+  ],
+  "x": {
+   "axis": "実際に呼ばれた操作からポリシーを作れるのはどれか",
+   "reqs": [
+    "操作が分かる",
+    "最小権限化"
+   ],
+   "choices": [
+    {
+     "label": "ポリシー検証",
+     "cells": [
+      "分からない",
+      "文法の指摘"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "ポリシー検証"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "role",
+       "label": "検査",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "ddb",
+       "label": "操作",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ng",
+       "text": "使われた操作は不明"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最終アクセス情報",
+     "cells": [
+      "サービス単位",
+      "FullAccess 残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "la",
+       "svc": "iam",
+       "label": "最終アクセス"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "la",
+       "to": "role",
+       "label": "確認",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "ddb",
+       "label": "操作",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "la",
+       "tone": "ng",
+       "text": "両方使用で外せない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config で修復",
+     "cells": [
+      "分からない",
+      "外すと停止"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "role",
+       "label": "修復",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ddb",
+       "label": "操作",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "関数が止まる"
+      }
+     ],
+     "cross": [
+      "role>ddb"
+     ]
+    },
+    {
+     "label": "ポリシー生成",
+     "cells": [
+      "90 日分を分析",
+      "ひな形を生成"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "ポリシー生成"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "aa",
+       "label": "活動記録",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "role",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ddb",
+       "label": "操作",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ok",
+       "text": "記録から生成"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "使われたサービスだけでなく、使われた操作まで分かる情報源は何か?",
+    "ポリシーの書き方を検査する機能と、活動からポリシーを作る機能はどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IAM Access Analyzer のポリシー検証で実行ロールのポリシーを検査し、警告と提案に従って操作を削る構成です。",
+     "ポリシー検証は、ポリシーの文法の誤りや広すぎる許可などを、書いた時点で見つけて直すときに使います。",
+     "検証が見るのはポリシーの書き方で、関数が実際にどの API を呼んだかは分析しません。「実際に呼び出している API の一覧が分かりません」という状況のままでは、どの操作を削ってよいか判断できません。",
+     "ポリシー生成は CloudTrail の記録から使われた操作を取り出し、それに基づくポリシーのひな形を作ります。"
+    ],
+    "1": [
+     "IAM の最終アクセス情報で実行ロールが使ったサービスを確かめ、使われていないサービスのポリシーを外す構成です。",
+     "最終アクセス情報は、長く使われていないサービスへの権限を見つけて、不要なものを削るときに使います。",
+     "この関数は S3 と DynamoDB の両方を使っているため、サービス単位ではどちらも外せず、AmazonS3FullAccess と AmazonDynamoDBFullAccess がそのまま残ります。「実際の利用に基づいて最小権限」にはなりません。",
+     "ポリシー生成は操作の単位まで活動を分析するため、FullAccess を使われた操作だけのポリシーに置き換えられます。"
+    ],
+    "2": [
+     "AWS Config のマネージドルールで実行ロールのポリシーを評価し、非準拠のポリシーを自動修復で外す構成です。",
+     "Config のルールと自動修復は、決めた基準から外れた設定を検出し、決まった手順で元に戻すときに使います。",
+     "Config は実際に使われた API を分析しないため、最小権限のポリシーを作れません。FullAccess を外すだけでは、関数が必要な操作まで失って夜間の集計が止まります。",
+     "ポリシー生成なら、実際の活動から必要な操作を残したポリシーを作り、関数を止めずに FullAccess と置き換えられます。"
+    ]
+   }
+  }
+ }
+}

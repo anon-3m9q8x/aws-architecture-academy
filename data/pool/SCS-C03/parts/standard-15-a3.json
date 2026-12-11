@@ -1,0 +1,54 @@
+{
+ "SCS-C03-S323": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "lambda:CodeSigningConfigArn で署名設定のない関数の作成を拒否",
+  "q": "ある旅行予約サイトを運営する企業の開発部門は、1 つの AWS アカウントで 30 人の開発者が AWS Lambda の関数を作成しています。セキュリティチームは AWS Signer の署名プロファイルを許可するコード署名の設定を作成済みですが、開発者が新しい関数を作るときにこの設定を関連付け忘れる例が続いています。開発者が自分で関数を作成できる運用は今後も残す必要があります。承認済みのコード署名の設定が関連付けられていない関数は、作成の時点で拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS Config のカスタムルールで、コード署名の設定が関連付けられていない Lambda の関数を評価し、非準拠の関数を一覧にして開発者に通知します。",
+   "コード署名の設定の検証ポリシーを Warn にして既存の関数に関連付け、署名の検証に失敗したデプロイを Amazon CloudWatch のメトリクスで記録します。",
+   "各関数のリソースベースのポリシーに、lambda:CodeSigningConfigArn が承認済みの設定の ARN と一致しない lambda:CreateFunction を拒否する文を追加します。",
+   "開発者の IAM ロールのポリシーに、lambda:CodeSigningConfigArn が承認済みの設定の ARN と一致しない lambda:CreateFunction を拒否する文を追加します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 開発者が自分で関数を作成できる運用を残す、(2) 承認済みのコード署名の設定がない関数を作成の時点で拒否する、の 2 つです。Lambda は CreateFunction の要求に含まれるコード署名の設定の ARN を、IAM の条件キー lambda:CodeSigningConfigArn で評価できます。開発者のロールに、この値が承認済みの ARN と一致しない作成を拒否する文を足せば、作成の権限は残したまま (2) を満たせます。Config のルールは作成された後に評価する検出の仕組みで、作成そのものは止めません。Warn は署名の検証に失敗してもデプロイを許可し、新しい関数への関連付けも強制しません。リソースベースのポリシーは既存の関数に付くもので、まだ存在しない関数の作成要求には効きません。仮に作成後に一覧で把握できればよいという条件なら、Config のカスタムルールで評価する方法が正解になります。",
+  "why": {
+   "0": {"why": "Config のルールは関数が作成された後に評価する検出の仕組みで、作成の時点で拒否する要件を満たしません。", "mark": ["非準拠の関数を一覧にして開発者に通知します"]},
+   "1": {"why": "Warn は署名の検証に失敗してもデプロイを許可し、新しく作る関数に設定を関連付けさせる効果もありません。", "mark": ["検証ポリシーを Warn にして既存の関数に関連付け"]},
+   "2": {"why": "リソースベースのポリシーは既存の関数に付くもので、まだ存在しない関数を作成する要求の評価には使われません。", "mark": ["各関数のリソースベースのポリシーに"]}
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-codesigning.html",
+   "https://docs.aws.amazon.com/service-authorization/latest/reference/list_awslambda.html"
+  ],
+  "x": {
+   "axis": "関数の作成要求そのものを拒否できるか",
+   "reqs": ["作成前に拒否", "作成権限を残す"],
+   "choices": [
+    {"label": "Config ルール", "cells": ["作成後に検出", "残る"], "ok": [false, true],
+     "nodes": [{"id": "dev", "svc": null, "label": "開発者A"}, {"id": "dev2", "svc": null, "label": "開発者B"}, {"id": "fn", "svc": "lambda", "label": "新しい関数"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "dev", "to": "fn", "label": "作成", "style": "solid"}, {"from": "dev2", "to": "fn", "label": "作成", "style": "solid"}, {"from": "cfg", "to": "fn", "label": "後で評価", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "作成は止まらない"}], "cross": []},
+    {"label": "Warn で関連付け", "cells": ["拒否しない", "残る"], "ok": [false, true],
+     "nodes": [{"id": "dev", "svc": null, "label": "開発者A"}, {"id": "fn", "svc": "lambda", "label": "新しい関数"}, {"id": "csc", "svc": "signer", "label": "署名の設定"}, {"id": "cw", "svc": "cloudwatch", "label": "メトリクス"}],
+     "edges": [{"from": "dev", "to": "fn", "label": "作成", "style": "solid"}, {"from": "csc", "to": "fn", "label": "関連付けなし", "style": "dashed"}, {"from": "csc", "to": "cw", "label": "失敗を記録", "style": "solid"}],
+     "callouts": [{"at": "csc", "tone": "ng", "text": "Warn は記録だけ"}], "cross": ["csc>fn"]},
+    {"label": "関数のポリシー", "cells": ["作成に効かない", "残る"], "ok": [false, true],
+     "nodes": [{"id": "dev", "svc": null, "label": "開発者A"}, {"id": "fn", "svc": "lambda", "label": "新しい関数"}, {"id": "rp", "svc": "iam-policy", "label": "関数のポリシー"}],
+     "edges": [{"from": "dev", "to": "fn", "label": "作成", "style": "solid"}, {"from": "rp", "to": "fn", "label": "既存関数のみ", "style": "dashed"}],
+     "callouts": [{"at": "rp", "tone": "ng", "text": "作成要求は評価外"}], "cross": ["rp>fn"]},
+    {"label": "IAM ロールで拒否", "cells": ["条件キーで拒否", "残る"], "ok": [true, true],
+     "nodes": [{"id": "dev", "svc": null, "label": "開発者A"}, {"id": "dev2", "svc": null, "label": "開発者B"}, {"id": "role", "svc": "iam-role", "label": "開発者ロール"}, {"id": "fn", "svc": "lambda", "label": "新しい関数"}, {"id": "csc", "svc": "signer", "label": "署名の設定"}],
+     "edges": [{"from": "dev", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "dev2", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "fn", "label": "ARN 一致時のみ", "style": "solid"}, {"from": "csc", "to": "fn", "label": "関連付け", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "作成の時点で判定"}], "cross": []}
+   ],
+   "review": ["作成の要求を評価するポリシーは、どのプリンシパルに付いているものでしょうか?", "Warn と Enforce は、どの段階で何を変える設定でしょうか?", "「作成の時点で拒否」に対して、作成後に評価する仕組みはどう働くでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["AWS Config のカスタムルールで、コード署名の設定が付いていない関数を評価し、非準拠の一覧を開発者に通知する構成です。", "Config のルールは、すでに作られたリソースの設定を継続的に評価し、基準から外れたものを見つけて記録や修復につなげるときに使います。", "本問では承認済みの設定がない関数を「作成の時点で拒否する」ことが求められています。Config は関数が作成された後に評価するため、設定のない関数は一度作られてしまい、この要件を満たしません。", "IAM ロールのポリシーで条件キーを評価すれば、承認済みの設定の ARN を含まない作成要求はその場で拒否され、関数は作られません。"],
+    "1": ["コード署名の設定の検証ポリシーを Warn にして既存の関数に関連付け、検証の失敗を CloudWatch のメトリクスで記録する構成です。", "Warn は、署名のないコードがどれだけデプロイされているかを、業務を止めずに把握してから Enforce へ移るときに使う設定です。", "Warn は検証に失敗してもデプロイを許可します。さらに関連付けるのは既存の関数だけで、新しく作る関数に設定を付けさせる仕組みはなく、「作成の時点で拒否する」要件を満たしません。", "条件キーで作成要求を評価すれば、新しい関数には承認済みの設定の関連付けが前提になり、付け忘れた要求は拒否されます。"],
+    "2": ["各関数のリソースベースのポリシーに、条件キー lambda:CodeSigningConfigArn で関数の作成を拒否する文を書こうとする構成です。", "Lambda のリソースベースのポリシーは、ほかのアカウントや AWS のサービスに関数の呼び出しなどを許可するときに使います。", "リソースベースのポリシーはすでにある関数に付くもので、まだ存在しない関数を作る要求の評価には使われません。新しい関数の作成は止まらず、作成の時点で拒否する要件を満たしません。", "作成要求を出す側である開発者の IAM ロールに拒否の文を置けば、要求のたびに条件キーが評価され、設定のない作成だけを拒否できます。"]
+   }
+  }
+ }
+}
