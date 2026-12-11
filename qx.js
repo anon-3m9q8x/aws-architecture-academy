@@ -2,10 +2,10 @@
 // データは data/qx/<試験コード>.json(形式は data/qx/README.md、検査は tools/check-qx.mjs)。試験ごとに必要なときだけ読み込む。
 // 補強データが無い問題は、既存のデータ(決め手の記述・まずい度の理由)から比較表を作り、構成図は文章から自動で作る(qdiagram.js)。
 import { byId } from "./services.js";
-import { rateData } from "./choice-rate.js?v=20261206a";
+import { rateData } from "./choice-rate.js?v=20261211audit";
 import { diagramOn, scenarioDiagram, choiceDiagram } from "./qdiagram.js?v=20261209commands";
 
-const VER = "20261210b";
+const VER = "20261211audit";
 const cache = new Map();
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
@@ -90,7 +90,7 @@ function autoTable(q, order, L, sel, rates, role) {
       mk.textContent = c.marks?.length ? c.marks.map((m) => `「${m}」`).join(" ") : "—";
     }
     const why = el("td", c.correct ? "ok" : "ng");
-    why.textContent = c.correct ? "○ 正解" : `× ${rates?.[i]?.[1] || c.explanation || "要件を満たさない"}`;
+    why.textContent = c.correct ? "○ 正解" : `× ${c.explanation || rates?.[i]?.[1] || "要件を満たさない"}`;
     tr.append(mk, why);
     tb.append(tr);
   });

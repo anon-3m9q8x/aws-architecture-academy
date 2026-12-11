@@ -4,10 +4,10 @@
 //   手動 … 学習時間・調子（この画面で入力）
 // 保存キー aaa.plan.v1 は学習データとしてアカウントに同期される（account.js の KEYS）。
 import { store } from "./storage.js";
-import { questions } from "./data/questions.js?v=20261209review2";
+import { questions } from "./data/questions.js?v=20261211audit";
 import { EXAMS, examByCode } from "./data/exams.js";
-import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261209review2";
-import { studyMinutes } from "./report.js?v=20261209review2";
+import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261211audit";
+import { studyMinutes } from "./report.js?v=20261211audit";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const KEY = "aaa.plan.v1";

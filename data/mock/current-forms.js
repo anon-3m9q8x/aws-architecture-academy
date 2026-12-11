@@ -1,7 +1,7 @@
 // Keep V4 IDs and historic sets intact; associate pilot sets are separate banks.
-import {dedicatedSets as v4Sets,dedicatedQuestions as v4Questions,MOCK_VERSION,mockSetStatus as v4Status} from "../dedicated-mocks.js";
+import {dedicatedSets as v4Sets,dedicatedQuestions as v4Questions,MOCK_VERSION,mockSetStatus as v4Status} from "../dedicated-mocks.js?v=20261211audit";
 import {associateSets,associateQuestions} from "./associate-pilot.js";
-export {MOCK_VERSION} from "../dedicated-mocks.js";
+export {MOCK_VERSION} from "../dedicated-mocks.js?v=20261211audit";
 export const dedicatedSets={...v4Sets,...associateSets};
 export const dedicatedQuestions=[...v4Questions,...associateQuestions];
 export const readinessCodes=Object.keys(dedicatedSets);
