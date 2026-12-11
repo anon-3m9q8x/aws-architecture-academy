@@ -42,3 +42,15 @@
 
 ## 共通の罠
 - 「ポーリング」「手作業」「各アカウントで個別に」「名前の似た別機能」「片方の要件だけ満たす」「権限を置く場所が違う」「本番を止める初動」。
+
+## 16 区分すべてを解いて追加で分かった傾向(12/11 更新)
+- 全 16 区分で各 10 問以上を解いた(計約 165 問)。どの区分も「同じ論点を条件 1 つだけ変えて続けて出す」作りで、Academy でも 1 論点につき条件違いの組を 2〜3 問作ってよい。
+- 組の例(条件 → 正解の入れ替わり): 両方向を VPC 全体で遮断 → Network Firewall、片方向でも一元検査点があれば → Network Firewall、サブネット単位の追加防御 → NACL(小さいルール番号で拒否)。ローテーション不要でコスト重視 → Parameter Store の標準 SecureString、ローテーション必要 → Secrets Manager。手動起動も要る → Security Hub カスタムアクション + EventBridge、自動だけ → Config 自動修復。
+- 誤答に「存在しない機能」を混ぜるのが SCS の特徴: セキュリティグループの拒否ルール、ALB の送信元 IP 単位スロットリング、WAF を EIP / SG / NACL に関連付け、Network Firewall を CloudFront に適用、IAM グループを Principal に書く、SQS のゲートウェイエンドポイント、Inspector はコード署名済み関数のみ、など。もっともらしく書き、解説で「その機能はない」と言い切る。
+- 「検出だけ」と「予防」の取り違えが分野 6 の中心: SCP / RCP / タグポリシー / CloudFormation Guard / Config プロアクティブ評価(予防・デプロイ前)と、Config ルール / Security Hub / Trusted Advisor(検出)を並べる。要件に「作成前に」「実行前に拒否」とあれば予防側。
+- SCP の書き方の罠が繰り返し出る: SCP は許可を与えない、FullAWSAccess を外すと全部止まる、グローバルサービスは NotAction で除外、StackSets の実行ロールを aws:PrincipalArn で除外。組織外プリンシパルからのリソースアクセスは RCP。
+- 条件キーと ARN の 1 文字違い: arn:aws:s3:::bucket と bucket/*、aws:SourceVpce と aws:SourceVpc と aws:SourceIp(ゲートウェイエンドポイント経由では送信元 IP が私有アドレスになる)、aws:PrincipalOrgPaths と aws:SourceOrgPaths、GetFederationToken の federated-user と assumed-role。
+- シェルアクセス 4 兄弟(Session Manager / EC2 Instance Connect Endpoint / Run Command / Client VPN)の比較が分野 5 の転送中データで連続して出る。切り分けの語: インバウンド 0(Session Manager。Instance Connect Endpoint は 22 番を SG で開ける)、対話型(Run Command は不可)、オンプレも同じ方式(ハイブリッドアクティベーション)、暗号化されたログ先のみ。
+- 認証は Cognito のユーザープールと ID プールの取り違え(ALB の authenticate-cognito とソーシャルログインはユーザープール)、トリガーのタイミング(サインアップ前と後確認)、IAM Identity Center + 外部 IdP(SAML と SCIM)+ 許可セットが多数アカウントの定番。IdP 停止時の緊急用は MFA 付きのローカル IAM ユーザー。
+- データ保護ポリシーが CloudWatch Logs と SNS の両方に出る(マネージドデータ識別子、監査と非表示 / De-identify、logs:Unmask)。Macie は S3 専用で、ログや SNS をマスクする誤答に使われる。
+- 解説は全区分で同じ構成(判断軸と比較表 → 正解 5 段落前後 → 各誤答 4 段落 → おさらい)。誤答の段落 3 で「その機能が存在しない / その場所には関連付けられない」と事実で切るものが多い。
