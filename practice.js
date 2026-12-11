@@ -9,7 +9,8 @@ import { auditMock, diagnosticSlices, partitionSession, assessmentSection } from
 import { buildObservation, makeExport } from "./data/mock/validation.js?v=20261209";
 import { reservedQuestions } from "./data/readiness-cases.js?v=20261211audit";
 import { UPPER, unseenPlan, diagnose, shuffle, mixedPlan } from "./readiness-engine.js?v=20261208m";
-import { judgePass, pct as judgePct } from "./pass-judgment.js?v=20261211";
+import { judgePass, backtestJudgment, pct as judgePct } from "./pass-judgment.js?v=20261211b";
+import { specChangesFor, specChangesByDate } from "./data/spec-changes.js?v=20261211";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261210b";
@@ -75,6 +76,28 @@ function relabelImportanceUi() {
   });
 }
 relabelImportanceUi();
+/* 解答後に表示する仕様変更(data/spec-changes.js) */
+function specChangeBox(q) {
+  const list = specChangesFor([q.prompt, q.concept, q.explanation, ...(q.choices || []).map((c) => c.text)].join(" "));
+  if (!list.length) return null;
+  const box = el("div", "spec-change");
+  box.append(el("p", "spec-change-h", "仕様変更"));
+  for (const c of list) {
+    const item = el("div", "spec-change-item");
+    item.append(el("p", "", c.date + " · " + c.service + "：" + c.title), el("p", "muted", "以前：" + c.before), el("p", "", "現在：" + c.after), el("p", "score-note", "試験では：" + c.exam));
+    const a = el("a", "source-link", "公式の発表 ↗"); a.href = c.source; a.target = "_blank"; a.rel = "noopener noreferrer"; item.append(a);
+    box.append(item);
+  }
+  return box;
+}
+function specChangeLog() {
+  const d = el("details", "rd-history spec-change-log");
+  d.append(el("summary", "", "AWS の仕様変更の記録(" + specChangesByDate().length + " 件)"));
+  const ul = el("ul", "rd-domain");
+  for (const c of specChangesByDate()) ul.append(el("li", "", c.date + " · " + c.service + "：" + c.title + "。" + c.after));
+  d.append(ul);
+  return d;
+}
 const REPORT_BASE = "https://github.com/anon-3m9q8x/aws-architecture-academy/issues/new";
 /* 解答後に表示する教材情報(ID・検証ステータス・試験コード・誤り報告) */
 function contentMeta(q) {
@@ -1430,6 +1453,7 @@ function feedback(q) {
       box.append(card);
     });
     appendOperationDetails(box, q);
+    { const sc = specChangeBox(q); if (sc) box.append(sc); }
     box.append(contentMeta(q));
     return;
   }
@@ -1576,7 +1600,9 @@ function feedback(q) {
     foot.append(source);
   }
   appendOperationDetails(box, q);
-  box.append(foot, contentMeta(q));
+  box.append(foot);
+  { const sc = specChangeBox(q); if (sc) box.append(sc); }
+  box.append(contentMeta(q));
 }
 function syncButtons() {
   const q = session[position],
@@ -2367,6 +2393,15 @@ function showResult() {
   ring.append(el("div", "result-score", `${correct} / ${session.length}`), el("small", "", `正答率 ${rate}%`));
   // AWS uses scaled scoring; raw practice accuracy is not a pass/fail result.
   const mockBlock = sessionMode === "mock" ? [el("p","score-note","本番形式の正答率は学習の目安です。AWSの尺度スコア・合格点への換算はできません。")] : [];
+  if (sessionMode === "mock" && !sessionReadiness) {
+    // 実試験と同じく、採点対象外の問題を模擬して除いた成績も示す(どれが対象外かは終了後まで分からない)
+    const mc = $("quiz-cert").value, mex = examByCode.get(mc === "goal" ? goalsWithQs()[0] : mc);
+    if (mex?.scored && session.length === mex.real[0] && session.every((q) => q.exams?.[mex.code])) {
+      const sim = simulationScore(session, states, chooseScored(session, mex));
+      if (sim) mockBlock.push(el("p", "score-note", "採点対象外の " + sim.unscored + " 問を模擬して除いた参考結果：" + sim.correct + "/" + sim.scored + " 問(" + Math.round(sim.correct / sim.scored * 100) + "%)。実試験でも採点対象外の問題は区別できません。"));
+    }
+    mockBlock.push(el("p", "score-note", "この回の初見の回答は「合格判定」に反映され、次回以降は判定が当たっていたかの検証にも使います。"));
+  }
   box.append(
     el("p", "eyebrow", "SESSION COMPLETE"),
     el("h2", "", correct === session.length ? "全問正解。設計の判断がしっかり身についています。" : "今日の一歩、おつかれさまでした。"),
@@ -2699,7 +2734,10 @@ function renderPassJudgment() {
   card.append(rows);
   const why = el("ul", "pj-reasons"); for (const r of j.reasons) why.append(el("li", "", r)); card.append(el("p", "", "判定の理由"), why);
   if (j.actions.length) { const next = el("ul", "pj-actions"); for (const a of j.actions) next.append(el("li", "", a)); card.append(el("p", "", "次にやること"), next); }
+  const bt = backtestJudgment({ exam: ex, questions: qs, attempts, mocks, mockAvailable: readinessCodes.includes(pjCode) });
+  card.append(el("p", "muted", bt.n ? "判定の検証:過去の本番形式 " + bt.n + " 回で、事前の推定と実際の初見の正答率の差は平均 " + Math.round(bt.mae * 100) + " ポイント(" + (bt.bias >= 0 ? "実際が高め " : "実際が低め ") + Math.abs(Math.round(bt.bias * 100)) + " ポイント)、推定の範囲に入った回 " + bt.inside + "/" + bt.n + " 回。" : "判定の検証:本番形式(実試験と同じ問題数・制限時間)を受けると、事前の推定が当たっていたかをここに表示します。"));
   box.append(card);
+  box.append(specChangeLog());
   box.append(el("p", "score-note", "各問の最初の回答(覚えた答えではない初見の力)と専用模試の初回成績を、試験ガイドの配点比率で重み付けして推定します。合格圏は、推定の下限が目標を上回り、目標を大きく下回る分野がなく、出題範囲の消化と定着も十分なときだけ表示します。目標は AWS の合格スコア(700/720/750)より余裕を持たせたサイトの基準で、尺度スコアへの換算ではありません。"));
 }
 function renderReadiness() {

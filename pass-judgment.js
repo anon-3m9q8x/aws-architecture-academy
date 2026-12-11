@@ -35,7 +35,7 @@ export function judgePass({ exam, questions, attempts, mocks = [], mockAvailable
   }
   const byQ = new Map();
   for (const a of attempts) {
-    if (!domainOf.has(a.id) || a.mode === "mock") continue;
+    if (!domainOf.has(a.id)) continue;
     const t = Date.parse(a.at);
     if (!Number.isFinite(t)) continue;
     (byQ.get(a.id) || byQ.set(a.id, []).get(a.id)).push({ t, correct: !!a.correct });
@@ -106,3 +106,32 @@ export function judgePass({ exam, questions, attempts, mocks = [], mockAvailable
 }
 const pct = (x) => (x === null || x === undefined ? "—" : Math.round(x * 100) + "%");
 export { pct };
+
+/**
+ * 判定の検証(バックテスト): 過去の本番形式(実試験と同じ問題数・制限時間)の各回について、
+ * その回より前の記録だけで出した推定正答率と、その回の初見の問題の実際の正答率を比べる。
+ */
+export function backtestJudgment({ exam, questions, attempts, mocks = [], mockAvailable = false, minSize = 20 }) {
+  const ids = new Set(questions.map((q) => q.id));
+  const groups = new Map();
+  for (const a of attempts) if (a.mode === "mock" && ids.has(a.id)) (groups.get(a.at) || groups.set(a.at, []).get(a.at)).push(a);
+  const rows = [];
+  for (const [at, list] of groups) {
+    const t = Date.parse(at);
+    if (!Number.isFinite(t) || list.length < minSize) continue;
+    const prior = attempts.filter((a) => Date.parse(a.at) < t);
+    const seen = new Set(prior.map((a) => a.id));
+    const fresh = list.filter((a) => !seen.has(a.id));
+    if (fresh.length < minSize) continue;
+    const j = judgePass({ exam, questions, attempts: prior, mocks: mocks.filter((m) => Date.parse(m.at) < t), mockAvailable, now: t });
+    if (j.verdict === "hold" || j.estimate === null) continue;
+    const actual = fresh.filter((a) => a.correct).length / fresh.length;
+    rows.push({ at, n: fresh.length, predicted: j.estimate, lower: j.interval.lower, upper: j.interval.upper, actual, diff: actual - j.estimate });
+  }
+  if (!rows.length) return { n: 0, rows };
+  const mae = rows.reduce((s, r) => s + Math.abs(r.diff), 0) / rows.length;
+  const bias = rows.reduce((s, r) => s + r.diff, 0) / rows.length;
+  // 1 回分(数十問)の成績自体のばらつきを含めた範囲に入ったか
+  const inside = rows.filter((r) => { const w = wilson(r.actual * r.n, r.n); return w.upper >= r.lower && w.lower <= r.upper; }).length;
+  return { n: rows.length, mae, bias, inside, rows };
+}

@@ -18,3 +18,12 @@ test("1分野が大きく低いと合格圏にしない",async()=>{const {judgeP
 test("専用模試がある資格は初回模試なしでは合格圏にしない",async()=>{const {judgePass}=await load();
  const attempts=qs.slice(0,380).map((q,i)=>at(i,true,i%9));
  const r=judgePass({exam,questions:qs,attempts,mockAvailable:true,now});assert.notEqual(r.verdict,"pass");});
+test("バックテストは各回より前の記録だけで推定する",async()=>{const {backtestJudgment}=await import("../pass-judgment.js");
+ const attempts=qs.slice(0,200).map((q,i)=>at(i,i%5!==0,0));
+ const mockAt=new Date(Date.UTC(2026,11,8)).toISOString();
+ for(let i=200;i<265;i++)attempts.push({id:"q"+i,correct:i%5!==0,at:mockAt,mode:"mock"});
+ const r=backtestJudgment({exam,questions:qs,attempts});assert.equal(r.n,1);assert.ok(Math.abs(r.rows[0].predicted-0.8)<0.02);assert.ok(r.mae<0.05);});
+test("仕様変更は関係する問題だけに表示する",async()=>{const {specChangesFor,SPEC_CHANGES}=await import("../data/spec-changes.js");
+ assert.ok(specChangesFor("Lambda 関数のタイムアウトを 15 分").some(c=>c.id==="lambda-timeout-30min"));
+ assert.equal(specChangesFor("SQS の DelaySeconds は最大 15 分").length,0);
+ for(const c of SPEC_CHANGES){assert.match(c.date,/^\d{4}-\d{2}-\d{2}$/);assert.match(c.source,/^https:\/\/(docs\.)?aws\.amazon\.com\//);}});
