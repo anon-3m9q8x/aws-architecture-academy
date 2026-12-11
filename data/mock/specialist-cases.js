@@ -1,4 +1,4 @@
-import {parseCases} from "./associate-pilot.js?v=20261211audit";
+import {parseCases} from "./associate-pilot.js";
 // 独立したログ・構成・設計演習。模試専用バンクの設問を流用しない。
 const cases={
 "DEA-C01":`
