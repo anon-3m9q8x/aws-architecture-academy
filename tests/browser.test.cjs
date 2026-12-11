@@ -227,6 +227,13 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await guest.page.screenshot({path:'/tmp/academy-account-desktop.png',fullPage:true});
     // Validate new mock in an isolated guest account, not the real public site.
     await guest.page.evaluate(()=>{location.hash='practice'});
+    await guest.page.getByRole('tab',{name:'受験準備診断',exact:true}).click();
+    assert.equal(await guest.page.locator('#question-browser').evaluate(n=>{
+      const tabs = document.querySelector('.rec-tabs');
+      const list = n.querySelector('#qb-list');
+      return Boolean(tabs.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)
+        && list.childElementCount === 12 && list.scrollHeight > list.clientHeight;
+    }),true);
     await guest.page.getByLabel('受験準備診断の資格').selectOption('DEA-C01');
     await guest.page.getByRole('button',{name:'本番操作で受験',exact:true}).click();
     await guest.page.locator('#quiz-workspace').waitFor({state:'visible'});

@@ -212,6 +212,7 @@ function editor(root, opt) {
       b.setAttribute("aria-pressed", String(on));
     });
     body.classList.toggle("mp-penning", !!k);
+    hint.classList.toggle("active", !!k);
     hint.textContent = k === "pin" ? "📌 ピックアップしたい文字をなぞって選んでください（もう一度押すとやめる）" : k ? `${penName(k)}：文字をなぞると${k === "erase" ? "消えます" : "塗れます"}（同じボタンで終了）` : "色を選んでから、文字をなぞって塗ります";
     if (k) body.focus();
   }
@@ -537,7 +538,7 @@ let pageId = uiGet().last || null;
 let query = "";
 if (page) {
   page.innerHTML = `<div class="mp-page">
-    <div class="mp-head"><div><h1>メモ</h1><p>学習中に気づいたこと・覚えたいことを自由に書けます。どの画面でも右下の「メモ」から開いて書き足せます。</p></div>
+    <div class="mp-head"><h1>メモ</h1>
       <button type="button" class="mp-btn primary" id="mp-new">＋ 新しいメモ</button></div>
     <div class="mp-grid">
       <aside class="mp-side" aria-label="メモの一覧">
@@ -546,7 +547,7 @@ if (page) {
         <ul class="mp-list" id="mp-list"></ul>
       </aside>
       <section class="mp-main" id="mp-main" aria-label="メモの編集">
-        <div class="mp-main-top"><button type="button" class="mp-btn mp-back" id="mp-back">← 一覧</button><span class="mp-status" data-memo-status></span><button type="button" class="mp-btn mp-del" id="mp-del">削除</button></div>
+        <div class="mp-main-top"><span class="mp-status" data-memo-status></span><button type="button" class="mp-btn mp-del" id="mp-del">削除</button></div>
         <div id="mp-tabs"></div>
         <div id="mp-ed" class="mp-ed"></div>
       </section>
@@ -577,7 +578,6 @@ if (page) {
   function open(id) {
     pageId = id;
     uiSet({ last: id });
-    page.classList.add("editing");
     ed.load();
     drawList();
     $("mp-del").hidden = !find(id);
@@ -590,13 +590,11 @@ if (page) {
     open(null);
     ed.focus();
   });
-  $("mp-back").addEventListener("click", () => page.classList.remove("editing"));
   $("mp-del").addEventListener("click", () => {
     const n = find(pageId);
     if (!n || !confirm(`「${titleOf(n)}」を削除しますか？\nこの操作は元に戻せません。`)) return;
     remove(pageId);
     open(sorted()[0]?.id || null);
-    page.classList.remove("editing");
   });
   $("mp-q").addEventListener("input", (e) => {
     query = e.target.value;

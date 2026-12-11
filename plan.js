@@ -1,13 +1,11 @@
 // 学習計画（ホーム #home に統合。旧 #plan は #home へ転送）: 取得目標の資格と受験予定日から「最短で合格する」ための日別の学習計画を作り、
-// 毎日の記録を残す。記録は 2 種類:
-//   自動 … 資格問題演習の回答履歴（aaa.practice.attempts.v1）から、日ごとの回答数・正答率・計画の達成度を集計
-//   手動 … 学習時間・調子（この画面で入力）
+// 資格問題演習の回答履歴から、日ごとの回答数・正答率・計画の達成度を集計する。
 // 保存キー aaa.plan.v1 は学習データとしてアカウントに同期される（account.js の KEYS）。
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js?v=20261211audit";
 import { EXAMS, examByCode } from "./data/exams.js";
-import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261211audit";
-import { studyMinutes } from "./report.js?v=20261211audit";
+import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261211layout";
+import { studyMinutes } from "./report.js?v=20261211layout";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
 const KEY = "aaa.plan.v1";
@@ -567,7 +565,7 @@ function kpiData(st) {
   kpi("計画どおりのペース", plannedToDate ? `${Math.round(pace * 100)}%` : "—", `今日までの予定 ${plannedToDate} 問 / 実施 ${actualToDate} 問`, pace >= 1 ? "good" : pace >= 0.7 ? "" : "bad");
   kpi("推定得点率", `${r.pct}%`, `合格目安 ${r.pass}% ・ 解いた問題の正答率 ${st.answeredN ? Math.round((st.correctN / st.answeredN) * 100) : 0}% ・ 実施率 ${r.cover}%`, r.state[0] === "ok" ? "good" : r.state[0] === "low" ? "bad" : "");
   kpi("連続学習", `${sk} 日`, `計画達成 ${doneDays.length} / ${passed.length} 日 ・ 全 ${study.length} 学習日 ${totalQ} 問`);
-  return { kpis, pace, plannedToDate };
+  return kpis;
 }
 function summary(st) {
   const ex = st.ex, t = today();
@@ -588,29 +586,6 @@ function summary(st) {
   wrap.append(head);
   // 毎日の記録(カレンダー)。数字のまとめはホームの一番上(renderHome)に出す
   wrap.append(calendar(st));
-  // 計画を満たせなかった日
-  const miss = missedDays(st);
-  if (miss.length) {
-    const lackAll = miss.reduce((a, d) => a + shortfall(d, st).lack, 0);
-    const box = el("div", "plan-missed");
-    box.setAttribute("role", "status");
-    box.append(el("b", "", `⚠ 計画未達の日が ${miss.length} 日あります（合計 ${lackAll} 問不足）`));
-    const row = el("div", "plan-missed-days");
-    miss.slice(-8).forEach((d) => {
-      const lack = shortfall(d, st).lack;
-      const bt = el("button", "plan-missed-chip", `${mdw(d.d)} あと${lack}問`);
-      bt.type = "button";
-      bt.addEventListener("click", () => {
-        selected = d.d;
-        render();
-        page.querySelector(".plan-day")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      });
-      row.append(bt);
-    });
-    box.append(row);
-    if (miss.length > 8) box.append(el("small", "", `直近 8 日分を表示（ほかに ${miss.length - 8} 日）`));
-    wrap.append(box);
-  }
   // フェーズの帯（休みの日は前のフェーズに含める）
   const bar = el("div", "plan-phases");
   const segs = [];
@@ -630,12 +605,12 @@ function summary(st) {
     if (t >= g.from && t <= g.to) seg.classList.add("now");
     bar.append(seg);
   });
-  wrap.append(bar);
+  const phases = el("details", "plan-phase-details");
+  phases.append(el("summary", "", "学習の段階と日程"), bar);
+  wrap.append(phases);
   // 注意
   if (plan.fixed && goalDate() && goalDate() !== plan.end && goalCodes().includes(plan.exam))
     wrap.append(el("p", "plan-warn", `⚠ 取得目標の受験予定日（${mdw(goalDate())}）が計画（${mdw(plan.end)}）と違います。「計画を作り直す」で合わせてください。`));
-  const { pace, plannedToDate } = kpiData(st);
-  if (pace < 0.7 && plannedToDate >= 20) wrap.append(el("p", "plan-warn", "⚠ 計画より遅れています。今日の課題を優先するか、「計画を作り直す」で今日からの日程を引き直してください。"));
   return wrap;
 }
 
@@ -645,11 +620,11 @@ function carryOver(st) {
   const miss = missedDays(st).reverse();
   if (!miss.length) return null;
   const ex = st.ex;
-  const lackAll = miss.reduce((a, d) => a + shortfall(d, st).lack, 0);
-  const box = el("div", "plan-carry");
-  const h = el("p", "plan-carry-h");
-  h.append(el("b", "", "⏪ 前日までに未達だった学習"), el("small", "", `${miss.length} 日・合計 あと ${lackAll} 問`));
-  box.append(h, el("p", "plan-carry-s", "「取り戻す」で解いた問題は、その日の実施として記録されます（今日の課題には数えません）。"));
+  const box = el("details", "plan-carry");
+  box.append(el("summary", "", "前日までの課題を取り戻す"));
+  const body = el("div", "plan-carry-body");
+  body.append(el("p", "plan-carry-s", "「取り戻す」で解いた問題は、もとの予定日の実績に記録されます。"));
+  box.append(body);
   miss.slice(0, CARRY_DAYS).forEach((day) => {
     const s = dayStat(st, day.d), log = plan.log[day.d] || {};
     const sf = shortfall(day, st);
@@ -696,9 +671,9 @@ function carryOver(st) {
       ul.append(li);
     });
     g.append(ul);
-    box.append(g);
+    body.append(g);
   });
-  if (miss.length > CARRY_DAYS) box.append(el("small", "plan-carry-more", `直近 ${CARRY_DAYS} 日分を表示（ほかに ${miss.length - CARRY_DAYS} 日。上の「計画未達の日」から開けます）`));
+  if (miss.length > CARRY_DAYS) body.append(el("small", "plan-carry-more", `直近 ${CARRY_DAYS} 日分を表示しています。ほかの日はカレンダーから開けます。`));
   return box;
 }
 function dayPanel(st) {
@@ -775,56 +750,40 @@ function dayPanel(st) {
   }
   // 今日の計画をすべて達成したら、追加の目標を出す
   if (isToday && day.ph >= 1 && day.ph <= 4 && (dayRate(day, st) ?? 0) >= 1) wrap.append(bonusPanel(st));
-  // 記録
-  if (!future) {
-    const rec = el("div", "plan-record");
-    // 学習時間は回答履歴から自動で作る(調子だけは手で選べる)。日ごとの振り返りの表示は廃止
-    const mins = studyMinutes(selected);
-    const form = el("div", "plan-rec-grid");
-    form.innerHTML = `<div class="plan-min-auto"><span>学習時間（自動）</span><strong>${mins ? `約 ${mins} 分` : "—"}</strong><small>回答した時刻の間隔から推定</small></div>
-      <fieldset class="plan-mood"><legend>調子</legend>${[["4", "😄", "好調"], ["3", "🙂", "ふつう"], ["2", "😐", "いまいち"], ["1", "😣", "不調"]].map(([v, e, l]) => `<label title="${l}"><input type="radio" name="mood-${selected}" value="${v}" ${String(log.mood) === v ? "checked" : ""}><span>${e}<small>${l}</small></span></label>`).join("")}</fieldset>`;
-    const status = el("small", "plan-saved", "");
-    status.setAttribute("role", "status");
-    form.addEventListener("change", () => {
-      const mood = form.querySelector(".plan-mood input:checked")?.value;
-      const l = { ...(plan.log[selected] || {}) };
-      if (mood) l.mood = Number(mood);
-      plan.log[selected] = l;
-      save();
-      status.textContent = "保存しました";
-      refreshCalendar(st);
-    });
-    rec.append(form, status);
-    if (log.note) rec.append(el("p", "plan-old-note", `以前のメモ：${log.note}`));
-    wrap.append(rec);
+  if (!future && log.note) {
+    const note = el("details", "plan-old-note");
+    note.append(el("summary", "", "以前のメモ"), el("p", "", log.note));
+    wrap.append(note);
   }
   return wrap;
 }
 
-let calBox = null;
+let calendarExpanded;
 function calendar(st) {
-  const wrap = el("section", "plan-cal panel");
-  const h = el("div", "plan-cal-h");
-  h.append(el("h2", "", "毎日の記録"));
-  const lg = el("span", "plan-legend");
-  lg.innerHTML = '<i class="lv0"></i>未実施 <i class="lv1"></i>一部 <i class="lv2"></i>半分以上 <i class="lv3"></i>達成 <i class="short"></i>計画未達 <i class="rest"></i>休み';
-  h.append(lg);
-  wrap.append(h);
-  calBox = el("div", "plan-cal-grid");
-  wrap.append(calBox);
-  refreshCalendar(st);
+  const wrap = el("details", "plan-cal panel");
+  const heading = el("summary", "plan-cal-title", "毎日の記録");
+  const legend = el("span", "plan-legend");
+  legend.innerHTML = '<i class="lv0"></i>未実施 <i class="lv1"></i>一部 <i class="lv2"></i>半分以上 <i class="lv3"></i>達成 <i class="short"></i>計画未達 <i class="rest"></i>休み';
+  const grid = el("div", "plan-cal-grid");
+  wrap.append(heading, legend, grid);
+  fillCalendar(grid, st);
+  wrap.open = calendarExpanded ?? matchMedia("(min-width: 761px)").matches;
+  heading.addEventListener("click", () => { calendarExpanded = !wrap.open; });
+  wrap.addEventListener("toggle", () => {
+    if (!wrap.open) return;
+    const current = grid.querySelector(".plan-cell.sel");
+    if (current) grid.scrollTop = current.offsetTop - (grid.clientHeight - current.offsetHeight) / 2;
+  });
   return wrap;
 }
-function refreshCalendar(st) {
-  if (!calBox) return;
+function fillCalendar(grid, st) {
   const t = today();
   const first = plan.days[0]?.d || t, last = plan.end || t;
   // 月曜はじまりの週で並べる
   let s = first;
   while (parse(s).getDay() !== 1) s = addDays(s, -1);
   const byDate = new Map(plan.days.map((d) => [d.d, d]));
-  calBox.replaceChildren();
-  ["月", "火", "水", "木", "金", "土", "日"].forEach((w) => calBox.append(el("span", "plan-cal-wd", w)));
+  ["月", "火", "水", "木", "金", "土", "日"].forEach((w) => grid.append(el("span", "plan-cal-wd", w)));
   let e = last;
   while (parse(e).getDay() !== 0) e = addDays(e, 1);
   for (let d = s; d <= e; d = addDays(d, 1)) {
@@ -835,10 +794,10 @@ function refreshCalendar(st) {
       b.classList.add("out");
       b.disabled = true;
       b.textContent = "";
-      calBox.append(b);
+      grid.append(b);
       continue;
     }
-    const stt = dayStat(st, d), log = plan.log[d];
+    const stt = dayStat(st, d);
     const rate = dayRate(day, st);
     let lv = "";
     if (day.ph === 0) lv = "rest";
@@ -851,23 +810,23 @@ function refreshCalendar(st) {
     if (d === t) b.classList.add("today");
     if (d === selected) b.classList.add("sel");
     b.append(el("span", "plan-cell-d", Number(d.slice(8)) === 1 || d === s || d === first ? md(d) : String(Number(d.slice(8)))));
-    const mark = day.ph === 5 ? "🎯" : log?.mood ? ["", "😣", "😐", "🙂", "😄"][log.mood] : stt.total ? String(stt.total) : log?.note ? "✎" : "";
+    const mark = day.ph === 5 ? "🎯" : stt.total ? String(stt.total) : "";
     if (mark) b.append(el("small", "", mark));
-    b.title = `${mdw(d)} ${PHASE[day.ph][0]}${d <= t && day.ph >= 1 && day.ph <= 4 ? ` ・ 回答 ${stt.total} 問 ・ 達成度 ${Math.round((rate ?? 0) * 100)}%` : ""}${sf && sf.lack > 0 ? ` ・ 計画未達（あと ${sf.lack} 問不足）` : ""}${stt.total ? ` ・ 約 ${studyMinutes(d)} 分` : ""}`;
+    b.title = `${mdw(d)} ${PHASE[day.ph][0]}${d <= t && day.ph >= 1 && day.ph <= 4 ? ` ・ 回答 ${stt.total} 問 ・ 達成度 ${Math.round((rate ?? 0) * 100)}%` : ""}${sf && sf.lack > 0 ? ` ・ 計画未達（あと ${sf.lack} 問不足）` : ""}`;
     b.addEventListener("click", () => {
       selected = d;
       render();
       page.querySelector(".plan-day")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
-    calBox.append(b);
+    grid.append(b);
   }
 }
 
 function domains(st) {
-  const wrap = el("section", "plan-doms panel");
+  const wrap = el("details", "plan-doms panel");
   const r = readiness(st);
-  const h = el("div", "plan-cal-h");
-  h.append(el("h2", "", "分野別の到達度"), el("span", `plan-state ${r.state[0]}`, `${r.state[1]} · 推定得点率 ${r.pct}% / 合格目安 ${r.pass}%`));
+  const h = el("summary", "plan-dom-head");
+  h.append(document.createTextNode("分野別の到達度"), el("span", `plan-state ${r.state[0]}`, `${r.state[1]} · 推定得点率 ${r.pct}% / 合格目安 ${r.pass}%`));
   wrap.append(h);
   const list = el("div", "plan-dom-list");
   st.doms.forEach((d) => {
@@ -895,38 +854,28 @@ function render() {
   const valid = plan.exam && examByCode.has(plan.exam) && plan.days.length;
   if (!valid) {
     const intro = el("section", "plan-intro panel");
-    intro.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", "学習計画"), el("p", "", "資格と学習時間を選ぶと、①配点の高い分野から全問を 1 周 → ②間違えた問題の解き直し → ③模試で仕上げ、の順に最短の日程を組みます。毎日の回答は自動で記録され、学習時間と調子もここに残せます。"));
+    intro.append(el("p", "eyebrow orange", "STUDY PLAN"), el("h2", "", "学習計画"), el("p", "", "資格と学習時間を選ぶと、①配点の高い分野から全問を 1 周 → ②間違えた問題の解き直し → ③模試で仕上げ、の順に最短の日程を組みます。毎日の回答は自動で記録されます。"));
     if (!goalCodes().length) {
       const g = el("button", "goal-btn", "🎯 取得目標の資格を設定する");
       g.type = "button";
       g.addEventListener("click", openGoalDialog);
       intro.append(g);
     }
-    // 計画の3段階(単語カード・付箋・答案用紙)
-    const steps = el("ol", "plan-steps");
-    steps.setAttribute("aria-label", "計画の3段階");
-    [["1", "全問を1周", "配点の高い分野から"], ["2", "解き直し", "間違えた問題を"], ["3", "模試で仕上げ", "本番と同じ形式で"]].forEach(([n, t, s]) => {
-      const li = el("li", "plan-step");
-      const tx = el("span", "plan-step-t");
-      tx.append(el("b", "", t), el("small", "", s));
-      li.append(el("span", "plan-step-n", n), tx);
-      steps.append(li);
-    });
     const start = el("div", "plan-start");
-    start.append(settingsForm(), recordList(today()));
-    page.append(intro, steps, start);
+    start.append(settingsForm(), recordList());
+    page.append(intro, start);
     return;
   }
   const st = analyze(plan.exam);
   if (selected < plan.days[0].d || selected > plan.end) selected = today();
-  // 今日のプラン(左・いちばん大事)と、小さなカレンダー付きのまとめ(右)を横に並べる。狭い画面では今日のプランが先
   const top = el("div", "plan-top");
-  top.append(dayPanel(st), summary(st));
+  const day = el("div", "plan-day-column");
+  day.append(dayPanel(st), recordList());
+  const overview = el("div", "plan-overview-column");
+  overview.append(summary(st), domains(st));
+  top.append(day, overview);
   page.append(top);
   if (draftOpen) page.append(settingsForm());
-  const main = el("div", "plan-main");
-  main.append(recordList(selected), domains(st));
-  page.append(main);
 }
 
 /* ---------- ホーム最上部: 受験日までの残り日数 ---------- */
@@ -953,7 +902,7 @@ function renderHome() {
   if (valid) {
     // 計画があるときは、受験まで・ペース・推定得点率・連続学習の 4 つの数字を出す
     box.className = "home-countdown home-kpis";
-    box.append(kpiData(analyze(plan.exam)).kpis);
+    box.append(kpiData(analyze(plan.exam)));
     return;
   }
   const left = diffDays(t, end);
@@ -961,28 +910,15 @@ function renderHome() {
   const num = el("strong", "cd-days");
   if (left > 0) num.append(el("span", "cd-pre", "残り"), el("b", "", String(left)), el("span", "cd-unit", "日"));
   else num.textContent = left === 0 ? "今日が受験日" : "受験日を過ぎました";
-  label.append(num, el("span", "cd-sub", `${codes.join(" / ") || "資格未選択"} ・ ${mdw(end)} 受験${valid && !plan.fixed ? "（最短の日程）" : ""}`));
+  label.append(num, el("span", "cd-sub", `${codes.join(" / ") || "資格未選択"} ・ ${mdw(end)} 受験`));
   box.append(label);
-  // 今日の計画の進み具合
-  const info = el("div", "cd-info");
-  if (valid) {
-    const st = analyze(plan.exam);
-    const day = plan.days.find((d) => d.d === t);
-    const r = day ? dayRate(day, st) : null;
-    info.append(el("span", "cd-chip", day ? (r === null ? `今日: ${PHASE[day.ph][0]}` : `今日の計画 ${Math.round(r * 100)}%`) : "今日は計画の休み"));
-    info.append(el("span", "cd-chip", `連続 ${streak(st)} 日`));
-    const miss = missedDays(st).length;
-    if (miss) info.append(el("span", "cd-chip warn", `未達 ${miss} 日`));
-  } else {
-    const a = el("a", "cd-chip link", "↓ 最短合格プランを作る");
-    a.href = "#home";
-    a.addEventListener("click", (e) => {
-      e.preventDefault();
-      page?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    info.append(a);
-  }
-  box.append(info);
+  const a = el("a", "cd-chip link", "最短合格プランを作る");
+  a.href = "#home";
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    page?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  box.append(a);
 }
 
 let dirty = false;

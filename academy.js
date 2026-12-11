@@ -101,6 +101,7 @@ if (sideLabel) sideHead.after(sideLabel);
     const root = document.documentElement.style;
     // ワークスペースは画面の最上部まで伸ばし、上部バーはその右から始める
     root.setProperty("--side-w", Math.round(sidebar.getBoundingClientRect().width) + "px");
+    root.setProperty("--sidebar-h", sidebar.offsetHeight + "px");
     root.setProperty("--content-left", Math.round(parseFloat(getComputedStyle(main).paddingLeft || 0)) + "px");
   };
   align();

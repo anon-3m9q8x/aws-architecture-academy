@@ -284,8 +284,8 @@ export function reviewCard(cls = "") {
   return box;
 }
 
-/** 日ごとに解いた問題の一覧（学習計画のページで使う）。open に指定した日を開いておく */
-export function recordList(open, limit = 21) {
+/** 日ごとに解いた問題の一覧。各日の不正解は開いたときに描画する。 */
+export function recordList(limit = 21) {
   const atts = readAttempts();
   const days = dayRecords(atts);
   // 問題ごとの最新の結果(日をまたいで、いちばん新しい回答)。解き直して正解になった問題は一覧から消す
@@ -309,10 +309,11 @@ export function recordList(open, limit = 21) {
     wrap.append(el("p", "plan-note-s", "不正解だった問題は、すべて解き直して正解しました。新しく間違えた問題があると、その日の記録がここに表示されます。"));
     return wrap;
   }
+  const entries = el("div", "record-days");
+  wrap.append(entries);
   pending.slice(0, limit).forEach(([d, recs]) => {
     const det = el("details", "record-day");
     det.dataset.date = d;
-    if (d === open) det.open = true;
     const firstNgN = recs.filter((r) => !r.firstOk).length;
     const first = firstOkCount(recs);
     const sum = el("summary");
@@ -330,11 +331,10 @@ export function recordList(open, limit = 21) {
           det.dataset.ready = "1";
           det.append(el("p", "plan-note-s record-note", "この日に 1 回目で不正解だった問題は、すべて解き直して正解しました。本番形式の点数だけを残しています。"));
         });
-        wrap.append(det);
-        if (det.open) det.dispatchEvent(new Event("toggle"));
+        entries.append(det);
         return;
       }
-    } else sum.append(el("b", "", mdw(d) + (d === today() ? " 今日" : "")));
+    } else sum.append(el("b", "", d === today() ? "今日間違えた問題" : mdw(d)));
     sum.append(el("span", "", `${recs.length} 問`), el("span", first / recs.length >= 0.8 ? "rec-good" : first / recs.length < 0.6 ? "rec-bad" : "", `1回目の正答 ${first} / ${recs.length}（${Math.round((first / recs.length) * 100)}%）`), el("span", "rec-bad", `残りの不正解 ${recs.filter(open_).length} / ${firstNgN} 問`));
     det.append(sum);
     det.addEventListener(
@@ -369,8 +369,7 @@ export function recordList(open, limit = 21) {
         det.append(acts, p, ul);
       },
     );
-    wrap.append(det);
-    if (det.open) det.dispatchEvent(new Event("toggle"));
+    entries.append(det);
   });
   return wrap;
 }
@@ -379,10 +378,6 @@ export function recordList(open, limit = 21) {
 function renderPractice() {
   const holder = $("review-box");
   if (!holder) return;
-  // 「前日の復習」のカード(空色)は資格問題演習の画面には出さない(学習計画のページでは引き続き表示)。
-  // 復習で間違えた問題の解き直しと、「前回の演習」(practice.js が #last-box に描く)だけを残す
-  const last = $("last-box");
-  if (last && holder.contains(last)) holder.before(last);
   const retry = reviewCard().querySelector(".review-retry");
   holder.replaceChildren(...(retry ? [retry] : []));
 }

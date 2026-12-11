@@ -351,22 +351,14 @@ function renderProblem(q) {
   renderResult();
   setTab("brief", true);
 }
-/** 上部バー(スマホでは横並びのメニューも)の下端。タブの固定位置とスクロール先に使う */
-function stickTop() {
-  const tb = document.querySelector(".topbar")?.offsetHeight || 82;
-  const sb = matchMedia("(max-width: 760px)").matches ? document.querySelector(".shell > .sidebar")?.offsetHeight || 0 : 0;
-  return tb + sb;
-}
-function updateStick() { host.style.setProperty("--cl-stick", `${stickTop()}px`); }
-window.addEventListener("resize", updateStick);
 function setTab(k, quiet) {
   if (!cur) return;
   cur.tab = k;
   cur.grid.dataset.tab = k;
   cur.tabs.querySelectorAll(".cl-tab").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.tab === k)); });
-  updateStick();
   if (!quiet && matchMedia("(max-width: 980px)").matches) {
-    const y = cur.tabs.getBoundingClientRect().top + window.scrollY - stickTop() - 6;
+    const stickyTop = parseFloat(getComputedStyle(cur.tabs).top);
+    const y = cur.tabs.getBoundingClientRect().top + window.scrollY - stickyTop - 2;
     if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: Math.max(0, y), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 }

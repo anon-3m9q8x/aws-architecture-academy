@@ -829,12 +829,12 @@ function updatePool() {
 function renderMoreState() {
   const box = $("setup-more-state");
   if (!box) return;
-  const n = ["quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].filter((id) => $(id) && $(id).value !== "all").length + ($("quiz-svc")?.value.trim() ? 1 : 0);
-  box.textContent = n ? `${n} 件を指定中` : "難易度・重要度・形式・出題対象・サービス名";
+  const n = ["quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].filter((id) => $(id) && $(id).value !== "all").length;
+  box.textContent = n ? `${n} 件を指定中` : "難易度・重要度・形式・出題対象";
   box.classList.toggle("on", !!n);
 }
 /* ---------- 問題一覧: 今の条件に合う問題をすべて並べ、押すとその 1 問を開く ---------- */
-const QB_PAGE = 30;
+const QB_PAGE = 12;
 let qbPage = 0, qbFilter = "all";
 function renderBrowser() {
   const list = $("qb-list");
@@ -853,6 +853,7 @@ function renderBrowser() {
   qbPage = Math.min(qbPage, pages - 1);
   $("qb-count").textContent = `${all.length}問`;
   list.replaceChildren();
+  list.scrollTop = 0;
   all.slice(qbPage * QB_PAGE, (qbPage + 1) * QB_PAGE).forEach((q) => {
     const a = last.get(q.id);
     const li = el("li", a ? (a.correct ? "ok" : "ng") : "");
@@ -877,19 +878,19 @@ function renderBrowser() {
   const pager = $("qb-pager");
   pager.replaceChildren();
   if (pages > 1) {
-    const btn = (label, to, cur) => {
-      const x = el("button", cur ? "on" : "", label);
+    const btn = (label, step) => {
+      const to = qbPage + step;
+      const x = el("button", "", label);
       x.type = "button";
-      if (cur) x.setAttribute("aria-current", "page");
       x.disabled = to < 0 || to >= pages;
       x.addEventListener("click", () => {
         qbPage = to;
         renderBrowser();
-        $("question-browser").scrollIntoView({ block: "start", behavior: "smooth" });
+        (pager.querySelector(step > 0 ? "button:last-child:not(:disabled)" : "button:first-child:not(:disabled)") || pager.querySelector("select")).focus({ preventScroll: true });
       });
       return x;
     };
-    pager.append(btn("← 前", qbPage - 1));
+    pager.append(btn("← 前", -1));
     const sel = el("select");
     sel.setAttribute("aria-label", "ページ");
     for (let i = 0; i < pages; i++) {
@@ -901,8 +902,9 @@ function renderBrowser() {
     sel.addEventListener("change", () => {
       qbPage = Number(sel.value);
       renderBrowser();
+      pager.querySelector("select").focus({ preventScroll: true });
     });
-    pager.append(sel, btn("次 →", qbPage + 1));
+    pager.append(sel, btn("次 →", 1));
   }
 }
 $("qb-search")?.addEventListener("input", () => {
@@ -1119,7 +1121,7 @@ function fillDomains() {
   if (kind === "service") {
     sel.firstChild.textContent = "すべてのカテゴリ";
     [...new Set(serviceQuestions.map((q) => q.domain))].forEach((cat) => {
-      const o = el("option", "", `${cat} · ${serviceQuestions.filter((q) => q.domain === cat).length}問`);
+      const o = el("option", "", cat);
       o.value = cat;
       sel.append(o);
     });
@@ -1145,7 +1147,7 @@ function renderOverview() {
   const code = $("quiz-cert").value;
   box.replaceChildren();
   if (kind === "service") {
-    const grid = el("div", "exam-chips");
+    const grid = el("div", "exam-chips exam-service-chips");
     [...new Set(serviceQuestions.map((q) => q.domain))].forEach((cat) => {
       const b = el("button", "exam-chip");
       b.type = "button";
@@ -1256,13 +1258,14 @@ function renderOverview() {
   const allRow = el("button", "exam-ov-row exam-ov-all");
   allRow.type = "button";
   allRow.setAttribute("aria-pressed", String(curDom === "all"));
-  allRow.append(el("span", "exam-ov-name", "すべての分野"), el("span", "exam-ov-bar"), el("span", "exam-ov-w", "100%"), el("span", "exam-ov-n", `${qs.length}問`));
+  allRow.append(el("span", "exam-ov-name", "すべての分野"), el("span", "exam-ov-n", `${qs.length}問`));
   allRow.addEventListener("click", () => {
     $("quiz-domain").value = "all";
     updatePool();
     renderOverview();
   });
   table.append(allRow);
+  const maxWeight = Math.max(...ex.domains.map(([, weight]) => weight));
   ex.domains.forEach(([name, w], i) => {
     const sub = qs.filter((q) => q.exams[code][0] === i + 1);
     const imp = { S: 0, A: 0, B: 0, C: 0 };
@@ -1270,11 +1273,18 @@ function renderOverview() {
     const row = el("button", "exam-ov-row");
     row.type = "button";
     const bar = el("span", "exam-ov-bar");
+    bar.setAttribute("aria-hidden", "true");
     const fill = el("i");
-    fill.style.width = w * 2.5 + "%";
+    fill.style.width = `${w / maxWeight * 100}%`;
     bar.append(fill);
-    row.append(el("span", "exam-ov-name", `分野${i + 1} ${name}`), bar, el("span", "exam-ov-w", `${w}%`), el("span", "exam-ov-n", `${sub.length}問 · 重要度 S${imp.S} A${imp.A} B${imp.B} C${imp.C}`));
-    row.title = `分野配点 ${w}% · 学習重要度はサイト独自の目安です`;
+    const weight = el("span", "exam-ov-w", `${w}%`);
+    if (w === maxWeight) weight.classList.add("highest");
+    row.append(
+      el("span", "exam-ov-name", `分野${i + 1} ${name}`),
+      weight,
+      bar,
+      el("span", "exam-ov-n", `${sub.length}問 ／ 重要度 S・A ${imp.S + imp.A}問`),
+    );
     row.setAttribute("aria-pressed", String(curDom === "d:" + (i + 1)));
     row.addEventListener("click", () => {
       $("quiz-domain").value = "d:" + (i + 1);
@@ -1283,7 +1293,7 @@ function renderOverview() {
     });
     table.append(row);
   });
-  box.append(head, table, el("p", "importance-note", `${IMPORTANCE_NOTE} サイト内の正答率は公式スコアではありません。`));
+  box.append(head, el("p", "exam-ov-weight-label", "分野別の試験配点"), table, el("p", "importance-note", `${IMPORTANCE_NOTE} サイト内の正答率は公式スコアではありません。`));
 }
 $("quiz-cert").addEventListener("change", () => {
   fillDomains();
@@ -2287,7 +2297,6 @@ window.addEventListener("route-change", (e) => {
 });
 /* ---------- 前回(1 回前)の演習 ---------- */
 // 演習を終えたとき(結果を見た・終了した)に、出題した問題と結果を aaa.practice.last.v1 に保存する(新しい順に 5 回分、アカウント同期)。
-// 設定画面の「前回の演習」から、同じ問題をもう一度・不正解だけ・1 問ずつ開き直せる。
 const LAST_KEY = "aaa.practice.last.v1";
 // 本番形式の結果(日ごとの記録に、その日のいちばん高い点数を出す)。新しい順に 200 回分、アカウント同期
 const MOCK_KEY = "aaa.practice.mocks.v1";
@@ -2398,94 +2407,16 @@ function saveLast() {
   const list = readLast().slice(0, 4);
   store.set(LAST_KEY, [{ at: new Date().toISOString(), label: sessionLabel, items }, ...list]);
 }
-let lastIdx = 0;
-function renderLast() {
-  const box = $("last-box");
-  if (!box) return;
-  box.replaceChildren();
-  const list = readLast();
-  if (!list.length) return;
-  lastIdx = Math.min(lastIdx, list.length - 1);
-  const cur = list[lastIdx];
-  const done = cur.items.filter((it) => it.done), ok = done.filter((it) => it.ok).length;
-  const d = new Date(cur.at);
-  const det = el("details", "last-card");
-  const sum = el("summary");
-  const txt = el("span", "last-txt");
-  txt.append(
-    el("b", "", `↩ ${lastIdx === 0 ? "前回" : `${lastIdx + 1} 回前`}の演習を解き直す${cur.label ? `：${cur.label}` : ""}`),
-    el("small", "", `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ・ ${cur.items.length} 問中 ${done.length} 問に回答（正解 ${ok}・不正解 ${done.length - ok}）`),
-  );
-  sum.append(txt);
-  const acts = el("span", "last-acts");
-  const btn = (label, cls, ids, title) => {
-    const b = el("button", cls, label);
-    b.type = "button";
-    b.addEventListener("click", (e) => {
-      e.preventDefault();
-      if (!ids.length) return;
-      window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids, label: title } }));
-      $("quiz-start").click();
-    });
-    return b;
-  };
-  const when = `${d.getMonth() + 1}/${d.getDate()}`;
-  acts.append(btn("同じ問題をもう一度", "primary", cur.items.map((it) => it.id), `${when} の演習をもう一度`));
-  const ng = cur.items.filter((it) => it.done && !it.ok).map((it) => it.id);
-  if (ng.length) acts.append(btn(`不正解だけ（${ng.length}）`, "", ng, `${when} の演習で不正解だった問題`));
-  const rest = cur.items.filter((it) => !it.done).map((it) => it.id);
-  if (rest.length) acts.append(btn(`未回答だけ（${rest.length}）`, "", rest, `${when} の演習で未回答だった問題`));
-  sum.append(acts);
-  det.append(sum);
-  // 問題の一覧(1 問ずつ開ける)
-  const ul = el("ol", "last-qs");
-  cur.items.forEach((it) => {
-    const q = questionMap.get(it.id);
-    const li = el("li", it.done ? (it.ok ? "ok" : "ng") : "na");
-    li.append(el("span", "last-mark", it.done ? (it.ok ? "○" : "×") : "－"));
-    const b = el("button", "last-q", q.concept || q.topic || q.prompt.slice(0, 40));
-    b.type = "button";
-    b.title = q.prompt.slice(0, 140);
-    b.addEventListener("click", () => {
-      window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: [it.id], label: `${when} の演習の問題` } }));
-      $("quiz-start").click();
-    });
-    li.append(b);
-    ul.append(li);
-  });
-  det.append(ul);
-  if (list.length > 1) {
-    const nav = el("div", "last-nav");
-    nav.append(el("small", "", "それより前の演習："));
-    list.forEach((x, i) => {
-      const xd = new Date(x.at);
-      const b = el("button", i === lastIdx ? "on" : "", i === 0 ? "前回" : `${i + 1} 回前（${xd.getMonth() + 1}/${xd.getDate()}）`);
-      b.type = "button";
-      b.addEventListener("click", () => {
-        lastIdx = i;
-        renderLast();
-        $("last-box").querySelector("details").open = true;
-      });
-      nav.append(b);
-    });
-    det.append(nav);
-  }
-  box.append(det);
-}
-window.addEventListener("route-change", (e) => e.detail?.page === "practice" && renderLast());
-renderLast();
 renderFavs();
 renderPaused();
 $("quiz-exit").addEventListener("click", () => {
   const answered = states.filter((s) => s.submitted).length;
   finalizeDeferred();
   saveLast();
-  lastIdx = 0;
   // 「終了」は中断の保存をしない(自動保存された分も消す)
   if (!sessionLookup && store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   settings();
   renderPaused();
-  renderLast();
   if (answered) window.dispatchEvent(new CustomEvent("toast", { detail: "演習を終了しました。診断結果は採点完了時のみ保存されます。" }));
 });
 $("quiz-prev").addEventListener("click", () => step(-1));
@@ -2530,8 +2461,6 @@ function showResult() {
   if (sessionMode === "mock" && !privateReadiness()) saveMock();
   if (!sessionLookup && store.get(PAUSE_KEY, null)) store.set(PAUSE_KEY, null);
   saveLast();
-  lastIdx = 0;
-  renderLast();
   $("quiz-workspace").hidden = true;
   document.body.classList.remove("in-quiz");
   const box = $("quiz-result");
