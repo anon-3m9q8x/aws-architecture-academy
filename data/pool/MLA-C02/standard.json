@@ -1,0 +1,5114 @@
+{
+ "MLA-C02-S289": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "CodeBuild でイメージをビルドして ECR へプッシュする設定",
+  "q": "ある製造企業の ML エンジニアは、外観検査モデルの学習用コンテナイメージを AWS CodeBuild でビルドし、Amazon ECR のリポジトリへプッシュする CI を作っています。buildspec では docker build と docker push を実行していますが、ビルドは「Cannot connect to the Docker daemon」というエラーで失敗します。また、ビルドプロジェクトのサービスロールには ECR に関する権限が 1 つも付いていません。この CI を動かすために必要な設定を選択してください。(2 つ選択)",
+  "o": [
+   "buildspec の docker push を aws s3 cp に置き換え、ビルドしたイメージを tar ファイルとして Amazon S3 に保存します。",
+   "ビルドプロジェクトの環境で特権モード(privilegedMode)を有効にし、ビルドコンテナ内で Docker デーモンを動かせるようにします。",
+   "ECR リポジトリでプッシュ時のイメージスキャンを有効にし、プッシュされたイメージの脆弱性を確認してから処理を続けます。",
+   "ビルドのコンピューティングタイプを BUILD_GENERAL1_LARGE に変更し、Docker のビルドに使えるメモリと vCPU を増やします。",
+   "サービスロールに ecr:GetAuthorizationToken と、対象リポジトリへのレイヤーのアップロードとイメージの登録に必要な権限を付けます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "AWS CodeBuild のビルドコンテナの中で Docker デーモンを動かして docker build を実行するには、ビルドプロジェクトの環境で特権モード(privilegedMode)を有効にする必要があります。これが無効のままだと、問題文の「Cannot connect to the Docker daemon」のエラーになります。さらに、docker push の前に行う Amazon ECR へのログインには ecr:GetAuthorizationToken が必要で、プッシュ自体にもレイヤーのアップロードやイメージの登録(PutImage など)の権限が要ります。サービスロールに ECR の権限が 1 つもない状態では、デーモンが動いてもプッシュの段階で拒否されます。この 2 つをそろえれば、コミットのたびに同じ手順でイメージが ECR に届くようになり、手作業のビルドが不要になります。",
+  "why": {
+   "0": {
+    "why": "S3 に保存しても ECR へのプッシュにならず、docker build のエラーも残ります。",
+    "mark": [
+     "aws s3 cp に置き換え"
+    ]
+   },
+   "2": {
+    "why": "イメージスキャンは脆弱性を調べる機能で、デーモンの起動や権限の不足は解決しません。",
+    "mark": [
+     "プッシュ時のイメージスキャンを有効にし"
+    ]
+   },
+   "3": {
+    "why": "ビルド環境を大きくしても、特権モードが無効なら Docker デーモンは動きません。",
+    "mark": [
+     "BUILD_GENERAL1_LARGE に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/sample-docker.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ビルドで Docker を動かし、ECR へのプッシュを許可できるか",
+   "reqs": [
+    "Docker の起動",
+    "ECR の権限"
+   ],
+   "choices": [
+    {
+     "label": "S3 へ tar で保存",
+     "cells": [
+      "デーモンが動かない",
+      "ECR に届かない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "tar の保存先"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "学習用リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "s3",
+       "label": "aws s3 cp",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "docker build が失敗"
+      },
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "ECR に届かない"
+      }
+     ],
+     "cross": [
+      "cb>ecr"
+     ]
+    },
+    {
+     "label": "特権モードの有効化",
+     "cells": [
+      "特権モードで起動",
+      "ロール側で補う"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド(特権)"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "学習用リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "cb",
+       "label": "ECR 権限",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "Docker デーモンが動く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プッシュ時のスキャン",
+     "cells": [
+      "デーモンが動かない",
+      "権限は不足のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "スキャン有効"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "cb",
+       "label": "権限なし",
+       "style": "dashed"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "プッシュ後に働く機能"
+      },
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "デーモンが動かない"
+      }
+     ],
+     "cross": [
+      "cb>ecr"
+     ]
+    },
+    {
+     "label": "コンピューティング拡大",
+     "cells": [
+      "特権なしでは不可",
+      "権限は不足のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド(LARGE)"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "学習用リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "cb",
+       "label": "権限なし",
+       "style": "dashed"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "資源不足が原因でない"
+      }
+     ],
+     "cross": [
+      "cb"
+     ]
+    },
+    {
+     "label": "ECR 権限の付与",
+     "cells": [
+      "特権モードが補う",
+      "ログインとプッシュ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "サービスロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "学習用リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "cb",
+       "label": "ECR 権限",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "push",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "ECR へのログインを許可"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ビルドコンテナで Docker デーモンを動かすには、どの設定が要るでしょうか？",
+    "docker push の前の ECR へのログインには、どの権限が要るでしょうか？",
+    "エラー文が資源の不足を示さないとき、ビルド環境の拡大は効くでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ビルドしたイメージを docker push ではなく aws s3 cp で扱い、tar ファイルとして Amazon S3 に置く構成です。",
+     "イメージを長期保管用に書き出したり、別の環境へファイルとして受け渡したりする場面では、S3 への保存が役に立つことがあります。",
+     "しかし、問題文の目的は Amazon ECR のリポジトリへプッシュすることで、S3 に置いても学習ジョブが参照するリポジトリには届きません。また、その前の docker build が Docker デーモンに接続できずに失敗している原因も解決していません。",
+     "特権モードを有効にしてデーモンを動かし、サービスロールに ECR の権限を付ければ、元の buildspec のまま ECR へプッシュできます。"
+    ],
+    "2": [
+     "ECR リポジトリでプッシュ時のイメージスキャンを有効にし、イメージの脆弱性を確認する構成です。",
+     "イメージスキャンは、OS パッケージなどの既知の脆弱性を見つけ、危険なイメージを本番へ出さないようにする場面で役に立ちます。",
+     "しかし、問題文の CI はイメージのビルドの段階で Docker デーモンに接続できずに止まっており、サービスロールには ECR の権限もありません。スキャンはプッシュが成功した後に働く機能なので、どちらの原因にも効きません。",
+     "特権モードの有効化とサービスロールへの ECR 権限の追加を行えば、ビルドとプッシュの両方が通るようになります。"
+    ],
+    "3": [
+     "ビルドのコンピューティングタイプを BUILD_GENERAL1_LARGE に上げ、メモリと vCPU を増やす構成です。",
+     "大きなイメージのビルドでメモリが足りない場合や、ビルド時間を短くしたい場合には、コンピューティングタイプを上げると効果があります。",
+     "しかし、問題文のエラーは「Cannot connect to the Docker daemon」で、資源の不足ではなく、ビルドコンテナで Docker デーモンが動いていないことが原因です。環境を大きくしても特権モードが無効なら状況は変わらず、ECR の権限不足も残ります。",
+     "特権モードを有効にすればデーモンが動き、サービスロールに ECR の権限を付ければプッシュまで完了します。"
+    ]
+   },
+   "alone": {
+    "1": "特権モードで Docker デーモンは動きますが、ECR へのログインとプッシュの権限が無いままなので、サービスロールへの ECR 権限の追加が補います。",
+    "4": "ECR へのログインとプッシュは許可されますが、docker build がデーモンに接続できないままなので、特権モードの有効化が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "Docker の起動",
+     "該当なし",
+     "該当なし",
+     "ECR の権限"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S290": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Step Functions で学習ジョブの完了を待つ統合パターン",
+  "q": "ある物流企業は、需要予測モデルの再学習を AWS Step Functions のステートマシンで自動化しています。学習ステートは Amazon SageMaker AI の CreateTrainingJob を呼び出し、次の評価ステートは学習で出力されたモデルファイルを読み込みます。ところが評価ステートが学習の完了より前に始まり、モデルファイルが見つからずに失敗します。状態を問い合わせるための Lambda 関数やループは作りたくありません。この問題を解決する方法を選択してください。",
+  "o": [
+   "学習ステートのリソースを arn:aws:states:::sagemaker:createTrainingJob のままにし、評価ステートの前に 30 分の Wait ステートを入れます。",
+   "学習ステートと評価ステートの間に Lambda 関数を置き、DescribeTrainingJob を 1 分ごとに呼んで状態が Completed になるまで待ちます。",
+   "学習ステートのリソースを arn:aws:states:::sagemaker:createTrainingJob.sync に変え、ジョブの完了を待ってから次へ進めます。",
+   "学習ステートと評価ステートを 1 つの Parallel ステートにまとめ、2 つの処理を同時に開始してから結果を最後に集約します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Step Functions のサービス統合には、API を呼んですぐ次へ進むリクエストレスポンス型と、ジョブの完了まで待つ「ジョブの実行(.sync)」型があります。リソース ARN の末尾に .sync を付けた arn:aws:states:::sagemaker:createTrainingJob.sync を使うと、Step Functions が学習ジョブの状態を自ら確認し、完了してから評価ステートへ進みます。そのため「評価ステートが学習の完了より前に始まる」問題が解消します。状態を問い合わせる処理は Step Functions が内部で行うので、「Lambda 関数やループは作りたくない」という条件も満たします。学習が失敗した場合もステートがエラーになるため、後続の Catch や通知につなげやすくなります。",
+  "why": {
+   "0": {
+    "why": "学習時間が 30 分を超えると同じ失敗が起き、短ければ無駄に待つことになります。",
+    "mark": [
+     "30 分の Wait ステートを入れます"
+    ]
+   },
+   "1": {
+    "why": "動きますが、作りたくないと書かれている問い合わせ用の Lambda 関数とループが必要です。",
+    "mark": [
+     "DescribeTrainingJob を 1 分ごとに呼んで"
+    ]
+   },
+   "3": {
+    "why": "学習と評価を同時に始めるので、評価がモデルファイルを読めない問題が悪化します。",
+    "mark": [
+     "2 つの処理を同時に開始してから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html",
+   "https://docs.aws.amazon.com/step-functions/latest/dg/connect-sagemaker.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "学習ジョブの完了を、自作の問い合わせなしで待てるか",
+   "reqs": [
+    "完了を待つ",
+    "自作処理なし"
+   ],
+   "choices": [
+    {
+     "label": "30 分の Wait",
+     "cells": [
+      "時間で待つだけ",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "train",
+       "svc": "stepfn",
+       "label": "学習ステート"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      },
+      {
+       "id": "wait",
+       "svc": "stepfn",
+       "label": "Wait 30 分"
+      },
+      {
+       "id": "eval",
+       "svc": "stepfn",
+       "label": "評価ステート"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデルファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "train",
+       "to": "sm",
+       "label": "開始",
+       "style": "solid"
+      },
+      {
+       "from": "train",
+       "to": "wait",
+       "label": "すぐ次へ",
+       "style": "solid"
+      },
+      {
+       "from": "wait",
+       "to": "eval",
+       "label": "30 分後",
+       "style": "solid"
+      },
+      {
+       "from": "eval",
+       "to": "s3",
+       "label": "読込",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wait",
+       "tone": "ng",
+       "text": "学習時間と無関係"
+      }
+     ],
+     "cross": [
+      "eval>s3"
+     ]
+    },
+    {
+     "label": "Lambda で問い合わせ",
+     "cells": [
+      "完了後に進む",
+      "関数とループ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "train",
+       "svc": "stepfn",
+       "label": "学習ステート"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "状態確認関数"
+      },
+      {
+       "id": "eval",
+       "svc": "stepfn",
+       "label": "評価ステート"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデルファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "train",
+       "to": "sm",
+       "label": "開始",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sm",
+       "label": "1 分ごと確認",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "eval",
+       "label": "完了後",
+       "style": "solid"
+      },
+      {
+       "from": "eval",
+       "to": "s3",
+       "label": "読込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "作りたくない問い合わせ"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": ".sync 統合",
+     "cells": [
+      "完了まで待機",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "train",
+       "svc": "stepfn",
+       "label": "学習(.sync)"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      },
+      {
+       "id": "eval",
+       "svc": "stepfn",
+       "label": "評価ステート"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデルファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "train",
+       "to": "sm",
+       "label": "開始と監視",
+       "style": "solid"
+      },
+      {
+       "from": "train",
+       "to": "eval",
+       "label": "完了後",
+       "style": "solid"
+      },
+      {
+       "from": "eval",
+       "to": "s3",
+       "label": "読込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "train",
+       "tone": "ok",
+       "text": "完了まで次へ進まない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Parallel で同時開始",
+     "cells": [
+      "待たない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "par",
+       "svc": "stepfn",
+       "label": "Parallel"
+      },
+      {
+       "id": "train",
+       "svc": "stepfn",
+       "label": "学習ステート"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      },
+      {
+       "id": "eval",
+       "svc": "stepfn",
+       "label": "評価ステート"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデルファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "par",
+       "to": "train",
+       "label": "同時開始",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "eval",
+       "label": "同時開始",
+       "style": "solid"
+      },
+      {
+       "from": "train",
+       "to": "sm",
+       "label": "開始",
+       "style": "solid"
+      },
+      {
+       "from": "eval",
+       "to": "s3",
+       "label": "読込",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eval",
+       "tone": "ng",
+       "text": "モデルがまだ無い"
+      }
+     ],
+     "cross": [
+      "eval>s3"
+     ]
+    }
+   ],
+   "review": [
+    "サービス統合で、すぐ次へ進む型と完了を待つ型はどう区別されるでしょうか？",
+    "所要時間が変わる処理を固定の時間で待つと、何が起きるでしょうか？",
+    "前の処理の出力を読む処理を、同時に開始してよいでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "リクエストレスポンス型の統合のまま、学習ステートの後に 30 分の Wait ステートを置いて待つ構成です。",
+     "Wait ステートは、外部の処理に決まった時間がかかるとわかっている場合や、一定の間隔を空けて次の処理を行いたい場合に使えます。",
+     "しかし、学習ジョブの所要時間はデータ量やインスタンスの状況で変わります。30 分を超えれば評価ステートは同じようにモデルファイルを見つけられずに失敗し、早く終われば無駄な待ち時間が生まれます。完了を確かめていないので、問題文の失敗を確実には防げません。",
+     "createTrainingJob.sync を使えば、Step Functions がジョブの完了を確認してから評価ステートへ進むため、所要時間に左右されません。"
+    ],
+    "1": [
+     "Lambda 関数で DescribeTrainingJob を 1 分ごとに呼び、状態が Completed になるまでループで待つ構成です。",
+     "サービス統合が用意されていない外部システムのジョブを待つ場合には、このようなポーリングの仕組みを自分で作ることがあります。",
+     "しかし、問題文には「状態を問い合わせるための Lambda 関数やループは作りたくない」という条件があります。この構成は動きますが、関数のコードと繰り返しのステートを作って保守することになり、条件に反します。",
+     "createTrainingJob.sync を使えば、完了の確認を Step Functions が内部で行うため、問い合わせ用の関数やループを作らずに済みます。"
+    ],
+    "3": [
+     "学習ステートと評価ステートを Parallel ステートの 2 つのブランチに入れ、同時に開始する構成です。",
+     "Parallel ステートは、互いに依存しない複数の処理(複数のモデルの学習など)を同時に進めて時間を短くしたい場面で役に立ちます。",
+     "しかし、問題文の評価ステートは学習で出力されたモデルファイルを読み込むので、学習の完了に依存しています。同時に開始すると、評価はモデルファイルがない状態で必ず始まり、失敗が確実になります。",
+     "createTrainingJob.sync を使って学習ステートを完了まで待たせれば、評価ステートはモデルファイルがそろってから始まります。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S291": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Step Functions の再試行と失敗時の通知",
+  "q": "ある保険企業は、保険金請求書の要約を Amazon Bedrock で作る処理を AWS Step Functions で毎晩実行しています。要約を作る Lambda 関数は、呼び出しが集中する時間帯に Bedrock のスロットリングで失敗し、そのたびにワークフロー全体が止まります。一時的なエラーは間隔を広げながら自動で再試行し、再試行しても失敗した場合は運用チームに Amazon SNS で通知したいと考えています。これらの要件を満たす設定を選択してください。(2 つ選択)",
+  "o": [
+   "Task ステートに Retry フィールドを追加し、MaxAttempts と BackoffRate を指定して間隔を広げながら再試行します。",
+   "Lambda 関数の予約済み同時実行数を 1,000 に増やし、関数側で同時に動ける数を広げてスロットリングを避けます。",
+   "ステートマシンを Express ワークフローに作り替え、失敗した請求書はその場で再試行せず、翌晩の実行でまとめて処理し直します。",
+   "同じ Task ステートに Catch フィールドを追加し、再試行の後も残ったエラーを SNS の Publish を行うステートへ遷移させます。",
+   "Lambda 関数のログを Amazon CloudWatch Logs に出力し、運用チームが毎朝確認して失敗した請求書を手作業で再実行します。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "Step Functions の Task ステートには、エラー時の動きを決める Retry と Catch の 2 つのフィールドがあります。Retry に IntervalSeconds(最初の待ち時間)、MaxAttempts(最大の試行回数)、BackoffRate(待ち時間を広げる倍率)を指定すると、スロットリングのような一時的なエラーを「間隔を広げながら自動で再試行」できます。再試行を使い切っても失敗した場合は Catch が働き、指定したステートへ遷移させられるので、そこで Amazon SNS の Publish を行えば「運用チームに通知する」要件を満たします。Retry と Catch はステートマシンの定義に書くだけで、Lambda 関数のコードを変える必要はありません。",
+  "why": {
+   "1": {
+    "why": "スロットリングは Bedrock 側の上限で起きており、Lambda の同時実行数を増やしても解消しません。",
+    "mark": [
+     "予約済み同時実行数を 1,000 に増やし"
+    ]
+   },
+   "2": {
+    "why": "自動の再試行も SNS への通知も行われず、失敗は翌晩まで放置されます。",
+    "mark": [
+     "翌晩の実行でまとめて処理し直します"
+    ]
+   },
+   "4": {
+    "why": "ログの確認と再実行が手作業で、自動の再試行と通知の要件を満たしません。",
+    "mark": [
+     "運用チームが毎朝確認して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "一時的なエラーを自動で再試行し、最後の失敗だけ通知できるか",
+   "reqs": [
+    "自動の再試行",
+    "失敗時の通知"
+   ],
+   "choices": [
+    {
+     "label": "Retry フィールド",
+     "cells": [
+      "間隔を広げて再試行",
+      "Catch 側で補う"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "要約 Task"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼出と再試行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ok",
+       "text": "BackoffRate で間隔拡大"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "予約同時実行数の拡大",
+     "cells": [
+      "再試行しない",
+      "通知しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "要約 Task"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数(1000)"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼出",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "スロットリング",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "上限は Bedrock 側"
+      }
+     ],
+     "cross": [
+      "fn>br"
+     ]
+    },
+    {
+     "label": "Express で翌晩処理",
+     "cells": [
+      "翌晩に回す",
+      "通知しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "Express Task"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼出",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ng",
+       "text": "失敗は翌晩まで放置"
+      }
+     ],
+     "cross": [
+      "fn>br"
+     ]
+    },
+    {
+     "label": "Catch で SNS へ",
+     "cells": [
+      "Retry 側で補う",
+      "SNS へ遷移"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "要約 Task"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "pub",
+       "svc": "stepfn",
+       "label": "通知ステート"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼出",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "pub",
+       "label": "Catch",
+       "style": "solid"
+      },
+      {
+       "from": "pub",
+       "to": "sns",
+       "label": "Publish",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pub",
+       "tone": "ok",
+       "text": "再試行後の失敗を通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ログを毎朝確認",
+     "cells": [
+      "手作業で再実行",
+      "毎朝の確認だけ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "要約 Task"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼出",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "logs",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "logs",
+       "label": "毎朝確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "再試行も通知も手作業"
+      }
+     ],
+     "cross": [
+      "ops>logs"
+     ]
+    }
+   ],
+   "review": [
+    "Task ステートでやり直す設定と、別のステートへ移る設定は何でしょうか？",
+    "再試行の待ち時間を回数ごとに広げるパラメータはどれでしょうか？",
+    "スロットリングがどのサービスの上限で起きているかを確かめましたか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Lambda 関数の予約済み同時実行数を 1,000 に増やし、関数側で同時に動ける数を広げる構成です。",
+     "予約済み同時実行数は、ほかの関数に実行枠を取られずに一定の同時実行を確保したい場合や、逆に下流を守るために上限を設けたい場合に使います。",
+     "しかし、問題文の失敗は Amazon Bedrock のスロットリングによるもので、Lambda 関数の同時実行数が原因ではありません。関数側の枠を広げると Bedrock への呼び出しがさらに集中し、スロットリングが増えるおそれがあります。また、失敗時の通知の仕組みもありません。",
+     "Task ステートに Retry と Catch を設定すれば、間隔を広げながら再試行し、それでも失敗したときに SNS で知らせられます。"
+    ],
+    "2": [
+     "ステートマシンを Express ワークフローに変え、失敗した請求書は翌晩の実行でまとめて処理し直す構成です。",
+     "Express ワークフローは、短時間で終わる処理を大量に、低い費用で実行したい場面に向いています。",
+     "しかし、ワークフローの種類を変えても、一時的なエラーを自動で再試行する仕組みにはなりません。失敗した分は翌晩まで残り、運用チームへの通知も行われないため、2 つの要件のどちらも満たしません。",
+     "Retry で間隔を広げた再試行を行い、Catch で SNS の Publish へ遷移させれば、その晩のうちに再試行と通知が行われます。"
+    ],
+    "4": [
+     "Lambda 関数のログを CloudWatch Logs に出し、運用チームが毎朝確認して失敗した請求書を再実行する構成です。",
+     "ログを残しておくことは、エラーの原因を調べたり、どの請求書が失敗したかを後から確かめたりする場面で欠かせません。",
+     "しかし、問題文は一時的なエラーを「自動で再試行」し、失敗したら「SNS で通知」することを求めています。この構成では再試行も通知も人の作業に頼っており、要件を満たしません。",
+     "Task ステートの Retry と Catch を使えば、再試行と SNS への通知が人手を介さずに行われます。"
+    ]
+   },
+   "alone": {
+    "0": "スロットリングを間隔を広げながら自動で再試行できますが、使い切った後に通知する手段が無いため、Catch で SNS の Publish へ遷移させる設定が補います。",
+    "3": "再試行の後に残ったエラーを SNS で通知できますが、一時的なエラーをやり直す仕組みが無いため、Retry フィールドの指定が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "自動の再試行",
+     "該当なし",
+     "該当なし",
+     "失敗の通知",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S292": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "店舗別の多数のモデルを同時実行数を絞って並列に学習する",
+  "q": "ある小売企業は、320 店舗それぞれの売上予測モデルを毎週学習しています。店舗の一覧は Amazon S3 の CSV ファイルにあり、現在は AWS Step Functions のステートマシンを担当者が店舗ごとに 320 回起動しています。1 回の実行で全店舗の学習を並列に進め、同時に動く学習ジョブはアカウントのクォータに合わせて 40 件までに抑えたいと考えています。運用上のオーバーヘッドを最小限に抑えてこれらの要件を満たす方法を選択してください。",
+  "o": [
+   "ステートマシンに Parallel ステートを置き、320 店舗分のブランチを定義ファイルに書き並べて学習ジョブを同時に開始します。",
+   "分散モードの Map ステートで S3 の CSV ファイルを読み込み、MaxConcurrency を 40 に設定して店舗ごとの学習ジョブを開始します。",
+   "Amazon EventBridge Scheduler で 320 個のスケジュールを作り、毎週同じ時刻にステートマシンを店舗ごとに起動します。",
+   "320 店舗のデータを 1 つの学習ジョブにまとめ、インスタンス数を 40 にした分散学習で全店舗のデータを同時に学習させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Step Functions の Map ステートを分散モードで使うと、Amazon S3 にある CSV ファイルなどを項目の一覧として読み込み、項目ごとに子のワークフローを並列に実行できます。店舗の一覧の CSV をそのまま入力にできるので、「1 回の実行で全店舗の学習を並列に進める」要件を満たします。MaxConcurrency を 40 に設定すれば、同時に動く子のワークフローが 40 件までに制限され、学習ジョブがアカウントのクォータを超えません。店舗が増えても CSV に行を足すだけで済み、定義ファイルを書き換える必要がないため、運用の手間も小さく保てます。",
+  "why": {
+   "0": {
+    "why": "320 個のブランチを手で書いて保守する必要があり、同時実行数を 40 件に抑える仕組みもありません。",
+    "mark": [
+     "320 店舗分のブランチを定義ファイルに書き並べて"
+    ]
+   },
+   "2": {
+    "why": "店舗ごとに別の実行になり、同時に動く学習ジョブの数を 40 件に制限できません。",
+    "mark": [
+     "320 個のスケジュールを作り"
+    ]
+   },
+   "3": {
+    "why": "店舗ごとのモデルではなく 1 つのモデルを学習する構成になり、目的に合いません。",
+    "mark": [
+     "1 つの学習ジョブにまとめ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "店舗の一覧から 1 回の実行で並列に学習し、同時数を絞れるか",
+   "reqs": [
+    "店舗別の学習",
+    "同時 40 件",
+    "運用の手間"
+   ],
+   "choices": [
+    {
+     "label": "Parallel に 320 の枝",
+     "cells": [
+      "店舗ごとの枝",
+      "制限できない",
+      "枝を手で列挙"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Parallel"
+      },
+      {
+       "id": "sm1",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      },
+      {
+       "id": "sm2",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "sm1",
+       "label": "同時開始",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "sm2",
+       "label": "同時開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "320 の枝を手で保守"
+      }
+     ],
+     "cross": [
+      "sfn"
+     ]
+    },
+    {
+     "label": "分散モードの Map",
+     "cells": [
+      "CSV の行ごと",
+      "MaxConcurrency",
+      "CSV に行を足す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "csv",
+       "svc": "s3",
+       "label": "店舗一覧 CSV"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "分散 Map"
+      },
+      {
+       "id": "sm1",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      },
+      {
+       "id": "sm2",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "csv",
+       "to": "sfn",
+       "label": "一覧を入力",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "sm1",
+       "label": "店舗ごと",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "sm2",
+       "label": "店舗ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "同時 40 件までに制限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "320 個のスケジュール",
+     "cells": [
+      "店舗ごとの実行",
+      "制限できない",
+      "320 個を管理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ステートマシン"
+      },
+      {
+       "id": "sm1",
+       "svc": "sagemaker",
+       "label": "学習ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "sfn",
+       "label": "店舗ごと起動",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "sm1",
+       "label": "1 件ずつ開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "同時数を絞れない"
+      }
+     ],
+     "cross": [
+      "eb>sfn"
+     ]
+    },
+    {
+     "label": "1 つの分散学習",
+     "cells": [
+      "モデルが 1 つ",
+      "該当しない",
+      "定義は単純"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ステートマシン"
+      },
+      {
+       "id": "sm1",
+       "svc": "sagemaker",
+       "label": "分散学習 40 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "sm1",
+       "label": "1 ジョブ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm1",
+       "tone": "ng",
+       "text": "店舗別モデルにならない"
+      }
+     ],
+     "cross": [
+      "sm1"
+     ]
+    }
+   ],
+   "review": [
+    "S3 の大量の項目を一覧として読み、並列に処理する機能はどれでしょうか？",
+    "並列に動く数をクォータに合わせて抑えるパラメータはどれでしょうか？",
+    "店舗ごとのモデルが要るとき、1 つの学習ジョブにまとめてよいでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Parallel ステートに 320 店舗分のブランチを定義し、全店舗の学習ジョブを同時に開始する構成です。",
+     "Parallel ステートは、数が少なく内容の異なる処理(前処理と統計の集計など)を同時に進めたい場面に向いています。",
+     "しかし、店舗の数だけブランチを定義ファイルに書き並べる必要があり、店舗の増減のたびに定義を直すことになります。また、すべてのブランチが同時に始まるため、学習ジョブを「40 件までに抑える」要件も満たせません。",
+     "分散モードの Map ステートなら、S3 の CSV を一覧として読み込み、MaxConcurrency で同時実行数を 40 に制限できます。"
+    ],
+    "2": [
+     "EventBridge Scheduler で店舗ごとに 320 個のスケジュールを作り、ステートマシンを個別に起動する構成です。",
+     "EventBridge Scheduler は、決まった時刻や間隔で処理を起動したい場面で、担当者の手作業をなくすのに役立ちます。",
+     "しかし、起動は自動になっても実行は 320 回に分かれたままで、「1 回の実行で全店舗の学習を進める」要件を満たしません。同じ時刻に一斉に起動するため、同時に動く学習ジョブを 40 件に抑えることもできず、スケジュールの管理も 320 個に増えます。",
+     "分散モードの Map ステートを使えば、1 回の実行の中で店舗ごとの学習を並列に進め、同時実行数も 40 件に抑えられます。"
+    ],
+    "3": [
+     "全店舗のデータを 1 つの学習ジョブにまとめ、40 台のインスタンスで分散学習する構成です。",
+     "データ量が大きく 1 台では時間がかかる 1 つのモデルを、複数台で速く学習したい場面では分散学習が役に立ちます。",
+     "しかし、問題文は 320 店舗それぞれのモデルを学習することを求めています。1 つの学習ジョブにまとめると全店舗で 1 つのモデルになり、店舗ごとのモデルが得られません。インスタンス数の 40 は同時に動くジョブの数とも意味が異なります。",
+     "分散モードの Map ステートなら、店舗ごとに別の学習ジョブを開始しつつ、同時に動く数を 40 件に制限できます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S293": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "MWAA の DAG の変更を CI で環境に反映する",
+  "q": "ある旅行企業は、航空券の料金予測モデルの学習と評価を Amazon Managed Workflows for Apache Airflow (Amazon MWAA) の DAG で実行しています。DAG のコードは Git リポジトリで管理しており、レビュー済みの変更を本番の環境へ反映する作業を AWS CodeBuild で自動化したいと考えています。MWAA の環境は作り直さずにそのまま使い続ける必要があります。DAG の変更を環境に反映する方法を選択してください。",
+  "o": [
+   "CodeBuild で DAG を含むコンテナイメージをビルドして Amazon ECR にプッシュし、MWAA の環境にそのイメージを指定します。",
+   "CodeBuild から MWAA の環境を削除して作り直し、新しい環境を作るときに最新の DAG ファイルを指定して読み込ませます。",
+   "CodeBuild で DAG ファイルを AWS Lambda 関数として登録し、Airflow のスケジューラーからそれらの関数を順に呼び出させます。",
+   "CodeBuild で DAG ファイルを、環境に指定済みの Amazon S3 バケットの dags フォルダーへ同期し、環境に読み込ませます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon MWAA の環境は、作成時に指定した Amazon S3 バケットの dags フォルダーから DAG ファイルを読み込みます。そのため、CodeBuild の buildspec で aws s3 sync などを使い、レビュー済みの DAG ファイルをこのフォルダーへ同期すれば、変更が環境に自動で取り込まれます。DAG ファイルの追加や更新だけなら環境の更新や再作成は不要なので、「環境は作り直さずにそのまま使い続ける」条件を満たします。Git へのマージをきっかけに CodeBuild を動かせば、手作業のコピーがなくなり、どのコミットの DAG が反映されたかも追いやすくなります。",
+  "why": {
+   "0": {
+    "why": "MWAA の環境は独自のコンテナイメージを指定して DAG を読み込む仕組みではありません。",
+    "mark": [
+     "MWAA の環境にそのイメージを指定します"
+    ]
+   },
+   "1": {
+    "why": "環境を作り直すので、作り直さずに使い続けるという条件に反します。",
+    "mark": [
+     "MWAA の環境を削除して作り直し"
+    ]
+   },
+   "2": {
+    "why": "DAG は Airflow がファイルとして読み込むもので、Lambda 関数にしても DAG として動きません。",
+    "mark": [
+     "AWS Lambda 関数として登録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/mwaa/latest/userguide/configuring-dag-folder.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "MWAA の環境を作り直さずに、新しい DAG を読み込ませられるか",
+   "reqs": [
+    "DAG として動く",
+    "環境の維持"
+   ],
+   "choices": [
+    {
+     "label": "ECR のイメージを指定",
+     "cells": [
+      "指定できない",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "DAG 入りイメージ"
+      },
+      {
+       "id": "mwaa",
+       "svc": "mwaa",
+       "label": "MWAA 環境"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "マージ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "mwaa",
+       "label": "指定不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mwaa",
+       "tone": "ng",
+       "text": "イメージを指定できない"
+      }
+     ],
+     "cross": [
+      "ecr>mwaa"
+     ]
+    },
+    {
+     "label": "環境を作り直す",
+     "cells": [
+      "動く",
+      "作り直しが必要"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "mwaa",
+       "svc": "mwaa",
+       "label": "新しい環境"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "マージ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "mwaa",
+       "label": "削除と作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mwaa",
+       "tone": "ng",
+       "text": "環境を維持できない"
+      }
+     ],
+     "cross": [
+      "cb>mwaa"
+     ]
+    },
+    {
+     "label": "Lambda 関数に登録",
+     "cells": [
+      "DAG にならない",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "DAG の関数"
+      },
+      {
+       "id": "mwaa",
+       "svc": "mwaa",
+       "label": "MWAA 環境"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "マージ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "fn",
+       "label": "登録",
+       "style": "solid"
+      },
+      {
+       "from": "mwaa",
+       "to": "fn",
+       "label": "呼出",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "ファイルとして読めない"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "S3 の dags へ同期",
+     "cells": [
+      "自動で読み込む",
+      "作り直し不要"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "dags フォルダー"
+      },
+      {
+       "id": "mwaa",
+       "svc": "mwaa",
+       "label": "MWAA 環境"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "マージ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "s3",
+       "label": "s3 sync",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "mwaa",
+       "label": "読込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "環境が自動で取り込む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "MWAA の環境は、DAG ファイルをどこから読み込むでしょうか？",
+    "DAG の追加や更新だけで、環境の更新や再作成は要るでしょうか？",
+    "マネージドの Airflow でも、自前の Airflow と同じ反映方法が使えるでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "DAG を入れたコンテナイメージを CodeBuild でビルドし、Amazon ECR にプッシュして MWAA の環境に指定する構成です。",
+     "自前で Apache Airflow を Amazon EKS などで動かす場合は、DAG を含めたイメージを ECR に置いてデプロイする方法がよく使われます。",
+     "しかし、MWAA の環境は S3 バケットの dags フォルダーから DAG を読み込むマネージドサービスで、独自のイメージを指定して DAG を差し替える仕組みはありません。この方法では変更が環境に反映されません。",
+     "DAG ファイルを S3 の dags フォルダーへ同期すれば、環境はそのまま新しい DAG を読み込みます。"
+    ],
+    "1": [
+     "CodeBuild から MWAA の環境を削除して作り直し、作成時に最新の DAG ファイルを読み込ませる構成です。",
+     "ネットワーク構成や Airflow のバージョンを大きく変える必要がある場合には、新しい環境を作って移ることもあります。",
+     "しかし、問題文には「MWAA の環境は作り直さずにそのまま使い続ける」という条件があります。DAG の変更のたびに環境を作り直すと、作成に時間がかかるうえに実行の履歴や接続の設定も失われ、条件に反します。",
+     "S3 の dags フォルダーへ DAG ファイルを同期するだけなら、環境を作り直さずに変更を反映できます。"
+    ],
+    "2": [
+     "DAG ファイルを AWS Lambda 関数として登録し、Airflow のスケジューラーから順に呼び出させる構成です。",
+     "DAG の中の個々のタスクで短い処理を行いたい場合には、Airflow のタスクから Lambda 関数を呼び出す使い方があります。",
+     "しかし、DAG はタスクの順序や依存関係を定義する Python ファイルで、Airflow がファイルとして読み込んで初めて動きます。Lambda 関数として登録しても DAG としては認識されず、変更は環境に反映されません。",
+     "DAG ファイルを環境の S3 バケットの dags フォルダーへ同期すれば、Airflow が DAG として読み込みます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S294": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "特定フォルダーの変更だけでパイプラインを起動する",
+  "q": "ある通信企業は、1 つの Git リポジトリに解約予測モデルの学習コードと社内向けの説明資料を置いています。AWS CodePipeline のパイプラインは main ブランチへのプッシュで起動し、学習と評価に毎回約 2 時間かかります。docs フォルダーの資料だけを直したときにも学習が走り、費用が無駄になっています。学習コードが入った src フォルダーが変わったときだけパイプラインを起動したいと考えています。最も少ない手間でこの要件を満たす方法を選択してください。",
+  "o": [
+   "パイプラインのタイプを V2 にし、プッシュのトリガーにファイルパスのフィルターを設定して src フォルダーの変更だけを対象にします。",
+   "パイプラインの最初に AWS CodeBuild のアクションを置き、変更されたファイルを調べて docs だけの変更なら後続を失敗させて止めます。",
+   "docs フォルダーを別のブランチへ移し、資料の担当者には main ブランチへのプッシュを禁止する運用ルールを周知します。",
+   "パイプラインの実行モードを SUPERSEDED にし、資料の変更で始まった実行が後の実行に置き換えられるようにして学習を減らします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS CodePipeline の V2 タイプのパイプラインでは、ソースへのプッシュで起動するトリガーに、ブランチ、ファイルパス、Git タグのフィルターを設定できます。ファイルパスの includes に src フォルダーを指定すれば、src の中のファイルが変わったプッシュでだけパイプラインが起動し、「docs フォルダーの資料だけを直したときにも学習が走る」問題が解消します。設定はパイプラインの定義だけで済み、判定用のスクリプトや運用ルールは要りません。不要な実行そのものが始まらないため、約 2 時間の学習の費用が無駄にならず、実行の履歴にも失敗の記録が残りません。",
+  "why": {
+   "1": {
+    "why": "判定用のスクリプトを作って保守する必要があり、資料の変更のたびに失敗した実行が残ります。",
+    "mark": [
+     "後続を失敗させて止めます"
+    ]
+   },
+   "2": {
+    "why": "人の運用ルールに頼る方法で、手間が多く確実に守られる保証もありません。",
+    "mark": [
+     "運用ルールを周知します"
+    ]
+   },
+   "3": {
+    "why": "実行モードは実行どうしの扱いを決めるもので、変更されたフォルダーで起動を選び分けられません。",
+    "mark": [
+     "実行モードを SUPERSEDED にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-filter.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "変更されたフォルダーで、起動するかを定義だけで絞れるか",
+   "reqs": [
+    "src だけで起動",
+    "手間の少なさ"
+   ],
+   "choices": [
+    {
+     "label": "ファイルパスのフィルター",
+     "cells": [
+      "includes で指定",
+      "定義の変更のみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン V2"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習と評価"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "src の変更",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "sm",
+       "label": "学習",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ok",
+       "text": "docs だけなら起動しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CodeBuild で判定",
+     "cells": [
+      "起動後に失敗させる",
+      "判定処理を保守"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "判定ビルド"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習と評価"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "すべての変更",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "cb",
+       "label": "判定",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "sm",
+       "label": "docs なら停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "スクリプトの保守が要る"
+      }
+     ],
+     "cross": [
+      "cb>sm"
+     ]
+    },
+    {
+     "label": "ブランチ分離と運用",
+     "cells": [
+      "ルール頼み",
+      "移行と周知"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "資料の担当者"
+      },
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習と評価"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "git",
+       "label": "main 禁止",
+       "style": "dashed"
+      },
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "sm",
+       "label": "学習",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "守られる保証がない"
+      }
+     ],
+     "cross": [
+      "dev>git"
+     ]
+    },
+    {
+     "label": "SUPERSEDED モード",
+     "cells": [
+      "起動は絞れない",
+      "定義の変更のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "SUPERSEDED"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "学習と評価"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "すべての変更",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "sm",
+       "label": "学習",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "実行どうしの扱いだけ"
+      }
+     ],
+     "cross": [
+      "git>cp"
+     ]
+    }
+   ],
+   "review": [
+    "プッシュのトリガーには、どんな条件でフィルターを付けられるでしょうか？",
+    "その機能を使うには、どのタイプのパイプラインが要るでしょうか？",
+    "実行モードは、起動するかどうかを決める設定でしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "パイプラインの最初に CodeBuild のアクションを置き、変更されたファイルを調べて docs だけなら後続を失敗させる構成です。",
+     "トリガーのフィルターでは表せない複雑な条件で処理を分けたい場合には、最初のステージで判定する方法が使われることもあります。",
+     "しかし、判定用のスクリプトを作って保守する必要があり、「最も少ない手間」という条件に合いません。また、資料の変更でもパイプライン自体は起動し、失敗した実行が履歴に積み重なるため、本当の失敗との見分けもつきにくくなります。",
+     "V2 のトリガーでファイルパスのフィルターを設定すれば、定義を変えるだけで src の変更のときにしか起動しなくなります。"
+    ],
+    "2": [
+     "資料を別のブランチへ移し、資料の担当者には main ブランチへのプッシュを禁止するよう周知する構成です。",
+     "目的の異なるファイルを別のリポジトリやブランチに分けることは、長い目で見れば管理を整理するのに役立つ場合があります。",
+     "しかし、ブランチの移行と担当者への周知が必要で、ルールが守られなければ同じ問題がまた起きます。「最も少ない手間」で確実に起動を絞るという要件に対して、人の運用に頼る方法は適していません。",
+     "トリガーのファイルパスのフィルターなら、リポジトリの構成を変えずに、パイプライン側で起動の条件を確実に絞れます。"
+    ],
+    "3": [
+     "パイプラインの実行モードを SUPERSEDED にし、資料の変更で始まった実行が後の実行に置き換えられるようにする構成です。",
+     "SUPERSEDED は既定の実行モードで、新しい変更を優先して古い待機中の実行を置き換えたい場面に向いています。",
+     "しかし、実行モードは起動した実行どうしの扱いを決めるもので、どのフォルダーが変わったかで起動するかどうかを選び分ける機能ではありません。資料の変更だけのプッシュでも実行は始まり、後に別のプッシュがなければ学習はそのまま走ります。",
+     "トリガーにファイルパスのフィルターを設定すれば、src が変わったプッシュでだけ実行が始まります。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S295": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "コミットごとの実行を置き換えずに順番に処理する",
+  "q": "あるエネルギー企業は、電力需要予測モデルの学習と評価を AWS CodePipeline のパイプラインで実行しています。複数の担当者が短い間隔でコミットすると、待機中の古い実行が新しい実行に置き換えられ、一部のコミットのモデルが評価されずに終わります。コミットごとの評価結果を監査用にすべて残す必要がありますが、評価用の環境は 1 つしかないため、実行は 1 つずつ順番に処理したいと考えています。これらの要件を満たす設定を選択してください。",
+  "o": [
+   "パイプラインの実行モードを PARALLEL にし、コミットごとの実行を互いに待たせずに同時に進めて評価を終えます。",
+   "パイプラインの実行モードを SUPERSEDED のままにし、評価ステージの前に手動承認のアクションを置いて実行を止めます。",
+   "パイプラインの実行モードを QUEUED にし、到着した順に実行を待たせて 1 つずつステージを処理させます。",
+   "評価ステージの AWS CodeBuild プロジェクトの同時ビルド数の上限を 10 に増やし、待機中の実行を減らします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "CodePipeline の実行モードは、同じパイプラインで複数の実行が重なったときの扱いを決めます。既定の SUPERSEDED では、ロックされたステージの前で待っている古い実行が新しい実行に置き換えられるため、問題文のように一部のコミットが評価されません。V2 タイプのパイプラインで QUEUED を選ぶと、待機中の実行は置き換えられずに到着順に並び、ステージは 1 つの実行が終わるまでロックされます。これにより「コミットごとの評価結果をすべて残す」ことと、「評価用の環境は 1 つなので 1 つずつ順番に処理する」ことを同時に満たせます。設定を変えるだけで済み、ステージや評価の処理を作り替える必要はありません。",
+  "why": {
+   "0": {
+    "why": "実行が同時に進むため、1 つしかない評価用の環境で処理が重なります。",
+    "mark": [
+     "実行モードを PARALLEL にし"
+    ]
+   },
+   "1": {
+    "why": "SUPERSEDED のままなので、待機中の古い実行が置き換えられる問題が残ります。",
+    "mark": [
+     "SUPERSEDED のままにし"
+    ]
+   },
+   "3": {
+    "why": "ビルドの同時実行数を増やしても、実行の置き換えは止まらず、評価も重なります。",
+    "mark": [
+     "同時ビルド数の上限を 10 に増やし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "待機中の実行を置き換えず、1 つずつ到着順に処理できるか",
+   "reqs": [
+    "評価の漏れなし",
+    "1 つずつ処理"
+   ],
+   "choices": [
+    {
+     "label": "PARALLEL モード",
+     "cells": [
+      "漏れない",
+      "同時に重なる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "PARALLEL"
+      },
+      {
+       "id": "ev",
+       "svc": "codebuild",
+       "label": "評価ステージ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "コミット",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "ev",
+       "label": "同時に実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ev",
+       "tone": "ng",
+       "text": "1 つの環境で重なる"
+      }
+     ],
+     "cross": [
+      "cp>ev"
+     ]
+    },
+    {
+     "label": "SUPERSEDED と承認",
+     "cells": [
+      "置き換えで漏れる",
+      "1 つずつ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "SUPERSEDED"
+      },
+      {
+       "id": "ap",
+       "svc": "user",
+       "label": "手動承認"
+      },
+      {
+       "id": "ev",
+       "svc": "codebuild",
+       "label": "評価ステージ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "コミット",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "ap",
+       "label": "停止",
+       "style": "solid"
+      },
+      {
+       "from": "ap",
+       "to": "ev",
+       "label": "承認後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "古い実行が置き換わる"
+      }
+     ],
+     "cross": [
+      "cp"
+     ]
+    },
+    {
+     "label": "QUEUED モード",
+     "cells": [
+      "到着順に並ぶ",
+      "ステージをロック"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "QUEUED"
+      },
+      {
+       "id": "ev",
+       "svc": "codebuild",
+       "label": "評価ステージ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "コミット",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "ev",
+       "label": "1 件ずつ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ok",
+       "text": "置き換えずに順番待ち"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同時ビルド数の拡大",
+     "cells": [
+      "置き換えで漏れる",
+      "評価が重なる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cp",
+       "svc": "codepipeline",
+       "label": "SUPERSEDED"
+      },
+      {
+       "id": "ev",
+       "svc": "codebuild",
+       "label": "評価(上限 10)"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cp",
+       "label": "コミット",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "ev",
+       "label": "実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "置き換えは止まらない"
+      }
+     ],
+     "cross": [
+      "cp"
+     ]
+    }
+   ],
+   "review": [
+    "既定の実行モードでは、待機中の古い実行はどう扱われるでしょうか？",
+    "実行を順番に並べるモードは、どのタイプで使えるでしょうか？",
+    "共有の環境が 1 つの処理を、同時に進めてよいでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "実行モードを PARALLEL にし、コミットごとの実行を互いに待たせずに同時に進める構成です。",
+     "PARALLEL は、ブランチや機能ごとの検証を互いに待たずに速く回したい場面や、実行どうしが同じ資源を使わない場合に向いています。",
+     "しかし、問題文では評価用の環境が 1 つしかなく、「実行は 1 つずつ順番に処理したい」とされています。同時に進めると複数の評価が同じ環境で重なり、結果が混ざったり失敗したりするおそれがあります。",
+     "QUEUED を選べば、実行は置き換えられずに到着順に並び、評価ステージを 1 つずつ通過します。"
+    ],
+    "1": [
+     "実行モードは SUPERSEDED のままにし、評価ステージの前に手動承認のアクションを置いて実行を止める構成です。",
+     "手動承認のアクションは、本番へのデプロイの前に担当者の確認を挟みたい場面で役に立ちます。",
+     "しかし、SUPERSEDED のままでは、ロックされたステージの前で待っている古い実行が新しい実行に置き換えられる動きは変わりません。承認待ちで止まる時間が長くなるほど置き換えも起きやすくなり、「コミットごとの評価結果をすべて残す」要件を満たせません。",
+     "QUEUED にすれば、待機中の実行は置き換えられず、すべてのコミットが順番に評価されます。"
+    ],
+    "3": [
+     "評価ステージで使う CodeBuild プロジェクトの同時ビルド数の上限を 10 に増やす構成です。",
+     "多数のプロジェクトやブランチで同時にビルドが走り、ビルドが待たされる場合には、上限を見直すことで待ち時間を減らせます。",
+     "しかし、実行の置き換えはパイプラインの実行モードによって起きており、CodeBuild の上限とは関係がありません。上限を上げても置き換えは止まらず、もし評価が同時に走れば 1 つしかない環境で重なってしまいます。",
+     "パイプラインの実行モードを QUEUED にすれば、置き換えを止めたうえで、評価を 1 つずつ順番に行えます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S296": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "ECR のタグの上書きを防いでイメージを追跡する",
+  "q": "ある医療機器メーカーは、画像診断支援モデルの推論コンテナを Amazon ECR に保存し、本番の Amazon SageMaker AI エンドポイントは v1.4 というタグでイメージを指定しています。先日、開発者が同じ v1.4 のタグで内容の異なるイメージをプッシュし、本番で検証済みだった内容を追えなくなりました。一度付けたタグのイメージが後から上書きされないよう、リポジトリの側で強制したいと考えています。この要件を満たす設定を選択してください。",
+  "o": [
+   "ECR リポジトリでプッシュ時のイメージスキャンを有効にし、上書きされたイメージに脆弱性が見つかったら通知させます。",
+   "ECR リポジトリのライフサイクルポリシーで、v1.4 のタグが付いたイメージを 1 つだけ残して古いものを削除します。",
+   "開発者向けの手順書に既存のタグを再利用しないよう記載し、プッシュの前にチームリーダーが毎回目視で確認します。",
+   "ECR リポジトリのイメージタグの変更可能性を IMMUTABLE に設定し、既存のタグへのプッシュを拒否させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon ECR のリポジトリには、イメージタグの変更可能性(imageTagMutability)の設定があります。これを IMMUTABLE にすると、すでにリポジトリにあるタグと同じタグでイメージをプッシュしようとしてもエラーになり、タグが別のイメージへ付け替えられません。そのため「一度付けたタグのイメージが後から上書きされない」ことを、開発者の注意に頼らず「リポジトリの側で強制」できます。本番のエンドポイントが指す v1.4 の内容は検証時のまま固定され、新しい版は v1.5 のように別のタグで出すことになるので、どの版がどこで使われているかも追いやすくなります。",
+  "why": {
+   "0": {
+    "why": "スキャンは脆弱性を調べるだけで、タグの上書きは止められません。",
+    "mark": [
+     "プッシュ時のイメージスキャンを有効にし"
+    ]
+   },
+   "1": {
+    "why": "古いイメージを削除するので、上書き前の検証済みの内容がかえって失われます。",
+    "mark": [
+     "1 つだけ残して古いものを削除します"
+    ]
+   },
+   "2": {
+    "why": "人の確認に頼る方法で、リポジトリの側で強制する要件を満たしません。",
+    "mark": [
+     "チームリーダーが毎回目視で確認します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "同じタグでのプッシュを、リポジトリの設定で拒否できるか",
+   "reqs": [
+    "上書きの防止",
+    "ECR で強制"
+   ],
+   "choices": [
+    {
+     "label": "プッシュ時のスキャン",
+     "cells": [
+      "後から検査",
+      "防止しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "スキャン有効"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "label": "v1.4 を上書き",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "sm",
+       "label": "v1.4",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "上書きは止まらない"
+      }
+     ],
+     "cross": [
+      "ecr"
+     ]
+    },
+    {
+     "label": "ライフサイクルで削除",
+     "cells": [
+      "検証版が消える",
+      "防止しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "label": "v1.4 を上書き",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "sm",
+       "label": "v1.4",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "検証済みの版を削除"
+      }
+     ],
+     "cross": [
+      "ecr"
+     ]
+    },
+    {
+     "label": "手順書と目視確認",
+     "cells": [
+      "見落としうる",
+      "人の確認頼み"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lead",
+       "svc": "user",
+       "label": "チームリーダー"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lead",
+       "to": "dev",
+       "label": "目視確認",
+       "style": "dashed"
+      },
+      {
+       "from": "dev",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "sm",
+       "label": "v1.4",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lead",
+       "tone": "ng",
+       "text": "リポジトリで強制しない"
+      }
+     ],
+     "cross": [
+      "lead>dev"
+     ]
+    },
+    {
+     "label": "IMMUTABLE の設定",
+     "cells": [
+      "プッシュを拒否",
+      "リポジトリで強制"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "label": "v1.5 で出す",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "sm",
+       "label": "v1.4 を固定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "既存タグへは拒否"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じタグの付け替えを防ぐのは、リポジトリのどの設定でしょうか？",
+    "古いイメージを削除する機能は、上書きの防止に役立つでしょうか？",
+    "CI が自動でプッシュするとき、人の確認で上書きを防げるでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "プッシュ時のイメージスキャンを有効にし、上書きされたイメージに脆弱性が見つかれば通知させる構成です。",
+     "イメージスキャンは、OS パッケージなどの既知の脆弱性を見つけ、危険なイメージが本番で使われるのを防ぐ場面で役に立ちます。",
+     "しかし、スキャンは上書きが起きた後にイメージの中身を調べる機能で、同じタグでのプッシュそのものは止めません。脆弱性がなければ通知もされず、検証済みの内容が追えなくなる問題は残ります。",
+     "imageTagMutability を IMMUTABLE にすれば、既存のタグへのプッシュがその場で拒否されます。"
+    ],
+    "1": [
+     "ライフサイクルポリシーで、v1.4 のタグが付いたイメージを 1 つだけ残して古いものを削除する構成です。",
+     "ライフサイクルポリシーは、CI で増え続ける古いイメージを自動で整理し、保存の費用を抑えたい場面で役に立ちます。",
+     "しかし、ライフサイクルポリシーはプッシュを止める機能ではなく、同じタグでの上書きは防げません。さらに古いイメージを削除するため、上書きの前に本番で検証済みだった内容がかえって消えてしまいます。",
+     "タグを IMMUTABLE にすれば、上書きが起こらないので、検証済みのイメージはタグとともにそのまま残ります。"
+    ],
+    "2": [
+     "手順書でタグの再利用を禁じ、プッシュの前にチームリーダーが目視で確認する構成です。",
+     "命名のルールを手順書に残しておくことは、チームの認識をそろえるうえで役に立ちます。",
+     "しかし、問題文は上書きの防止を「リポジトリの側で強制」することを求めています。人の確認は見落としや確認の省略が起こりうるうえ、CI からの自動のプッシュには目視の確認が入りません。",
+     "imageTagMutability を IMMUTABLE にすれば、誰がどの経路でプッシュしても、既存のタグへの上書きは ECR が拒否します。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S297": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "CI で増え続ける古いイメージを自動で整理する",
+  "q": "ある外食チェーンは、来店客数の予測モデルの推論コンテナを、コミットのたびに AWS CodeBuild でビルドして Amazon ECR にプッシュしています。1 日に約 30 回プッシュされるため、リポジトリのイメージは半年で 5,000 個を超え、保存の費用が増えています。直近の 100 個のイメージだけを残し、それより古いイメージは人手を介さずに削除したいと考えています。この要件を満たす方法を選択してください。",
+  "o": [
+   "ECR リポジトリのイメージタグの変更可能性を IMMUTABLE にし、同じタグでのプッシュを拒否してイメージの増加を抑えます。",
+   "ECR リポジトリにライフサイクルポリシーを設定し、imageCountMoreThan で 100 個を超えた古いイメージを期限切れにします。",
+   "毎月末に担当者が ECR コンソールでイメージの一覧を確認し、使われていない古いイメージを選んで手作業で削除します。",
+   "ECR のクロスリージョンレプリケーションを設定し、古いイメージを保存の費用が安い別のリージョンのリポジトリへ移します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Amazon ECR のライフサイクルポリシーは、リポジトリのイメージを条件に従って自動で期限切れ(削除)にする仕組みです。ルールの countType に imageCountMoreThan、countNumber に 100 を指定すると、プッシュの新しい順に 100 個を残し、それより古いイメージが削除の対象になります。評価と削除は ECR が自動で行うため、「人手を介さずに削除したい」という条件を満たします。タグの接頭辞やタグの有無でルールを分けることもできるので、運用が進んで本番用のイメージだけ別の条件で残したくなった場合にも対応できます。保存されるイメージの数が一定に保たれ、費用も予測しやすくなります。",
+  "why": {
+   "0": {
+    "why": "コミットごとに別のタグなら上書きは起きず、イメージの数は減りません。",
+    "mark": [
+     "同じタグでのプッシュを拒否して"
+    ]
+   },
+   "2": {
+    "why": "担当者が手作業で削除するので、人手を介さないという条件に反します。",
+    "mark": [
+     "選んで手作業で削除します"
+    ]
+   },
+   "3": {
+    "why": "レプリケーションは複製で、元のイメージは残るため費用はむしろ増えます。",
+    "mark": [
+     "別のリージョンのリポジトリへ移します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "上限を超えた古いイメージを、自動で削除できるか",
+   "reqs": [
+    "古い分を削除",
+    "人手なし"
+   ],
+   "choices": [
+    {
+     "label": "IMMUTABLE の設定",
+     "cells": [
+      "数は減らない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "1 日 30 回",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "別タグなら増え続ける"
+      }
+     ],
+     "cross": [
+      "ecr"
+     ]
+    },
+    {
+     "label": "ライフサイクルポリシー",
+     "cells": [
+      "100 個を超えた分",
+      "ECR が自動で削除"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "1 日 30 回",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "imageCountMoreThan"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "月末に手作業で削除",
+     "cells": [
+      "削除できる",
+      "毎月の手作業"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "1 日 30 回",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "ecr",
+       "label": "手作業で削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "人手を介する"
+      }
+     ],
+     "cross": [
+      "ops>ecr"
+     ]
+    },
+    {
+     "label": "別リージョンへ複製",
+     "cells": [
+      "元が残る",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      },
+      {
+       "id": "ecr2",
+       "svc": "ecr",
+       "label": "別リージョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "1 日 30 回",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "ecr2",
+       "label": "複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr2",
+       "tone": "ng",
+       "text": "複製で費用が増える"
+      }
+     ],
+     "cross": [
+      "ecr>ecr2"
+     ]
+    }
+   ],
+   "review": [
+    "条件に合う古いイメージを自動で削除する ECR の仕組みは何でしょうか？",
+    "残す数で削除を決めるルールには、どの countType を使うでしょうか？",
+    "レプリケーションは、元のイメージを減らす機能でしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "イメージタグの変更可能性を IMMUTABLE にし、同じタグでのプッシュを拒否する構成です。",
+     "IMMUTABLE は、本番で使っているタグのイメージが別の内容に置き換えられるのを防ぎ、版を追跡しやすくしたい場面で役に立ちます。",
+     "しかし、コミットごとにビルドするイメージは通常それぞれ別のタグになるため、上書きの拒否ではイメージの数は減りません。すでにある 5,000 個を超えるイメージも残り続け、「直近の 100 個だけを残す」要件を満たしません。",
+     "ライフサイクルポリシーで imageCountMoreThan を 100 にすれば、古いイメージが自動で削除され、数が一定に保たれます。"
+    ],
+    "2": [
+     "毎月末に担当者がコンソールでイメージを確認し、使われていないものを手作業で削除する構成です。",
+     "削除してよいかどうかの判断が難しいイメージが少数だけある場合には、担当者が確認して消すこともあります。",
+     "しかし、問題文には古いイメージを「人手を介さずに削除したい」という条件があります。1 日に約 30 回プッシュされるリポジトリで毎月数百個を選んで消す作業は負担が大きく、削除の漏れや誤りも起こりえます。",
+     "ライフサイクルポリシーなら、ECR が条件に合うイメージを自動で期限切れにするため、担当者の作業は要りません。"
+    ],
+    "3": [
+     "クロスリージョンレプリケーションを設定し、古いイメージを別のリージョンのリポジトリへ移す構成です。",
+     "クロスリージョンレプリケーションは、複数のリージョンで同じイメージを使いたい場合や、災害に備えて別のリージョンにも置いておきたい場合に役立ちます。",
+     "しかし、レプリケーションはイメージを複製する機能で、元のリポジトリからは削除しません。同じイメージが 2 つのリージョンに保存されることになり、保存の費用はむしろ増えます。古いものだけを選んで移す仕組みでもありません。",
+     "ライフサイクルポリシーで imageCountMoreThan を 100 にすれば、元のリポジトリで古いイメージを削除して費用を抑えられます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S298": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "1 回のプッシュで複数のリージョンへイメージを届ける",
+  "q": "ある自動車部品メーカーは、異常検知モデルの推論コンテナを AWS CodeBuild でビルドし、東京リージョンの Amazon ECR にプッシュしています。米国東部と欧州(アイルランド)の Amazon SageMaker AI エンドポイントでも同じイメージを使うため、buildspec で 3 つのリージョンへ順にプッシュしていますが、途中で失敗してリージョン間で版がずれることがあります。プッシュは東京リージョンへの 1 回だけにしたいと考えています。運用上のオーバーヘッドを最小限に抑えてこの要件を満たす方法を選択してください。",
+  "o": [
+   "ECR のレジストリにクロスリージョンレプリケーションを設定し、東京リージョンへのプッシュの後に 2 つのリージョンへ自動で複製させます。",
+   "イメージを tar ファイルに書き出して Amazon S3 に置き、S3 のクロスリージョンレプリケーションで 2 つのリージョンのバケットへ複製します。",
+   "buildspec の 3 つのリージョンへのプッシュのコマンドに、失敗したときに最大 3 回まで再実行する処理を追加して版のずれを防ぎます。",
+   "米国東部と欧州にも CodeBuild のプロジェクトを作り、Git へのプッシュをきっかけに 3 つのリージョンで別々にビルドを実行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Amazon ECR のクロスリージョンレプリケーションは、レジストリにレプリケーションの設定を入れておくと、プッシュされたイメージを指定したリージョンのリポジトリへ自動で複製する機能です。東京リージョンを複製元に、米国東部と欧州(アイルランド)を複製先に指定すれば、「プッシュは東京リージョンへの 1 回だけ」にしたまま、2 つのリージョンにも同じイメージが届きます。複製は ECR が行い、同じダイジェストのイメージがそろうため、buildspec の途中の失敗でリージョン間の版がずれる問題もなくなります。CI の側はプッシュ先を 1 つに減らせるので、buildspec も単純になります。",
+  "why": {
+   "1": {
+    "why": "S3 に複製しても ECR のイメージにはならず、エンドポイントから使えません。",
+    "mark": [
+     "tar ファイルに書き出して Amazon S3 に置き"
+    ]
+   },
+   "2": {
+    "why": "3 回のプッシュは残ったままで、1 回だけにする要件を満たしません。",
+    "mark": [
+     "最大 3 回まで再実行する処理を追加して"
+    ]
+   },
+   "3": {
+    "why": "リージョンごとにビルドとプッシュを行うため、1 回だけのプッシュにならず版もずれえます。",
+    "mark": [
+     "3 つのリージョンで別々にビルドを実行します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "1 回のプッシュで、他リージョンの ECR に同じイメージを届けられるか",
+   "reqs": [
+    "プッシュ 1 回",
+    "版のずれなし",
+    "ECR で使える"
+   ],
+   "choices": [
+    {
+     "label": "ECR のレプリケーション",
+     "cells": [
+      "東京へ 1 回",
+      "同じダイジェスト",
+      "ECR に複製"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "tyo",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "use",
+       "svc": "ecr",
+       "label": "米国東部の ECR"
+      },
+      {
+       "id": "euw",
+       "svc": "ecr",
+       "label": "欧州の ECR"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "tyo",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "tyo",
+       "to": "use",
+       "label": "自動で複製",
+       "style": "solid"
+      },
+      {
+       "from": "tyo",
+       "to": "euw",
+       "label": "自動で複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tyo",
+       "tone": "ok",
+       "text": "ECR が複製を担う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "tar を S3 で複製",
+     "cells": [
+      "ECR に入らない",
+      "該当しない",
+      "使えない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "東京のバケット"
+      },
+      {
+       "id": "s3b",
+       "svc": "s3",
+       "label": "複製先バケット"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "s3",
+       "label": "tar を保存",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "s3b",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "s3b",
+       "to": "sm",
+       "label": "使えない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3b",
+       "tone": "ng",
+       "text": "ECR のイメージでない"
+      }
+     ],
+     "cross": [
+      "s3b>sm"
+     ]
+    },
+    {
+     "label": "プッシュの再実行",
+     "cells": [
+      "3 回のまま",
+      "失敗でずれうる",
+      "使える"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "tyo",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "use",
+       "svc": "ecr",
+       "label": "米国東部の ECR"
+      },
+      {
+       "id": "euw",
+       "svc": "ecr",
+       "label": "欧州の ECR"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "tyo",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "use",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "euw",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "3 回のプッシュが残る"
+      }
+     ],
+     "cross": [
+      "cb>euw"
+     ]
+    },
+    {
+     "label": "3 リージョンでビルド",
+     "cells": [
+      "3 回に増える",
+      "別ビルドでずれる",
+      "使える"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "東京のビルド"
+      },
+      {
+       "id": "cb2",
+       "svc": "codebuild",
+       "label": "米国東部のビルド"
+      },
+      {
+       "id": "cb3",
+       "svc": "codebuild",
+       "label": "欧州のビルド"
+      },
+      {
+       "id": "tyo",
+       "svc": "ecr",
+       "label": "東京の ECR"
+      },
+      {
+       "id": "use",
+       "svc": "ecr",
+       "label": "米国東部の ECR"
+      },
+      {
+       "id": "euw",
+       "svc": "ecr",
+       "label": "欧州の ECR"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "git",
+       "to": "cb2",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "git",
+       "to": "cb3",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "tyo",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb2",
+       "to": "use",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb3",
+       "to": "euw",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb2",
+       "tone": "ng",
+       "text": "内容がずれうる"
+      }
+     ],
+     "cross": [
+      "cb2>use"
+     ]
+    }
+   ],
+   "review": [
+    "イメージを別リージョンへ自動で複製する ECR の設定は何でしょうか？",
+    "SageMaker AI のエンドポイントは、推論コンテナをどこから受け取るでしょうか？",
+    "同じイメージを別々にビルドすると、どんな差が生まれうるでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "イメージを tar ファイルとして S3 に置き、S3 のクロスリージョンレプリケーションで 2 つのリージョンへ複製する構成です。",
+     "S3 のクロスリージョンレプリケーションは、学習データやモデルの成果物など、オブジェクトを別のリージョンにも置いておきたい場面で役に立ちます。",
+     "しかし、SageMaker AI のエンドポイントが使う推論コンテナは ECR のイメージとして指定します。S3 の tar ファイルはそのままでは使えず、各リージョンで ECR に読み込んでプッシュし直す作業が新たに生まれます。",
+     "ECR のクロスリージョンレプリケーションなら、東京リージョンへの 1 回のプッシュで、2 つのリージョンの ECR にイメージが届きます。"
+    ],
+    "2": [
+     "buildspec で 3 つのリージョンへ順にプッシュし、失敗したら最大 3 回まで再実行する構成です。",
+     "ネットワークの一時的な不調でプッシュが失敗する場合には、再実行の処理を入れることで成功率を上げられます。",
+     "しかし、問題文は「プッシュは東京リージョンへの 1 回だけにしたい」と求めています。再実行を足してもプッシュは 3 回のままで、再実行を使い切ればリージョン間の版のずれも残ります。buildspec もかえって複雑になります。",
+     "ECR のクロスリージョンレプリケーションを使えば、プッシュは 1 回で済み、複製は ECR が自動で行います。"
+    ],
+    "3": [
+     "米国東部と欧州にも CodeBuild のプロジェクトを作り、3 つのリージョンで別々にビルドする構成です。",
+     "リージョンごとに異なる設定のイメージを作る必要がある場合には、リージョンごとにビルドの仕組みを持つこともあります。",
+     "しかし、この構成ではリージョンごとにビルドとプッシュが行われ、「プッシュは 1 回だけ」の要件を満たしません。ビルドを別々に行うため、依存ライブラリの取得のタイミングなどで内容がわずかに異なるイメージになるおそれもあり、管理するプロジェクトも 3 つに増えます。",
+     "ECR のクロスリージョンレプリケーションなら、1 回ビルドしたイメージがそのまま 2 つのリージョンに複製されます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S299": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "変更のないイメージのレイヤーを再利用してビルドを速くする",
+  "q": "あるゲーム企業は、不正行為を検知するモデルの推論コンテナを AWS CodeBuild でビルドしています。ビルドは毎回約 25 分かかり、そのうち約 20 分は、ほとんど変わらない CUDA と Python ライブラリのレイヤーの作成に使われています。推論のコードだけを直したときのビルド時間を短くしたいと考えています。ビルドプロジェクトはすでに特権モードで動いています。この要件を満たす方法を選択してください。",
+  "o": [
+   "ビルドのコンピューティングタイプを BUILD_GENERAL1_2XLARGE に上げ、CUDA と Python ライブラリのレイヤーを毎回速く作り直します。",
+   "ビルドプロジェクトのタイムアウトを 30 分から 60 分に延ばし、ライブラリのレイヤーの作成が途中で止まらないようにします。",
+   "Dockerfile の先頭で推論のコードを COPY し、その後で CUDA と Python ライブラリをインストールする順番に並べ替えます。",
+   "ビルドプロジェクトでローカルキャッシュの Docker レイヤーキャッシュを有効にし、変更のないレイヤーを次のビルドで再利用します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "AWS CodeBuild のローカルキャッシュには、ソースキャッシュ、Docker レイヤーキャッシュ、カスタムキャッシュの 3 つのモードがあります。Docker レイヤーキャッシュ(LOCAL_DOCKER_LAYER_CACHE)を有効にすると、前のビルドで作った Docker のレイヤーがビルドホストに残り、内容が変わっていないレイヤーは作り直さずに再利用されます。問題文では約 20 分が「ほとんど変わらない CUDA と Python ライブラリのレイヤー」に使われているので、推論のコードだけを直したビルドではこの部分を省けます。このモードは特権モードが前提ですが、問題文のプロジェクトはすでに特権モードで動いているので追加の設定は要りません。キャッシュは直前に同じホストで行われたビルドに対して効く仕組みなので、コミットが続く開発中のビルドで特に効果が出ます。",
+  "why": {
+   "0": {
+    "why": "環境を大きくしても、変わっていないレイヤーを毎回作り直すことは変わりません。",
+    "mark": [
+     "毎回速く作り直します"
+    ]
+   },
+   "1": {
+    "why": "タイムアウトを延ばしてもビルドは短くならず、目的と逆です。",
+    "mark": [
+     "タイムアウトを 30 分から 60 分に延ばし"
+    ]
+   },
+   "2": {
+    "why": "コードの変更で後ろのレイヤーがすべて作り直しになり、ビルドがさらに遅くなります。",
+    "mark": [
+     "先頭で推論のコードを COPY し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "変わらない Docker のレイヤーを、次のビルドで使い回せるか",
+   "reqs": [
+    "レイヤー再利用",
+    "ビルド短縮"
+   ],
+   "choices": [
+    {
+     "label": "2XLARGE に拡大",
+     "cells": [
+      "毎回作り直す",
+      "少し短い程度"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド(2XL)"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "コード変更",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "約 20 分の作り直しが残る"
+      }
+     ],
+     "cross": [
+      "cb"
+     ]
+    },
+    {
+     "label": "タイムアウトの延長",
+     "cells": [
+      "毎回作り直す",
+      "短くならない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "コード変更",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "ビルドは短くならない"
+      }
+     ],
+     "cross": [
+      "cb"
+     ]
+    },
+    {
+     "label": "COPY を先頭へ移動",
+     "cells": [
+      "後ろが作り直し",
+      "さらに遅くなる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "df",
+       "svc": null,
+       "label": "Dockerfile"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "df",
+       "label": "コード変更",
+       "style": "solid"
+      },
+      {
+       "from": "df",
+       "to": "cb",
+       "label": "全層を再作成",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "df",
+       "tone": "ng",
+       "text": "後続の層がすべて再作成"
+      }
+     ],
+     "cross": [
+      "df>cb"
+     ]
+    },
+    {
+     "label": "Docker レイヤーキャッシュ",
+     "cells": [
+      "変更のない層",
+      "約 20 分を省く"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "cache",
+       "svc": null,
+       "label": "レイヤーキャッシュ"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "推論リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "コード変更",
+       "style": "solid"
+      },
+      {
+       "from": "cache",
+       "to": "cb",
+       "label": "再利用",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cache",
+       "tone": "ok",
+       "text": "CUDA の層を使い回す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CodeBuild のローカルキャッシュには、どんなモードがあるでしょうか？",
+    "Docker のレイヤーは、どの命令が変わると作り直されるでしょうか？",
+    "原因が作業の重複のとき、資源の拡大は根本の解決になるでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ビルドのコンピューティングタイプを BUILD_GENERAL1_2XLARGE に上げ、レイヤーを速く作り直す構成です。",
+     "コンパイルを伴うビルドなど、CPU やメモリが不足して遅くなっている場合には、コンピューティングタイプを上げると時間を短くできます。",
+     "しかし、問題文の遅さの原因は、ほとんど変わらないレイヤーを毎回作り直していることです。環境を大きくしてもその作業はなくならず、ライブラリのダウンロードなど資源で速くならない部分も残ります。費用も上がります。",
+     "Docker レイヤーキャッシュを有効にすれば、変わっていないレイヤーの作成そのものを省けます。"
+    ],
+    "1": [
+     "ビルドプロジェクトのタイムアウトを 30 分から 60 分に延ばす構成です。",
+     "ビルドが上限の時間に達して途中で止まってしまう場合には、タイムアウトを延ばすことで最後まで完了させられます。",
+     "しかし、問題文のビルドは約 25 分で完了しており、タイムアウトで止まっているわけではありません。目的は「ビルド時間を短くしたい」ことで、上限を延ばしてもビルドの時間は 1 分も短くなりません。",
+     "Docker レイヤーキャッシュを有効にすれば、約 20 分かかっているライブラリのレイヤーの作成を省いて、ビルド時間を短くできます。"
+    ],
+    "2": [
+     "Dockerfile の先頭で推論のコードを COPY し、その後にライブラリをインストールする順に並べ替える構成です。",
+     "Dockerfile の命令の順番は、レイヤーをどこまで再利用できるかを決めるため、ビルドを速くするうえで大切な見直しの対象です。",
+     "しかし、Docker のレイヤーは、ある命令の内容が変わるとそれ以降のレイヤーがすべて作り直されます。よく変わる推論のコードを先頭に置くと、コードを直すたびに CUDA と Python ライブラリのレイヤーも作り直しになり、ビルドはかえって遅くなります。",
+     "変わりにくいライブラリを前に置いたまま Docker レイヤーキャッシュを有効にすれば、コードの変更時はライブラリのレイヤーを再利用できます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S300": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "社内の Python パッケージをビルドで取得する",
+  "q": "ある教育サービス企業は、学習ジョブ用のコンテナイメージを AWS CodeBuild でビルドしています。イメージには、社内で開発した特徴量計算の Python パッケージを入れる必要がありますが、現在は開発者が wheel ファイルを手作業で Amazon S3 に置いており、どの版が使われたか追えません。社内のパッケージは版を管理して非公開で配布し、公開の PyPI のパッケージも同じ取得先から pip でインストールしたいと考えています。運用上のオーバーヘッドを最小限に抑えてこれらの要件を満たす方法を選択してください。",
+  "o": [
+   "社内のパッケージを公開の PyPI に登録し、CodeBuild からはほかのライブラリと同じように通常の pip install で取得します。",
+   "社内のパッケージを Amazon ECR のリポジトリにイメージとして保存し、CodeBuild では docker pull で取り出して pip に渡します。",
+   "AWS CodeArtifact のリポジトリに社内のパッケージを公開し、PyPI への外部接続を付けて、CodeBuild の pip の取得先に設定します。",
+   "Amazon EC2 に pip 互換のパッケージサーバーを構築し、社内のパッケージの配布と PyPI のミラーを自分たちで運用します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "AWS CodeArtifact は、pip などのパッケージマネージャーから使えるマネージドなパッケージリポジトリです。社内のパッケージを版ごとに公開でき、アクセスは IAM で制御されるため、「版を管理して非公開で配布する」要件を満たします。リポジトリに公開の PyPI への外部接続を付けると、PyPI のパッケージも同じリポジトリを通して取得でき、「同じ取得先から pip でインストールする」ことができます。CodeBuild では aws codeartifact login で pip の取得先を設定するだけで済み、サーバーの構築や保守は要りません。どのビルドでどの版を取得したかもリポジトリ側の版で追えるようになります。",
+  "why": {
+   "0": {
+    "why": "公開の PyPI に登録すると社内のパッケージが誰でも取得できてしまいます。",
+    "mark": [
+     "公開の PyPI に登録し"
+    ]
+   },
+   "1": {
+    "why": "ECR はコンテナイメージの保存先で、pip のパッケージリポジトリとしては使えません。",
+    "mark": [
+     "Amazon ECR のリポジトリにイメージとして保存し"
+    ]
+   },
+   "3": {
+    "why": "動きますが、サーバーとミラーを自分たちで運用する負担が大きくなります。",
+    "mark": [
+     "自分たちで運用します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codeartifact/latest/ug/using-python-packages-in-codebuild.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "社内パッケージを非公開で版管理し、PyPI と同じ取得先にできるか",
+   "reqs": [
+    "非公開の配布",
+    "同じ取得先",
+    "運用の負担"
+   ],
+   "choices": [
+    {
+     "label": "公開 PyPI に登録",
+     "cells": [
+      "誰でも取得できる",
+      "同じ取得先",
+      "小さい"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "pypi",
+       "svc": null,
+       "label": "公開の PyPI"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "pypi",
+       "label": "公開",
+       "style": "solid"
+      },
+      {
+       "from": "pypi",
+       "to": "cb",
+       "label": "pip 取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pypi",
+       "tone": "ng",
+       "text": "社内パッケージが公開"
+      }
+     ],
+     "cross": [
+      "dev>pypi"
+     ]
+    },
+    {
+     "label": "ECR にイメージで保存",
+     "cells": [
+      "非公開",
+      "pip で使えない",
+      "取り出しが必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "パッケージ入り"
+      },
+      {
+       "id": "pypi",
+       "svc": null,
+       "label": "公開の PyPI"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ecr",
+       "label": "イメージで保存",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "cb",
+       "label": "pull",
+       "style": "dashed"
+      },
+      {
+       "from": "pypi",
+       "to": "cb",
+       "label": "pip 取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "パッケージ置き場でない"
+      }
+     ],
+     "cross": [
+      "ecr>cb"
+     ]
+    },
+    {
+     "label": "CodeArtifact と外部接続",
+     "cells": [
+      "IAM で制御",
+      "外部接続で取得",
+      "サーバー不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ca",
+       "svc": "codeartifact",
+       "label": "社内リポジトリ"
+      },
+      {
+       "id": "pypi",
+       "svc": null,
+       "label": "公開の PyPI"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ca",
+       "label": "版ごとに公開",
+       "style": "solid"
+      },
+      {
+       "from": "pypi",
+       "to": "ca",
+       "label": "外部接続",
+       "style": "solid"
+      },
+      {
+       "from": "ca",
+       "to": "cb",
+       "label": "pip 取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ca",
+       "tone": "ok",
+       "text": "取得先を 1 つにまとめる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EC2 のパッケージサーバー",
+     "cells": [
+      "非公開",
+      "ミラーで取得",
+      "自前で運用"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "パッケージサーバー"
+      },
+      {
+       "id": "pypi",
+       "svc": null,
+       "label": "公開の PyPI"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ec2",
+       "label": "登録",
+       "style": "solid"
+      },
+      {
+       "from": "pypi",
+       "to": "ec2",
+       "label": "ミラー",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "cb",
+       "label": "pip 取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "サーバーの運用が重い"
+      }
+     ],
+     "cross": [
+      "ec2"
+     ]
+    }
+   ],
+   "review": [
+    "pip から使えるマネージドなプライベートリポジトリは何でしょうか？",
+    "そのリポジトリで PyPI のパッケージも取るには、何を付けるでしょうか？",
+    "イメージの保存先とパッケージの保存先は、同じ役割を果たせるでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "社内のパッケージを公開の PyPI に登録し、ほかのライブラリと同じように pip install で取得する構成です。",
+     "オープンソースとして社外にも使ってもらいたいライブラリであれば、公開の PyPI に登録するのが一般的な配布の方法です。",
+     "しかし、問題文のパッケージは社内で開発した特徴量計算のもので、「非公開で配布」することが求められています。公開の PyPI に登録すると誰でも取得できるようになり、社内のロジックが外部に出てしまいます。",
+     "CodeArtifact のリポジトリに公開すれば、IAM で許可した CodeBuild だけが社内のパッケージを取得でき、PyPI のパッケージも同じ取得先から入れられます。"
+    ],
+    "1": [
+     "社内のパッケージをコンテナイメージとして ECR に保存し、docker pull で取り出して pip に渡す構成です。",
+     "ECR は、学習や推論に使うコンテナイメージを版ごとに保存し、SageMaker AI などに配布する場面で使います。",
+     "しかし、ECR は pip が直接参照できるパッケージリポジトリではありません。イメージから wheel ファイルを取り出す手順を自分で作る必要があり、公開の PyPI のパッケージを「同じ取得先から pip でインストールする」こともできません。",
+     "CodeArtifact なら、pip の取得先として設定するだけで、社内のパッケージと PyPI のパッケージを同じリポジトリから取得できます。"
+    ],
+    "3": [
+     "EC2 に pip 互換のパッケージサーバーを構築し、社内のパッケージと PyPI のミラーを自分たちで運用する構成です。",
+     "既存のパッケージサーバーの製品に強いこだわりがある場合や、特殊な配布の要件がある場合には、自前で運用する選択肢もあります。",
+     "しかし、問題文は「運用上のオーバーヘッドを最小限に抑えて」と求めています。サーバーの構築、OS やソフトウェアの更新、ディスクの容量の管理、PyPI のミラーの同期、可用性の確保をすべて自分たちで担うことになり、条件に合いません。",
+     "CodeArtifact はマネージドサービスなので、サーバーの運用なしに、版の管理と PyPI への外部接続を使えます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S301": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "ビルドで使う API キーをリポジトリに置かずに渡す",
+  "q": "ある不動産企業の ML エンジニアは、物件価格の予測モデルを評価する処理を AWS CodeBuild で実行しています。評価の結果は外部の実験管理サービスへ送るため API キーが必要ですが、現在は buildspec の env の variables に平文で書かれ、Git リポジトリに残っています。API キーはリポジトリにも平文でも残さず、ビルドの実行時にだけ読み込ませたいと考えています。この要件を満たす方法を選択してください。",
+  "o": [
+   "API キーを AWS Secrets Manager に保存し、buildspec の env の secrets-manager でシークレットを環境変数に読み込みます。",
+   "API キーを Base64 でエンコードした文字列に置き換えて buildspec の env の variables に書き、ビルド中にデコードして使います。",
+   "API キーを Amazon S3 のテキストファイルに書き、バケットのパブリックアクセスを有効にしてビルド中に curl で取得します。",
+   "API キーを Git リポジトリの別のファイルに移し、そのファイルを .gitignore に追加して開発者の PC だけに置くようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS CodeBuild の buildspec には、env の中に secrets-manager という項目があり、AWS Secrets Manager のシークレットを名前や ARN で参照して、ビルドの実行時に環境変数として読み込めます。API キーの値は Secrets Manager に暗号化して保存され、buildspec にはシークレットの参照先だけが書かれるので、「リポジトリにも平文でも残さない」要件を満たします。値は「ビルドの実行時にだけ」取得され、ビルドプロジェクトのサービスロールに secretsmanager:GetSecretValue を許可しておけば動きます。キーを入れ替えるときも Secrets Manager の値を更新するだけで済み、buildspec やリポジトリを変更する必要はありません。",
+  "why": {
+   "1": {
+    "why": "Base64 は暗号化ではなく、誰でも元に戻せる形でリポジトリに残ります。",
+    "mark": [
+     "Base64 でエンコードした文字列に置き換えて"
+    ]
+   },
+   "2": {
+    "why": "公開したバケットに置くと、誰でも API キーを取得できてしまいます。",
+    "mark": [
+     "バケットのパブリックアクセスを有効にして"
+    ]
+   },
+   "3": {
+    "why": "開発者の PC にしかないため、CodeBuild のビルドからは読み込めません。",
+    "mark": [
+     "開発者の PC だけに置く"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "秘密の値をリポジトリに置かず、実行時にだけ読み込めるか",
+   "reqs": [
+    "平文で残さない",
+    "取得を限定",
+    "ビルドで使える"
+   ],
+   "choices": [
+    {
+     "label": "Secrets Manager を参照",
+     "cells": [
+      "参照先だけ",
+      "サービスロールのみ",
+      "実行時に読込"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "API キー"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "評価ビルド"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "実験管理サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "buildspec",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "cb",
+       "label": "実行時に取得",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ext",
+       "label": "評価結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ok",
+       "text": "暗号化して保存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Base64 で記述",
+     "cells": [
+      "戻せる形で残る",
+      "読める人なら誰でも",
+      "使える"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Base64 の値"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "評価ビルド"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "実験管理サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "buildspec",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ext",
+       "label": "評価結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "git",
+       "tone": "ng",
+       "text": "誰でも元に戻せる"
+      }
+     ],
+     "cross": [
+      "git"
+     ]
+    },
+    {
+     "label": "公開バケットに置く",
+     "cells": [
+      "残さない",
+      "誰でも取得",
+      "使える"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "公開バケット"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "評価ビルド"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "実験管理サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "buildspec",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "cb",
+       "label": "curl で取得",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "ext",
+       "label": "評価結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "誰でもキーを取得"
+      }
+     ],
+     "cross": [
+      "s3"
+     ]
+    },
+    {
+     "label": ".gitignore で除外",
+     "cells": [
+      "履歴に残る",
+      "開発者の PC のみ",
+      "読み込めない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "git",
+       "svc": null,
+       "label": "Git リポジトリ"
+      },
+      {
+       "id": "pc",
+       "svc": "user",
+       "label": "開発者の PC"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "評価ビルド"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "実験管理サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "git",
+       "to": "cb",
+       "label": "buildspec",
+       "style": "solid"
+      },
+      {
+       "from": "pc",
+       "to": "cb",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "cb",
+       "to": "ext",
+       "label": "送れない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ng",
+       "text": "キーを読み込めない"
+      }
+     ],
+     "cross": [
+      "pc>cb"
+     ]
+    }
+   ],
+   "review": [
+    "buildspec で外部のシークレットを環境変数に読み込む項目はどれでしょうか？",
+    "符号化と暗号化は、秘密を守るうえで同じ意味でしょうか？",
+    "シークレットをビルドで読むには、どこに権限が要るでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "API キーを Base64 でエンコードして buildspec の variables に書き、ビルド中にデコードする構成です。",
+     "Base64 は、バイナリのデータや記号を含む文字列を、テキストとして安全に受け渡したい場面で使う符号化の方式です。",
+     "しかし、Base64 は暗号化ではなく、誰でもすぐに元の値に戻せます。値は相変わらず Git リポジトリに残るため、「リポジトリにも平文でも残さない」要件を満たしません。",
+     "Secrets Manager に保存して buildspec の secrets-manager で参照すれば、リポジトリには参照先だけが残り、値は暗号化して保管されます。"
+    ],
+    "2": [
+     "API キーを S3 のテキストファイルに書き、バケットを公開してビルド中に取得する構成です。",
+     "S3 のパブリックアクセスは、誰に見せても問題のない静的なファイルを配信する場面でだけ使うものです。",
+     "しかし、API キーのような秘密の値を公開したバケットに置くと、URL を知った誰でも取得できます。リポジトリからは消えても、より広く漏れる状態になり、秘密の値の扱いとして適切ではありません。",
+     "Secrets Manager を使えば、サービスロールに許可した CodeBuild だけが、ビルドの実行時に値を取得できます。"
+    ],
+    "3": [
+     "API キーを別のファイルに移し、.gitignore でリポジトリに入らないようにして開発者の PC だけに置く構成です。",
+     "手元の開発環境だけで使う設定値であれば、.gitignore でリポジトリに含めない方法がよく使われます。",
+     "しかし、評価の処理は CodeBuild で実行されており、ビルドはリポジトリから取得したファイルしか持っていません。開発者の PC にしかないキーは読み込めず、「ビルドの実行時に読み込ませる」要件を満たせません。また、すでにリポジトリの履歴に残っている値も消えません。",
+     "Secrets Manager に保存すれば、リポジトリに置かなくても、CodeBuild が実行時に安全にキーを読み込めます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S302": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Lambda のコンテナイメージの関数に新しいイメージを反映する",
+  "q": "ある出版企業は、記事を分類するモデルを AWS Lambda のコンテナイメージの関数で提供しています。CI では AWS CodeBuild で新しいモデルを入れたイメージをビルドし、Amazon ECR に同じ latest タグでプッシュしています。ところがプッシュの後も、関数は古いモデルのまま推論を続けています。CI の処理の中で、関数が新しいイメージを使うようにしたいと考えています。この要件を満たす方法を選択してください。",
+  "o": [
+   "Lambda 関数の予約済み同時実行数を 0 にしてから元に戻し、実行環境を作り直させて latest タグのイメージを取得し直させます。",
+   "CodeBuild でのプッシュの後に aws lambda update-function-code を実行し、関数が使うイメージを新しいイメージに更新します。",
+   "ECR リポジトリのイメージタグの変更可能性を IMMUTABLE にし、latest タグへのプッシュで関数が自動で更新されるようにします。",
+   "Lambda 関数のメモリを 3,008 MB に増やし、実行環境の起動時に新しいイメージを読み込めるだけの資源を確保します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Lambda のコンテナイメージの関数は、関数の作成時やコードの更新時に指定されたタグをイメージのダイジェストに解決し、そのダイジェストのイメージを使い続けます。そのため、同じ latest タグで新しいイメージをプッシュしても、関数の側から見たイメージは変わらず、問題文のように古いモデルのまま推論が続きます。CodeBuild でプッシュした後に aws lambda update-function-code でイメージの URI を指定し直せば、新しいダイジェストが関数に設定され、以降の呼び出しは新しいモデルで処理されます。この手順を CI に組み込めば、「CI の処理の中で」反映でき、手作業は要りません。更新の後しばらくは関数の更新処理(LastUpdateStatus が InProgress)が続くため、完了を待ってから次の確認に進むとより確実です。",
+  "why": {
+   "0": {
+    "why": "関数は登録済みのダイジェストを使うので、実行環境を作り直しても古いイメージのままです。",
+    "mark": [
+     "予約済み同時実行数を 0 にしてから元に戻し"
+    ]
+   },
+   "2": {
+    "why": "IMMUTABLE にすると latest タグへのプッシュ自体が拒否され、関数も更新されません。",
+    "mark": [
+     "イメージタグの変更可能性を IMMUTABLE にし"
+    ]
+   },
+   "3": {
+    "why": "メモリの量は使うイメージの選択と関係がなく、古いイメージのままです。",
+    "mark": [
+     "メモリを 3,008 MB に増やし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/images-create.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "同じタグの新しいイメージを、Lambda 関数に使わせられるか",
+   "reqs": [
+    "新しい版を使う",
+    "CI で自動化"
+   ],
+   "choices": [
+    {
+     "label": "同時実行数を 0 に",
+     "cells": [
+      "古い版のまま",
+      "自動化はできる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "latest タグ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分類関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "fn",
+       "label": "0 から戻す",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "旧ダイジェスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "ダイジェストは古いまま"
+      }
+     ],
+     "cross": [
+      "ecr>fn"
+     ]
+    },
+    {
+     "label": "update-function-code",
+     "cells": [
+      "新しいダイジェスト",
+      "プッシュの後に実行"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "latest タグ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分類関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "cb",
+       "to": "fn",
+       "label": "コードを更新",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "新ダイジェスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "新しいモデルで推論"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IMMUTABLE に変更",
+     "cells": [
+      "古い版のまま",
+      "プッシュが拒否"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "latest タグ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分類関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "latest を拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "旧ダイジェスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "プッシュ自体が失敗"
+      }
+     ],
+     "cross": [
+      "cb>ecr"
+     ]
+    },
+    {
+     "label": "メモリを増やす",
+     "cells": [
+      "古い版のまま",
+      "自動化はできる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "latest タグ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数 3,008 MB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "fn",
+       "label": "旧ダイジェスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "イメージの選択と無関係"
+      }
+     ],
+     "cross": [
+      "ecr>fn"
+     ]
+    }
+   ],
+   "review": [
+    "コンテナイメージの関数は、作成時や更新時にタグをどう扱うでしょうか？",
+    "同じタグで再プッシュした後、関数側で何をすれば新しい版が使われるでしょうか？",
+    "実行環境の作り直しやメモリの変更は、使うイメージを変えるでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "予約済み同時実行数を一度 0 にしてから戻し、実行環境を作り直させる構成です。",
+     "予約済み同時実行数を 0 にする操作は、問題のある関数の呼び出しを一時的に止めたい場面で使われます。",
+     "しかし、Lambda の関数は作成時や更新時にタグを解決したダイジェストを記録しており、実行環境を作り直しても同じダイジェストのイメージを使います。latest タグが新しいイメージを指していても関数には反映されず、さらに 0 にしている間は呼び出しが失敗します。",
+     "update-function-code でイメージを指定し直せば、新しいダイジェストが関数に記録され、新しいモデルで推論が行われます。"
+    ],
+    "2": [
+     "イメージタグの変更可能性を IMMUTABLE にし、latest タグへのプッシュで関数を更新させようとする構成です。",
+     "IMMUTABLE は、一度付けたタグのイメージが別の内容に置き換えられるのを防ぎ、版を追跡しやすくしたい場面で使います。",
+     "しかし、IMMUTABLE にすると既存の latest タグへのプッシュはエラーで拒否されます。また、タグの設定は Lambda の関数を更新する仕組みではないため、プッシュが通ったとしても関数は古いイメージのままです。",
+     "CI でプッシュの後に update-function-code を実行すれば、関数が使うイメージを確実に新しいものへ切り替えられます。"
+    ],
+    "3": [
+     "Lambda 関数のメモリを 3,008 MB に増やし、起動時の資源を確保する構成です。",
+     "メモリを増やすと CPU の割り当ても増えるため、推論の処理が遅い場合や、大きなモデルでメモリが不足している場合に効果があります。",
+     "しかし、問題文の症状は、関数が古いイメージを使い続けていることです。メモリの量はどのイメージを使うかとは関係がなく、増やしても古いモデルのままで推論が続きます。費用も上がります。",
+     "update-function-code で関数のイメージを更新すれば、メモリを変えずに新しいモデルを反映できます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S303": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Bedrock のカスタマイズジョブの完了で評価を始める",
+  "q": "ある農業機械メーカーは、Amazon Bedrock のモデルカスタマイズで、整備マニュアルの質問に答えるモデルを毎月作り直しています。現在は Lambda 関数を 10 分ごとに起動して GetModelCustomizationJob でジョブの状態を調べ、完了していれば評価用の AWS Step Functions のワークフローを開始しています。ジョブは数時間かかるため、問い合わせのほとんどが無駄になっています。ジョブが完了したらすぐにワークフローを開始したいと考えています。運用上のオーバーヘッドを最小限に抑えてこの要件を満たす方法を選択してください。",
+  "o": [
+   "Lambda 関数の起動間隔を 10 分から 1 分に短くし、ジョブの完了を早く見つけて評価のワークフローを開始します。",
+   "Amazon CloudWatch の Bedrock の呼び出し回数のメトリクスにアラームを設定し、値が 0 になったらワークフローを開始します。",
+   "カスタマイズジョブの出力先の S3 バケットにライフサイクルルールを設定し、出力が作られたときにワークフローを開始させます。",
+   "Amazon EventBridge のルールで Bedrock のモデルカスタマイズジョブの状態変化のイベントを受け、完了時にワークフローを開始します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon Bedrock は、モデルカスタマイズジョブの状態が変わると Amazon EventBridge にイベントを送ります。EventBridge のルールでこのイベントのうち完了を示すものを絞り込み、ターゲットに Step Functions のステートマシンを指定すれば、ジョブが完了した時点で評価のワークフローが自動で始まります。定期的に問い合わせる Lambda 関数が不要になるため、「問い合わせのほとんどが無駄になる」問題がなくなり、関数のコードを保守する必要もありません。状態が変わったときにだけ動くので、完了から開始までの遅れも小さく、「完了したらすぐに」という要件を満たします。失敗のイベントを別のルールで受ければ、通知にも同じ仕組みを使えます。",
+  "why": {
+   "0": {
+    "why": "問い合わせの回数が 10 倍になり、無駄な問い合わせがかえって増えます。",
+    "mark": [
+     "起動間隔を 10 分から 1 分に短くし"
+    ]
+   },
+   "1": {
+    "why": "呼び出し回数はモデルの推論の指標で、カスタマイズジョブの完了を示しません。",
+    "mark": [
+     "呼び出し回数のメトリクスにアラームを設定し"
+    ]
+   },
+   "2": {
+    "why": "ライフサイクルルールはオブジェクトの移行や削除の設定で、処理を起動する機能はありません。",
+    "mark": [
+     "ライフサイクルルールを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring-eventbridge.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "問い合わせをやめ、ジョブの完了で評価を始められるか",
+   "reqs": [
+    "完了ですぐ開始",
+    "問い合わせなし"
+   ],
+   "choices": [
+    {
+     "label": "1 分ごとに問い合わせ",
+     "cells": [
+      "最大 1 分遅れ",
+      "10 倍に増える"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "確認関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタマイズ"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "評価ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "1 分ごと確認",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "完了なら開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "無駄な問い合わせが増加"
+      }
+     ],
+     "cross": [
+      "fn>br"
+     ]
+    },
+    {
+     "label": "呼び出し回数のアラーム",
+     "cells": [
+      "完了と無関係",
+      "なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタマイズ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Invocations"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "評価ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "推論の指標",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sfn",
+       "label": "0 で開始",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "完了を示さない"
+      }
+     ],
+     "cross": [
+      "cw>sfn"
+     ]
+    },
+    {
+     "label": "S3 ライフサイクル",
+     "cells": [
+      "起動しない",
+      "なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタマイズ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "出力バケット"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "評価ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "sfn",
+       "label": "起動できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "移行と削除の設定"
+      }
+     ],
+     "cross": [
+      "s3>sfn"
+     ]
+    },
+    {
+     "label": "EventBridge ルール",
+     "cells": [
+      "完了時に開始",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタマイズ"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "状態変化ルール"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "評価ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "eb",
+       "label": "状態変化",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sfn",
+       "label": "完了で開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "完了イベントで起動"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Bedrock のジョブの状態変化を、問い合わせなしで受け取るサービスは何でしょうか？",
+    "推論の呼び出し回数は、カスタマイズジョブの状態を表すでしょうか？",
+    "S3 のライフサイクルルールとイベント通知は、役割がどう違うでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数の起動間隔を 10 分から 1 分に短くし、ジョブの完了を早く見つける構成です。",
+     "状態の変化をイベントとして受け取れない外部のシステムを待つ場合には、問い合わせの間隔を調整して遅れを小さくすることがあります。",
+     "しかし、ジョブは数時間かかるので、1 分ごとに問い合わせると無駄な呼び出しは 10 倍に増えます。完了から開始までの遅れは縮みますが、問題文の「問い合わせのほとんどが無駄になっている」点はかえって悪化し、関数の保守も残ります。",
+     "EventBridge でジョブの状態変化のイベントを受ければ、問い合わせなしに完了の時点でワークフローを開始できます。"
+    ],
+    "1": [
+     "CloudWatch の Bedrock の呼び出し回数のメトリクスにアラームを設定し、0 になったら開始する構成です。",
+     "Bedrock の呼び出し回数のメトリクスは、モデルがどれだけ使われているかを把握したり、利用の急増に気づいたりする場面で役に立ちます。",
+     "しかし、このメトリクスはモデルへの推論の呼び出しを数えるもので、カスタマイズジョブの進み具合や完了を表しません。値が 0 になってもジョブが完了したとは限らず、ワークフローを正しい時点で開始できません。",
+     "EventBridge でモデルカスタマイズジョブの状態変化のイベントを受ければ、ジョブの完了そのものをきっかけにできます。"
+    ],
+    "2": [
+     "カスタマイズジョブの出力先の S3 バケットにライフサイクルルールを設定し、出力の作成で開始させる構成です。",
+     "S3 のライフサイクルルールは、古くなったオブジェクトを安いストレージクラスへ移したり、一定期間の後に削除したりして、保存の費用を抑える場面で使います。",
+     "しかし、ライフサイクルルールはオブジェクトの移行と削除を決める設定で、オブジェクトが作られたときに別の処理を起動する機能はありません。この設定ではワークフローは始まりません。",
+     "EventBridge のルールで Bedrock のジョブの状態変化を受け、ターゲットに Step Functions を指定すれば、完了の時点で自動で開始されます。"
+    ]
+   }
+  }
+ },
+ "MLA-C02-S304": {
+  "d": 3,
+  "t": "CI/CDパイプライン",
+  "lv": 2,
+  "tier": "standard",
+  "c": "ガードレールの編集中の設定を本番から切り離す",
+  "q": "ある航空会社は、問い合わせ対応のチャットボットで Amazon Bedrock のガードレールを使っています。本番のアプリは Converse API の guardrailVersion に DRAFT を指定しており、開発者が拒否トピックを試しに編集すると、その内容がすぐに本番の応答にも効いてしまいます。本番では検証を終えた設定だけを使い、開発では引き続き編集中の設定を試したいと考えています。運用上のオーバーヘッドを最小限に抑えてこれらの要件を満たす方法を選択してください。",
+  "o": [
+   "本番用と開発用に 2 つのガードレールを作り、開発で確かめた変更を担当者が本番用のガードレールにも手作業で入力します。",
+   "ガードレールの拒否トピックをすべて削除し、本番のアプリのシステムプロンプトに禁止する話題を書き加えて応答を制御します。",
+   "検証を終えたら CreateGuardrailVersion でバージョンを作り、本番の guardrailVersion にその番号を指定します。",
+   "本番のアプリの guardrailVersion は DRAFT のままにし、開発者がガードレールを編集してよい時間帯を夜間だけに限ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Amazon Bedrock のガードレールには、編集できる作業中の下書き(DRAFT)と、その時点の設定を固定した番号付きのバージョンがあります。CreateGuardrailVersion で作ったバージョンは後から変更されないので、本番のアプリの guardrailVersion にその番号を指定すれば、開発者が DRAFT を編集しても本番の応答は変わりません。これで「本番では検証を終えた設定だけを使う」要件を満たします。開発の環境は DRAFT を指定し続ければ、「編集中の設定を試す」ことも続けられます。リリースは新しいバージョンを作って本番の番号を差し替えるだけになり、問題があれば前の番号に戻すこともできます。",
+  "why": {
+   "0": {
+    "why": "動きますが、同じ変更を手作業で二重に入力する手間がかかり、入力の誤りも起こりえます。",
+    "mark": [
+     "担当者が本番用のガードレールにも手作業で入力します"
+    ]
+   },
+   "1": {
+    "why": "ガードレールの仕組みを捨てる対処で、検証済みの設定を本番に固定する要件に合いません。",
+    "mark": [
+     "拒否トピックをすべて削除し"
+    ]
+   },
+   "3": {
+    "why": "DRAFT のままなので、夜間の編集はそのまま本番の応答に効いてしまいます。",
+    "mark": [
+     "guardrailVersion は DRAFT のままにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-versions.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "編集中の設定と分け、本番を検証済みの版に固定できるか",
+   "reqs": [
+    "本番の固定",
+    "開発で編集",
+    "運用の手間"
+   ],
+   "choices": [
+    {
+     "label": "ガードレールを 2 つ",
+     "cells": [
+      "本番用で固定",
+      "開発用で編集",
+      "二重に入力"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "grd",
+       "svc": "bedrock",
+       "label": "開発用"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "grp",
+       "svc": "bedrock",
+       "label": "本番用"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "本番アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "grd",
+       "label": "編集",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "grp",
+       "label": "手作業で入力",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "grp",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "同じ変更を二重入力"
+      }
+     ],
+     "cross": [
+      "ops>grp"
+     ]
+    },
+    {
+     "label": "プロンプトで制御",
+     "cells": [
+      "固定されない",
+      "ガードレールなし",
+      "確実でない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "pr",
+       "svc": null,
+       "label": "システムプロンプト"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "本番アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "pr",
+       "label": "禁止の話題",
+       "style": "solid"
+      },
+      {
+       "from": "pr",
+       "to": "app",
+       "label": "応答を制御",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pr",
+       "tone": "ng",
+       "text": "ガードレールを捨てる"
+      }
+     ],
+     "cross": [
+      "pr"
+     ]
+    },
+    {
+     "label": "バージョンを指定",
+     "cells": [
+      "番号の版を指定",
+      "DRAFT で試す",
+      "番号の差し替え"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "grd",
+       "svc": "bedrock",
+       "label": "DRAFT"
+      },
+      {
+       "id": "grv",
+       "svc": "bedrock",
+       "label": "固定バージョン"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "本番アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "grd",
+       "label": "編集",
+       "style": "solid"
+      },
+      {
+       "from": "grd",
+       "to": "grv",
+       "label": "版を作成",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "grv",
+       "label": "番号を指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "grv",
+       "tone": "ok",
+       "text": "後から変更されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DRAFT と夜間の編集",
+     "cells": [
+      "DRAFT のまま",
+      "夜間だけ",
+      "本番に効く"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "grd",
+       "svc": "bedrock",
+       "label": "DRAFT"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "本番アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "grd",
+       "label": "夜間に編集",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "grd",
+       "label": "DRAFT を指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "編集が本番に効く"
+      }
+     ],
+     "cross": [
+      "app>grd"
+     ]
+    }
+   ],
+   "review": [
+    "ガードレールで、編集できる設定と変更されない設定は何と呼ぶでしょうか？",
+    "本番を編集の影響から外すには、guardrailVersion に何を指定するでしょうか？",
+    "問題が起きたとき前の設定へ戻すには、どんな準備が役立つでしょうか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "本番用と開発用に別々のガードレールを作り、開発で確かめた変更を本番用にも手作業で入力する構成です。",
+     "環境ごとにまったく異なる方針で応答を制御したい場合には、ガードレールを環境ごとに分けて持つこともあります。",
+     "しかし、この構成では変更のたびに担当者が同じ設定を二重に入力することになり、「運用上のオーバーヘッドを最小限に」という条件に合いません。入力の漏れや誤りがあれば、検証したものと違う設定が本番に入るおそれもあります。",
+     "1 つのガードレールでバージョンを作れば、検証した DRAFT の内容がそのまま固定され、本番はその番号を指定するだけで済みます。"
+    ],
+    "1": [
+     "拒否トピックをすべて削除し、禁止する話題をシステムプロンプトに書いて応答を制御する構成です。",
+     "システムプロンプトでの指示は、応答の口調や回答の範囲を大まかに方向づけたい場面で役に立ちます。",
+     "しかし、問題文の課題は編集中の設定が本番に効いてしまうことで、ガードレールをやめても解決しません。プロンプトでの指示は守られないこともあり、ガードレールの拒否トピックのように確実に止める仕組みにはなりません。「検証を終えた設定だけを使う」ための版の管理も失われます。",
+     "ガードレールのバージョンを作って本番で番号を指定すれば、拒否トピックの仕組みを保ったまま、本番を検証済みの設定に固定できます。"
+    ],
+    "3": [
+     "本番のアプリは DRAFT を指定したまま、ガードレールを編集できる時間帯を夜間に限る構成です。",
+     "利用者の少ない時間帯に変更を行う運用は、変更の影響を受ける利用者を少なくしたい場面で使われることがあります。",
+     "しかし、本番が DRAFT を指定している限り、夜間の編集もその場で本番の応答に効きます。検証の前の設定が本番に出ることは変わらず、「本番では検証を終えた設定だけを使う」要件を満たしません。開発者の作業時間も制限されます。",
+     "本番を番号付きのバージョンに固定すれば、時間帯を問わず DRAFT を編集でき、本番には検証を終えた設定だけが使われます。"
+    ]
+   }
+  }
+ }
+}
