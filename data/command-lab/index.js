@@ -6,9 +6,11 @@ import { IAM_QUESTIONS_2 } from "./questions-iam2.js";
 import { CLI_QUESTIONS_2 } from "./questions-cli2.js";
 import { API_QUESTIONS_2 } from "./questions-api2.js";
 import { CFN_QUESTIONS } from "./questions-cfn.js";
+import { IAM_QUESTIONS_3 } from "./questions-iam3.js";
+import { CFN_QUESTIONS_2 } from "./questions-cfn2.js";
 import { ACCOUNT } from "./environments.js";
 
-export const LAB_QUESTIONS = [...IAM_QUESTIONS, ...IAM_QUESTIONS_2, ...CLI_QUESTIONS, ...CLI_QUESTIONS_2, ...API_QUESTIONS, ...API_QUESTIONS_2, ...CFN_QUESTIONS];
+export const LAB_QUESTIONS = [...IAM_QUESTIONS, ...IAM_QUESTIONS_2, ...IAM_QUESTIONS_3, ...CLI_QUESTIONS, ...CLI_QUESTIONS_2, ...API_QUESTIONS, ...API_QUESTIONS_2, ...CFN_QUESTIONS, ...CFN_QUESTIONS_2];
 export const labById = new Map(LAB_QUESTIONS.map((q) => [q.id, q]));
 
 export const CATEGORY = { iam: { label: "IAM・S3 JSON", short: "IAM", icon: "{ }" }, cli: { label: "AWS CLI", short: "CLI", icon: ">_" }, api: { label: "API リクエスト", short: "API", icon: "⇄" }, cfn: { label: "CloudFormation", short: "CFN", icon: "▤" } };

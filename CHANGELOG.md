@@ -3,6 +3,12 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-11 試験範囲の不足論点・図鑑・コマンド演習の拡充
+- 試験ガイドの対象サービスと既存の問題を照合し、問題が 0〜1 問だった論点に 29 問を追加(CLF・SAA・DVA・SOA・AIF・AIB 各 4 問、ANS・SCS・AIP・DEA・MLA 各 1 問。各資格 1 問は「2 つ選択」)。例:AppSync のサブスクリプション、DocumentDB、VPC Lattice、Lake Formation のデータフィルタ、Internet Monitor、ARC のゾーンシフト、Config の適合パック、Bedrock のプロンプトルーティング・RAG 評価・Data Automation、Transit Gateway のマルチキャスト、Nitro Enclaves の認証、Aurora から Redshift へのゼロ ETL、SageMaker Model Cards。新規受付を終えたサービス(Kendra、App Runner など)は対象外にした。
+- サービス図鑑:X-Ray(SDK とデーモンのメンテナンスモード、OpenTelemetry への移行)、Snowball Edge(新規受付の終了と代替手段)、Nova Canvas(提供終了)を現在の状況に更新。問題で多く使うのに項目がなかった Amazon Augmented AI、AWS Encryption SDK、Amazon S3 Vectors、AWS Distro for OpenTelemetry、AWS CodeConnections を追加。
+- コマンド・ポリシー演習を 80 問から 88 問に(SCP のリージョン制限と緊急用ロールの例外、タグによる ABAC、KMS の暗号化コンテキスト条件、aws:CalledVia、S3 ライフサイクル、Object Lock、SQS のデッドレターキュー、DeletionPolicy・UpdateReplacePolicy)。
+- 過去の修正が問題データの再生成で元に戻らないよう、元データ(data/revise・data/added・data/rewrite・data/why/parts)に反映。
+
 ## 2026-12-11 仕様変更の記録・判定の検証・残りの問題の修正
 - AWS の仕様変更の記録(data/spec-changes.js)を追加。仕様が新しくなるたびに 1 件ずつ追記する。関係する問題では、解答後の解説に「仕様変更」として変更日・以前の仕様・現在の仕様・試験での扱い(旧仕様を前提にした問題が残る可能性)・公式の出典を表示し、合格判定の下に一覧を出す。記録済み:Lambda のタイムアウトの上限 30 分(2026-11-19)、X-Ray SDK のメンテナンスモード(2026-02-25)、Claude 3 Haiku(2026-09-10)と Nova Canvas(2026-09-30)の提供終了、Snowball Edge の新規受付の終了(2025-11-07)。
 - 合格判定に「判定の検証」を追加。過去の本番形式の各回について、その回より前の記録だけで出した推定と実際の初見の正答率を比べ、平均の差と範囲に入った回数を表示する。本番形式(通常の演習)の初見の回答も判定に使うようにした。

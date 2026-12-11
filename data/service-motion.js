@@ -298,6 +298,11 @@ export const MOTION = {
   // 一般概念
   grafana: ["ダッシュボード表示", "watch"],
   internet: ["パケットを運ぶ", "route"],
+  adot: ["トレースを送る", "watch"],
+  codeconnections: ["リポジトリと接続", "route"],
+  s3vectors: ["ベクトルを保存", "store"],
+  encryptionsdk: ["手元で暗号化", "guard"],
+  a2i: ["人が確認", "think"],
   onprem: ["社内から接続", "route"],
   user: ["リクエスト送信", "route"],
 };

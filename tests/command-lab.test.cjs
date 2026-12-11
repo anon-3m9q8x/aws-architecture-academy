@@ -21,13 +21,13 @@ test('command lab engine: syntax, equivalence, over-grant, roles, unsupported, C
   const {evaluate} = await load('lab-engine/simulator-iam.js');
   const {parseJson} = await load('lab-engine/json.js');
 
-  // Phase 2 の 80 問(IAM 28 / CLI 22 / API 18 / CloudFormation 12)、各問に根拠資料とレビュー日(AC-13)
-  assert.equal(LAB_QUESTIONS.length, 80);
-  assert.deepEqual(['iam', 'cli', 'api', 'cfn'].map((c) => LAB_QUESTIONS.filter((q) => q.category === c).length), [28, 22, 18, 12]);
-  assert.equal(new Set(LAB_QUESTIONS.map((q) => q.id)).size, 80);
+  // Phase 3 の 88 問(IAM 32 / CLI 22 / API 18 / CloudFormation 16)、各問に根拠資料とレビュー日(AC-13)
+  assert.equal(LAB_QUESTIONS.length, 88);
+  assert.deepEqual(['iam', 'cli', 'api', 'cfn'].map((c) => LAB_QUESTIONS.filter((q) => q.category === c).length), [32, 22, 18, 16]);
+  assert.equal(new Set(LAB_QUESTIONS.map((q) => q.id)).size, 88);
   // ロードマップはすべての問題を 1 回ずつ含む
   const rm = ROADMAP.flatMap((st) => st.ids);
-  assert.equal(rm.length, 80);
+  assert.equal(rm.length, 88);
   assert.deepEqual([...new Set(rm)].sort(), LAB_QUESTIONS.map((q) => q.id).sort());
   for (const q of LAB_QUESTIONS) {
     assert.ok(q.references.length >= 1 && q.references.every((r) => /^https:\/\//.test(r.url)), q.id);
@@ -252,7 +252,7 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     // ゲスト: 一覧 → 問題 → 採点 → 再読み込みでも下書き・進捗が残る(AC-01・AC-10)
     const g = await device({width: 1440, height: 950}, false);
     await g.page.evaluate(() => { location.hash = 'command-lab'; });
-    await eventually(async () => (await g.page.locator('.cl-card').count()) === 80);
+    await eventually(async () => (await g.page.locator('.cl-card').count()) === 88);
     await g.page.locator('.cl-card[href="#command-lab/iam-s3-001"]').click();
     await g.page.locator('.cl-ta').waitFor();
     await g.page.locator('.cl-ta').fill('{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*"}]}');
@@ -276,7 +276,7 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     // Phase 2: ロードマップ・分野別の成績、CloudFormation の模擬デプロイ、行の印、図鑑からの関連演習
     await g.page.evaluate(() => { location.hash = 'command-lab'; });
     await g.page.locator('.cl-roadmap .cl-rm-step').first().waitFor();
-    assert.match(await g.page.locator('#command-lab .bd-prog').textContent(), /^1 \/ 80問 クリア$/);
+    assert.match(await g.page.locator('#command-lab .bd-prog').textContent(), /^1 \/ 88問 クリア$/);
     assert.equal(await g.page.locator('.cl-rm-step').count(), 10);
     assert.match(await g.page.locator('.cl-rm-step').first().textContent(), /1 \/ 5/);
     await g.page.locator('.cl-stats-panel summary').click();
@@ -354,14 +354,14 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     await login(b.page);
     await b.page.evaluate(() => { location.hash = 'command-lab'; });
     await b.page.locator('#command-lab .bd-prog').waitFor();
-    await eventually(async () => /^1 \/ 80問 クリア$/.test(await b.page.locator('#command-lab .bd-prog').textContent()));
+    await eventually(async () => /^1 \/ 88問 クリア$/.test(await b.page.locator('#command-lab .bd-prog').textContent()));
     assert.match(await b.page.locator('.cl-card[href="#command-lab/iam-s3-002"] .bd-st').textContent(), /クリア/);
     assert.equal(await b.page.evaluate(() => window.AcademyAccount.isLearningKey('aaa.commandLab.progress.v1') && window.AcademyAccount.isLearningKey('aaa.commandLab.drafts.v1')), true);
     // 壊れた学習記録は読み飛ばし、画面は動き続ける
     await g.page.evaluate(() => localStorage.setItem('aaa.commandLab.progress.v1', JSON.stringify({schemaVersion: 1, items: {'iam-s3-001': {attempts: 'x', cleared: 'yes'}, 'bogus': {cleared: true}}})));
     await g.page.reload();
     await g.page.evaluate(() => { location.hash = 'command-lab'; });
-    await eventually(async () => (await g.page.locator('.cl-card').count()) === 80);
+    await eventually(async () => (await g.page.locator('.cl-card').count()) === 88);
     // シミュレーションは AWS の実環境へ通信しない(AC-12)
     assert.deepEqual(awsCalls, []);
     assert.deepEqual(errors, []);

@@ -906,11 +906,12 @@ export const notebook = {
       "id": "xray",
       "name": "X-Ray",
       "category": "運用・管理",
-      "tip": "分散アプリのトレース。マイクロサービスのレイテンシーとボトルネックを可視化",
+      "tip": "分散アプリのトレース。マイクロサービスのレイテンシーとボトルネックを可視化。X-Ray SDK とデーモンは 2026-02-25 からメンテナンスモード(セキュリティ修正のみ)で、新しい計装は OpenTelemetry(ADOT)を推奨",
       "features": [
         "分散アプリのリクエストをトレース",
         "サービスマップで依存関係を可視化",
-        "レイテンシーのボトルネックを特定"
+        "レイテンシーのボトルネックを特定",
+        "計装は OpenTelemetry(ADOT)を推奨(X-Ray SDK はメンテナンスモード)"
       ],
       "purpose": "分散アプリの処理の流れを追跡し、遅延の原因を探す",
       "useCases": "マイクロサービスのボトルネック特定、依存関係の可視化",
@@ -976,11 +977,12 @@ export const notebook = {
       "id": "snowball",
       "name": "Snowball Edge",
       "category": "移行",
-      "tip": "物理デバイスによる大容量データ移行。ただし Snowball Edge は新規顧客には提供されていない(公式の提供状況の変更)。新規ならオンラインは DataSync、物理搬送は AWS Data Transfer Terminal",
+      "tip": "物理デバイスによる大容量データ移行。ただし Snowball Edge は新規顧客には提供されていない(公式の提供状況の変更)。新規ならオンラインは DataSync、物理搬送は AWS Data Transfer Terminal やパートナーのサービス、エッジのコンピューティングは Outposts",
       "features": [
         "物理デバイスで大容量データを移行",
         "エッジでの処理も可能",
-        "回線が細い・期間が短いときに有効"
+        "回線が細い・期間が短いときに有効",
+        "新規の顧客には提供されていない(代替は DataSync・Data Transfer Terminal・Outposts)"
       ],
       "purpose": "回線では運べない大容量データを、物理デバイスで運ぶ",
       "useCases": "数十TB〜PB級の移行、回線が細い拠点のデータ搬入",

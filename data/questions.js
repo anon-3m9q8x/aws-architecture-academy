@@ -2,7 +2,7 @@
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { makeQualityQuestions } from "./quality-questions.js";
 import { BANK } from "./bank/index.js";
-import BASE_WHY from "./why/index.js?v=20261211audit";
+import BASE_WHY from "./why/index.js?v=20261211r3";
 import { ADVANCED_WHY } from "./bank/advanced-readiness.js";
 const WHY = { ...BASE_WHY, ...ADVANCED_WHY };
 

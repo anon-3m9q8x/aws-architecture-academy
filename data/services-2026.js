@@ -38,6 +38,10 @@ export const EXTRA_2026 = {
     t: "「リアルタイム入札」「アドテク」→ RTB Fabric", l: [["vpc", "自社の入札サーバーを接続"], ["eks", "入札アプリの実行基盤"]] },
 
   /* ---------- セキュリティ ---------- */
+  encryptionsdk: { n: "Encryption SDK", f: "AWS Encryption SDK", c: "セキュリティ", d: D + "encryption-sdk/latest/developer-guide/introduction.html",
+    s: "アプリケーションの中でデータを暗号化・復号するクライアント側の暗号化ライブラリです。データオブジェクトごとに一意のデータキーを作り、そのデータキーを KMS のキーなどのラッピングキーで暗号化します(Apache 2.0 で無料)。",
+    p: "データが手元を離れる前に、ベストプラクティスに沿って暗号化する", ft: ["オブジェクトごとのデータキー(エンベロープ暗号化)", "キーリングでラッピングキーを指定", "KMS のキー(マルチリージョンキーも)と連携", "言語の実装間で相互に復号可能"], u: "保存前・送信前のクライアント側暗号化",
+    t: "「クライアント側で暗号化」「エンベロープ暗号化をライブラリで」→ Encryption SDK。対称の KMS キーのみ。暗号化したデータは同じ SDK で復号する(KMS の Encrypt・S3 のクライアント側暗号化とは互換が無い)", l: [["kms", "ラッピングキーに KMS のキー"], ["cloudhsm", "オンプレの HSM の鍵を併用する例"], ["dynamodb", "DynamoDB には専用の Database Encryption SDK"]] },
   signer: { n: "Signer", f: "AWS Signer", c: "セキュリティ", d: D + "signer/latest/developerguide/Welcome.html",
     s: "Lambda のコードやコンテナイメージなどにデジタル署名し、改ざんされていないことを検証できるフルマネージドのコード署名サービスです。",
     p: "信頼できる発行元のコードだけをデプロイさせる", ft: ["署名プロファイル", "Lambda のコード署名設定", "コンテナイメージの署名(Notation)", "署名の失効"], u: "Lambda に未署名コードをデプロイさせない、署名済みイメージだけを EKS で実行",
@@ -66,6 +70,10 @@ export const EXTRA_2026 = {
     t: "「EDI」「取引先との電子データ交換」→ B2B Data Interchange。受け渡しの経路は Transfer Family(AS2 / SFTP)", l: [["transfer", "AS2 / SFTP で受け取る"], ["s3", "入出力の保存先"], ["eventbridge", "変換完了を通知"]] },
 
   /* ---------- 運用・管理 ---------- */
+  adot: { n: "Distro for OpenTelemetry", f: "AWS Distro for OpenTelemetry (ADOT)", c: "運用・管理", d: D + "xray/latest/devguide/xray-instrumenting-your-app.html",
+    s: "CNCF の OpenTelemetry をもとにした AWS のディストリビューションです。SDK・自動計装エージェント・コレクターを AWS がテスト・サポートし、メトリクスとトレースを CloudWatch・X-Ray・OpenSearch Service などへ送れます。",
+    p: "1 回の計装で、トレースとメトリクスを複数の監視先へ送る", ft: ["OpenTelemetry の SDK と自動計装(Java・Python)", "ADOT Collector でトレースを X-Ray へ送信", "Lambda 用のマネージドレイヤー", "CloudWatch・X-Ray・OpenSearch Service へ送信"], u: "マイクロサービスの分散トレーシング、X-Ray SDK からの移行",
+    t: "X-Ray SDK とデーモンは 2026-02-25 からメンテナンスモード(セキュリティ修正のみ)。新しい計装は OpenTelemetry(ADOT)を推奨。監視先を後から変えても計装し直さなくてよい", l: [["xray", "トレースの送信先"], ["cloudwatch", "メトリクスとトレースの送信先"], ["lambda", "マネージドレイヤーで計装"], ["opensearch", "トレースの送信先"]] },
   resourceexplorer: { n: "Resource Explorer", f: "AWS Resource Explorer", c: "運用・管理", d: D + "resource-explorer/latest/userguide/welcome.html",
     s: "アカウントやリージョンをまたいで、AWS リソースを名前やタグなどで検索できるサービスです。",
     p: "どこに何のリソースがあるかをすぐに見つける", ft: ["リージョン横断のインデックス", "組織全体の検索", "タグ・種類での絞り込み"], u: "棚卸し、タグ付け漏れの確認、調査時のリソース特定",
@@ -100,6 +108,10 @@ export const EXTRA_2026 = {
     t: "「重要ワークロードの障害を AWS が 24 時間監視・対応」→ Incident Detection and Response", l: [["cloudwatch", "アラームを監視"], ["health", "AWS 側の障害と関連付け"]] },
 
   /* ---------- 開発者ツール ---------- */
+  codeconnections: { n: "CodeConnections", f: "AWS CodeConnections", c: "開発者ツール", d: D + "dtconsole/latest/userguide/welcome-connections.html",
+    s: "CodePipeline などの AWS のリソースを、Bitbucket などの外部のコードリポジトリにつなぐ接続のサービスです。接続ごとに名前と ARN を持ち、旧名は AWS CodeStar Connections です。",
+    p: "外部のリポジトリへの変更で、AWS のパイプラインやビルドを動かす", ft: ["接続を ARN で参照", "CodePipeline のソースとして利用", "CodeBuild・CodeDeploy で同じ接続を共有", "テンプレートにシークレットを書かずに参照"], u: "外部リポジトリへの push でパイプラインを起動",
+    t: "「外部のリポジトリをパイプラインのソースに」→ CodeConnections の接続。旧名 CodeStar Connections の codestar-connections の名前空間も引き続き使える", l: [["codepipeline", "ソースのステージで接続を使う"], ["codebuild", "ビルドプロジェクトで接続を共有"], ["codedeploy", "アプリケーションで接続を共有"], ["cfn", "テンプレートから接続の ARN を参照"]] },
   cloudcontrol: { n: "Cloud Control API", f: "AWS Cloud Control API", c: "開発者ツール", d: D + "cloudcontrolapi/latest/userguide/what-is-cloudcontrolapi.html",
     s: "数百種類の AWS リソースやサードパーティのリソースを、作成・読み取り・更新・削除・一覧の共通 API で操作できるサービスです。",
     p: "サービスごとの API の違いを意識せずにリソースを操作する", ft: ["共通の CRUDL API", "CloudFormation のリソーススキーマを利用", "Terraform などのツールが利用"], u: "IaC ツールや社内ツールの開発",
@@ -120,6 +132,10 @@ export const EXTRA_2026 = {
     t: "「大量データを持ち込んで短時間でアップロード」→ Data Transfer Terminal。ネットワーク経由の継続転送は DataSync", l: [["s3", "アップロード先"], ["datasync", "ネットワーク経由の転送との使い分け"]] },
 
   /* ---------- AI・機械学習 ---------- */
+  s3vectors: { n: "S3 Vectors", f: "Amazon S3 Vectors", c: "AI・機械学習", d: D + "AmazonS3/latest/userguide/s3-vectors.html",
+    s: "S3 に組み込まれたベクトルの保存・検索の機能です。ベクトルバケットの中にベクトルインデックスを作り、インフラを用意せずに類似検索・全文検索・ハイブリッド検索を行えます。",
+    p: "RAG やセマンティック検索のベクトルを、低コストで保存・検索する", ft: ["ベクトルバケットとベクトルインデックス", "メタデータでの絞り込み", "類似・全文・ハイブリッド検索", "書き込みは強い整合性"], u: "Bedrock ナレッジベースのベクトルストア、AI エージェントの記憶",
+    t: "「ベクトルの保存コストを下げたい」→ S3 Vectors。低遅延・高い QPS が必要なら OpenSearch Serverless へエクスポート。頻繁なクエリでは 100 ms 程度、まれなクエリでは 1 秒未満", l: [["bedrock", "ナレッジベースのベクトルストア"], ["opensearch", "高 QPS の検索へエクスポート"], ["s3", "S3 の新しいバケットの種類"]] },
   agentcore: { n: "Bedrock AgentCore", f: "Amazon Bedrock AgentCore", c: "AI・機械学習", d: D + "bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html",
     s: "AI エージェントを安全に本番運用するための基盤サービス群です。任意のフレームワークやモデルで作ったエージェントを実行・管理できます。",
     p: "エージェントの実行・記憶・認証・ツール接続・監視を、自前で作らずに用意する", ft: ["Runtime(サーバーレス実行)", "Memory(短期・長期の記憶)", "Gateway(API を MCP ツール化)", "Identity(認証・認可)", "Browser / Code Interpreter", "Observability"], u: "社内業務を自動化するエージェントの本番運用",
