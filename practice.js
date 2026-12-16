@@ -1783,6 +1783,16 @@ function syncButtons() {
   if(section.active&&position===section.end-1&&section.end<session.length)$("quiz-next").textContent="次の評価区分へ →";
   $("quiz-skip").hidden = s.submitted || last || finished || !!sessionReadiness?.examOperation;
   $("quiz-finish").hidden = finished;
+  // 結果画面から見直し・誤答の復習を開いているときは、画面上部（ツールバー先頭）にも「結果に戻る」を出す
+  let backTop = $("quiz-back-result");
+  if (!backTop && finished) {
+    backTop = el("button", "quiz-back-result primary", "← 結果に戻る");
+    backTop.id = "quiz-back-result";
+    backTop.type = "button";
+    backTop.addEventListener("click", () => showResult());
+    $("quiz-position").before(backTop);
+  }
+  if (backTop) backTop.hidden = !finished;
   $("quiz-selected").textContent = s.submitted
     ? (deferredMock && !finished ? "回答済み・終了前は変更できます" : "")
     : q.format ? `${selections.size} / ${q.selectCount} 入力済み（同じ候補は一度だけ使用）`
@@ -2545,7 +2555,7 @@ function showResult() {
       $("quiz-workspace").hidden = false;
       document.body.classList.add("in-quiz");
       goTo(wrongIdx[0]);
-      window.dispatchEvent(new CustomEvent("toast", { detail: `間違えた ${wrongIdx.length} 問だけを順に表示します。最後の問題の「次へ」で結果に戻ります。` }));
+      window.dispatchEvent(new CustomEvent("toast", { detail: `間違えた ${wrongIdx.length} 問だけを順に表示します。上部の「← 結果に戻る」でいつでも結果に戻れます。` }));
     });
     actions.append(review2);
   }

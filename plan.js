@@ -748,8 +748,7 @@ function dayPanel(st) {
     const back = carryOver(st);
     if (back) wrap.append(back);
   }
-  // 今日の計画をすべて達成したら、追加の目標を出す
-  if (isToday && day.ph >= 1 && day.ph <= 4 && (dayRate(day, st) ?? 0) >= 1) wrap.append(bonusPanel(st));
+  // 追加の目標の表示は行わない(bonusPanel は残すが呼ばない)
   if (!future && log.note) {
     const note = el("details", "plan-old-note");
     note.append(el("summary", "", "以前のメモ"), el("p", "", log.note));
