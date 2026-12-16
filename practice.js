@@ -3011,6 +3011,23 @@ renderReadiness();
   const more = document.getElementById("setup-more");
   if (more) {
     const close = () => { more.open = false; };
+    // 下に開くパネルが画面の下にはみ出さないよう、残りの高さに合わせる
+    const fit = () => {
+      if (!more.open) return;
+      const pop = more.querySelector(".setup-more-pop");
+      if (!pop) return;
+      pop.style.removeProperty("--pop-max");
+      const need = pop.scrollHeight + 16;
+      let room = window.innerHeight - more.getBoundingClientRect().bottom;
+      // 入りきらなければ、ページを下へ送ってパネル全体が見える位置にする(③の列は上端で止まる)
+      if (room < need) {
+        window.scrollBy(0, need - room);
+        room = window.innerHeight - more.getBoundingClientRect().bottom;
+      }
+      pop.style.setProperty("--pop-max", `${Math.max(220, room - 12)}px`);
+    };
+    more.addEventListener("toggle", fit);
+    window.addEventListener("resize", fit);
     document.getElementById("setup-more-done")?.addEventListener("click", close);
     document.addEventListener("pointerdown", (e) => { if (more.open && !more.contains(e.target)) close(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) close(); });
