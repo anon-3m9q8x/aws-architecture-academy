@@ -3005,3 +3005,14 @@ syncDockTop();
 stats();
 updatePool();
 renderReadiness();
+
+/* 「条件を細かく指定する」: 前面に重ねて開くので、外側のクリック・Esc・閉じるボタンで閉じる */
+{
+  const more = document.getElementById("setup-more");
+  if (more) {
+    const close = () => { more.open = false; };
+    document.getElementById("setup-more-done")?.addEventListener("click", close);
+    document.addEventListener("pointerdown", (e) => { if (more.open && !more.contains(e.target)) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) close(); });
+  }
+}
