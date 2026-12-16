@@ -2120,5 +2120,2556 @@
    }
   },
   "date": "2026-12-11"
+ },
+ "SAA-C03-X041": {
+  "d": 3,
+  "t": "高パフォーマンスなデータベース",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Aurora Serverless v2 の昇格階層：昇格先のリーダーだけライターの容量に追従させる",
+  "q": "ある企業は、予約サイトのデータベースに Amazon Aurora PostgreSQL 互換の Aurora Serverless v2 を使い、ライター 1 つとリーダー 2 つを別々の AZ に置いています。ライターは日中 40 ACU 前後で動き、リーダーはどちらも日中はほとんど使われず 0.5 ACU 近くまで縮小しています。先月のフェイルオーバーでリーダーがライターに昇格したとき、小さい容量から増えるまでの数分間、予約 API のタイムアウトが多発しました。昇格先にする 1 つのリーダーはフェイルオーバーの直後からライターと同程度の処理能力で動く必要がありますが、夜間の集計に使うもう 1 つのリーダーは日中に縮小させたままにしたいと考えています。すべてのインスタンスで Serverless v2 の自動スケーリングを使い続ける必要があります。これらの要件を最もコスト効率よく満たす方法を選択してください。",
+  "o": [
+   "昇格先にするリーダーのフェイルオーバー優先度を階層 0 に設定してライターの容量に追従させ、集計用のリーダーは階層 2 以降に設定して、自分の負荷に応じて独立して縮小させます。",
+   "両方のリーダーのフェイルオーバー優先度を階層 0 に設定してライターの容量に追従させ、どちらのリーダーが昇格しても、直後からライターと同程度の処理能力で応答できるようにします。",
+   "クラスターの容量範囲の最小値を 40 ACU に引き上げ、ライターとすべてのリーダーが常に 40 ACU 以上で動くようにして、昇格したリーダーが直後から同程度の処理能力で応答できるようにします。",
+   "昇格先にするリーダーをプロビジョンドの db.r6g.4xlarge インスタンスに置き換えてフェイルオーバー優先度を階層 0 に設定し、常に一定の処理能力でライターを引き継げるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Aurora Serverless v2 のリーダーは、フェイルオーバー優先度(昇格階層)が 0 か 1 のとき、ライターの現在の容量に合わせて容量を保つため、昇格の直後からライターと同程度の処理能力で動けます。階層 2〜15 のリーダーはライターと独立して自分の負荷に応じて拡大・縮小するため、集計用のリーダーをこちらに置けば日中の費用を抑えられます。両方を階層 0 にすると集計用のリーダーまで日中に 40 ACU 前後を保つため、費用が余分にかかります。最小容量の引き上げはクラスター全体を常に大きくし、プロビジョンドへの置き換えは自動スケーリングを使い続ける条件に反します。",
+  "why": {
+   "1": {
+    "why": "集計用のリーダーまでライターの容量に追従し、日中も縮小せずに費用がかかり続けます。",
+    "mark": [
+     "両方のリーダーのフェイルオーバー優先度を階層 0 に設定して"
+    ]
+   },
+   "2": {
+    "why": "最小容量はクラスター全体に効くため、ライターと集計用のリーダーも常に 40 ACU 以上になり費用が増えます。",
+    "mark": [
+     "クラスターの容量範囲の最小値を 40 ACU に引き上げ"
+    ]
+   },
+   "3": {
+    "why": "プロビジョンドのインスタンスに置き換えると、Serverless v2 の自動スケーリングを使い続ける条件に反します。",
+    "mark": [
+     "プロビジョンドの db.r6g.4xlarge インスタンスに置き換えて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html",
+   "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-administration.html"
+  ],
+  "x": {
+   "axis": "昇格先だけをライターの容量に保てるか",
+   "reqs": [
+    "昇格直後の性能",
+    "集計用の縮小",
+    "自動スケール"
+   ],
+   "choices": [
+    {
+     "label": "昇格先だけ階層 0",
+     "cells": [
+      "ライターと同等",
+      "縮小できる",
+      "継続"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約 API"
+      },
+      {
+       "id": "wr",
+       "svc": "aurora",
+       "label": "ライター"
+      },
+      {
+       "id": "rd1",
+       "svc": "aurora",
+       "label": "昇格先リーダー"
+      },
+      {
+       "id": "rd2",
+       "svc": "aurora",
+       "label": "集計用リーダー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "wr",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd1",
+       "label": "容量を追従",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd2",
+       "label": "レプリケーション",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rd1",
+       "tone": "ok",
+       "text": "ライターに追従"
+      },
+      {
+       "at": "rd2",
+       "tone": "ok",
+       "text": "階層 2 で縮小"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両方を階層 0",
+     "cells": [
+      "ライターと同等",
+      "縮小しない",
+      "継続"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約 API"
+      },
+      {
+       "id": "wr",
+       "svc": "aurora",
+       "label": "ライター"
+      },
+      {
+       "id": "rd1",
+       "svc": "aurora",
+       "label": "昇格先リーダー"
+      },
+      {
+       "id": "rd2",
+       "svc": "aurora",
+       "label": "集計用リーダー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "wr",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd1",
+       "label": "容量を追従",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd2",
+       "label": "レプリケーション",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rd2",
+       "tone": "ng",
+       "text": "日中も 40 ACU 前後"
+      }
+     ],
+     "cross": [
+      "rd2"
+     ]
+    },
+    {
+     "label": "最小 40 ACU",
+     "cells": [
+      "40 ACU 以上",
+      "縮小しない",
+      "範囲が狭まる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約 API"
+      },
+      {
+       "id": "wr",
+       "svc": "aurora",
+       "label": "ライター"
+      },
+      {
+       "id": "rd1",
+       "svc": "aurora",
+       "label": "昇格先リーダー"
+      },
+      {
+       "id": "rd2",
+       "svc": "aurora",
+       "label": "集計用リーダー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "wr",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd1",
+       "label": "容量を追従",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd2",
+       "label": "レプリケーション",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rd2",
+       "tone": "ng",
+       "text": "常に 40 ACU 以上"
+      }
+     ],
+     "cross": [
+      "rd2"
+     ]
+    },
+    {
+     "label": "プロビジョンドに置換",
+     "cells": [
+      "一定の性能",
+      "縮小できる",
+      "自動スケールなし"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "予約 API"
+      },
+      {
+       "id": "wr",
+       "svc": "aurora",
+       "label": "ライター"
+      },
+      {
+       "id": "rd1",
+       "svc": "aurora",
+       "label": "昇格先リーダー"
+      },
+      {
+       "id": "rd2",
+       "svc": "aurora",
+       "label": "集計用リーダー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "wr",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd1",
+       "label": "容量を追従",
+       "style": "solid"
+      },
+      {
+       "from": "wr",
+       "to": "rd2",
+       "label": "レプリケーション",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rd1",
+       "tone": "ng",
+       "text": "自動スケールを外れる"
+      }
+     ],
+     "cross": [
+      "rd1"
+     ]
+    }
+   ],
+   "review": [
+    "Serverless v2 のリーダーがライターの容量に合わせるのはどの階層のときか?",
+    "容量範囲の最小値はインスタンスごとに効くのか、クラスター全体に効くのか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "2 つのリーダーをどちらもフェイルオーバー優先度の階層 0 に置き、両方をライターの容量に追従させる構成です。",
+     "どのリーダーが昇格しても直後から同じ性能を出したい、読み取りも常にライター並みに多いクラスターで使います。",
+     "昇格直後の性能は満たしますが、集計用のリーダーも日中 40 ACU 前後を保つため、「夜間の集計に使うもう 1 つのリーダーは日中に縮小させたまま」にできず、費用が余分にかかります。",
+     "正解の「昇格先だけ階層 0」は集計用のリーダーを階層 2 以降に置くため、そのリーダーは日中に自分の負荷に合わせて縮小します。"
+    ],
+    "2": [
+     "クラスターの容量範囲の最小値を 40 ACU に上げ、すべてのインスタンスを常に 40 ACU 以上で動かす構成です。",
+     "負荷が一日中高く、どのインスタンスも縮小する時間帯がないクラスターで、急な拡大の待ち時間をなくしたい場合に使います。",
+     "容量範囲はクラスターのすべての Serverless v2 インスタンスに効くため、集計用のリーダーも日中に縮小できず、「最もコスト効率よく」という条件に合いません。",
+     "正解は昇格階層だけで昇格先のリーダーの容量をライターに合わせ、集計用のリーダーの最小値は 0.5 ACU のまま残せます。"
+    ],
+    "3": [
+     "昇格先のリーダーだけをプロビジョンドの固定サイズのインスタンスに置き換え、混在構成のクラスターにする構成です。",
+     "負荷が一定で予測でき、容量を固定したほうが扱いやすいインスタンスを Serverless v2 と並べて置く場合に使います。",
+     "昇格直後の性能は得られますが、そのインスタンスは Serverless v2 の自動スケーリングを使わなくなり、「すべてのインスタンスで Serverless v2 の自動スケーリングを使い続ける」条件に反します。",
+     "正解は昇格先のリーダーも Serverless v2 のまま、階層 0 によってライターの容量に追従させるため、自動スケーリングを使い続けられます。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X042": {
+  "d": 3,
+  "t": "スケーラブルなネットワーク",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Transit Gateway のアプライアンスモード：AZ をまたぐフローの往復を揃える",
+  "q": "ある企業は、AWS Transit Gateway で 30 個のワークロード VPC と 1 つの検査用 VPC を接続し、VPC 間の通信をすべて検査用 VPC の Gateway Load Balancer 経由でサードパーティのファイアウォールアプライアンスに通しています。アプライアンスはステートフルで、3 つの AZ に配置しています。別々の AZ にあるインスタンスどうしの通信で TCP の接続が確立しなかったり途中で切れたりする事象が断続的に起きており、調査すると行きと戻りのパケットが別々の AZ のアプライアンスで処理されていました。AZ をまたぐ通信でも 1 つのフローの往復を同じアプライアンスで処理する必要があり、ワークロード VPC のネットワーク構成とアプライアンスの検査設定は変えられません。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たす方法を選択してください。",
+  "o": [
+   "検査用 VPC の Transit Gateway アタッチメントでアプライアンスモードを有効にし、フローの往復で同じネットワークインターフェイスを使わせて、同じアプライアンスで処理させます。",
+   "各ワークロード VPC の Transit Gateway アタッチメントでアプライアンスモードを有効にし、フローの往復で同じネットワークインターフェイスを使わせて、同じアプライアンスで処理させます。",
+   "AZ ごとに 1 つずつ Transit Gateway を作成し、ワークロード VPC を同じ AZ の Transit Gateway と検査用 VPC に接続し直して、フローの往復を同じ AZ のアプライアンスに寄せます。",
+   "アプライアンスで TCP の接続状態の追跡を無効にしてステートレスなルールだけで検査し、別の AZ のアプライアンスに戻りのパケットが届いても破棄されないように設定を変えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Transit Gateway は通常、送信元と同じ AZ のアタッチメントのネットワークインターフェイスでトラフィックを転送するため、AZ をまたぐフローでは行きと戻りが検査用 VPC の別々の AZ に入り、別のアプライアンスで処理されることがあります。アプライアンスのある検査用 VPC のアタッチメントでアプライアンスモードを有効にすると、Transit Gateway はフローごとに 1 つのネットワークインターフェイスを選び、そのフローの間は往復とも同じものを使うため、ステートフルなアプライアンスが往復を処理できます。設定はアタッチメント単位で、ワークロード VPC やアプライアンスの構成は変わりません。ワークロード VPC 側のアタッチメントで有効にしても、検査用 VPC に入る AZ は揃わず非対称は解消しません。",
+  "why": {
+   "1": {
+    "why": "アプライアンスモードはアプライアンスのある VPC のアタッチメントで有効にするもので、ワークロード VPC 側では検査用 VPC に入る AZ が揃いません。",
+    "mark": [
+     "各ワークロード VPC の Transit Gateway アタッチメントでアプライアンスモードを有効にし"
+    ]
+   },
+   "2": {
+    "why": "ワークロード VPC の接続を作り直す必要があり構成を変えられない条件に反し、AZ をまたぐフロー自体は残ります。",
+    "mark": [
+     "AZ ごとに 1 つずつ Transit Gateway を作成し"
+    ]
+   },
+   "3": {
+    "why": "アプライアンスの検査設定は変えられない条件に反し、ステートフルな検査もできなくなります。",
+    "mark": [
+     "TCP の接続状態の追跡を無効にしてステートレスなルールだけで検査し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-appliance-scenario.html",
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html"
+  ],
+  "x": {
+   "axis": "往復を同じアプライアンスに通せる設定はどこか",
+   "reqs": [
+    "往復の対称",
+    "VPC 構成不変",
+    "検査設定不変"
+   ],
+   "choices": [
+    {
+     "label": "検査用 VPC で有効化",
+     "cells": [
+      "同じ FW を通る",
+      "変更なし",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC-A(AZ a)"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC-B(AZ b)"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "insp",
+       "svc": "vpc",
+       "label": "検査用 VPC"
+      },
+      {
+       "id": "fwa",
+       "svc": "gwlb",
+       "label": "AZ a の FW"
+      },
+      {
+       "id": "fwb",
+       "svc": "gwlb",
+       "label": "AZ b の FW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "tgw",
+       "label": "行き",
+       "style": "solid"
+      },
+      {
+       "from": "vpcb",
+       "to": "tgw",
+       "label": "戻り",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "insp",
+       "label": "検査へ",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwa",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwb",
+       "label": "転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insp",
+       "tone": "ok",
+       "text": "フローごとに固定"
+      }
+     ],
+     "cross": [
+      "insp>fwb"
+     ]
+    },
+    {
+     "label": "ワークロード側で有効化",
+     "cells": [
+      "AZ が揃わない",
+      "変更なし",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC-A(AZ a)"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC-B(AZ b)"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "insp",
+       "svc": "vpc",
+       "label": "検査用 VPC"
+      },
+      {
+       "id": "fwa",
+       "svc": "gwlb",
+       "label": "AZ a の FW"
+      },
+      {
+       "id": "fwb",
+       "svc": "gwlb",
+       "label": "AZ b の FW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "tgw",
+       "label": "行き",
+       "style": "solid"
+      },
+      {
+       "from": "vpcb",
+       "to": "tgw",
+       "label": "戻り",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "insp",
+       "label": "検査へ",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwa",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwb",
+       "label": "転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fwb",
+       "tone": "ng",
+       "text": "戻りが別の FW へ"
+      }
+     ],
+     "cross": [
+      "vpca"
+     ]
+    },
+    {
+     "label": "AZ ごとの Transit GW",
+     "cells": [
+      "AZ 跨ぎは残る",
+      "接続し直し",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC-A(AZ a)"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC-B(AZ b)"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "insp",
+       "svc": "vpc",
+       "label": "検査用 VPC"
+      },
+      {
+       "id": "fwa",
+       "svc": "gwlb",
+       "label": "AZ a の FW"
+      },
+      {
+       "id": "fwb",
+       "svc": "gwlb",
+       "label": "AZ b の FW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "tgw",
+       "label": "行き",
+       "style": "solid"
+      },
+      {
+       "from": "vpcb",
+       "to": "tgw",
+       "label": "戻り",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "insp",
+       "label": "検査へ",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwa",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwb",
+       "label": "転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgw",
+       "tone": "ng",
+       "text": "接続の作り直し"
+      }
+     ],
+     "cross": [
+      "tgw"
+     ]
+    },
+    {
+     "label": "ステートレスに変更",
+     "cells": [
+      "破棄されない",
+      "変更なし",
+      "検査を変える"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC-A(AZ a)"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC-B(AZ b)"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "insp",
+       "svc": "vpc",
+       "label": "検査用 VPC"
+      },
+      {
+       "id": "fwa",
+       "svc": "gwlb",
+       "label": "AZ a の FW"
+      },
+      {
+       "id": "fwb",
+       "svc": "gwlb",
+       "label": "AZ b の FW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "tgw",
+       "label": "行き",
+       "style": "solid"
+      },
+      {
+       "from": "vpcb",
+       "to": "tgw",
+       "label": "戻り",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "insp",
+       "label": "検査へ",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwa",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fwb",
+       "label": "転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fwa",
+       "tone": "ng",
+       "text": "状態の追跡を失う"
+      }
+     ],
+     "cross": [
+      "fwa"
+     ]
+    }
+   ],
+   "review": [
+    "Transit Gateway は通常どの AZ のインターフェイスで転送するか?",
+    "アプライアンスモードはどの VPC のアタッチメントに設定するものか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ワークロード VPC 側の 30 個のアタッチメントでアプライアンスモードを有効にし、フローの往復を揃えようとする構成です。",
+     "アプライアンスモードは、ステートフルなアプライアンスを置いた VPC のアタッチメントで有効にして、往復の経路を揃えるために使います。",
+     "ワークロード VPC 側で有効にしても、検査用 VPC のどの AZ に入るかは揃わず、「1 つのフローの往復を同じアプライアンスで処理する」ことができません。",
+     "正解の「検査用 VPC で有効化」はアプライアンスのある VPC のアタッチメントで有効にするため、フローごとに同じインターフェイスとアプライアンスを使います。"
+    ],
+    "2": [
+     "AZ ごとに Transit Gateway を分け、ワークロード VPC をそれぞれの Transit Gateway に接続し直す構成です。",
+     "Transit Gateway はリージョン単位で AZ をまたいで動くため、AZ ごとに分けるのは通常の使い方ではなく、管理単位を分けたい場合に限られます。",
+     "30 個のワークロード VPC の接続を作り直す必要があり「ワークロード VPC のネットワーク構成は変えられない」条件に反し、別々の AZ のインスタンスどうしのフローは残ります。",
+     "正解は検査用 VPC のアタッチメントの設定を 1 つ変えるだけで、ワークロード VPC の構成を変えずに往復を同じアプライアンスに通せます。"
+    ],
+    "3": [
+     "アプライアンスで接続状態の追跡を止め、パケットごとにステートレスなルールで判定する構成です。",
+     "ステートレスな検査は、非対称な経路でも破棄されないことを優先し、単純な許可・拒否で十分な場合に使います。",
+     "「アプライアンスの検査設定は変えられない」条件に反し、ステートフルな検査で得ていた接続単位の判定もできなくなります。",
+     "正解は検査設定を変えずに、Transit Gateway のアプライアンスモードで往復を同じアプライアンスに通すため、ステートフルな検査を続けられます。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X043": {
+  "d": 3,
+  "t": "スケーラブルなネットワーク",
+  "lv": 4,
+  "tier": "expert",
+  "c": "CloudFront のキャッシュキーとオリジン転送を分ける：計測用クエリでヒット率を落とさない",
+  "q": "ある企業は、ニュースサイトを Amazon CloudFront と、Application Load Balancer の背後の Amazon EC2 で配信しています。記事ページの内容はクエリ文字列 lang の値(ja か en)だけで変わりますが、広告からの流入では utm_source などの計測用クエリ文字列が訪問者ごとに異なる値で付きます。現在のキャッシュ動作は従来のキャッシュ設定ですべてのクエリ文字列と User-Agent ヘッダーをキャッシュキーに含めており、キャッシュヒット率が 10% 前後にとどまって、EC2 の CPU 使用率が高止まりしています。オリジンのアプリケーションはアクセス分析のために計測用のクエリ文字列と User-Agent ヘッダーを受け取り続ける必要があり、コードは変更できません。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たす方法を選択してください。(2 つ選択)",
+  "o": [
+   "キャッシュポリシーを作成し、キャッシュキーに含めるクエリ文字列を lang だけにしてヘッダーと Cookie は含めないように設定して、記事ページのキャッシュ動作に関連付けます。",
+   "オリジンリクエストポリシーを作成し、すべてのクエリ文字列と User-Agent ヘッダーをオリジンに転送するように設定して、記事ページのキャッシュ動作に関連付けます。",
+   "キャッシュポリシーを作成し、すべてのクエリ文字列と User-Agent ヘッダーをキャッシュキーに含めたまま最小 TTL を 1 日に引き上げて、記事ページのキャッシュ動作に関連付けます。",
+   "Lambda@Edge のビューワーリクエストの関数を作成し、utm_ で始まるクエリ文字列と User-Agent ヘッダーを削除するように設定して、記事ページのキャッシュ動作に関連付けます。",
+   "Origin Shield を作成し、ALB に最も近いリージョンを Origin Shield のリージョンに設定して、すべてのリージョナルエッジキャッシュからのリクエストをそこに集約します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "CloudFront は、キャッシュポリシーで指定したクエリ文字列・ヘッダー・Cookie の値の組み合わせごとに別のオブジェクトとしてキャッシュするため、訪問者ごとに値が変わる計測用のクエリ文字列や User-Agent をキャッシュキーに含めるとヒット率が下がります。キャッシュポリシーでキャッシュキーを lang だけにすると、記事ごとに言語別の 2 つのオブジェクトにまとまります。オリジンリクエストポリシーで指定した値はキャッシュキーに含まれずにオリジンへ転送されるため、組み合わせるとヒット率を上げながら計測用の値をオリジンに届け続けられます。Lambda@Edge で削除するとオリジンに値が届かず、TTL の引き上げや Origin Shield ではキャッシュキーの細分化が残ります。",
+  "why": {
+   "2": {
+    "why": "キャッシュキーに訪問者ごとに異なる値が残るため、TTL を延ばしてもほとんどのリクエストがミスになります。",
+    "mark": [
+     "すべてのクエリ文字列と User-Agent ヘッダーをキャッシュキーに含めたまま"
+    ]
+   },
+   "3": {
+    "why": "計測用のクエリ文字列と User-Agent がオリジンに届かなくなり、アクセス分析の要件を満たせません。",
+    "mark": [
+     "utm_ で始まるクエリ文字列と User-Agent ヘッダーを削除する"
+    ]
+   },
+   "4": {
+    "why": "リージョナルエッジキャッシュの手前で集約しても、キャッシュキーが訪問者ごとに異なるためミスは減りません。",
+    "mark": [
+     "Origin Shield を作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-origin-requests.html"
+  ],
+  "x": {
+   "axis": "キャッシュキーとオリジンへの転送を分けられるか",
+   "reqs": [
+    "ヒット率",
+    "計測値を転送",
+    "コード不変"
+   ],
+   "choices": [
+    {
+     "label": "lang だけのキャッシュキー",
+     "cells": [
+      "言語別に集約",
+      "転送は別途",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "key",
+       "svc": "cloudfront",
+       "label": "キャッシュキー"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "web",
+       "svc": "ec2",
+       "label": "記事サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "lang+utm",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "key",
+       "label": "照合",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "ミス時に転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "web",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "lang だけで照合"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "オリジンリクエストポリシー",
+     "cells": [
+      "キーは別途",
+      "utm と UA を転送",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "key",
+       "svc": "cloudfront",
+       "label": "キャッシュキー"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "web",
+       "svc": "ec2",
+       "label": "記事サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "lang+utm",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "key",
+       "label": "照合",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "ミス時に転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "web",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ok",
+       "text": "キー外で転送"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最小 TTL を 1 日",
+     "cells": [
+      "細分化が残る",
+      "転送される",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "key",
+       "svc": "cloudfront",
+       "label": "キャッシュキー"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "web",
+       "svc": "ec2",
+       "label": "記事サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "lang+utm",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "key",
+       "label": "照合",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "ミス時に転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "web",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "訪問者ごとに別キー"
+      }
+     ],
+     "cross": [
+      "key"
+     ]
+    },
+    {
+     "label": "Lambda@Edge で削除",
+     "cells": [
+      "上がる",
+      "届かない",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "key",
+       "svc": "cloudfront",
+       "label": "キャッシュキー"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "web",
+       "svc": "ec2",
+       "label": "記事サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "lang+utm",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "key",
+       "label": "照合",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "ミス時に転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "web",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "計測値が届かない"
+      }
+     ],
+     "cross": [
+      "cf>alb"
+     ]
+    },
+    {
+     "label": "Origin Shield",
+     "cells": [
+      "細分化が残る",
+      "転送される",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "読者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "key",
+       "svc": "cloudfront",
+       "label": "キャッシュキー"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "web",
+       "svc": "ec2",
+       "label": "記事サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "lang+utm",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "key",
+       "label": "照合",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "ミス時に転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "web",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "キーが細かいまま"
+      }
+     ],
+     "cross": [
+      "key"
+     ]
+    }
+   ],
+   "review": [
+    "キャッシュキーに入れた値はオリジンにも届くか、その逆はどうか?",
+    "訪問者ごとに値が変わるクエリ文字列をキーに含めると何が起きるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "キャッシュキーは今のまますべてのクエリ文字列と User-Agent を含め、最小 TTL だけを 1 日に延ばす構成です。",
+     "キャッシュキーが適切で、オブジェクトが早く期限切れになることがミスの原因になっている場合に、キャッシュの保持期間を延ばすために使います。",
+     "ミスの原因は期限切れではなく、訪問者ごとに異なる計測用の値と User-Agent でキャッシュキーが細分化していることのため、「キャッシュヒット率が 10% 前後」の状況は変わりません。",
+     "正解はキャッシュキーを lang だけにして記事ごとのオブジェクトを言語別にまとめ、計測用の値はオリジンリクエストポリシーで転送します。"
+    ],
+    "3": [
+     "ビューワーリクエストの段階で Lambda@Edge が計測用のクエリ文字列と User-Agent を取り除き、キャッシュキーを揃える構成です。",
+     "オリジンが使わないパラメーターや、正規化したいヘッダーをリクエストから取り除いてキャッシュ効率を上げる場合に使います。",
+     "削除した値はオリジンにも届かなくなるため、「計測用のクエリ文字列と User-Agent ヘッダーを受け取り続ける」要件を満たせず、関数の運用も増えます。",
+     "正解はキャッシュキーとオリジンへの転送をポリシーで分けるため、値を削除せずにオリジンへ届けながらヒット率を上げられます。"
+    ],
+    "4": [
+     "Origin Shield を有効にし、リージョナルエッジキャッシュからオリジンへのリクエストを 1 つのリージョンに集約する構成です。",
+     "複数のリージョンからの同じオブジェクトへのリクエストをまとめ、オリジンへの重複したリクエストを減らす場合に使います。",
+     "キャッシュキーが訪問者ごとに異なるままなので、Origin Shield でも同じキーのリクエストはほとんどなく、「EC2 の CPU 使用率が高止まり」する原因を取り除けません。",
+     "正解はキャッシュキーそのものを lang だけにするため、同じ記事への訪問者のリクエストが同じオブジェクトにヒットします。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独ではオリジンにも lang しか届かず、計測用のクエリ文字列と User-Agent を受け取れません。「オリジンリクエストポリシー」が転送を補います。",
+    "1": "この選択肢単独ではキャッシュキーの細分化が残り、ヒット率は上がりません。「lang だけのキャッシュキー」がキャッシュキーを絞ります。"
+   },
+   "role": {
+    "head": "担当",
+    "cells": [
+     "キャッシュキー",
+     "オリジン転送",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X044": {
+  "d": 3,
+  "t": "データ取り込みと変換",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Transfer Family の VPC エンドポイント：固定 IP とワークフローで受信",
+  "q": "ある企業は、取引先 40 社から毎日 CSV ファイルを受け取るため、Elastic IP アドレスを割り当てた Amazon EC2 上で自前の SFTP サーバーを運用し、受け取ったファイルをスクリプトで Amazon S3 にコピーしてからウイルス検査用の AWS Lambda 関数を呼び出しています。OS のパッチ適用とスクリプトの保守が負担になっており、SFTP の受け口をマネージドサービスに移したいと考えています。取引先のファイアウォールは送信先を IP アドレスで許可しているため、移行後も同じ IP アドレスでインターネットから接続を受け付け、接続元は取引先の IP アドレスに限定する必要があります。また、アップロードが完了するたびにファイルにタグを付けてから検査用の関数を呼び出す処理を、サーバーを持たずに続ける必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たす方法を選択してください。",
+  "o": [
+   "AWS Transfer Family で VPC 内のインターネット向けエンドポイントの SFTP サーバーを作成して既存の Elastic IP を関連付け、セキュリティグループで送信元を絞り、マネージドワークフローでタグ付けと関数の呼び出しを設定します。",
+   "AWS Transfer Family でパブリックエンドポイントの SFTP サーバーを作成して既存の Elastic IP を関連付け、セキュリティグループで送信元を絞り、マネージドワークフローでタグ付けと関数の呼び出しを設定します。",
+   "AWS Transfer Family で VPC 内の内部向けエンドポイントの SFTP サーバーを作成して既存の Elastic IP を関連付け、セキュリティグループで送信元を絞り、マネージドワークフローでタグ付けと関数の呼び出しを設定します。",
+   "既存の Elastic IP で Network Load Balancer を作成して EC2 の SFTP サーバーの Auto Scaling グループを登録し、セキュリティグループで送信元を絞り、コピー用のスクリプトからタグ付けと関数の呼び出しを続けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS Transfer Family の SFTP サーバーを VPC 内でインターネット向けのエンドポイントとして作成すると、自分のアカウントの Elastic IP アドレスを関連付けられ、エンドポイントのセキュリティグループで接続元の IP アドレスを限定できます。マネージドワークフローを関連付けると、アップロードの完了後にタグ付けやコピーなどの手順と、Lambda 関数を呼び出すカスタム手順を順に実行でき、サーバーやスクリプトの保守がなくなります。パブリックエンドポイントは IP アドレスが変わる可能性があり、Elastic IP もセキュリティグループも使えません。内部向けのエンドポイントは VPC 内からしか届かず、NLB と EC2 の構成は OS とスクリプトの保守が残ります。",
+  "why": {
+   "1": {
+    "why": "パブリックエンドポイントには Elastic IP を関連付けられず、セキュリティグループでの送信元の制限もできません。",
+    "mark": [
+     "パブリックエンドポイントの SFTP サーバーを作成して"
+    ]
+   },
+   "2": {
+    "why": "内部向けのエンドポイントは VPC の内側からしか届かず、取引先はインターネットから接続できません。",
+    "mark": [
+     "VPC 内の内部向けエンドポイントの SFTP サーバーを作成して"
+    ]
+   },
+   "3": {
+    "why": "EC2 の SFTP サーバーとコピー用のスクリプトが残り、OS のパッチ適用とスクリプトの保守がなくなりません。",
+    "mark": [
+     "EC2 の SFTP サーバーの Auto Scaling グループを登録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/transfer/latest/userguide/create-server-in-vpc.html",
+   "https://docs.aws.amazon.com/transfer/latest/userguide/transfer-workflows.html"
+  ],
+  "x": {
+   "axis": "固定 IP と接続元制限をマネージドで両立できるか",
+   "reqs": [
+    "同じ IP",
+    "接続元の限定",
+    "サーバー不要"
+   ],
+   "choices": [
+    {
+     "label": "VPC のインターネット向け",
+     "cells": [
+      "既存 EIP",
+      "SG で限定",
+      "マネージド"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ptn",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "既存の EIP"
+      },
+      {
+       "id": "sftp",
+       "svc": "transfer",
+       "label": "SFTP サーバー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "wf",
+       "svc": "transfer",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ptn",
+       "to": "eip",
+       "label": "SFTP",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "sftp",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sftp",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "wf",
+       "label": "完了後",
+       "style": "solid"
+      },
+      {
+       "from": "wf",
+       "to": "fn",
+       "label": "タグ後に呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eip",
+       "tone": "ok",
+       "text": "既存の IP で受付"
+      },
+      {
+       "at": "wf",
+       "tone": "ok",
+       "text": "タグ後に検査"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パブリックエンドポイント",
+     "cells": [
+      "IP が変わり得る",
+      "SG を使えない",
+      "マネージド"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ptn",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "既存の EIP"
+      },
+      {
+       "id": "sftp",
+       "svc": "transfer",
+       "label": "SFTP サーバー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "wf",
+       "svc": "transfer",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ptn",
+       "to": "eip",
+       "label": "SFTP",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "sftp",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sftp",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "wf",
+       "label": "完了後",
+       "style": "solid"
+      },
+      {
+       "from": "wf",
+       "to": "fn",
+       "label": "タグ後に呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eip",
+       "tone": "ng",
+       "text": "EIP を付けられない"
+      }
+     ],
+     "cross": [
+      "eip>sftp"
+     ]
+    },
+    {
+     "label": "VPC の内部向け",
+     "cells": [
+      "外から届かない",
+      "SG で限定",
+      "マネージド"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ptn",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "既存の EIP"
+      },
+      {
+       "id": "sftp",
+       "svc": "transfer",
+       "label": "SFTP サーバー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "wf",
+       "svc": "transfer",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ptn",
+       "to": "eip",
+       "label": "SFTP",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "sftp",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sftp",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "wf",
+       "label": "完了後",
+       "style": "solid"
+      },
+      {
+       "from": "wf",
+       "to": "fn",
+       "label": "タグ後に呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sftp",
+       "tone": "ng",
+       "text": "VPC 内からだけ"
+      }
+     ],
+     "cross": [
+      "eip>sftp"
+     ]
+    },
+    {
+     "label": "NLB と EC2",
+     "cells": [
+      "既存 EIP",
+      "SG で限定",
+      "OS 保守が残る"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ptn",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "既存の EIP"
+      },
+      {
+       "id": "sftp",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "SFTP の EC2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ptn",
+       "to": "eip",
+       "label": "SFTP",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "sftp",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sftp",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "スクリプト",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "パッチと保守が残る"
+      }
+     ],
+     "cross": [
+      "ec2"
+     ]
+    }
+   ],
+   "review": [
+    "Elastic IP を関連付けられる Transfer Family のエンドポイントはどれか?",
+    "アップロード後の処理をサーバーなしで順に実行する仕組みは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Transfer Family の SFTP サーバーを、AWS が管理するパブリックエンドポイントで公開する構成です。",
+     "接続元の IP アドレスを限定する必要がなく、取引先側も送信先をホスト名で許可できる場合に、最も簡単に SFTP を公開するために使います。",
+     "パブリックエンドポイントの IP アドレスは変わる可能性があり、Elastic IP の関連付けもセキュリティグループも使えないため、「同じ IP アドレスで接続を受け付け、接続元は取引先の IP アドレスに限定する」要件を満たせません。",
+     "正解の「VPC のインターネット向け」は既存の Elastic IP を関連付け、エンドポイントのセキュリティグループで取引先の IP アドレスだけを許可できます。"
+    ],
+    "2": [
+     "Transfer Family の SFTP サーバーを、VPC 内の内部向けエンドポイントとしてプライベート IP アドレスで作成する構成です。",
+     "オンプレミスから VPN や Direct Connect 経由で、インターネットに公開せずに SFTP を使わせたい場合に使います。",
+     "内部向けのエンドポイントは VPC の内側からしか届かないため、取引先が「インターネットから接続」できず、Elastic IP で受け付けることもできません。",
+     "正解はインターネット向けのエンドポイントにするため、既存の Elastic IP でインターネットからの接続を受け付けられます。"
+    ],
+    "3": [
+     "既存の Elastic IP を持つ NLB の背後に EC2 の SFTP サーバー群を置き、スクリプトで後続の処理を続ける構成です。",
+     "マネージドサービスにない独自のプロトコル拡張や認証方式が必要で、SFTP サーバーを自分で運用し続ける場合に使います。",
+     "IP アドレスと接続元の制限は満たしますが、EC2 の OS のパッチ適用とコピー用のスクリプトの保守が残り、「サーバーを持たずに続ける」要件と移行の目的に合いません。",
+     "正解は Transfer Family とマネージドワークフローでタグ付けと関数の呼び出しを実行するため、サーバーとスクリプトを持たずに済みます。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X045": {
+  "d": 3,
+  "t": "データ取り込みと変換",
+  "lv": 4,
+  "tier": "expert",
+  "c": "DataSync を VPC エンドポイントで有効化：帯域を絞って毎晩の差分を転送",
+  "q": "ある企業は、オンプレミスの NFS ファイルサーバーにある約 150 TB の研究データを Amazon S3 に移し、移行後も 3 か月間は毎晩、その日に追加・変更されたファイルだけを S3 に反映し続けたいと考えています。オンプレミスとは 10 Gbps の AWS Direct Connect のプライベート仮想インターフェイスで VPC に接続しており、セキュリティ方針により転送データはインターネットを経由させられません。同じ回線には業務システムの通信も流れるため、転送に使う帯域を 4 Gbps までに抑える必要があります。ファイルサーバーは移行期間中も研究者が使い続け、アプリケーションの書き込み先は変えられません。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たす方法を選択してください。(2 つ選択)",
+  "o": [
+   "オンプレミスに AWS DataSync のエージェントをデプロイし、VPC に作成した DataSync のインターフェイス VPC エンドポイントでエージェントを有効化して、Direct Connect 経由で転送させます。",
+   "DataSync のタスクを作成し、帯域幅の上限を 4 Gbps 相当に設定して、変更されたデータだけを転送するモードで毎晩実行されるようにタスクのスケジュールを設定します。",
+   "オンプレミスに AWS DataSync のエージェントをデプロイし、パブリックのサービスエンドポイントでエージェントを有効化して、TLS で暗号化した通信で S3 に転送させます。",
+   "AWS Snowball Edge で初回の 150 TB を送り、以降の毎晩の差分も Snowball Edge を毎回取り寄せて変更されたファイルをコピーし、返送して S3 に取り込ませます。",
+   "Amazon S3 File Gateway をオンプレミスにデプロイし、研究者とアプリケーションの書き込み先を File Gateway の NFS 共有に切り替えて、S3 に自動で反映させます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "AWS DataSync は、オンプレミスに置いたエージェントが NFS 共有を読み取り、S3 などに転送するマネージドサービスです。DataSync のインターフェイス VPC エンドポイントでエージェントを有効化すると、エージェントと DataSync の通信は Direct Connect のプライベート仮想インターフェイスから VPC 経由で流れ、インターネットを経由しません。タスクには帯域幅の上限、変更されたデータだけを転送するモード、スケジュールを設定できるため、初回の 150 TB と毎晩の差分を同じタスクで帯域を抑えて転送できます。パブリックのサービスエンドポイントでの有効化はインターネットを経由し、Snowball Edge は毎晩の差分に向かず、File Gateway は書き込み先の変更が必要です。",
+  "why": {
+   "2": {
+    "why": "パブリックのサービスエンドポイントでの有効化では、暗号化されていても転送がインターネットを経由します。",
+    "mark": [
+     "パブリックのサービスエンドポイントでエージェントを有効化して"
+    ]
+   },
+   "3": {
+    "why": "デバイスの配送に日数がかかるため、毎晩の差分を翌朝までに反映できません。",
+    "mark": [
+     "以降の毎晩の差分も Snowball Edge を毎回取り寄せて"
+    ]
+   },
+   "4": {
+    "why": "研究者とアプリケーションの書き込み先を切り替える必要があり、書き込み先を変えられない条件に反します。",
+    "mark": [
+     "書き込み先を File Gateway の NFS 共有に切り替えて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/datasync/latest/userguide/choose-service-endpoint.html",
+   "https://docs.aws.amazon.com/datasync/latest/userguide/configure-bandwidth.html"
+  ],
+  "x": {
+   "axis": "私設経路・帯域上限・毎晩の差分をそろえられるか",
+   "reqs": [
+    "私設の経路",
+    "帯域 4 Gbps",
+    "毎晩の差分",
+    "書き込み先"
+   ],
+   "choices": [
+    {
+     "label": "VPC エンドポイントで有効化",
+     "cells": [
+      "DX 経由",
+      "別途設定",
+      "別途設定",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "nfs",
+       "svc": "onprem",
+       "label": "NFS サーバー"
+      },
+      {
+       "id": "agent",
+       "svc": "datasync",
+       "label": "エージェント"
+      },
+      {
+       "id": "dx",
+       "svc": "dx",
+       "label": "専用線 (DX)"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "DataSync 用"
+      },
+      {
+       "id": "ds",
+       "svc": "datasync",
+       "label": "DataSync"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "研究データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nfs",
+       "to": "agent",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "dx",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "dx",
+       "to": "vpce",
+       "label": "プライベート",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ds",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "ds",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "DX から VPC 経由"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "帯域上限と毎晩の差分",
+     "cells": [
+      "経路は別途",
+      "上限を設定",
+      "変更分だけ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "nfs",
+       "svc": "onprem",
+       "label": "NFS サーバー"
+      },
+      {
+       "id": "agent",
+       "svc": "datasync",
+       "label": "エージェント"
+      },
+      {
+       "id": "dx",
+       "svc": "dx",
+       "label": "専用線 (DX)"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "DataSync 用"
+      },
+      {
+       "id": "ds",
+       "svc": "datasync",
+       "label": "DataSync"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "研究データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nfs",
+       "to": "agent",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "dx",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "dx",
+       "to": "vpce",
+       "label": "プライベート",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ds",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "ds",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ds",
+       "tone": "ok",
+       "text": "上限と毎晩の実行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パブリックで有効化",
+     "cells": [
+      "インターネット",
+      "設定できる",
+      "設定できる",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "nfs",
+       "svc": "onprem",
+       "label": "NFS サーバー"
+      },
+      {
+       "id": "agent",
+       "svc": "datasync",
+       "label": "エージェント"
+      },
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "ds",
+       "svc": "datasync",
+       "label": "DataSync"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "研究データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nfs",
+       "to": "agent",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "inet",
+       "label": "TLS",
+       "style": "solid"
+      },
+      {
+       "from": "inet",
+       "to": "ds",
+       "label": "公開経路",
+       "style": "solid"
+      },
+      {
+       "from": "ds",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inet",
+       "tone": "ng",
+       "text": "インターネット経由"
+      }
+     ],
+     "cross": [
+      "inet"
+     ]
+    },
+    {
+     "label": "毎晩の Snowball Edge",
+     "cells": [
+      "オフライン",
+      "該当せず",
+      "翌朝に届かない",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "nfs",
+       "svc": "onprem",
+       "label": "NFS サーバー"
+      },
+      {
+       "id": "sb",
+       "svc": "snowball",
+       "label": "Snowball"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "研究データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nfs",
+       "to": "sb",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "sb",
+       "to": "s3",
+       "label": "配送後に取込",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sb",
+       "tone": "ng",
+       "text": "毎晩の配送は不可"
+      }
+     ],
+     "cross": [
+      "sb>s3"
+     ]
+    },
+    {
+     "label": "S3 File Gateway",
+     "cells": [
+      "DX 経由可",
+      "設定できる",
+      "自動で反映",
+      "切り替えが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "研究者"
+      },
+      {
+       "id": "nfs",
+       "svc": "onprem",
+       "label": "NFS サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "storagegw",
+       "label": "File Gateway"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "研究データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gw",
+       "label": "書き込み先変更",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "nfs",
+       "label": "今の書き込み",
+       "style": "dashed"
+      },
+      {
+       "from": "gw",
+       "to": "s3",
+       "label": "反映",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "書き込み先が変わる"
+      }
+     ],
+     "cross": [
+      "app>gw"
+     ]
+    }
+   ],
+   "review": [
+    "エージェントの通信経路を決めるのはどの設定か?",
+    "帯域の上限と差分転送はどこで指定するか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "DataSync のエージェントを、インターネット上のパブリックのサービスエンドポイントで有効化する構成です。",
+     "専用線がなく、TLS で暗号化された通信であればインターネット経由の転送が許される場合に使います。",
+     "エージェントの通信がインターネット上のエンドポイントに向かうため、「転送データはインターネットを経由させられません」という方針に反します。",
+     "正解の「VPC エンドポイントで有効化」はインターフェイス VPC エンドポイントを使うため、通信は Direct Connect のプライベート仮想インターフェイスから VPC 経由で流れます。"
+    ],
+    "3": [
+     "Snowball Edge のデバイスにデータをコピーして配送し、AWS 側で S3 に取り込む構成です。",
+     "回線が細い、または帯域を使えないために、大量のデータを一度に移す必要がある場合に使います。",
+     "初回の移行には使えますが、デバイスの取り寄せと返送に日数がかかるため、「毎晩、その日に追加・変更されたファイルだけを S3 に反映し続け」られません。",
+     "正解の「帯域上限と毎晩の差分」は DataSync のタスクを毎晩スケジュールで実行し、変更されたデータだけを回線経由で転送します。"
+    ],
+    "4": [
+     "S3 File Gateway の NFS 共有を書き込み先にし、書き込まれたファイルを S3 に自動で反映させる構成です。",
+     "オンプレミスのアプリケーションに NFS や SMB で S3 を使わせ、新しい書き込みを最初から S3 に置きたい場合に使います。",
+     "研究者とアプリケーションの書き込み先を File Gateway に切り替える必要があり、「アプリケーションの書き込み先は変えられません」という条件に反します。",
+     "正解はファイルサーバーをそのまま使わせ、DataSync のエージェントが NFS 共有を読み取って S3 に転送するため、書き込み先は変わりません。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では転送経路は決まりますが、帯域の上限と毎晩の差分転送が設定されません。「帯域上限と毎晩の差分」がタスクの設定を補います。",
+    "1": "この選択肢単独ではエージェントがどの経路で通信するかが決まらず、インターネットを経由しない条件を守れません。「VPC エンドポイントで有効化」が経路を補います。"
+   },
+   "role": {
+    "head": "担当",
+    "cells": [
+     "転送経路",
+     "帯域と実行",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X046": {
+  "d": 3,
+  "t": "データ取り込みと変換",
+  "lv": 4,
+  "tier": "expert",
+  "c": "DMS の LOB モード：完全 LOB モードとインライン LOB で大小の PDF を移す",
+  "q": "ある企業は、オンプレミスの Oracle データベースを AWS Database Migration Service (AWS DMS) で Amazon Aurora PostgreSQL 互換に移行しています。契約書テーブルには PDF を格納した BLOB 列があり、行の約 95% は 32 KB 以下ですが、最大で 40 MB の PDF もあります。テスト移行では、制限付き LOB モードで最大 LOB サイズを 32 KB にしたタスクが短時間で完了したものの、32 KB を超える PDF が切り詰められて開けませんでした。本番の移行では、すべての PDF をサイズにかかわらず欠けずに移す必要があり、大半を占める小さい PDF の移行速度はテストと同程度に保つ必要があります。レプリケーションインスタンスのサイズは変えず、移行後の手作業による修正も避けたいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たす方法を選択してください。",
+  "o": [
+   "DMS タスクを完全 LOB モードに変更してインライン LOB の最大サイズを 32 KB に設定し、32 KB 以下の LOB は行と一緒に、それより大きい LOB はソースから参照して移行します。",
+   "DMS タスクを完全 LOB モードに変更してインライン LOB の最大サイズは設定せず、すべての LOB をサイズにかかわらずソースから 1 つずつ参照して、行とは別に移行します。",
+   "DMS タスクを制限付き LOB モードのままにして最大 LOB サイズを 40 MB に引き上げ、すべての LOB を事前に割り当てたメモリに読み込んで、行と一緒に一括して移行します。",
+   "DMS タスクを制限付き LOB モードのまま最大 LOB サイズを 32 KB で実行し、32 KB を超える PDF は移行後にソースからエクスポートして、Aurora の該当する行に再投入します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS DMS の完全 LOB モードは、LOB をサイズにかかわらずソースから分割して参照するため切り詰めが起きませんが、すべての LOB をこの方法で移すと速度が落ちます。完全 LOB モードでインライン LOB の最大サイズを設定すると、その値以下の LOB は行と一緒に転送され、それを超える LOB だけがソースから参照されるため、大半の小さい PDF の速度を保ちながらすべての PDF を移せます。制限付き LOB モードで最大 LOB サイズを 40 MB にすると、DMS が LOB 列ごとに最大サイズ分のメモリを事前に割り当てるため、インスタンスを変えずに大量の行を移すとメモリが不足しやすく速度も落ちます。32 KB のまま移して後から再投入するのは手作業が残ります。",
+  "why": {
+   "1": {
+    "why": "すべての LOB を 1 つずつ参照するため、大半を占める小さい PDF の移行速度がテストより大きく落ちます。",
+    "mark": [
+     "インライン LOB の最大サイズは設定せず"
+    ]
+   },
+   "2": {
+    "why": "最大サイズ分のメモリを LOB 列ごとに事前に割り当てるため、インスタンスを変えずに大量の行を移すとメモリ不足や速度低下を招きます。",
+    "mark": [
+     "最大 LOB サイズを 40 MB に引き上げ"
+    ]
+   },
+   "3": {
+    "why": "切り詰められた PDF を移行後に手作業で再投入する必要があり、手作業を避ける条件に反します。",
+    "mark": [
+     "移行後にソースからエクスポートして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Tasks.LOBSupport.html",
+   "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Tasks.CustomizingTasks.TaskSettings.TargetMetadata.html"
+  ],
+  "x": {
+   "axis": "大小の LOB を欠けずに速く移せる設定はどれか",
+   "reqs": [
+    "欠けずに移す",
+    "小さい LOB",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "完全 LOB とインライン",
+     "cells": [
+      "すべて移る",
+      "行と一緒",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ora",
+       "svc": "onprem",
+       "label": "Oracle"
+      },
+      {
+       "id": "rep",
+       "svc": "dms",
+       "label": "DMS タスク"
+      },
+      {
+       "id": "small",
+       "svc": "dms",
+       "label": "32KB 以下"
+      },
+      {
+       "id": "large",
+       "svc": "dms",
+       "label": "大きい LOB"
+      },
+      {
+       "id": "aur",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ora",
+       "to": "rep",
+       "label": "全ロード",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "small",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "large",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "small",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "large",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "small",
+       "tone": "ok",
+       "text": "行と一緒に転送"
+      },
+      {
+       "at": "large",
+       "tone": "ok",
+       "text": "参照して全量"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "完全 LOB だけ",
+     "cells": [
+      "すべて移る",
+      "1 つずつ参照",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ora",
+       "svc": "onprem",
+       "label": "Oracle"
+      },
+      {
+       "id": "rep",
+       "svc": "dms",
+       "label": "DMS タスク"
+      },
+      {
+       "id": "small",
+       "svc": "dms",
+       "label": "32KB 以下"
+      },
+      {
+       "id": "large",
+       "svc": "dms",
+       "label": "大きい LOB"
+      },
+      {
+       "id": "aur",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ora",
+       "to": "rep",
+       "label": "全ロード",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "small",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "large",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "small",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "large",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "small",
+       "tone": "ng",
+       "text": "小さい LOB も参照"
+      }
+     ],
+     "cross": [
+      "rep>small"
+     ]
+    },
+    {
+     "label": "制限付きで 40 MB",
+     "cells": [
+      "40 MB まで",
+      "メモリを圧迫",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ora",
+       "svc": "onprem",
+       "label": "Oracle"
+      },
+      {
+       "id": "rep",
+       "svc": "dms",
+       "label": "DMS タスク"
+      },
+      {
+       "id": "small",
+       "svc": "dms",
+       "label": "32KB 以下"
+      },
+      {
+       "id": "large",
+       "svc": "dms",
+       "label": "大きい LOB"
+      },
+      {
+       "id": "aur",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ora",
+       "to": "rep",
+       "label": "全ロード",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "small",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "large",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "small",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "large",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rep",
+       "tone": "ng",
+       "text": "40 MB を事前に確保"
+      }
+     ],
+     "cross": [
+      "rep"
+     ]
+    },
+    {
+     "label": "32 KB で後から再投入",
+     "cells": [
+      "切り詰め後に修正",
+      "速い",
+      "再投入が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ora",
+       "svc": "onprem",
+       "label": "Oracle"
+      },
+      {
+       "id": "rep",
+       "svc": "dms",
+       "label": "DMS タスク"
+      },
+      {
+       "id": "small",
+       "svc": "dms",
+       "label": "32KB 以下"
+      },
+      {
+       "id": "large",
+       "svc": "dms",
+       "label": "大きい LOB"
+      },
+      {
+       "id": "aur",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ora",
+       "to": "rep",
+       "label": "全ロード",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "small",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "rep",
+       "to": "large",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "small",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "large",
+       "to": "aur",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "large",
+       "tone": "ng",
+       "text": "手作業で再投入"
+      }
+     ],
+     "cross": [
+      "large>aur"
+     ]
+    }
+   ],
+   "review": [
+    "制限付き LOB モードで最大サイズを超えた LOB はどうなるか?",
+    "インライン LOB の最大サイズはどの LOB モードで使う設定か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "完全 LOB モードだけを使い、すべての LOB をソースから分割して参照しながら移す構成です。",
+     "LOB の最大サイズがわからない、または大きい LOB が多く、速度より確実にすべてを移すことを優先する場合に使います。",
+     "切り詰めは起きませんが、大半を占める 32 KB 以下の PDF まで 1 つずつ参照するため、「小さい PDF の移行速度はテストと同程度に保つ」要件を満たせません。",
+     "正解の「完全 LOB とインライン」は 32 KB 以下の LOB を行と一緒に転送し、それより大きいものだけを参照するため、速度を保ちながら全量を移せます。"
+    ],
+    "2": [
+     "制限付き LOB モードのまま最大 LOB サイズを最大の PDF に合わせ、すべての LOB を一括で移す構成です。",
+     "LOB の最大サイズが小さく揃っていて、事前に割り当てるメモリが少なく済む場合に、最も速く移すために使います。",
+     "DMS は LOB 列ごとに最大 LOB サイズ分のメモリを事前に割り当てるため、40 MB にすると「レプリケーションインスタンスのサイズは変えず」に大量の行を移すとメモリ不足や速度低下を招きます。",
+     "正解は大きい LOB だけをソースから参照するため、大きなメモリを事前に割り当てずにすべての PDF を移せます。"
+    ],
+    "3": [
+     "テストと同じ設定で移し、切り詰められた大きい PDF だけを移行後に別の手順で入れ直す構成です。",
+     "大きい LOB がごく少数で、移行後に個別に補う作業を許容できる一度きりの移行で使われることがあります。",
+     "切り詰められた PDF を移行後にエクスポートして再投入する作業が必要になり、「移行後の手作業による修正も避けたい」という条件に反します。",
+     "正解は移行の時点で大きい PDF もソースから参照して移すため、移行後の修正が不要です。"
+    ]
+   }
+  },
+  "date": "2026-12-11"
  }
 }

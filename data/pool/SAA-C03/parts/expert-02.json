@@ -3253,5 +3253,1189 @@
   "tier": "expert",
   "lv": 4,
   "date": "2026-12-11"
+ },
+ "SAA-C03-X032": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "SNS から SSE-KMS のキューへ配信：カスタマーマネージドキーと受信側の復号",
+  "q": "ある企業は、受注システムが Amazon SNS スタンダードトピックに発行する注文イベントを Amazon SQS スタンダードキューにファンアウトし、Amazon ECS のタスクがキューをポーリングして在庫を引き当てています。セキュリティ監査の指摘を受けてキューの暗号化を AWS 管理キー aws/sqs による SSE-KMS に変更したところ、トピックへの発行は成功しているのにキューにメッセージが届かなくなりました。監査では、キーのローテーションの周期と利用者を自社で管理でき、キーの使用が AWS CloudTrail に記録されることが求められ、SQS が管理する暗号化キー(SSE-SQS)は認められていません。ECS タスクのロールは sqs:ReceiveMessage と sqs:DeleteMessage だけを許可しています。キューにメッセージが届き、ECS タスクが引き続き処理できるようにする必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "カスタマーマネージドキーを作成し、キーポリシーで sns.amazonaws.com に kms:GenerateDataKey と kms:Decrypt を許可して、キューの暗号化に使うキーをこのキーに切り替えます。",
+   "ECS タスクのロールの IAM ポリシーに、切り替え後のカスタマーマネージドキーに対する kms:Decrypt の許可を追加し、キューから受信したメッセージを復号できるようにします。",
+   "aws/sqs のキーポリシーに sns.amazonaws.com を追加して kms:GenerateDataKey と kms:Decrypt を許可し、現在の SSE-KMS の設定のままトピックからの配信を受け付けます。",
+   "キューのアクセスポリシーで sns.amazonaws.com に sqs:SendMessage を許可し、aws:SourceArn 条件にトピックの ARN を指定して、トピックからの配信を受け付けます。",
+   "SNS トピックのサーバー側の暗号化を aws/sns で有効にし、トピックとキューの両方で KMS のキーを使って、配信の途中のメッセージも暗号化した状態で扱います。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "SSE-KMS で暗号化したキューに SNS がメッセージを送るには、SNS のサービスプリンシパルがそのキーで kms:GenerateDataKey と kms:Decrypt を実行できる必要があります。AWS 管理キー aws/sqs のキーポリシーは変更できないため、キーポリシーで SNS に許可を与えたカスタマーマネージドキーに切り替えます。このキーはローテーションの周期や利用者を自社で管理でき、使用は CloudTrail に記録されます。キーを切り替えると受信側の ECS タスクにもそのキーでの kms:Decrypt が必要になります。キューのアクセスポリシーは暗号化の変更前から配信できていたので原因ではなく、トピック側の暗号化もキューへの配信の失敗を解消しません。",
+  "why": {
+   "2": {
+    "why": "AWS 管理キーのキーポリシーは利用者が変更できず、SNS に許可を追加できません。",
+    "mark": [
+     "aws/sqs のキーポリシーに sns.amazonaws.com を追加して"
+    ]
+   },
+   "3": {
+    "why": "暗号化の変更前は配信できていたため、キューのアクセスポリシーは届かない原因ではありません。",
+    "mark": [
+     "キューのアクセスポリシーで sns.amazonaws.com に sqs:SendMessage を許可し"
+    ]
+   },
+   "4": {
+    "why": "トピック側を暗号化しても、SNS がキューのキーを使えない問題は残ります。",
+    "mark": [
+     "SNS トピックのサーバー側の暗号化を aws/sns で有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html",
+   "https://docs.aws.amazon.com/sns/latest/dg/sns-server-side-encryption.html"
+  ],
+  "x": {
+   "axis": "SNS がキューのキーを使えるか、受信側が復号できるか",
+   "reqs": [
+    "SNS からの配信",
+    "受信側の復号",
+    "キーを自社で管理"
+   ],
+   "choices": [
+    {
+     "label": "自社管理キーで SNS に許可",
+     "cells": [
+      "配信できる",
+      "別途必要",
+      "管理できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "カスタマーマネージドキー"
+      },
+      {
+       "id": "task",
+       "svc": "ecs",
+       "label": "ECS タスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "q",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "pub",
+       "to": "key",
+       "label": "データキー生成",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "task",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "キーポリシーで SNS に許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タスクロールに復号を許可",
+     "cells": [
+      "これだけでは不可",
+      "復号できる",
+      "キーの切り替えが前提"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "カスタマーマネージドキー"
+      },
+      {
+       "id": "task",
+       "svc": "ecs",
+       "label": "ECS タスク"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "task",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "key",
+       "label": "復号を許可",
+       "style": "solid"
+      },
+      {
+       "from": "pub",
+       "to": "q",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "受信したメッセージを復号"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws/sqs のキーポリシーを変更",
+     "cells": [
+      "変更できない",
+      "変化なし",
+      "管理できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/sqs"
+      },
+      {
+       "id": "task",
+       "svc": "ecs",
+       "label": "ECS タスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "q",
+       "label": "配信できない",
+       "style": "dashed"
+      },
+      {
+       "from": "pub",
+       "to": "key",
+       "label": "許可なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "AWS 管理キーのポリシーは変更不可"
+      }
+     ],
+     "cross": [
+      "key"
+     ]
+    },
+    {
+     "label": "キューのアクセスポリシーを追加",
+     "cells": [
+      "原因ではない",
+      "変化なし",
+      "管理できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": "sns",
+       "label": "注文トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/sqs"
+      },
+      {
+       "id": "task",
+       "svc": "ecs",
+       "label": "ECS タスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "q",
+       "label": "送信は許可済み",
+       "style": "dashed"
+      },
+      {
+       "from": "pub",
+       "to": "key",
+       "label": "許可なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "暗号化の変更前から配信できていた"
+      }
+     ],
+     "cross": [
+      "key"
+     ]
+    },
+    {
+     "label": "トピックも aws/sns で暗号化",
+     "cells": [
+      "配信できない",
+      "変化なし",
+      "管理できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": "sns",
+       "label": "注文トピック(暗号化)"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "在庫キュー"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/sqs"
+      },
+      {
+       "id": "task",
+       "svc": "ecs",
+       "label": "ECS タスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "q",
+       "label": "配信できない",
+       "style": "dashed"
+      },
+      {
+       "from": "pub",
+       "to": "key",
+       "label": "許可なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pub",
+       "tone": "ng",
+       "text": "キュー側のキーの問題は残る"
+      }
+     ],
+     "cross": [
+      "key"
+     ]
+    }
+   ],
+   "review": [
+    "SNS が暗号化されたキューに送るとき、どのキーの権限が必要か？",
+    "AWS 管理キーとカスタマーマネージドキーでキーポリシーを変えられるのはどちらか？",
+    "キーを切り替えた後、受信側には何の許可が必要か？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "AWS 管理キー aws/sqs のキーポリシーに SNS のサービスプリンシパルを追加し、今の暗号化の設定のまま配信を受け付けようとする構成です。",
+     "AWS 管理キーは、キーの管理を AWS に任せ、同じアカウントで SQS を使う利用者だけがキーを使えればよい場合に使います。",
+     "AWS 管理キーのキーポリシーは利用者が変更できないため SNS に許可を与えられず、ローテーションの周期や利用者を自社で管理するという監査の条件も満たせません。",
+     "正解はキーポリシーを自社で書けるカスタマーマネージドキーに切り替え、SNS に kms:GenerateDataKey と kms:Decrypt を許可します。"
+    ],
+    "3": [
+     "キューのアクセスポリシーで SNS のサービスプリンシパルに sqs:SendMessage を許可し、トピックの ARN で配信元を絞る構成です。",
+     "キューのアクセスポリシーは、SNS のサブスクリプションを作ってトピックからキューへの配信を初めて許可する場合に使います。",
+     "暗号化を変更する前は配信できていたので送信の許可は既にあり、SNS がキューの暗号化キーを使えないという本当の原因を解消できません。",
+     "正解は SNS が使える暗号化キーに切り替え、キーポリシーでデータキーの生成と復号を許可して配信を再開します。"
+    ],
+    "4": [
+     "トピックにも AWS 管理キー aws/sns でサーバー側の暗号化を設定し、トピックとキューの両方で保存中のメッセージを暗号化する構成です。",
+     "トピックの暗号化は、SNS が配信まで一時的に保存するメッセージを保護したい場合に使います。",
+     "トピックを暗号化しても、SNS がキューの aws/sqs のキーを使えない問題は残るため、キューにメッセージが届かない状態は変わりません。",
+     "正解はキューのキーをカスタマーマネージドキーにして SNS に許可を与え、受信側のロールにも復号を許可します。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独ではキューにメッセージは届きますが、ECS タスクが新しいキーで復号できず、「タスクロールに復号を許可」が補います。",
+    "1": "この選択肢単独では受信側の復号は許可できますが、SNS がキーを使えずキューに届かないままで、「自社管理キーで SNS に許可」が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "SNS の配信を可能に",
+     "受信側の復号",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X033": {
+  "d": 2,
+  "t": "高可用性とフォールトトレランス",
+  "c": "Direct Connect の最大の回復性：2 ロケーション × 別デバイスの 2 本",
+  "q": "ある企業は、本社のデータセンターと AWS の間を、同じ AWS Direct Connect ロケーションで別々の AWS 側デバイスに終端する 10 Gbps の専用接続 2 本で結び、ピーク時は約 9 Gbps の通信を基幹システムのデータ同期に使っています。先月、このロケーションの建物で電源設備の障害が起き、2 本の接続が同時に切れて同期が数時間止まりました。経営層は、1 つのロケーション全体を失った状態で、さらに残るロケーションの AWS 側デバイス 1 台が計画メンテナンスで停止しても、10 Gbps の帯域を保つことを求めています。また、コンプライアンス上の理由から、この通信はインターネットを経由させることができません。これらの要件を満たすネットワークの構成を選択してください。",
+  "o": [
+   "別の Direct Connect ロケーションに、それぞれ別の AWS 側デバイスに終端する 10 Gbps の専用接続を 2 本追加して、2 つのロケーションに 2 本ずつの構成にし、BGP で両方の経路を広告します。",
+   "別の Direct Connect ロケーションに 10 Gbps の専用接続を 1 本追加して、既存の 2 本と合わせて 2 つのロケーションに分散した 3 本の構成にし、BGP で両方の経路を広告します。",
+   "別の Direct Connect ロケーションに 10 Gbps の専用接続を 2 本追加して 1 つの LAG に束ね、2 つのロケーションに 2 本ずつの構成にし、BGP で両方の経路を広告します。",
+   "既存の 2 本はそのまま残し、AWS Transit Gateway に Site-to-Site VPN の接続を複数作成して ECMP で束ね、10 Gbps 相当のバックアップ経路として BGP で広告します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Direct Connect の回復性は、接続を終端するロケーションと AWS 側デバイスをどう分けるかで決まります。2 つのロケーションに、それぞれ別のデバイスに終端する接続を 2 本ずつ置く最大の回復性の構成なら、1 つのロケーションを失い、残るロケーションのデバイス 1 台が止まっても 10 Gbps の接続が 1 本残ります。別のロケーションに 2 本を追加しても LAG に束ねると、LAG の接続はすべて同じデバイスに終端するため、そのデバイスのメンテナンスで 2 本とも止まります。1 本だけの追加ではロケーションの障害とメンテナンスが重なると接続が残らず、VPN はインターネットを経由するため条件に反します。",
+  "why": {
+   "1": {
+    "why": "ロケーションを失った後は 1 本だけになり、そのデバイスのメンテナンスで接続が残りません。",
+    "mark": [
+     "10 Gbps の専用接続を 1 本追加して"
+    ]
+   },
+   "2": {
+    "why": "LAG の接続は同じ AWS 側デバイスに終端するため、デバイスのメンテナンスで 2 本とも止まります。",
+    "mark": [
+     "1 つの LAG に束ね"
+    ]
+   },
+   "3": {
+    "why": "Site-to-Site VPN はインターネットを経由するため、コンプライアンスの条件に反します。",
+    "mark": [
+     "Site-to-Site VPN の接続を複数作成して ECMP で束ね"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/directconnect/latest/UserGuide/resiliency_toolkit.html",
+   "https://docs.aws.amazon.com/directconnect/latest/UserGuide/lags.html"
+  ],
+  "x": {
+   "axis": "ロケーション障害とデバイス停止が重なったとき接続が残るか",
+   "reqs": [
+    "ロケーション障害",
+    "デバイス停止も重なる",
+    "インターネット不可"
+   ],
+   "choices": [
+    {
+     "label": "2 ロケーションに別デバイス 2 本ずつ",
+     "cells": [
+      "2 本残る",
+      "1 本残る",
+      "専用接続のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "on",
+       "svc": "onprem",
+       "label": "本社データセンター"
+      },
+      {
+       "id": "a1",
+       "svc": "dx",
+       "label": "拠点 A 接続 1"
+      },
+      {
+       "id": "a2",
+       "svc": "dx",
+       "label": "拠点 A 接続 2"
+      },
+      {
+       "id": "b1",
+       "svc": "dx",
+       "label": "拠点 B 接続 1"
+      },
+      {
+       "id": "b2",
+       "svc": "dx",
+       "label": "拠点 B 接続 2"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "基幹システムの VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "on",
+       "to": "a1",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "a2",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "b1",
+       "label": "メンテナンス",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "b2",
+       "label": "10 Gbps",
+       "style": "solid"
+      },
+      {
+       "from": "b2",
+       "to": "vpc",
+       "label": "BGP",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "b2",
+       "tone": "ok",
+       "text": "別デバイスの 1 本が残る"
+      }
+     ],
+     "cross": [
+      "a1",
+      "a2",
+      "b1"
+     ]
+    },
+    {
+     "label": "別ロケーションに 1 本追加",
+     "cells": [
+      "1 本残る",
+      "0 本",
+      "専用接続のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "on",
+       "svc": "onprem",
+       "label": "本社データセンター"
+      },
+      {
+       "id": "a1",
+       "svc": "dx",
+       "label": "拠点 A 接続 1"
+      },
+      {
+       "id": "a2",
+       "svc": "dx",
+       "label": "拠点 A 接続 2"
+      },
+      {
+       "id": "b1",
+       "svc": "dx",
+       "label": "拠点 B 接続 1"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "基幹システムの VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "on",
+       "to": "a1",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "a2",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "b1",
+       "label": "メンテナンス",
+       "style": "dashed"
+      },
+      {
+       "from": "b1",
+       "to": "vpc",
+       "label": "BGP",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "b1",
+       "tone": "ng",
+       "text": "重なると接続が残らない"
+      }
+     ],
+     "cross": [
+      "a1",
+      "a2",
+      "b1"
+     ]
+    },
+    {
+     "label": "追加の 2 本を LAG に束ねる",
+     "cells": [
+      "2 本残る",
+      "0 本",
+      "専用接続のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "on",
+       "svc": "onprem",
+       "label": "本社データセンター"
+      },
+      {
+       "id": "a1",
+       "svc": "dx",
+       "label": "拠点 A 接続 1"
+      },
+      {
+       "id": "a2",
+       "svc": "dx",
+       "label": "拠点 A 接続 2"
+      },
+      {
+       "id": "b1",
+       "svc": "dx",
+       "label": "拠点 B の LAG"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "基幹システムの VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "on",
+       "to": "a1",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "a2",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "b1",
+       "label": "2 本とも停止",
+       "style": "dashed"
+      },
+      {
+       "from": "b1",
+       "to": "vpc",
+       "label": "BGP",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "b1",
+       "tone": "ng",
+       "text": "LAG は同じデバイスに終端"
+      }
+     ],
+     "cross": [
+      "a1",
+      "a2",
+      "b1"
+     ]
+    },
+    {
+     "label": "VPN を ECMP で束ねる",
+     "cells": [
+      "VPN で継続",
+      "VPN で継続",
+      "インターネット経由"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "on",
+       "svc": "onprem",
+       "label": "本社データセンター"
+      },
+      {
+       "id": "a1",
+       "svc": "dx",
+       "label": "拠点 A 接続 1"
+      },
+      {
+       "id": "a2",
+       "svc": "dx",
+       "label": "拠点 A 接続 2"
+      },
+      {
+       "id": "b1",
+       "svc": "vpn",
+       "label": "VPN 接続"
+      },
+      {
+       "id": "net",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "基幹システムの VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "on",
+       "to": "a1",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "a2",
+       "label": "障害",
+       "style": "dashed"
+      },
+      {
+       "from": "on",
+       "to": "net",
+       "label": "ECMP",
+       "style": "solid"
+      },
+      {
+       "from": "net",
+       "to": "b1",
+       "label": "トンネル",
+       "style": "solid"
+      },
+      {
+       "from": "b1",
+       "to": "tgw",
+       "label": "BGP",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpc",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "net",
+       "tone": "ng",
+       "text": "インターネットを経由する"
+      }
+     ],
+     "cross": [
+      "a1",
+      "a2"
+     ]
+    }
+   ],
+   "review": [
+    "LAG の接続はどの AWS 側デバイスに終端するか？",
+    "ロケーションの障害とデバイスの停止が重なっても接続を残すには、何本をどう配置するか？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "別のロケーションに専用接続を 1 本だけ追加し、2 つのロケーションに合計 3 本を分散する構成です。",
+     "2 つのロケーションに接続を分ける構成は、ロケーション単位の障害だけに備えればよい場合に使います。",
+     "既存のロケーションを失うと残りは 1 本になり、そのデバイスが計画メンテナンスで止まると接続がなくなるため、2 つの障害が重なっても 10 Gbps を保つ条件を満たせません。",
+     "正解は別のロケーションにも別デバイスの接続を 2 本置き、ロケーションを失ってデバイスが 1 台止まっても 1 本が残ります。"
+    ],
+    "2": [
+     "別のロケーションに専用接続を 2 本追加し、それを 1 つの LAG に束ねて 2 つのロケーションに 2 本ずつ置く構成です。",
+     "LAG は、同じロケーションの複数の接続を 1 つの論理的な接続として扱い、帯域を増やしたい場合に使います。",
+     "LAG の接続はすべて同じ AWS 側デバイスに終端するため、そのデバイスの計画メンテナンスで 2 本とも止まり、ロケーションの障害と重なると接続が残りません。",
+     "正解は追加の 2 本を別々のデバイスに終端させるので、デバイスが 1 台止まってももう 1 本で 10 Gbps を保てます。"
+    ],
+    "3": [
+     "既存の 2 本の専用接続に加えて、Transit Gateway で複数の Site-to-Site VPN を ECMP で束ねたバックアップ経路を用意する構成です。",
+     "VPN のバックアップ経路は、インターネットを経由してもよく、専用接続を増やす費用をかけずに冗長化したい場合に使います。",
+     "Site-to-Site VPN はインターネットを経由して通信するため、この通信をインターネットに出さないというコンプライアンスの条件に反します。",
+     "正解は別のロケーションに専用接続を増やすので、障害時も専用線だけで通信を続けられます。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-X034": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "S3 イベント通知の重複エラー：EventBridge のルールで送信先ごとに絞り込む",
+  "q": "ある企業は、画像と動画の投稿サービスで、Amazon S3 バケットの uploads/ プレフィックスに作成されたオブジェクトを S3 のイベント通知で AWS Lambda 関数に送り、サムネイルを生成しています。新たに、uploads/video/ に作成されたオブジェクトを Amazon SQS キュー経由で動画の変換処理に送り、uploads/ のすべての作成イベントで AWS Step Functions の Standard ワークフローを開始して著作権の審査を行うことになりました。ところが、uploads/video/ に同じイベントタイプの通知を追加しようとすると、設定が重複しているというエラーで保存できません。既存の Lambda 関数のコードは変更せず、今後も送信先ごとにフィルター条件を独立して追加・変更できるようにする必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "バケットで Amazon EventBridge への通知の送信を有効にし、オブジェクトキーのプレフィックスで絞り込むルールを送信先ごとに作成して、Lambda 関数、SQS キュー、Step Functions をそれぞれのターゲットにします。",
+   "uploads/ の通知の送信先を Amazon SNS トピックに変更し、Lambda 関数、SQS キュー、Step Functions のステートマシンをサブスクリプションにして、サブスクリプションフィルターポリシーで絞り込みます。",
+   "uploads/video/ の通知には .mp4 のサフィックスを指定し、uploads/ の通知とはプレフィックスとサフィックスの組み合わせを変えて、同じイベントタイプの通知を送信先ごとに追加します。",
+   "既存の通知は uploads/ の Lambda 関数のままにし、関数の中でオブジェクトキーを判定して、SQS キューへのメッセージの送信と Step Functions の実行の開始を行う処理を追加します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "S3 のイベント通知では、同じイベントタイプでプレフィックスやサフィックスが重なる設定を複数登録できず、uploads/ と uploads/video/ は重複とみなされます。バケットで EventBridge への送信を有効にするとイベントが EventBridge に届き、ルールごとにオブジェクトキーのプレフィックスで絞り込んで、Lambda、SQS、Step Functions を直接ターゲットにできます。ルールは送信先ごとに独立して追加・変更でき、既存の関数のコードも変えずに済みます。SNS でのファンアウトは、Step Functions をサブスクリプションのプロトコルとして指定できないため、審査のワークフローを直接開始できません。",
+  "why": {
+   "1": {
+    "why": "SNS のサブスクリプションには Step Functions を指定できず、ワークフローを直接開始できません。",
+    "mark": [
+     "Step Functions のステートマシンをサブスクリプションにして"
+    ]
+   },
+   "2": {
+    "why": "uploads/ の通知は uploads/video/ の .mp4 も含むため、組み合わせを変えても重複とみなされます。",
+    "mark": [
+     ".mp4 のサフィックスを指定し"
+    ]
+   },
+   "3": {
+    "why": "既存の Lambda 関数のコードを変更することになり、送信先ごとに独立して管理できません。",
+    "mark": [
+     "関数の中でオブジェクトキーを判定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventBridge.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html"
+  ],
+  "x": {
+   "axis": "重なるプレフィックスの送信先を、コードを変えずに独立して増やせるか",
+   "reqs": [
+    "重複エラーの回避",
+    "審査の開始",
+    "関数のコードは不変"
+   ],
+   "choices": [
+    {
+     "label": "EventBridge のルールで分ける",
+     "cells": [
+      "ルールで分ける",
+      "直接ターゲット",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "b",
+       "svc": "s3",
+       "label": "投稿バケット"
+      },
+      {
+       "id": "hub",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "審査ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "hub",
+       "label": "全イベント",
+       "style": "solid"
+      },
+      {
+       "from": "hub",
+       "to": "fn",
+       "label": "uploads/",
+       "style": "solid"
+      },
+      {
+       "from": "hub",
+       "to": "q",
+       "label": "video/",
+       "style": "solid"
+      },
+      {
+       "from": "hub",
+       "to": "sf",
+       "label": "uploads/",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hub",
+       "tone": "ok",
+       "text": "送信先ごとにルールを追加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SNS でファンアウト",
+     "cells": [
+      "1 つの通知",
+      "指定できない",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "b",
+       "svc": "s3",
+       "label": "投稿バケット"
+      },
+      {
+       "id": "hub",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "審査ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "hub",
+       "label": "uploads/",
+       "style": "solid"
+      },
+      {
+       "from": "hub",
+       "to": "fn",
+       "label": "購読",
+       "style": "solid"
+      },
+      {
+       "from": "hub",
+       "to": "q",
+       "label": "フィルター",
+       "style": "solid"
+      },
+      {
+       "from": "hub",
+       "to": "sf",
+       "label": "購読できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sf",
+       "tone": "ng",
+       "text": "SNS の購読先にできない"
+      }
+     ],
+     "cross": [
+      "sf"
+     ]
+    },
+    {
+     "label": "サフィックスで分ける",
+     "cells": [
+      "重複のまま",
+      "通知で開始",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "b",
+       "svc": "s3",
+       "label": "投稿バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "審査ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "fn",
+       "label": "uploads/",
+       "style": "solid"
+      },
+      {
+       "from": "b",
+       "to": "q",
+       "label": ".mp4",
+       "style": "dashed"
+      },
+      {
+       "from": "b",
+       "to": "sf",
+       "label": "uploads/",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "uploads/ と重なり保存不可"
+      }
+     ],
+     "cross": [
+      "q"
+     ]
+    },
+    {
+     "label": "関数から転送する",
+     "cells": [
+      "通知は 1 つ",
+      "関数から開始",
+      "コードを変更"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "b",
+       "svc": "s3",
+       "label": "投稿バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "サムネイル関数"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "変換キュー"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "審査ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "b",
+       "to": "fn",
+       "label": "uploads/",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "q",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sf",
+       "label": "実行開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数のコード変更と結合"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 のイベント通知で、同じイベントタイプのプレフィックスが重なるとどうなるか？",
+    "SNS のサブスクリプションに指定できない送信先は何か？"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "uploads/ の通知を SNS トピックに送り、Lambda 関数、SQS キュー、Step Functions をサブスクリプションにしてフィルターポリシーで振り分ける構成です。",
+     "SNS へのファンアウトは、1 つのイベントを Lambda や SQS など SNS が対応する複数の送信先に届けたい場合に使います。",
+     "SNS のサブスクリプションのプロトコルに Step Functions は含まれないため、作成イベントで審査のワークフローを直接開始するという要件を満たせません。",
+     "正解は EventBridge のルールで Step Functions を直接ターゲットにでき、送信先ごとにルールを独立して管理できます。"
+    ],
+    "2": [
+     "uploads/video/ の通知にサフィックスを付け、uploads/ の通知とフィルター条件の組み合わせを変えて、同じイベントタイプの通知を複数登録しようとする構成です。",
+     "プレフィックスやサフィックスで分けた通知は、対象のオブジェクトが互いに重ならない場合に、送信先を分けるために使います。",
+     "uploads/ の通知は uploads/video/ の .mp4 のオブジェクトも対象に含むため重複とみなされ、通知の設定を保存できません。",
+     "正解は S3 の通知の重複の制限を受けない EventBridge で、送信先ごとのルールで同じオブジェクトを複数の送信先に届けます。"
+    ],
+    "3": [
+     "通知は既存の Lambda 関数だけに送り、関数の中でオブジェクトキーを判定して SQS と Step Functions に転送する構成です。",
+     "関数から後続の処理を呼び出す構成は、送信先が少なく固定で、振り分けの処理をアプリケーションで持ってよい場合に使います。",
+     "既存の Lambda 関数のコードを変更する必要があり、送信先の追加や条件の変更のたびに関数を改修するため、送信先ごとに独立して管理するという条件を満たせません。",
+     "正解はコードを変えずに EventBridge のルールを追加するだけで、送信先ごとに条件を独立して変更できます。"
+    ]
+   }
+  },
+  "tier": "expert",
+  "lv": 4,
+  "date": "2026-12-11"
  }
 }

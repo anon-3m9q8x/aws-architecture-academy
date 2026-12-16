@@ -1,0 +1,6260 @@
+{
+ "SAA-C03-A130": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "WAF の ATP マネージドルール：流出した認証情報の使用を遮断",
+  "q": "ある企業は、Application Load Balancer(ALB)の背後の Amazon EC2 で会員制の通販サイトを運用しており、ALB には AWS WAF のウェブ ACL を関連付けています。最近、ログインの API に対して、他社のサービスから流出したとみられる ID とパスワードの組を使ったログインの試行が急増しています。試行は数千の IP アドレスに分散しており、1 つの IP アドレスからの要求数は通常の利用者と変わりません。アプリケーションのコードは変更せずに、流出した認証情報を使ったログインの試行を検出して遮断する必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL に AWS WAF Fraud Control のアカウント乗っ取り防止(ATP)のマネージドルールグループを追加し、ログインのパスと項目名を設定して、流出した認証情報の使用を遮断します。",
+   "ウェブ ACL にレートベースルールを追加し、ログインのパスへの要求を送信元 IP アドレスごとに集計して、5 分間の要求数がしきい値を超えた IP アドレスからの要求を遮断します。",
+   "ウェブ ACL に AWS WAF Bot Control のマネージドルールグループを共通の保護レベルで追加し、ログインのパスに届く自己申告するボットとスクレイパーの要求を遮断します。",
+   "ALB を AWS Shield Advanced の保護対象に追加し、アプリケーション層の DDoS 攻撃の自動緩和を有効にして、ログインのパスへの要求の急増を検出して遮断します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS WAF Fraud Control のアカウント乗っ取り防止(ATP)のマネージドルールグループは、ログインの要求に含まれる認証情報を流出した認証情報のデータベースと照合し、ログインの試行の傾向も監視します。ルールグループにログインのパスとユーザー名・パスワードの項目名を設定するだけで使え、アプリケーションのコードは変更しません。本問の試行は数千の IP アドレスに分散し、1 つの IP あたりの要求数は通常と同じなので、送信元 IP ごとの集計では検出できません。レートベースルールは IP ごとのしきい値を超えた要求しか止められないため、この攻撃をすり抜けます。",
+  "why": {
+   "1": {
+    "why": "攻撃は数千の IP アドレスに分散し、1 つの IP あたりの要求数は通常と変わらないため、IP ごとのしきい値では検出できません。",
+    "mark": [
+     "送信元 IP アドレスごとに集計して"
+    ]
+   },
+   "2": {
+    "why": "Bot Control の共通の保護レベルはボットかどうかを識別するもので、使われた認証情報が流出したものかは照合しません。",
+    "mark": [
+     "自己申告するボットとスクレイパーの要求を遮断します"
+    ]
+   },
+   "3": {
+    "why": "Shield Advanced の自動緩和は DDoS のような異常な量の要求が対象で、通常と同じ頻度の試行に使われた認証情報は判定しません。",
+    "mark": [
+     "アプリケーション層の DDoS 攻撃の自動緩和"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-atp.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html"
+  ],
+  "x": {
+   "axis": "分散した通常頻度の試行で流出した認証情報を見抜けるのはどれか",
+   "reqs": [
+    "流出情報の検出",
+    "IP 分散に対応",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "ATP マネージドルール",
+     "cells": [
+      "流出情報と照合",
+      "IP に依存しない",
+      "WAF の設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "rule",
+       "svc": "waf",
+       "label": "ATP ルール"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "会員サイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "waf",
+       "label": "ログイン試行",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "rule",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "alb",
+       "label": "正常のみ",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ok",
+       "text": "流出した認証情報を遮断"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IP 単位のレートベース",
+     "cells": [
+      "照合しない",
+      "しきい値未満",
+      "WAF の設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "rule",
+       "svc": "waf",
+       "label": "レートルール"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "会員サイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "waf",
+       "label": "ログイン試行",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "rule",
+       "label": "IP ごと集計",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "alb",
+       "label": "しきい値未満",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ng",
+       "text": "IP 分散でしきい値未満"
+      }
+     ],
+     "cross": [
+      "rule"
+     ]
+    },
+    {
+     "label": "Bot Control 共通",
+     "cells": [
+      "照合しない",
+      "ボット判定のみ",
+      "WAF の設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "rule",
+       "svc": "waf",
+       "label": "Bot Control"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "会員サイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "waf",
+       "label": "ログイン試行",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "rule",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "alb",
+       "label": "素通り",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ng",
+       "text": "認証情報は照合しない"
+      }
+     ],
+     "cross": [
+      "rule"
+     ]
+    },
+    {
+     "label": "Shield Advanced",
+     "cells": [
+      "照合しない",
+      "量の急増が対象",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃者"
+      },
+      {
+       "id": "shield",
+       "svc": "shield",
+       "label": "Shield Adv"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "会員サイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "shield",
+       "label": "ログイン試行",
+       "style": "solid"
+      },
+      {
+       "from": "shield",
+       "to": "alb",
+       "label": "素通り",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "shield",
+       "tone": "ng",
+       "text": "DDoS の量が対象"
+      }
+     ],
+     "cross": [
+      "shield"
+     ]
+    }
+   ],
+   "review": [
+    "1 つの IP あたりの要求数が通常と同じとき、IP 単位の集計では何を見落とすか?",
+    "流出した認証情報かどうかを判定するには、要求のどの部分を調べる必要があるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ログインのパスへの要求を送信元 IP アドレスごとに数え、一定時間内の要求数がしきい値を超えた IP アドレスを遮断する構成です。",
+     "少数の IP アドレスから大量の要求を送るブルートフォース攻撃や、特定のパスへの過剰なアクセスを抑えたいときに使います。",
+     "本問の試行は数千の IP アドレスに分散し、1 つの IP あたりの要求数は通常の利用者と変わりません。しきい値を超える IP アドレスが現れないため、流出した認証情報を使った試行を検出して遮断するという要件を満たせません。",
+     "ATP マネージドルールは要求に含まれる認証情報そのものを流出した認証情報のデータベースと照合するため、送信元 IP アドレスがいくつに分散していても遮断できます。"
+    ],
+    "2": [
+     "Bot Control のマネージドルールグループを共通の保護レベルで追加し、自己申告するボットやスクレイパーの要求を識別して遮断する構成です。",
+     "検索エンジンのクローラーや既知のスクレイピングツールなど、ボットの種類ごとに要求を許可・遮断したいときに使います。",
+     "共通の保護レベルは要求の特徴からボットかどうかを判定するもので、ログインに使われた ID とパスワードが流出したものかは照合しません。流出した認証情報の使用を検出するという要件に対応できません。",
+     "ATP マネージドルールはログインのパスと項目名を指定して認証情報を照合するため、ボットの判定とは別に、流出した認証情報の使用そのものを遮断できます。"
+    ],
+    "3": [
+     "ALB を Shield Advanced で保護し、アプリケーション層の DDoS 攻撃を検出したときに AWS WAF のルールを自動で作って緩和する構成です。",
+     "大量の要求でサービスを止める HTTP フラッドなど、アプリケーション層の DDoS 攻撃への備えを手厚くしたいときに使います。",
+     "本問の試行は 1 つの IP あたり通常と同じ頻度で、サービスを止めるほどの量ではありません。自動緩和はトラフィックの異常な増加を対象にするため、流出した認証情報が使われているかを判定する要件を満たせません。",
+     "ATP マネージドルールは要求の量ではなく、送られた認証情報を流出した認証情報のデータベースと照合するため、通常と同じ頻度の試行でも遮断できます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A131": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "CloudFront の OAC と Lambda 関数 URL：直接の呼び出しを拒否",
+  "q": "ある企業は、AWS Lambda の関数 URL を Amazon CloudFront ディストリビューションのオリジンにして、保険料の見積もりを計算する API を公開しています。関数 URL の認証タイプは NONE で、CloudFront には AWS WAF のウェブ ACL を関連付けています。最近、関数 URL を直接呼び出す要求が見つかり、ウェブ ACL のルールを経由しない呼び出しが発生していました。関数のコードは変更せずに、CloudFront を経由した要求だけを関数 URL が受け付けるようにする必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "関数 URL の認証タイプを AWS_IAM に変更し、CloudFront にオリジンアクセスコントロール(OAC)を作成してオリジンに設定して、CloudFront だけに呼び出しを許可するポリシーを関数に追加します。",
+   "関数 URL の認証タイプを AWS_IAM に変更し、CloudFront にオリジンアクセスアイデンティティ(OAI)を作成してオリジンに設定して、OAI だけに呼び出しを許可するポリシーを関数に追加します。",
+   "関数 URL の認証タイプは NONE のままにし、CloudFront のオリジンのカスタムヘッダーに秘密の値を設定して、関数の中でヘッダーの値を確認して一致しない要求を拒否します。",
+   "関数 URL の認証タイプは NONE のままにし、CloudFront に関連付けたウェブ ACL を関数 URL にも関連付けて、関数 URL への直接の要求も同じルールで検査して遮断します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "CloudFront のオリジンアクセスコントロール(OAC)は、Lambda の関数 URL のオリジンへの要求に SigV4 で署名できます。関数 URL の認証タイプを AWS_IAM にし、ディストリビューションの ARN を条件に CloudFront のサービスプリンシパルへ呼び出しを許可すれば、署名のない直接の要求は関数 URL が拒否します。署名の確認は関数 URL の認証が行うため、関数のコードは変更しません。OAI は S3 のオリジン専用で関数 URL には使えず、カスタムヘッダーの確認は関数の改修が必要です。",
+  "why": {
+   "1": {
+    "why": "OAI は S3 のオリジン専用の仕組みで、Lambda の関数 URL のオリジンへの要求には署名できません。",
+    "mark": [
+     "オリジンアクセスアイデンティティ(OAI)を作成して"
+    ]
+   },
+   "2": {
+    "why": "ヘッダーの値を関数の中で確認するにはコードの変更が必要で、関数のコードを変更しないという条件に反します。",
+    "mark": [
+     "関数の中でヘッダーの値を確認して"
+    ]
+   },
+   "3": {
+    "why": "AWS WAF のウェブ ACL は Lambda の関数 URL に直接関連付けられないため、直接の要求は検査されません。",
+    "mark": [
+     "ウェブ ACL を関数 URL にも関連付けて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/urls-auth.html"
+  ],
+  "x": {
+   "axis": "関数 URL を CloudFront 経由の要求だけに限定できるのはどれか",
+   "reqs": [
+    "直接呼び出し拒否",
+    "コード変更なし",
+    "WAF を経由"
+   ],
+   "choices": [
+    {
+     "label": "AWS_IAM と OAC",
+     "cells": [
+      "署名なしを拒否",
+      "設定のみ",
+      "全要求が経由"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "cf",
+       "label": "API 要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "url",
+       "label": "SigV4 署名",
+       "style": "solid"
+      },
+      {
+       "from": "url",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "url",
+       "label": "直接呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "url",
+       "tone": "ok",
+       "text": "署名のない要求を拒否"
+      }
+     ],
+     "cross": [
+      "cli>url"
+     ]
+    },
+    {
+     "label": "AWS_IAM と OAI",
+     "cells": [
+      "署名できない",
+      "設定のみ",
+      "経由しても拒否"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "cf",
+       "label": "API 要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "url",
+       "label": "署名なし",
+       "style": "dashed"
+      },
+      {
+       "from": "url",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "OAI は S3 専用"
+      }
+     ],
+     "cross": [
+      "cf>url"
+     ]
+    },
+    {
+     "label": "秘密のヘッダー",
+     "cells": [
+      "関数で拒否",
+      "改修が必要",
+      "全要求が経由"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "cf",
+       "label": "API 要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "url",
+       "label": "ヘッダー付与",
+       "style": "solid"
+      },
+      {
+       "from": "url",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数のコード改修が必要"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "WAF を関数 URL に",
+     "cells": [
+      "関連付け不可",
+      "設定のみ",
+      "直接は未検査"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "見積もり関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "cf",
+       "label": "API 要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "url",
+       "label": "関連付け",
+       "style": "dashed"
+      },
+      {
+       "from": "url",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "url",
+       "label": "直接呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "url",
+       "tone": "ng",
+       "text": "WAF を関連付けできない"
+      }
+     ],
+     "cross": [
+      "waf>url"
+     ]
+    }
+   ],
+   "review": [
+    "CloudFront がオリジンへの要求に署名する仕組みは、どの種類のオリジンに対応しているか?",
+    "関数 URL の認証タイプが NONE のとき、URL を知っていれば誰が呼び出せるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "関数 URL を AWS_IAM にしたうえで、CloudFront のオリジンアクセスアイデンティティ(OAI)を使ってオリジンへの要求を許可しようとする構成です。",
+     "OAI は S3 のバケットをオリジンにするときに、バケットへの直接のアクセスを防ぐための従来の仕組みです。",
+     "OAI は S3 のオリジン専用で、Lambda の関数 URL への要求には署名できません。関数 URL を AWS_IAM にすると CloudFront からの要求も拒否され、CloudFront を経由した要求だけを受け付けるという要件を満たせません。",
+     "OAC は Lambda の関数 URL のオリジンにも対応して要求に SigV4 で署名するため、CloudFront からの要求だけが関数 URL の認証を通ります。"
+    ],
+    "2": [
+     "関数 URL を誰でも呼び出せる状態のまま、CloudFront が付けた秘密のヘッダーの値を関数の中で確かめて、直接の要求を拒否する構成です。",
+     "署名の仕組みを使えないオリジンで、CloudFront を経由した要求かどうかをアプリケーションで見分けたいときに使われます。",
+     "ヘッダーの確認は関数の中で行うため、関数のコードを変更する必要があります。関数のコードは変更しないという条件に反し、秘密の値を管理して入れ替える手間も残ります。",
+     "OAC と AWS_IAM の組み合わせでは署名の確認を関数 URL の認証が行うため、関数のコードを変更せずに直接の要求を拒否できます。"
+    ],
+    "3": [
+     "CloudFront に関連付けたウェブ ACL を関数 URL にも関連付けて、直接の要求も同じルールで検査しようとする構成です。",
+     "AWS WAF は CloudFront、ALB、API Gateway の REST API などに関連付けて、HTTP の要求を検査するときに使います。",
+     "AWS WAF のウェブ ACL は Lambda の関数 URL に直接関連付けられません。認証タイプも NONE のままなので、URL を知っていれば誰でもウェブ ACL を経由せずに呼び出せる状態が続きます。",
+     "OAC と AWS_IAM の組み合わせでは、署名のない直接の要求を関数 URL が拒否するため、すべての要求が CloudFront とウェブ ACL を経由します。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A132": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "EC2 Instance Connect エンドポイント：エージェントなしの SSH",
+  "q": "ある企業は、プライベートサブネットだけで構成した VPC で、ベンダーが提供する AMI から起動した Amazon EC2 の Linux インスタンスを運用しています。VPC にはインターネットゲートウェイも NAT ゲートウェイもなく、ベンダーのサポート条件により、インスタンスに追加のエージェントは導入できません。運用担当者は、社内の端末から SSH でインスタンスに接続して設定を確認する必要があります。パブリック IP アドレスを持つ踏み台サーバーは置かず、接続の許可は IAM ポリシーで管理したいと考えています。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "プライベートサブネットに EC2 Instance Connect エンドポイントを作成し、運用担当者の IAM ポリシーで ec2-instance-connect:OpenTunnel を許可して、エンドポイント経由で SSH 接続します。",
+   "インスタンスのセキュリティグループに、EC2 Instance Connect エンドポイントのセキュリティグループからの TCP 22 番ポートの受信を許可するルールを追加して、接続を受け付けます。",
+   "Systems Manager のインターフェイス VPC エンドポイントを作成し、インスタンスに SSM Agent とインスタンスプロファイルを設定して、Session Manager 経由で SSH 接続します。",
+   "パブリックサブネットとインターネットゲートウェイを追加し、Elastic IP アドレスを付けた踏み台サーバーを起動して、踏み台サーバーを経由してインスタンスに SSH 接続します。",
+   "インスタンスのセキュリティグループに、運用担当者の社内のグローバル IP アドレスからの TCP 22 番ポートの受信を許可するルールを追加して、接続を受け付けます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "EC2 Instance Connect エンドポイントは、インターネットゲートウェイやパブリック IP アドレスがなくても、プライベートサブネットのインスタンスに SSH で接続するための入口を VPC 内に作ります。接続の可否は IAM ポリシーの ec2-instance-connect:OpenTunnel で制御でき、インスタンスに追加のエージェントは要りません。インスタンス側では、セキュリティグループでエンドポイントのセキュリティグループからの 22 番ポートを許可します。既定ではクライアントの IP アドレスは保持されず送信元がエンドポイントになるため、社内のグローバル IP アドレスを許可しても通信は届きません。",
+  "why": {
+   "2": {
+    "why": "Session Manager はインスタンスに SSM Agent が必要で、追加のエージェントを導入できないという条件に反します。",
+    "mark": [
+     "インスタンスに SSM Agent とインスタンスプロファイルを設定して"
+    ]
+   },
+   "3": {
+    "why": "パブリック IP アドレスを持つ踏み台サーバーを置かないという要件に反し、接続の許可も IAM ではなく SSH の鍵で管理することになります。",
+    "mark": [
+     "Elastic IP アドレスを付けた踏み台サーバーを起動して"
+    ]
+   },
+   "4": {
+    "why": "エンドポイント経由の接続の送信元は既定でエンドポイントのプライベート IP アドレスになるため、社内のグローバル IP アドレスを許可しても届きません。",
+    "mark": [
+     "運用担当者の社内のグローバル IP アドレスからの"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-ec2-instance-connect-endpoint.html"
+  ],
+  "x": {
+   "axis": "エージェントなしで閉じた VPC に SSH する経路はどれか",
+   "reqs": [
+    "エージェント不要",
+    "踏み台なし",
+    "IAM で許可"
+   ],
+   "choices": [
+    {
+     "label": "EIC エンドポイント作成",
+     "cells": [
+      "エージェント不要",
+      "VPC 内の入口",
+      "OpenTunnel"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "eice",
+       "svc": "vpce",
+       "label": "EIC エンドポイント"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "インスタンス SG"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ベンダー AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "op",
+       "label": "OpenTunnel",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "eice",
+       "label": "トンネル",
+       "style": "solid"
+      },
+      {
+       "from": "eice",
+       "to": "sg",
+       "label": "SSH 22",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "ec2",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eice",
+       "tone": "ok",
+       "text": "踏み台なしの入口"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG でエンドポイントを許可",
+     "cells": [
+      "エージェント不要",
+      "VPC 内の入口",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "eice",
+       "svc": "vpce",
+       "label": "EIC エンドポイント"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "インスタンス SG"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ベンダー AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "op",
+       "label": "OpenTunnel",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "eice",
+       "label": "トンネル",
+       "style": "solid"
+      },
+      {
+       "from": "eice",
+       "to": "sg",
+       "label": "SSH 22",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "ec2",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ok",
+       "text": "エンドポイントの SG を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Session Manager",
+     "cells": [
+      "導入が必要",
+      "踏み台なし",
+      "IAM で許可"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "SSM エンドポイント"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Session Mgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ベンダー AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "ssm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ec2",
+       "label": "Agent が必要",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "エージェントを導入できない"
+      }
+     ],
+     "cross": [
+      "vpce>ec2"
+     ]
+    },
+    {
+     "label": "公開の踏み台サーバー",
+     "cells": [
+      "エージェント不要",
+      "踏み台が必要",
+      "鍵で管理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "bas",
+       "svc": "ec2",
+       "label": "踏み台サーバー"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "インスタンス SG"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ベンダー AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "igw",
+       "label": "SSH",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "bas",
+       "label": "公開 IP",
+       "style": "solid"
+      },
+      {
+       "from": "bas",
+       "to": "sg",
+       "label": "SSH 22",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "ec2",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bas",
+       "tone": "ng",
+       "text": "公開の踏み台が必要"
+      }
+     ],
+     "cross": [
+      "bas"
+     ]
+    },
+    {
+     "label": "社内の IP を許可",
+     "cells": [
+      "エージェント不要",
+      "VPC 内の入口",
+      "送信元が不一致"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "eice",
+       "svc": "vpce",
+       "label": "EIC エンドポイント"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "インスタンス SG"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ベンダー AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "op",
+       "label": "OpenTunnel",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "eice",
+       "label": "トンネル",
+       "style": "solid"
+      },
+      {
+       "from": "eice",
+       "to": "sg",
+       "label": "送信元が別",
+       "style": "dashed"
+      },
+      {
+       "from": "sg",
+       "to": "ec2",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "送信元はエンドポイント"
+      }
+     ],
+     "cross": [
+      "eice>sg"
+     ]
+    }
+   ],
+   "review": [
+    "エンドポイント経由の SSH で、インスタンスに届く通信の送信元はどこになるか?",
+    "インスタンスにエージェントを入れられないとき、使える接続の仕組みは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "Systems Manager のインターフェイス VPC エンドポイントを作り、インスタンスの SSM Agent を通じて Session Manager で接続する構成です。",
+     "インターネットに出られない VPC でも、エージェントが入ったインスタンスにポートを開けずに接続し、操作のログを残したいときに使います。",
+     "Session Manager はインスタンスの SSM Agent が接続を仲介するため、エージェントが必要です。ベンダーのサポート条件により追加のエージェントを導入できないという条件を満たせません。",
+     "EC2 Instance Connect エンドポイントは VPC 内の入口からインスタンスの 22 番ポートへ直接つなぐため、インスタンスにエージェントを入れずに SSH 接続できます。"
+    ],
+    "3": [
+     "パブリックサブネットに Elastic IP アドレスを付けた踏み台サーバーを置き、そこを経由してプライベートのインスタンスに SSH 接続する構成です。",
+     "インターネットから到達できる入口を 1 台に絞り、そこから内部のサーバーへ接続する従来の方法です。",
+     "パブリック IP アドレスを持つ踏み台サーバーは置かないという要件に反します。踏み台のパッチ適用や SSH の鍵の管理も必要になり、接続の許可を IAM ポリシーで管理するという要件も満たせません。",
+     "EC2 Instance Connect エンドポイントはインターネットに公開しない VPC 内の入口で、IAM ポリシーの OpenTunnel で接続の許可を管理できます。"
+    ],
+    "4": [
+     "インスタンスのセキュリティグループで、運用担当者の社内のグローバル IP アドレスからの 22 番ポートを許可する構成です。",
+     "インスタンスにインターネットから直接 SSH 接続する場合に、送信元を社内の固定の IP アドレスに絞るときに使います。",
+     "エンドポイント経由の接続では、既定でインスタンスに届く通信の送信元はエンドポイントのプライベート IP アドレスになります。社内のグローバル IP アドレスを許可しても一致せず、SSH 接続は受け付けられません。",
+     "エンドポイントのセキュリティグループからの受信を許可すれば、エンドポイントを経由した通信だけがインスタンスの 22 番ポートに届きます。"
+    ]
+   },
+   "alone": {
+    "0": "エンドポイントと IAM の許可だけでは、インスタンスのセキュリティグループが 22 番ポートを受け付けず、「SG でエンドポイントを許可」が受信を補います。",
+    "1": "セキュリティグループの許可だけでは接続の入口がなく、「EIC エンドポイント作成」が IAM で許可した経路を用意します。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "接続の入口",
+     "受信の許可",
+     "該当なし",
+     "該当なし",
+     "不足"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A133": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "Lambda のコード署名：Enforce で改ざんしたコードを拒否",
+  "q": "ある企業は、AWS CodePipeline でビルドした成果物を Amazon S3 のバケットに置き、そこから AWS Lambda の関数にデプロイしています。セキュリティ監査で、成果物のバケットへの書き込み権限を持つ者が、ビルド後に改ざんしたコードをデプロイできる経路が指摘されました。今後は、承認されたビルドの環境で署名され、署名後に変更されていないコードだけを関数にデプロイできるようにする必要があります。署名の検証は Lambda 側で行い、検証に失敗したデプロイは拒否する必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "AWS Signer で署名プロファイルを作成してビルドの後に成果物へ署名し、その署名プロファイルを許可した Lambda のコード署名設定を、検証ポリシーを Enforce にして関数に関連付けます。",
+   "AWS Signer で署名プロファイルを作成してビルドの後に成果物へ署名し、その署名プロファイルを許可した Lambda のコード署名設定を、検証ポリシーを Warn にして関数に関連付けます。",
+   "成果物のバケットで S3 オブジェクトロックをコンプライアンスモードで有効にし、ビルドで書き込んだ成果物のバージョンを、保持期間の間は上書きも削除もできないようにします。",
+   "Amazon Inspector の Lambda のコードスキャンを有効にし、デプロイされた関数のコードに含まれる脆弱性や認証情報の埋め込みを検出して、検出結果を AWS Security Hub に送ります。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Lambda のコード署名は、AWS Signer の署名プロファイルで署名したコードだけをデプロイできるようにする機能です。コード署名設定に許可する署名プロファイルを指定して関数に関連付けると、Lambda はデプロイのたびに、署名が許可した発行元のものか、署名後にコードが変更されていないかを検証します。検証ポリシーを Enforce にすると、検証に失敗したデプロイは拒否されます。Warn は同じ検証をしても記録するだけでデプロイを許可するため、拒否するという要件を満たしません。",
+  "why": {
+   "1": {
+    "why": "Warn の検証ポリシーは署名の検証に失敗してもデプロイを許可し、ログとメトリクスに記録するだけなので、デプロイを拒否できません。",
+    "mark": [
+     "検証ポリシーを Warn にして"
+    ]
+   },
+   "2": {
+    "why": "オブジェクトロックは保持中のバージョンの上書きや削除を防ぐだけで、改ざんしたコードを新しいバージョンとして置いてデプロイすることは防げません。",
+    "mark": [
+     "上書きも削除もできないようにします"
+    ]
+   },
+   "3": {
+    "why": "Inspector のコードスキャンはデプロイ後のコードの脆弱性を検出するもので、署名後の改ざんの検証やデプロイの拒否はしません。",
+    "mark": [
+     "脆弱性や認証情報の埋め込みを検出して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-codesigning.html",
+   "https://docs.aws.amazon.com/signer/latest/developerguide/Welcome.html"
+  ],
+  "x": {
+   "axis": "改ざんされたコードのデプロイを Lambda 側で拒否できるのはどれか",
+   "reqs": [
+    "改ざんの検出",
+    "デプロイを拒否",
+    "Lambda で検証"
+   ],
+   "choices": [
+    {
+     "label": "コード署名 Enforce",
+     "cells": [
+      "署名で検出",
+      "拒否する",
+      "コード署名設定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "sig",
+       "svc": "signer",
+       "label": "署名プロファイル"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "csc",
+       "svc": "lambda",
+       "label": "コード署名設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "sig",
+       "label": "署名依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sig",
+       "to": "s3",
+       "label": "署名済み",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "csc",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "csc",
+       "to": "fn",
+       "label": "検証済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "csc",
+       "tone": "ok",
+       "text": "検証失敗は拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "コード署名 Warn",
+     "cells": [
+      "署名で検出",
+      "警告のみ",
+      "コード署名設定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "sig",
+       "svc": "signer",
+       "label": "署名プロファイル"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "csc",
+       "svc": "lambda",
+       "label": "コード署名設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "sig",
+       "label": "署名依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sig",
+       "to": "s3",
+       "label": "署名済み",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "csc",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "csc",
+       "to": "fn",
+       "label": "警告して許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "csc",
+       "tone": "ng",
+       "text": "Warn は拒否しない"
+      }
+     ],
+     "cross": [
+      "csc>fn"
+     ]
+    },
+    {
+     "label": "S3 オブジェクトロック",
+     "cells": [
+      "新版は防げない",
+      "拒否しない",
+      "S3 で保護"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "書き込み権限者"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "s3",
+       "label": "成果物",
+       "style": "solid"
+      },
+      {
+       "from": "atk",
+       "to": "s3",
+       "label": "新しい版",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "デプロイ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "新しい版は追加できる"
+      }
+     ],
+     "cross": [
+      "atk>s3"
+     ]
+    },
+    {
+     "label": "Inspector コードスキャン",
+     "cells": [
+      "改ざんは対象外",
+      "拒否しない",
+      "デプロイ後に検査"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "insp",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "sh",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "fn",
+       "label": "スキャン",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "sh",
+       "label": "検出結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insp",
+       "tone": "ng",
+       "text": "脆弱性の検出が目的"
+      }
+     ],
+     "cross": [
+      "insp"
+     ]
+    }
+   ],
+   "review": [
+    "署名の検証に失敗したとき、デプロイを止めるか記録だけにするかはどこで決まるか?",
+    "既存の成果物の上書きを防いでも、新しい成果物の追加は防げるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Signer で署名し、コード署名設定を関数に関連付けたうえで、検証に失敗したときの扱いを Warn にする構成です。",
+     "署名の導入を始めたばかりで、既存のデプロイを止めずに、署名のないコードや改ざんの有無をまず記録して把握したいときに使います。",
+     "Warn は署名の検証に失敗してもデプロイを許可し、CloudWatch のメトリクスやログに記録するだけです。改ざんされたコードがそのまま関数に入るため、検証に失敗したデプロイを拒否するという要件を満たせません。",
+     "Enforce にしたコード署名設定では、署名の検証に失敗したデプロイを Lambda が拒否するため、改ざんしたコードは関数に入りません。"
+    ],
+    "2": [
+     "成果物のバケットでオブジェクトロックをコンプライアンスモードで有効にし、書き込んだバージョンを保持期間中は変更できなくする構成です。",
+     "監査の記録や規制で保管が必要なデータを、保持期間の間は誰も上書き・削除できないようにしたいときに使います。",
+     "オブジェクトロックは既存のバージョンを守るだけで、書き込み権限を持つ者が改ざんしたコードを新しいバージョンとして置くことは防げません。Lambda 側でコードを検証してデプロイを拒否する仕組みもありません。",
+     "コード署名設定では、署名後に変更されたコードや許可していない署名のコードを、Lambda がデプロイの時点で検証して拒否します。"
+    ],
+    "3": [
+     "Inspector の Lambda のコードスキャンで、関数のコードに含まれる脆弱性や埋め込まれた認証情報を検出し、Security Hub に集める構成です。",
+     "関数のコードや依存パッケージの脆弱性を継続的に見つけて、修正の優先順位を付けたいときに使います。",
+     "コードスキャンは脆弱性を見つけるもので、承認されたビルドで署名されたか、署名後に変更されていないかは検証しません。検出もデプロイの後なので、改ざんされたコードのデプロイを拒否する要件を満たせません。",
+     "コード署名設定はデプロイの時点で署名を検証し、Enforce では検証に失敗したコードを関数に入れずに拒否します。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A134": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "WAF の Challenge アクション：操作なしでブラウザー以外を遮断",
+  "q": "ある企業は、Amazon CloudFront と AWS WAF を使って、コンサートのチケットの販売サイトを公開しています。販売の開始直後に、ブラウザーを使わずに HTTP の要求を送るスクリプトが販売ページを大量に取得し、在庫の確認の処理が遅くなっています。スクリプトは多数の IP アドレスから要求を送り、User-Agent ヘッダーもブラウザーの値に偽装しています。購入者にパズルを解かせるなどの操作は求めずに、販売ページへの要求のうちブラウザー以外からのものを遮断する必要があります。これらの要件を最も効率的に満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL に販売ページのパスに一致するルールを追加してアクションを Challenge にし、ブラウザーがサイレントチャレンジを完了して得たトークンを持つ要求だけを通過させます。",
+   "ウェブ ACL に販売ページのパスに一致するルールを追加してアクションを CAPTCHA にし、ブラウザーでパズルを解いて得たトークンを持つ要求だけを通過させます。",
+   "ウェブ ACL に販売ページのパスに一致するルールを追加し、User-Agent ヘッダーに主要なブラウザーの名前を含まない要求を、Block のアクションで遮断します。",
+   "ウェブ ACL にレートベースルールを追加し、販売ページのパスへの要求を送信元 IP アドレスごとに集計して、しきい値を超えた IP アドレスからの要求を遮断します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS WAF の Challenge アクションは、クライアントにサイレントチャレンジを返し、ブラウザーが JavaScript を実行してチャレンジを完了すると有効なトークンを発行します。トークンを持つ要求は通過し、チャレンジを実行できないスクリプトの要求は先に進めません。利用者にパズルを解かせることはないため、購入者に操作を求めないという要件を満たします。CAPTCHA も同じトークンの仕組みですがパズルを解く操作が必要で、User-Agent は偽装でき、レートベースルールは多数の IP アドレスへの分散に弱いため、本問の条件では使えません。",
+  "why": {
+   "1": {
+    "why": "CAPTCHA は購入者にパズルを解かせるため、購入者に操作を求めないという要件に反します。",
+    "mark": [
+     "ブラウザーでパズルを解いて"
+    ]
+   },
+   "2": {
+    "why": "スクリプトは User-Agent ヘッダーをブラウザーの値に偽装しているため、ヘッダーの値では見分けられません。",
+    "mark": [
+     "User-Agent ヘッダーに主要なブラウザーの名前を含まない要求を"
+    ]
+   },
+   "3": {
+    "why": "スクリプトは多数の IP アドレスから要求を送るため、IP ごとの要求数がしきい値を超えにくく、遮断できません。",
+    "mark": [
+     "送信元 IP アドレスごとに集計して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-captcha-and-challenge.html"
+  ],
+  "x": {
+   "axis": "利用者に操作を求めずブラウザー以外を遮断できるのはどれか",
+   "reqs": [
+    "非ブラウザー遮断",
+    "操作を求めない",
+    "偽装に強い"
+   ],
+   "choices": [
+    {
+     "label": "Challenge アクション",
+     "cells": [
+      "トークンで判定",
+      "サイレント",
+      "実行で判定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "buyer",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "bot",
+       "svc": "user",
+       "label": "スクリプト"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "page",
+       "svc": null,
+       "label": "販売ページ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "buyer",
+       "to": "cf",
+       "label": "トークン付き",
+       "style": "solid"
+      },
+      {
+       "from": "bot",
+       "to": "cf",
+       "label": "トークンなし",
+       "style": "dashed"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "Challenge",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "page",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ok",
+       "text": "操作なしで検証"
+      }
+     ],
+     "cross": [
+      "bot>cf"
+     ]
+    },
+    {
+     "label": "CAPTCHA アクション",
+     "cells": [
+      "トークンで判定",
+      "パズルが必要",
+      "実行で判定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "buyer",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "bot",
+       "svc": "user",
+       "label": "スクリプト"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "page",
+       "svc": null,
+       "label": "販売ページ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "buyer",
+       "to": "cf",
+       "label": "パズル後",
+       "style": "solid"
+      },
+      {
+       "from": "bot",
+       "to": "cf",
+       "label": "トークンなし",
+       "style": "dashed"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "CAPTCHA",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "page",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "buyer",
+       "tone": "ng",
+       "text": "購入者がパズルを解く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "User-Agent で Block",
+     "cells": [
+      "偽装で素通り",
+      "操作なし",
+      "偽装に弱い"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "buyer",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "bot",
+       "svc": "user",
+       "label": "スクリプト"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "page",
+       "svc": null,
+       "label": "販売ページ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "buyer",
+       "to": "cf",
+       "label": "通常の要求",
+       "style": "solid"
+      },
+      {
+       "from": "bot",
+       "to": "cf",
+       "label": "偽装 UA",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "UA 検査",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "page",
+       "label": "両方通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "UA は偽装できる"
+      }
+     ],
+     "cross": [
+      "waf"
+     ]
+    },
+    {
+     "label": "IP 単位のレートベース",
+     "cells": [
+      "分散で素通り",
+      "操作なし",
+      "IP 分散に弱い"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "buyer",
+       "svc": "user",
+       "label": "購入者"
+      },
+      {
+       "id": "bot",
+       "svc": "user",
+       "label": "スクリプト"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "page",
+       "svc": null,
+       "label": "販売ページ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "buyer",
+       "to": "cf",
+       "label": "通常の要求",
+       "style": "solid"
+      },
+      {
+       "from": "bot",
+       "to": "cf",
+       "label": "多数の IP",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "IP ごと集計",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "page",
+       "label": "両方通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "多数の IP で上限未満"
+      }
+     ],
+     "cross": [
+      "waf"
+     ]
+    }
+   ],
+   "review": [
+    "ブラウザーかどうかを確かめるには、クライアントに何を実行させればよいか?",
+    "購入者に操作を求めない検証と、パズルを解かせる検証の違いは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "販売ページへの要求に CAPTCHA のアクションを適用し、パズルを解いて有効なトークンを得たクライアントだけを通過させる構成です。",
+     "人が操作しているかを明示的に確かめたいログインや問い合わせのフォームなど、利用者に操作を求めてもよい画面で使います。",
+     "CAPTCHA は購入者にパズルを解かせるため、購入者に操作を求めないという要件に反します。販売開始の直後に購入者全員へパズルを出すと、購入の手間も増えます。",
+     "Challenge はブラウザーがサイレントチャレンジを自動で完了してトークンを得るため、購入者に操作を求めずにブラウザー以外の要求を止められます。"
+    ],
+    "2": [
+     "User-Agent ヘッダーに主要なブラウザーの名前が含まれない要求を、販売ページのパスに限って Block のアクションで遮断する構成です。",
+     "ブラウザーの名前を名乗らない古いツールや、特定の名前を名乗るクライアントからの要求を簡単に止めたいときに使います。",
+     "本問のスクリプトは User-Agent ヘッダーをブラウザーの値に偽装しているため、ヘッダーの値では購入者と見分けられません。偽装した要求はそのまま通過し、ブラウザー以外からの要求を遮断する要件を満たせません。",
+     "Challenge はヘッダーの値ではなく、クライアントがチャレンジを実行できるかで判断するため、ヘッダーを偽装したスクリプトも通過できません。"
+    ],
+    "3": [
+     "販売ページへの要求を送信元 IP アドレスごとに数え、一定時間内の要求数がしきい値を超えた IP アドレスからの要求を遮断する構成です。",
+     "少数の IP アドレスから大量の要求が届く攻撃や過剰な取得を、送信元ごとの上限で抑えたいときに使います。",
+     "本問のスクリプトは多数の IP アドレスから要求を送るため、1 つの IP あたりの要求数がしきい値を超えにくく、多くの要求が通過します。ブラウザー以外の要求かどうかも判定しないため、要件を満たせません。",
+     "Challenge は要求ごとにトークンの有無を確かめるため、送信元の IP アドレスがいくつに分散していても、ブラウザー以外の要求を止められます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A135": {
+  "d": 1,
+  "t": "セキュアなワークロードとアプリケーション",
+  "c": "Shield Advanced の自動緩和：変化する HTTP フラッドを自動で遮断",
+  "q": "ある企業は、Amazon CloudFront と Application Load Balancer(ALB)でニュースサイトを公開しており、AWS Shield Advanced に加入して CloudFront ディストリビューションを保護対象にしています。最近、多数の送信元に分散し、要求の特徴を変えながら続く HTTP フラッドが夜間に発生しています。1 つの送信元あたりの要求数は少なく、そのたびに担当者が要求のログを調べて AWS WAF のルールを手作業で追加していました。夜間に対応できる担当者はおらず、検出から緩和までを人手を介さずに行う必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ディストリビューションに AWS WAF のウェブ ACL を関連付け、Shield Advanced のアプリケーション層の DDoS 攻撃の自動緩和を有効にして、攻撃の検出時に Shield が作るルールで要求を遮断します。",
+   "ディストリビューションに AWS WAF のウェブ ACL を関連付け、Shield Advanced のアプリケーション層の DDoS 攻撃の自動緩和を有効にして、攻撃の検出時に Shield が作るルールで要求を数えます。",
+   "Shield Response Team(SRT)が AWS WAF を操作できるロールを作成し、攻撃を検出するたびにサポートケースを開いて、SRT に攻撃に合わせたルールの作成を依頼します。",
+   "ディストリビューションに AWS WAF のウェブ ACL を関連付け、送信元 IP アドレスごとのレートベースルールを追加して、しきい値を超えた IP アドレスからの要求を遮断します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Shield Advanced のアプリケーション層の DDoS 攻撃の自動緩和は、保護対象への通常のトラフィックの基準を学習し、そこから外れた攻撃を検出すると、攻撃の特徴に合わせた AWS WAF のルールを自動で作ってウェブ ACL に適用します。利用するには保護対象にウェブ ACL を関連付け、ルールのアクションを Block か Count から選びます。Block にすれば、攻撃の特徴が変わっても検出から遮断までを人手を介さずに行えます。Count はルールが要求を数えるだけで攻撃は止まらず、IP ごとのレートベースルールは分散した攻撃に弱いため、本問の条件を満たしません。",
+  "why": {
+   "1": {
+    "why": "Count のアクションでは Shield が作るルールは要求を数えるだけで、攻撃の要求は ALB に届き続けます。",
+    "mark": [
+     "Shield が作るルールで要求を数えます"
+    ]
+   },
+   "2": {
+    "why": "SRT への依頼はサポートケースを開く人の操作が必要で、夜間に対応できる担当者がいないという条件に反します。",
+    "mark": [
+     "攻撃を検出するたびにサポートケースを開いて"
+    ]
+   },
+   "3": {
+    "why": "攻撃は多数の送信元に分散し、1 つの送信元あたりの要求数は少ないため、IP ごとのしきい値を超えにくく遮断できません。",
+    "mark": [
+     "送信元 IP アドレスごとのレートベースルール"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-automatic-app-layer-response.html"
+  ],
+  "x": {
+   "axis": "人手を介さず変化する HTTP フラッドを遮断できるのはどれか",
+   "reqs": [
+    "自動で検出",
+    "自動で遮断",
+    "分散に対応"
+   ],
+   "choices": [
+    {
+     "label": "自動緩和を Block",
+     "cells": [
+      "基準から検出",
+      "ルールで遮断",
+      "特徴で判定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃元"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "sh",
+       "svc": "shield",
+       "label": "Shield Adv"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cf",
+       "label": "HTTP フラッド",
+       "style": "solid"
+      },
+      {
+       "from": "sh",
+       "to": "waf",
+       "label": "ルール作成",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "遮断",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "正常のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sh",
+       "tone": "ok",
+       "text": "検出から遮断まで自動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自動緩和を Count",
+     "cells": [
+      "基準から検出",
+      "数えるだけ",
+      "特徴で判定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃元"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "sh",
+       "svc": "shield",
+       "label": "Shield Adv"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cf",
+       "label": "HTTP フラッド",
+       "style": "solid"
+      },
+      {
+       "from": "sh",
+       "to": "waf",
+       "label": "ルール作成",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "カウントのみ",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "攻撃も転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "Count では遮断しない"
+      }
+     ],
+     "cross": [
+      "cf>alb"
+     ]
+    },
+    {
+     "label": "SRT に依頼",
+     "cells": [
+      "人が判断",
+      "人を待つ",
+      "人が分析"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃元"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "srt",
+       "svc": "shield",
+       "label": "SRT"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cf",
+       "label": "HTTP フラッド",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "srt",
+       "label": "ケース起票",
+       "style": "dashed"
+      },
+      {
+       "from": "srt",
+       "to": "waf",
+       "label": "ルール作成",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "攻撃も転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "夜間の担当者がいない"
+      }
+     ],
+     "cross": [
+      "op"
+     ]
+    },
+    {
+     "label": "IP 単位のレートベース",
+     "cells": [
+      "IP ごと集計",
+      "上限超のみ",
+      "分散に弱い"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": "user",
+       "label": "攻撃元"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cf",
+       "label": "HTTP フラッド",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "IP ごと集計",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "上限未満は転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "送信元ごとは上限未満"
+      }
+     ],
+     "cross": [
+      "waf"
+     ]
+    }
+   ],
+   "review": [
+    "攻撃の特徴や送信元が変わるとき、固定のしきい値で見分けられるか?",
+    "自動で作られたルールが要求を止めるか数えるだけかは、どこで決まるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ウェブ ACL を関連付けて自動緩和を有効にし、Shield が作るルールのアクションを Count にして、攻撃と判定した要求を数える構成です。",
+     "自動で作られるルールの影響を本番で確かめたいときや、正当な要求を誤って止めないか様子を見たいときに使います。",
+     "Count のアクションでは、Shield が作ったルールは攻撃と判定した要求を数えるだけで遮断しません。HTTP フラッドの要求は ALB に届き続けるため、人手を介さずに緩和するという要件を満たせません。",
+     "Block の自動緩和では、Shield が作ったルールが攻撃と判定した要求を遮断するため、夜間でも検出から緩和までが自動で完了します。"
+    ],
+    "2": [
+     "Shield Response Team(SRT)に AWS WAF の操作を許可するロールを作り、攻撃のたびにサポートケースを開いてルールの作成を依頼する構成です。",
+     "複雑な攻撃の分析や緩和に専門家の支援を受けたいときに、Shield Advanced の加入者が使えます。",
+     "SRT への依頼はサポートケースを開くなど人の操作から始まり、検出から緩和までが自動にはなりません。夜間に対応できる担当者がいないため、人手を介さずに緩和するという要件を満たせません。",
+     "自動緩和は Shield が攻撃を検出してルールを作り、ウェブ ACL に適用するまでを自動で行うため、担当者の操作を待たずに緩和できます。"
+    ],
+    "3": [
+     "ディストリビューションのウェブ ACL に送信元 IP アドレスごとのレートベースルールを追加し、しきい値を超えた IP アドレスを遮断する構成です。",
+     "少数の送信元から大量の要求が届く攻撃を、送信元ごとの上限で自動的に抑えたいときに使います。",
+     "本問の攻撃は多数の送信元に分散し、1 つの送信元あたりの要求数は少ないため、しきい値を超えにくく多くの要求が通過します。要求の特徴の変化にも追従しないため、要件を満たせません。",
+     "自動緩和は通常のトラフィックの基準から外れた要求の特徴を分析してルールを作るため、分散して特徴を変える攻撃にも合わせて遮断できます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A136": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "Step Functions の Retry：指数バックオフ・上限・ジッター",
+  "q": "ある企業は、AWS Step Functions の Standard ワークフローで、受注ごとに外部の配送業者の API を呼び出す AWS Lambda 関数を実行しています。セールの時期には数千の実行が同時に動き、配送業者の API が要求数の上限を超えて一時的にエラーを返します。現在の Retry は 2 秒の固定の間隔で再試行するため、失敗した実行が同じ時刻にそろって再試行し、エラーが繰り返されています。関数のコードは変更せずに、再試行の時刻を実行ごとにばらつかせ、待ち時間が長くなりすぎないように上限も設ける必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "タスクステートの Retry で BackoffRate を 2 にして待ち時間を指数的に延ばし、MaxDelaySeconds で待ち時間の上限を設けて、JitterStrategy を FULL にして再試行の時刻を分散させます。",
+   "タスクステートの Retry で BackoffRate を 2 にして待ち時間を指数的に延ばし、MaxDelaySeconds で待ち時間の上限を設けて、JitterStrategy は NONE のままにして計算どおりに再試行します。",
+   "タスクステートの Retry で IntervalSeconds を 10 に延ばし、MaxAttempts を 10 に増やして、配送業者の API が回復するまで同じ間隔で再試行を続けます。",
+   "Lambda 関数の予約済み同時実行数を 50 に設定し、配送業者の API を同時に呼び出す数を抑えて、上限を超えた呼び出しはスロットリングのエラーとして再試行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Step Functions のタスクステートの Retry では、BackoffRate で再試行のたびに待ち時間を延ばし、MaxDelaySeconds で待ち時間の上限を設けられます。さらに JitterStrategy を FULL にすると待ち時間がランダムにばらつき、同時に失敗した多数の実行の再試行の時刻が分散します。ステートマシンの定義を変えるだけなので、関数のコードは変更しません。JitterStrategy が NONE のままでは、指数バックオフにしても同時に失敗した実行は同じ時刻に再試行し、外部の API へのエラーの集中が続きます。",
+  "why": {
+   "1": {
+    "why": "JitterStrategy が NONE では、同時に失敗した実行が同じ計算の待ち時間で再試行するため、時刻がそろったままになります。",
+    "mark": [
+     "JitterStrategy は NONE のままにして"
+    ]
+   },
+   "2": {
+    "why": "固定の間隔を延ばしても、同時に失敗した実行は同じ時刻に再試行するため、エラーの集中は解消しません。",
+    "mark": [
+     "同じ間隔で再試行を続けます"
+    ]
+   },
+   "3": {
+    "why": "同時実行数を絞っても再試行の時刻は実行ごとにばらつかず、スロットリングのエラーが増えるだけです。",
+    "mark": [
+     "予約済み同時実行数を 50 に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html"
+  ],
+  "x": {
+   "axis": "再試行の時刻をばらつかせ待ち時間に上限を設けるのはどれか",
+   "reqs": [
+    "時刻の分散",
+    "待ち時間の上限",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "指数バックオフとジッター",
+     "cells": [
+      "FULL で分散",
+      "MaxDelay",
+      "定義の変更"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "retry",
+       "svc": "stepfn",
+       "label": "Retry 設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送依頼関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配送業者 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "retry",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "retry",
+       "to": "fn",
+       "label": "再試行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "API 呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "retry",
+       "tone": "ok",
+       "text": "時刻を実行ごとに分散"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ジッターなし",
+     "cells": [
+      "そろって再試行",
+      "MaxDelay",
+      "定義の変更"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "retry",
+       "svc": "stepfn",
+       "label": "Retry 設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送依頼関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配送業者 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "retry",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "retry",
+       "to": "fn",
+       "label": "同時に再試行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "集中",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "retry",
+       "tone": "ng",
+       "text": "同じ時刻に集中"
+      }
+     ],
+     "cross": [
+      "fn>api"
+     ]
+    },
+    {
+     "label": "固定の間隔を延長",
+     "cells": [
+      "そろって再試行",
+      "固定の 10 秒",
+      "定義の変更"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "retry",
+       "svc": "stepfn",
+       "label": "Retry 設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送依頼関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配送業者 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "retry",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "retry",
+       "to": "fn",
+       "label": "10 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "集中",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "retry",
+       "tone": "ng",
+       "text": "全実行が同じ間隔"
+      }
+     ],
+     "cross": [
+      "fn>api"
+     ]
+    },
+    {
+     "label": "予約済み同時実行数",
+     "cells": [
+      "そろって再試行",
+      "制御しない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "retry",
+       "svc": "stepfn",
+       "label": "Retry 設定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送依頼関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "配送業者 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "retry",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "retry",
+       "to": "fn",
+       "label": "スロットリング",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "API 呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "再試行の時刻は不変"
+      }
+     ],
+     "cross": [
+      "retry>fn"
+     ]
+    }
+   ],
+   "review": [
+    "同時に失敗した多数の実行が同じ間隔で再試行すると、外部の API に何が起きるか?",
+    "指数的に延びる待ち時間に上限を設けるには、どの項目を使うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Retry で BackoffRate と MaxDelaySeconds を設定して待ち時間を指数的に延ばしつつ、JitterStrategy は NONE のままにする構成です。",
+     "同時に失敗する実行が少ない処理で、再試行の時刻はそろってもよいので待ち時間だけを段階的に延ばしたいときに使います。",
+     "JitterStrategy が NONE では、同時に失敗した数千の実行が同じ計算の待ち時間で再試行し、時刻がそろったままになります。配送業者の API に再試行が集中し続けるため、時刻をばらつかせる要件を満たせません。",
+     "JitterStrategy を FULL にすると待ち時間が実行ごとにランダムにばらつくため、再試行が同じ時刻に集中しなくなります。"
+    ],
+    "2": [
+     "Retry の IntervalSeconds を 10 秒に延ばし、MaxAttempts を増やして、同じ間隔で何度も再試行を続ける構成です。",
+     "一時的な障害からの回復を待つために、再試行の回数を増やしたいときの単純な設定です。",
+     "間隔を延ばしても、同時に失敗した実行は同じ 10 秒後にそろって再試行するため、配送業者の API へのエラーの集中は解消しません。再試行の時刻を実行ごとにばらつかせる要件を満たせません。",
+     "指数バックオフと FULL のジッターの組み合わせでは、待ち時間が延びながら実行ごとにばらつき、MaxDelaySeconds で上限も設けられます。"
+    ],
+    "3": [
+     "Lambda 関数の予約済み同時実行数を 50 にして、配送業者の API を同時に呼び出す数を抑える構成です。",
+     "下流のシステムを守るために、関数が同時に動く数の上限を決めたいときに使います。",
+     "同時実行数を絞ると Lambda のスロットリングのエラーが増え、その再試行も固定の間隔のままなので時刻はそろいます。再試行の時刻をばらつかせる要件も、待ち時間の上限を設ける要件も満たせません。",
+     "Retry の JitterStrategy と MaxDelaySeconds を使えば、ステートマシンの定義だけで再試行の時刻を分散させ、待ち時間に上限を設けられます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A137": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "SQS のフェアキュー：一部のテナントの急増からほかを守る",
+  "q": "ある企業は、複数のテナントが使う SaaS で、レポートの作成の依頼を Amazon SQS の標準キューに入れ、Amazon ECS のワーカーが処理しています。特定のテナントが一度に大量の依頼を送ると、ほかのテナントの依頼がキューに長く滞留し、作成の完了が数十分遅れます。テナントごとにキューを分ける案もありましたが、ワーカーのコードの改修とキューの管理を増やしたくありません。ワーカーのコードは変更せずに、一部のテナントの急増がほかのテナントの待ち時間に与える影響を抑える必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "標準キューのまま SQS のフェアキューの仕組みを使い、送信側でメッセージにテナントの ID をメッセージグループ ID として付けて、急増したテナントの影響を抑えます。",
+   "SQS の FIFO キューを新しく作成して移行し、送信側でメッセージにテナントの ID をメッセージグループ ID として付けて、テナントごとの順序を保って処理します。",
+   "テナントごとに SQS の標準キューを作成し、送信側でテナントに応じたキューへ送って、ワーカーがすべてのキューを順番にポーリングして処理します。",
+   "ECS のサービスの Auto Scaling で、キューの ApproximateNumberOfMessagesVisible に基づいてワーカーのタスク数を増やし、滞留した依頼を早く処理します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "SQS のフェアキューは、標準キューのメッセージにメッセージグループ ID としてテナントを付けると、特定のテナントのメッセージが大量にたまったときに、ほかのテナントのメッセージを優先して配信し、待ち時間への影響を抑える仕組みです。標準キューのまま使え、受信側のワーカーのコードは変更しません。FIFO キューのメッセージグループは順序を保つための仕組みで、同じグループのメッセージをまとめて返そうとするため、大量の依頼を送ったテナントの影響が残ります。テナントごとのキューはワーカーの改修とキューの管理が増えます。",
+  "why": {
+   "1": {
+    "why": "FIFO キューは同じメッセージグループのメッセージをまとめて返そうとするため大量に送ったテナントの影響が残り、標準キューからの移行も必要です。",
+    "mark": [
+     "SQS の FIFO キューを新しく作成して移行し"
+    ]
+   },
+   "2": {
+    "why": "ワーカーがすべてのキューをポーリングするにはコードの変更が必要で、テナントが増えるたびにキューの管理も増えます。",
+    "mark": [
+     "ワーカーがすべてのキューを順番にポーリングして"
+    ]
+   },
+   "3": {
+    "why": "タスク数を増やしても、急増したテナントの依頼が先に並ぶ偏りは残り、ほかのテナントの待ち時間への影響は解消しません。",
+    "mark": [
+     "ワーカーのタスク数を増やし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues.html",
+   "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-standard-queues.html"
+  ],
+  "x": {
+   "axis": "テナントの急増がほかのテナントを待たせないのはどれか",
+   "reqs": [
+    "他テナント保護",
+    "コード変更なし",
+    "管理を増やさない"
+   ],
+   "choices": [
+    {
+     "label": "フェアキュー",
+     "cells": [
+      "影響を抑える",
+      "送信側のみ",
+      "キューは 1 つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ta",
+       "svc": "user",
+       "label": "テナント A"
+      },
+      {
+       "id": "tb",
+       "svc": "user",
+       "label": "テナント B"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "標準キュー"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ta",
+       "to": "sqs",
+       "label": "大量の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "sqs",
+       "label": "グループ ID 付き",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "ecs",
+       "label": "偏りを抑え配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sqs",
+       "tone": "ok",
+       "text": "急増の影響を抑える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FIFO キューに移行",
+     "cells": [
+      "同じグループ優先",
+      "移行が必要",
+      "キューは 1 つ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ta",
+       "svc": "user",
+       "label": "テナント A"
+      },
+      {
+       "id": "tb",
+       "svc": "user",
+       "label": "テナント B"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ta",
+       "to": "sqs",
+       "label": "大量の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "sqs",
+       "label": "グループ ID 付き",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "ecs",
+       "label": "まとめて取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sqs",
+       "tone": "ng",
+       "text": "同じグループを優先"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "テナント別のキュー",
+     "cells": [
+      "影響を抑える",
+      "改修が必要",
+      "キューが増える"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ta",
+       "svc": "user",
+       "label": "テナント A"
+      },
+      {
+       "id": "tb",
+       "svc": "user",
+       "label": "テナント B"
+      },
+      {
+       "id": "qa",
+       "svc": "sqs",
+       "label": "キュー A"
+      },
+      {
+       "id": "qb",
+       "svc": "sqs",
+       "label": "キュー B"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ta",
+       "to": "qa",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "qb",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "qa",
+       "to": "ecs",
+       "label": "ポーリング",
+       "style": "solid"
+      },
+      {
+       "from": "qb",
+       "to": "ecs",
+       "label": "ポーリング",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecs",
+       "tone": "ng",
+       "text": "全キューを読む改修"
+      }
+     ],
+     "cross": [
+      "ecs"
+     ]
+    },
+    {
+     "label": "タスク数を増やす",
+     "cells": [
+      "偏りは残る",
+      "設定のみ",
+      "キューは 1 つ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ta",
+       "svc": "user",
+       "label": "テナント A"
+      },
+      {
+       "id": "tb",
+       "svc": "user",
+       "label": "テナント B"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "標準キュー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "滞留メトリクス"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ワーカー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ta",
+       "to": "sqs",
+       "label": "大量の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "tb",
+       "to": "sqs",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ecs",
+       "label": "タスク追加",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "ecs",
+       "label": "到着順に配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sqs",
+       "tone": "ng",
+       "text": "大量の依頼が先に並ぶ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "1 つのキューの中で、どのテナントの依頼かを SQS に伝えるには何を付けるか?",
+    "FIFO キューで同じメッセージグループが大量にたまると、取り出す順番はどうなるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "既存の標準キューから FIFO キューに移り、テナントの ID をメッセージグループ ID にして、テナントごとの順序を保って処理する構成です。",
+     "注文の状態の変化など、同じ対象のメッセージを送った順に処理する必要があるときに使います。",
+     "FIFO キューは同じメッセージグループのメッセージをなるべくまとめて返すため、大量に送ったテナントの依頼が続けて取り出されやすく、ほかのテナントの待ち時間は改善しにくくなります。標準キューは FIFO キューに変換できず、移行の作業も必要です。",
+     "フェアキューは標準キューのまま、メッセージグループ ID でテナントを見分け、急増したテナントの影響がほかのテナントに広がらないように配信します。"
+    ],
+    "2": [
+     "テナントごとに標準キューを作り、送信側で振り分けて、ワーカーがすべてのキューを順番にポーリングする構成です。",
+     "テナントごとに処理の優先度や保持期間を変えたいなど、キューを完全に分けて管理する理由があるときに使います。",
+     "ワーカーがすべてのキューを順番にポーリングするにはコードの変更が必要で、テナントが増えるたびにキューの作成と管理も増えます。ワーカーのコードを変えず、キューの管理を増やさないという条件に反します。",
+     "フェアキューは 1 つの標準キューのまま、送信側でメッセージグループ ID を付けるだけで、ワーカーのコードを変えずにテナント間の影響を抑えます。"
+    ],
+    "3": [
+     "キューの滞留数のメトリクスに基づいて ECS のサービスを自動で拡張し、ワーカーのタスクを増やして滞留を早く減らす構成です。",
+     "依頼の量が時間帯で大きく変わる処理で、滞留に合わせてワーカーの数を増減させたいときに使います。",
+     "タスクを増やしても、急増したテナントの大量の依頼が先に並ぶ偏りは残るため、ほかのテナントの依頼は待たされます。テナント間の影響を抑えるという要件を満たせず、急増のたびにタスクの費用も増えます。",
+     "フェアキューはテナントごとの滞留の偏りを SQS が見て配信を調整するため、ワーカーの数を増やさずにほかのテナントの待ち時間を抑えられます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A138": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "API Gateway から Express ワークフローを同期実行",
+  "q": "ある企業は、Amazon API Gateway の REST API から AWS Lambda 関数を呼び出し、その関数が AWS Step Functions の Standard ワークフローを開始して、完了するまで状態をポーリングしてから結果を返しています。ワークフローは住所の検証と配送料の計算を行って数秒で完了しますが、1 日に数百万回実行されます。ポーリングのための関数の実行時間と、ワークフローの状態遷移の料金が増え続けています。API の呼び出し元には、これまでどおりワークフローの結果を同じ応答で返す必要があります。これらの要件を最もコスト効率よく満たすソリューションを選択してください。",
+  "o": [
+   "ワークフローを Express ワークフローで作り直し、API Gateway の統合で Step Functions の StartSyncExecution を直接呼び出して、ワークフローの結果を同じ応答で返します。",
+   "ワークフローを Express ワークフローで作り直し、API Gateway の統合で Step Functions の StartExecution を直接呼び出して、ワークフローの結果を同じ応答で返します。",
+   "Standard ワークフローのまま、API Gateway の統合で Step Functions の StartExecution を直接呼び出し、呼び出し元が DescribeExecution の API で結果を取得します。",
+   "Standard ワークフローのまま、Lambda 関数のメモリを増やしてポーリングの間隔を短くし、関数の実行時間を減らしてワークフローの結果を同じ応答で返します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Step Functions の Express ワークフローは短時間で大量に実行される処理向けで、料金は実行の回数と実行時間で決まります。Express ワークフローは StartSyncExecution で同期的に実行でき、完了を待って結果を返すため、API Gateway の統合から直接呼び出せば、ポーリングの関数なしで結果を同じ応答で返せます。StartExecution は実行を開始して実行の ARN を返すだけなので、結果を同じ応答に含められません。Standard のままでは状態遷移ごとの料金が残り、数百万回の実行の費用を抑えられません。",
+  "why": {
+   "1": {
+    "why": "StartExecution はワークフローを開始して実行の ARN を返すだけで完了を待たないため、結果を同じ応答で返せません。",
+    "mark": [
+     "Step Functions の StartExecution を直接呼び出して"
+    ]
+   },
+   "2": {
+    "why": "呼び出し元が別の API で結果を取得する形に変わって同じ応答で返す要件に反し、Standard の状態遷移の料金も残ります。",
+    "mark": [
+     "呼び出し元が DescribeExecution の API で結果を取得します"
+    ]
+   },
+   "3": {
+    "why": "ポーリングの関数と Standard ワークフローの状態遷移の料金は残り、大量の実行の費用を抑えられません。",
+    "mark": [
+     "Lambda 関数のメモリを増やしてポーリングの間隔を短くし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html",
+   "https://docs.aws.amazon.com/step-functions/latest/apireference/API_StartSyncExecution.html"
+  ],
+  "x": {
+   "axis": "短く大量のワークフローの結果を同じ応答で安く返すのはどれか",
+   "reqs": [
+    "同じ応答で返す",
+    "料金を抑える",
+    "ポーリング不要"
+   ],
+   "choices": [
+    {
+     "label": "Express の同期実行",
+     "cells": [
+      "結果を返す",
+      "Express の料金",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "呼び出し元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Express"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "sfn",
+       "label": "同期実行",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "api",
+       "label": "結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "完了を待って結果を返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Express の非同期開始",
+     "cells": [
+      "ARN のみ",
+      "Express の料金",
+      "結果が来ない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "呼び出し元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Express"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "sfn",
+       "label": "開始のみ",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "api",
+       "label": "結果",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "実行の ARN だけを返す"
+      }
+     ],
+     "cross": [
+      "sfn>api"
+     ]
+    },
+    {
+     "label": "Standard を直接開始",
+     "cells": [
+      "別 API で取得",
+      "状態遷移の料金",
+      "呼び出し元が取得"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "呼び出し元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Standard"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "sfn",
+       "label": "開始のみ",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "sfn",
+       "label": "結果を問合せ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cli",
+       "tone": "ng",
+       "text": "呼び出し元の改修が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メモリ増とポーリング",
+     "cells": [
+      "結果を返す",
+      "料金は残る",
+      "ポーリング継続"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "呼び出し元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ポーリング関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Standard"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "状態を問合せ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "ポーリングの料金が残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "結果を待って同じ応答で返せる開始の API は、どのワークフローの種類で使えるか?",
+    "数秒で終わる処理を大量に実行するとき、料金の数え方が向くのはどちらの種類か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Express ワークフローに作り直し、API Gateway から StartExecution で実行を開始する構成です。",
+     "呼び出し元が結果を待つ必要のない処理を受け付けて、すぐに応答を返したいときに使います。",
+     "StartExecution は実行を開始して実行の ARN を返すだけで、ワークフローの完了を待ちません。API の応答にワークフローの結果を含められないため、これまでどおり同じ応答で結果を返すという要件を満たせません。",
+     "StartSyncExecution は Express ワークフローの完了を待って出力を返すため、API Gateway の応答にそのまま結果を含められます。"
+    ],
+    "2": [
+     "Standard ワークフローのまま API Gateway から実行を開始し、呼び出し元が実行の状態を別の API で問い合わせて結果を得る構成です。",
+     "時間のかかる処理で受け付けの応答をすぐ返し、結果は後から取りに来てもらう非同期の設計で使います。",
+     "呼び出し元が別の API で結果を取りに行く形に変わるため、同じ応答で結果を返すという要件に反します。数秒の処理を数百万回実行する費用も、状態遷移ごとに課金される Standard のままでは下がりません。",
+     "Express の同期実行は、実行の回数と時間で課金される Express の料金で動き、完了を待って結果を同じ応答で返します。"
+    ],
+    "3": [
+     "Standard ワークフローとポーリングの関数を残したまま、関数のメモリを増やし、問い合わせの間隔を短くする構成です。",
+     "既存の構成を変えずに、関数の処理を少し速くしたいときの対症療法です。",
+     "ポーリングの関数の実行と Standard ワークフローの状態遷移の料金はそのまま残り、メモリを増やせば関数の単価も上がります。大量の実行の費用を抑えるという要件を満たせません。",
+     "Express の同期実行ならポーリングの関数が不要になり、短い処理を大量に実行しても Express の料金で済みます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A139": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "EventBridge のターゲットの DLQ：長い停止で失敗した分だけ保持",
+  "q": "ある企業は、Amazon EventBridge のカスタムイベントバスのルールで、受注イベントを API 送信先として外部の会計システムに送っています。会計システムは月に一度、2 日間の保守で停止し、その間のイベントは EventBridge の再試行の期限を過ぎて失われています。配信に失敗したイベントだけを保持し、会計システムの復旧後に原因を確認してから再送できるようにする必要があります。すべてのイベントを保存して再生する方式は、再送の対象を選ぶ手間が増えるため避けたいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ルールのターゲットにデッドレターキューとして Amazon SQS のキューを設定し、再試行ポリシーで最大の経過時間と再試行の回数を決めて、配信できなかったイベントを保持します。",
+   "イベントバスにアーカイブを作成して受注イベントを保存し、会計システムの復旧後に停止していた時間帯を指定して再生して、イベントを会計システムに再送します。",
+   "ルールの再試行ポリシーで最大の経過時間を 24 時間、再試行の回数を 185 回に設定し、会計システムが停止している間も再試行を続けてイベントを届けます。",
+   "ルールのターゲットに AWS Lambda 関数を追加し、会計システムへの送信に失敗したイベントを、関数の中で Amazon DynamoDB のテーブルに書き込んで保持します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "EventBridge はターゲットへの配信に失敗すると、再試行ポリシーに従って最大 24 時間、最大 185 回まで再試行し、それを超えたイベントは破棄されます。ターゲットにデッドレターキューとして SQS のキューを設定すると、再試行を使い切ったイベントや配信できなかったイベントだけがキューに送られ、エラーの情報とともに保持されます。会計システムの復旧後に原因を確認してから、キューのイベントを再送できます。アーカイブはすべてのイベントを保存するため、失敗したものを選び出す手間が残ります。",
+  "why": {
+   "1": {
+    "why": "アーカイブはすべてのイベントを保存するため、失敗したイベントだけを保持する要件に合わず、再送の対象を選ぶ手間も増えます。",
+    "mark": [
+     "イベントバスにアーカイブを作成して受注イベントを保存し"
+    ]
+   },
+   "2": {
+    "why": "再試行の最大の経過時間は 24 時間が上限で、2 日間の停止の間に期限を過ぎたイベントは失われます。",
+    "mark": [
+     "停止している間も再試行を続けてイベントを届けます"
+    ]
+   },
+   "3": {
+    "why": "送信の失敗の判定と保存を関数のコードで作る必要があり、運用上のオーバーヘッドが増えます。",
+    "mark": [
+     "関数の中で Amazon DynamoDB のテーブルに書き込んで保持します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html"
+  ],
+  "x": {
+   "axis": "失敗したイベントだけを長い停止の後に再送できるのはどれか",
+   "reqs": [
+    "失敗分だけ保持",
+    "長い停止に対応",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "ターゲットの DLQ",
+     "cells": [
+      "DLQ に保持",
+      "SQS で保持",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受注サービス"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "dest",
+       "svc": "eventbridge",
+       "label": "API 送信先"
+      },
+      {
+       "id": "acct",
+       "svc": null,
+       "label": "会計システム"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "DLQ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "bus",
+       "label": "受注イベント",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "dest",
+       "label": "ルール",
+       "style": "solid"
+      },
+      {
+       "from": "dest",
+       "to": "acct",
+       "label": "停止中",
+       "style": "dashed"
+      },
+      {
+       "from": "dest",
+       "to": "dlq",
+       "label": "失敗分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ok",
+       "text": "失敗分だけを保持"
+      }
+     ],
+     "cross": [
+      "dest>acct"
+     ]
+    },
+    {
+     "label": "アーカイブと再生",
+     "cells": [
+      "全件を保存",
+      "再生で再送",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受注サービス"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "arc",
+       "svc": "eventbridge",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "dest",
+       "svc": "eventbridge",
+       "label": "API 送信先"
+      },
+      {
+       "id": "acct",
+       "svc": null,
+       "label": "会計システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "bus",
+       "label": "受注イベント",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "arc",
+       "label": "全件",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "dest",
+       "label": "ルール",
+       "style": "solid"
+      },
+      {
+       "from": "dest",
+       "to": "acct",
+       "label": "停止中",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "arc",
+       "tone": "ng",
+       "text": "全件から選ぶ手間"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "再試行を上限まで",
+     "cells": [
+      "期限後は破棄",
+      "24 時間まで",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受注サービス"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "dest",
+       "svc": "eventbridge",
+       "label": "API 送信先"
+      },
+      {
+       "id": "acct",
+       "svc": null,
+       "label": "会計システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "bus",
+       "label": "受注イベント",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "dest",
+       "label": "ルール",
+       "style": "solid"
+      },
+      {
+       "from": "dest",
+       "to": "acct",
+       "label": "再試行",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dest",
+       "tone": "ng",
+       "text": "2 日の停止に届かない"
+      }
+     ],
+     "cross": [
+      "dest>acct"
+     ]
+    },
+    {
+     "label": "Lambda で保存",
+     "cells": [
+      "自作で保持",
+      "テーブルで保持",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受注サービス"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "イベントバス"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "送信関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "失敗テーブル"
+      },
+      {
+       "id": "acct",
+       "svc": null,
+       "label": "会計システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "bus",
+       "label": "受注イベント",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "fn",
+       "label": "ルール",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "acct",
+       "label": "停止中",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "失敗分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "送信と保存を自作"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "EventBridge がターゲットへの再試行を続けられる最大の時間はどれくらいか?",
+    "すべてのイベントを保存する仕組みと、失敗したものだけを残す仕組みの違いは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "イベントバスにアーカイブを作って受注イベントをすべて保存し、復旧後に停止していた時間帯を指定して再生する構成です。",
+     "不具合の修正後に過去のイベントをまとめて流し直したいときや、新しいルールを過去のイベントで試したいときに使います。",
+     "アーカイブは配信の成否にかかわらずすべてのイベントを保存するため、失敗したイベントだけを保持するという要件に合いません。時間帯で再生すると成功済みのイベントも再送され、対象を選ぶ手間が増えます。",
+     "デッドレターキューには配信に失敗したイベントだけが送られるため、復旧後に原因を確かめてから、そのイベントだけを再送できます。"
+    ],
+    "2": [
+     "ルールの再試行ポリシーで、最大の経過時間と再試行の回数を上限まで延ばして、停止の間も配信を試み続ける構成です。",
+     "数分から数時間で回復する一時的な障害の間に、イベントを失わずに届けたいときに使います。",
+     "最大の経過時間は 24 時間が上限で、2 日間の保守の間に期限を過ぎたイベントは破棄されます。失敗したイベントを保持して復旧後に再送するという要件を満たせません。",
+     "デッドレターキューを設定すると、再試行の期限を過ぎたイベントも破棄されずにキューに残るため、停止が長くても失われません。"
+    ],
+    "3": [
+     "ターゲットに Lambda 関数を加え、会計システムへの送信に失敗したイベントを関数の中で DynamoDB のテーブルに書き込む構成です。",
+     "送信の前にイベントの加工や独自の判定が必要で、失敗の扱いも細かく作り込みたいときに使います。",
+     "送信と失敗の判定、テーブルへの保存を関数のコードで作って保守する必要があり、運用上のオーバーヘッドが増えます。関数自体が失敗したときの扱いも別に考える必要があります。",
+     "デッドレターキューはルールのターゲットの設定だけで、配信に失敗したイベントを EventBridge が自動でキューに送ります。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A140": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "EventBridge Scheduler の柔軟な時間枠：起動の集中を分散",
+  "q": "ある企業は、Amazon EventBridge Scheduler で約 5 万の店舗ごとに毎日午前 2 時に AWS Lambda 関数を呼び出すスケジュールを作成し、在庫のデータを集計しています。すべてのスケジュールが同じ時刻に起動するため、関数が呼び出す社内の在庫 API に要求が集中し、タイムアウトが多発しています。集計は午前 2 時から 3 時までのどこかで完了すればよく、起動の正確な時刻にはこだわりません。店舗は毎月増減するため、店舗ごとに起動の時刻を割り振って管理する作業は避けたいと考えています。関数のコードは変えずに、呼び出しを時間帯の中に分散させる必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "各スケジュールの柔軟な時間枠を FLEXIBLE にして最大の時間枠を 60 分に設定し、午前 2 時からの 60 分の中で Scheduler に呼び出しの時刻を分散させます。",
+   "各スケジュールの柔軟な時間枠を OFF のままにし、再試行ポリシーの最大の再試行回数を増やして、タイムアウトした呼び出しを午前 3 時までに再試行させます。",
+   "各スケジュールの時刻を店舗ごとに 1 分ずつずらして 60 通りの開始時刻に書き換え、午前 2 時から 3 時の間に呼び出しが分かれるようにします。",
+   "Lambda 関数の予約済み同時実行数を 100 に設定して在庫 API を同時に呼び出す数を抑え、上限を超えた呼び出しは Scheduler に再試行させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "EventBridge Scheduler の柔軟な時間枠(フレキシブルタイムウィンドウ)を FLEXIBLE にすると、スケジュールの時刻から指定した最大の時間枠の中で、Scheduler がターゲットを呼び出す時刻をばらつかせます。最大の時間枠を 60 分にすれば、約 5 万の呼び出しが午前 2 時から 3 時の間に散らばり、在庫 API への要求の集中が和らぎます。スケジュールの時刻は午前 2 時のままでよく、店舗ごとに時刻を割り振る作業も関数のコードの変更も要りません。OFF のままでは全件が同じ時刻に起動し、再試行を増やしても集中は解消しません。",
+  "why": {
+   "1": {
+    "why": "柔軟な時間枠が OFF のままではすべての呼び出しが午前 2 時に集中し、再試行を増やしても在庫 API への集中は解消しません。",
+    "mark": [
+     "柔軟な時間枠を OFF のままにし"
+    ]
+   },
+   "2": {
+    "why": "店舗ごとに時刻を割り振って管理し続ける作業が発生し、その作業を避けたいという条件に反します。",
+    "mark": [
+     "60 通りの開始時刻に書き換え"
+    ]
+   },
+   "3": {
+    "why": "同時実行数を絞っても起動はすべて午前 2 時に集中し、スロットリングされる呼び出しが増えるだけです。",
+    "mark": [
+     "予約済み同時実行数を 100 に設定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule-flexible-time-windows.html",
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html"
+  ],
+  "x": {
+   "axis": "時刻を割り振らずに起動の集中を分散させるのはどれか",
+   "reqs": [
+    "時刻の分散",
+    "割り振り不要",
+    "1 時間内に完了"
+   ],
+   "choices": [
+    {
+     "label": "柔軟な時間枠 60 分",
+     "cells": [
+      "枠内で分散",
+      "午前 2 時のまま",
+      "60 分以内"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "分散して起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ok",
+       "text": "60 分の中で分散"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "再試行を増やす",
+     "cells": [
+      "同時刻に起動",
+      "割り振り不要",
+      "再試行で遅延"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "一斉に起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "集中",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "同じ時刻に集中"
+      }
+     ],
+     "cross": [
+      "fn>api"
+     ]
+    },
+    {
+     "label": "時刻を手で分ける",
+     "cells": [
+      "60 通りに分散",
+      "割り振りが必要",
+      "60 分以内"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sch",
+       "label": "時刻を割り振り",
+       "style": "solid"
+      },
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "1 分ずつ起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "増減のたびに割り振り"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "予約済み同時実行数",
+     "cells": [
+      "同時刻に起動",
+      "割り振り不要",
+      "スロットリング"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "api",
+       "svc": null,
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "一斉に起動",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "スロットリングが増える"
+      }
+     ],
+     "cross": [
+      "sch>fn"
+     ]
+    }
+   ],
+   "review": [
+    "起動の時刻に許される幅があるとき、その幅を Scheduler に伝える設定は何か?",
+    "すべてのスケジュールが同じ時刻に動くと、下流の API に何が起きるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "柔軟な時間枠を使わずにすべてのスケジュールを午前 2 時に起動し、再試行の回数を増やして、失敗した呼び出しをやり直させる構成です。",
+     "一時的な障害で失敗した呼び出しを、Scheduler に自動でやり直させたいときに使います。",
+     "柔軟な時間枠が OFF では、約 5 万の呼び出しがすべて午前 2 時に集中します。再試行を増やしても最初の集中は変わらず、再試行の要求も重なるため、呼び出しを時間帯の中に分散させる要件を満たせません。",
+     "柔軟な時間枠を FLEXIBLE にすると、Scheduler が 60 分の枠の中で呼び出しの時刻をばらつかせるため、最初から要求が集中しません。"
+    ],
+    "2": [
+     "店舗ごとにスケジュールの時刻を 1 分ずつずらし、60 通りの開始時刻に書き換えて呼び出しを分ける構成です。",
+     "処理ごとに起動の時刻を厳密に決めておく必要があるときに、手作業で時刻を割り当てる方法です。",
+     "店舗は毎月増減するため、店舗ごとに時刻を割り振って管理し続ける作業が発生し、その作業を避けたいという条件に反します。時刻ごとの件数の偏りも人が調整し続ける必要があります。",
+     "柔軟な時間枠では、すべてのスケジュールを午前 2 時のままにして最大の時間枠を決めるだけで、Scheduler が時刻を分散させます。"
+    ],
+    "3": [
+     "集計関数の予約済み同時実行数を 100 に絞り、在庫 API を同時に呼び出す数を抑える構成です。",
+     "下流のシステムを守るために、関数が同時に動く数の上限を決めたいときに使います。",
+     "起動は午前 2 時に集中したままなので、上限を超えた大量の呼び出しがスロットリングされ、再試行が重なります。呼び出しを時間帯の中に分散させるという要件を満たせず、1 時間以内に終わらない呼び出しも出ます。",
+     "柔軟な時間枠は呼び出しそのものの時刻を 60 分の中に散らすため、スロットリングに頼らずに在庫 API への要求をならせます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A141": {
+  "d": 2,
+  "t": "スケーラブルで疎結合なアーキテクチャ",
+  "c": "SNS トピックに Data Firehose をサブスクライブして全件を保存",
+  "q": "ある企業は、Amazon SNS の標準トピックで在庫の変動の通知を配信し、複数のマイクロサービスが Amazon SQS のキューでサブスクライブしています。監査部門から、トピックに発行されたすべてのメッセージを 7 年間保存し、Amazon Athena で検索できるようにするよう求められました。新しいマイクロサービスやサーバーは追加せず、メッセージを保存するためのコードも書きたくありません。既存のサブスクライバーには影響を与えずに保存を始める必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "Amazon Data Firehose の配信ストリームを作成してトピックにサブスクライブし、配信先を Amazon S3 のバケットにして、すべてのメッセージを S3 に保存します。",
+   "保存用の SQS のキューを新しく作成してトピックにサブスクライブし、キューのメッセージ保持期間を最大にして、すべてのメッセージをキューに保存します。",
+   "AWS Lambda 関数を作成してトピックにサブスクライブし、関数の中で受け取ったメッセージを Amazon S3 のバケットに書き込んで、すべてのメッセージを保存します。",
+   "トピックの配信ステータスのログを有効にし、Amazon CloudWatch Logs に記録された配信の結果を 7 年間保持して、すべてのメッセージを保存します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "SNS のトピックには Data Firehose の配信ストリームをサブスクライブでき、トピックに発行されたメッセージを Firehose が S3 などの配信先にまとめて書き込みます。S3 に保存したメッセージは長期間保持でき、Athena でそのまま検索できます。サブスクリプションを追加するだけなので、既存の SQS のサブスクライバーには影響せず、保存のためのコードもサーバーも要りません。SQS のキューの保持期間は最大 14 日で、7 年間の保存には使えません。",
+  "why": {
+   "1": {
+    "why": "SQS のメッセージ保持期間は最大 14 日で、7 年間の保存はできません。",
+    "mark": [
+     "キューのメッセージ保持期間を最大にして"
+    ]
+   },
+   "2": {
+    "why": "メッセージを S3 に書き込む関数のコードが必要で、保存のためのコードを書かないという条件に反します。",
+    "mark": [
+     "関数の中で受け取ったメッセージを Amazon S3 のバケットに書き込んで"
+    ]
+   },
+   "3": {
+    "why": "配信ステータスのログは各サブスクリプションへの配信の成否を記録するもので、メッセージの本文は保存されません。",
+    "mark": [
+     "配信の結果を 7 年間保持して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sns/latest/dg/sns-firehose-as-subscriber.html"
+  ],
+  "x": {
+   "axis": "コードなしでトピックの全メッセージを長期保存できるのはどれか",
+   "reqs": [
+    "全件を保存",
+    "7 年の保持",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "Firehose をサブスクライブ",
+     "cells": [
+      "全件を配信",
+      "S3 で保持",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": null,
+       "label": "在庫サービス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "標準トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "既存のキュー"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "監査バケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q",
+       "label": "既存の配信",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "fh",
+       "label": "サブスクライブ",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "S3 に全件を保存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "保存用のキュー",
+     "cells": [
+      "全件を受信",
+      "最大 14 日",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": null,
+       "label": "在庫サービス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "標準トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "既存のキュー"
+      },
+      {
+       "id": "aq",
+       "svc": "sqs",
+       "label": "保存用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q",
+       "label": "既存の配信",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "aq",
+       "label": "サブスクライブ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aq",
+       "tone": "ng",
+       "text": "保持は最大 14 日"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で書き込み",
+     "cells": [
+      "全件を保存",
+      "S3 で保持",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": null,
+       "label": "在庫サービス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "標準トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "既存のキュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "保存関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "監査バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q",
+       "label": "既存の配信",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "fn",
+       "label": "サブスクライブ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "保存のコードが必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "配信ステータスのログ",
+     "cells": [
+      "本文は残らない",
+      "7 年保持",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pub",
+       "svc": null,
+       "label": "在庫サービス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "標準トピック"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "既存のキュー"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "配信ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pub",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q",
+       "label": "既存の配信",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "cwl",
+       "label": "配信の結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwl",
+       "tone": "ng",
+       "text": "配信の結果だけを記録"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SQS のキューにメッセージを保持できる最長の期間はどれくらいか?",
+    "コードを書かずに SNS のメッセージを S3 に届けられるサブスクリプションの種類は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "保存用の SQS のキューを新しくトピックにサブスクライブし、メッセージの保持期間を最大にしてキューにためておく構成です。",
+     "受信側の処理が一時的に止まっても、メッセージを失わずに後から取り出して処理したいときに使います。",
+     "SQS のメッセージの保持期間は最大 14 日で、それを過ぎたメッセージは削除されます。7 年間の保存はできず、キューのメッセージを Athena で検索することもできません。",
+     "Firehose のサブスクリプションはメッセージを S3 に書き込むため、長期間保持して Athena で検索できます。"
+    ],
+    "2": [
+     "Lambda 関数をトピックにサブスクライブし、受け取ったメッセージを関数の中で S3 のバケットに書き込む構成です。",
+     "メッセージの形を変えてから保存したいなど、独自の処理を挟む必要があるときに使います。",
+     "メッセージを S3 に書き込む関数のコードを作って保守する必要があり、保存のためのコードを書かないという条件に反します。大量のメッセージをどうまとめて書くかの設計も自分で考える必要があります。",
+     "Firehose はサブスクリプションの設定だけでメッセージをまとめて S3 に書き込むため、コードを書かずに保存を始められます。"
+    ],
+    "3": [
+     "トピックの配信ステータスのログを有効にし、CloudWatch Logs に記録した配信の結果を長期間保持する構成です。",
+     "サブスクライバーへの配信が成功したか、失敗の原因は何かを調べたいときに使います。",
+     "配信ステータスのログは配信の成否や応答の情報を記録するもので、メッセージの本文は保存されません。発行されたすべてのメッセージを保存して検索するという要件を満たせません。",
+     "Firehose のサブスクリプションはメッセージの本文を S3 に保存するため、発行されたすべてのメッセージを後から Athena で検索できます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A142": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "ECS on Fargate のタスクごとの EBS ボリューム",
+  "q": "ある企業は、Amazon ECS の AWS Fargate で動画のトランスコードのタスクを実行しています。各タスクは数百 GiB の素材を一時的に展開して処理しますが、タスクのエフェメラルストレージでは容量が足りず、処理が失敗しています。展開したデータはタスクの終了後には不要で、ほかのタスクと共有する必要もありません。タスクごとに高い IOPS のブロックストレージを使い、EC2 インスタンスの管理は避ける必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "タスク定義でデプロイ時に設定するボリュームを指定し、サービスで gp3 の Amazon EBS ボリュームの容量と IOPS を決めて、タスクごとに作成されるボリュームを使います。",
+   "Amazon EFS のファイルシステムを作成してタスク定義のボリュームに指定し、すべてのタスクから同じファイルシステムをマウントして、素材を一時的に展開します。",
+   "タスク定義でエフェメラルストレージの容量を上限まで増やし、タスクごとに割り当てられる一時的なストレージに数百 GiB の素材を展開して処理します。",
+   "ECS の起動タイプを EC2 に変更し、インスタンスストアを持つインスタンスでクラスターを構成して、タスクからインスタンスストアのボリュームを使います。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Amazon ECS は、Fargate のタスクに Amazon EBS のボリュームをアタッチできます。タスク定義でボリュームをデプロイ時に設定するよう指定し、サービスでボリュームの種類・容量・IOPS を決めると、ECS がタスクごとにボリュームを作成してアタッチし、タスクの終了時に削除するように設定できます。Fargate のまま使えるため、EC2 インスタンスの管理は不要です。タスクのエフェメラルストレージは最大 200 GiB で数百 GiB の展開には足りず、EFS は共有のファイルシステムで、タスク専用の高い IOPS のブロックストレージにはなりません。",
+  "why": {
+   "1": {
+    "why": "EFS はすべてのタスクで共有するネットワークファイルシステムで、タスクごとの高い IOPS のブロックストレージという要件に合いません。",
+    "mark": [
+     "すべてのタスクから同じファイルシステムをマウントして"
+    ]
+   },
+   "2": {
+    "why": "Fargate のエフェメラルストレージは最大 200 GiB までで、数百 GiB の素材の展開には容量が足りません。",
+    "mark": [
+     "エフェメラルストレージの容量を上限まで増やし"
+    ]
+   },
+   "3": {
+    "why": "EC2 起動タイプでは EC2 インスタンスの管理が必要になり、その管理を避けるという要件に反します。",
+    "mark": [
+     "ECS の起動タイプを EC2 に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ebs-volumes.html"
+  ],
+  "x": {
+   "axis": "タスクごとに大容量で高 IOPS の一時領域を用意できるのはどれか",
+   "reqs": [
+    "容量が足りる",
+    "タスク専用",
+    "EC2 管理なし"
+   ],
+   "choices": [
+    {
+     "label": "タスクごとの EBS",
+     "cells": [
+      "容量を指定",
+      "タスクごと作成",
+      "Fargate のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "変換タスク"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "gp3 ボリューム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "task",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "ebs",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "task",
+       "label": "アタッチ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebs",
+       "tone": "ok",
+       "text": "タスクごとに高 IOPS"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "共有の EFS",
+     "cells": [
+      "容量は十分",
+      "全タスクで共有",
+      "Fargate のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "変換タスク"
+      },
+      {
+       "id": "task2",
+       "svc": "fargate",
+       "label": "別のタスク"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "task",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "efs",
+       "label": "マウント",
+       "style": "solid"
+      },
+      {
+       "from": "task2",
+       "to": "efs",
+       "label": "マウント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "efs",
+       "tone": "ng",
+       "text": "共有のファイルシステム"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エフェメラルを上限に",
+     "cells": [
+      "200 GiB で不足",
+      "タスクごと",
+      "Fargate のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "変換タスク"
+      },
+      {
+       "id": "eph",
+       "svc": "fargate",
+       "label": "エフェメラル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "task",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "eph",
+       "label": "展開",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eph",
+       "tone": "ng",
+       "text": "上限を超える容量"
+      }
+     ],
+     "cross": [
+      "task>eph"
+     ]
+    },
+    {
+     "label": "EC2 とインスタンスストア",
+     "cells": [
+      "容量は十分",
+      "ホストで共用",
+      "EC2 の管理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "svc",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "コンテナホスト"
+      },
+      {
+       "id": "task",
+       "svc": "ecs",
+       "label": "変換タスク"
+      },
+      {
+       "id": "is",
+       "svc": "ec2",
+       "label": "インスタンスストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "svc",
+       "to": "ec2",
+       "label": "配置",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "task",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "is",
+       "label": "展開",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "インスタンスの管理が必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Fargate のタスクに割り当てられる一時的なストレージに上限はあるか?",
+    "タスクの起動に合わせて作られ、終了で削除できるブロックストレージは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "EFS のファイルシステムをタスク定義のボリュームに指定し、すべてのタスクが同じファイルシステムをマウントして素材を展開する構成です。",
+     "複数のタスクやサービスから同じファイルを読み書きしたいときに、容量の管理なしで使える共有のファイルシステムです。",
+     "EFS はすべてのタスクで共有するネットワークファイルシステムで、タスクごとの高い IOPS のブロックストレージという要件に合いません。タスクの終了後に不要なデータを片付ける処理も別に必要になります。",
+     "タスクごとの EBS ボリュームは各タスク専用のブロックストレージで、IOPS をボリュームごとに設定でき、タスクの終了とともに削除できます。"
+    ],
+    "2": [
+     "タスク定義でエフェメラルストレージを上限まで増やし、各タスクに割り当てられる一時的な領域に素材を展開する構成です。",
+     "タスクの中だけで使う一時ファイルの容量を、追加のストレージなしで増やしたいときに使います。",
+     "Fargate のエフェメラルストレージは最大 200 GiB までで、数百 GiB の素材を展開するには容量が足りません。IOPS をタスクごとに指定することもできず、高い IOPS という要件も満たせません。",
+     "タスクごとの EBS ボリュームは容量と IOPS をサービスで指定できるため、エフェメラルストレージの上限を超える素材も展開できます。"
+    ],
+    "3": [
+     "起動タイプを EC2 に変え、インスタンスストアを持つインスタンスでクラスターを作り、タスクからインスタンスストアを使う構成です。",
+     "ホストのローカルディスクの低い遅延を活かしたいときに、インスタンスを自社で管理する前提で使います。",
+     "EC2 起動タイプでは、インスタンスの選定やパッチ適用、容量の調整を自社で行う必要があり、EC2 インスタンスの管理を避けるという要件に反します。インスタンスストアは同じホストのタスクで分け合う領域にもなります。",
+     "タスクごとの EBS ボリュームは Fargate のまま使えるため、インスタンスを管理せずにタスク専用の高い IOPS の領域を用意できます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A143": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "Lambda のエフェメラルストレージ：/tmp を最大 10 GB に拡張",
+  "q": "ある企業は、Amazon S3 にアップロードされた CAD のアーカイブを AWS Lambda 関数で展開し、図面のサムネイル画像を作成しています。アーカイブは最大で 6 GB あり、関数は /tmp に展開してから処理しますが、容量が足りずに失敗しています。展開したファイルはその呼び出しの中だけで使い、ほかの呼び出しと共有する必要はありません。VPC の設定やファイルシステムの管理は増やさずに、処理を完了できるようにする必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "関数のエフェメラルストレージの設定を 10,240 MB に増やし、呼び出しごとに使える /tmp の容量を広げて、アーカイブを /tmp に展開して処理します。",
+   "関数のメモリの設定を 10,240 MB に増やし、呼び出しごとに使えるメモリの容量を広げて、アーカイブを /tmp に展開して処理します。",
+   "Amazon EFS のファイルシステムを作成して関数を VPC に接続し、ファイルシステムをマウントして、アーカイブを EFS に展開して処理します。",
+   "展開に使うツールを Lambda レイヤーにまとめて関数に追加し、レイヤーの領域にアーカイブを展開して、/tmp の容量を使わずに処理します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Lambda の関数は /tmp にエフェメラルストレージを持ち、その容量は既定の 512 MB から最大 10,240 MB まで関数の設定で増やせます。容量はメモリの設定とは独立して決まり、呼び出しの実行環境の中だけで使う一時的な領域です。6 GB のアーカイブを呼び出しの中で展開するだけなら、エフェメラルストレージを増やせば VPC やファイルシステムを追加せずに処理できます。EFS は複数の呼び出しで共有したいデータ向けで、関数を VPC に接続する手間が増えます。",
+  "why": {
+   "1": {
+    "why": "メモリの設定を増やしても /tmp の容量は変わらず、エフェメラルストレージの設定とは別です。",
+    "mark": [
+     "関数のメモリの設定を 10,240 MB に増やし"
+    ]
+   },
+   "2": {
+    "why": "関数の VPC への接続とファイルシステムの管理が必要になり、それらを増やさないという条件に反します。",
+    "mark": [
+     "関数を VPC に接続し"
+    ]
+   },
+   "3": {
+    "why": "レイヤーは /opt に読み取り専用で展開されるコードの領域で、アーカイブの展開先には使えません。",
+    "mark": [
+     "レイヤーの領域にアーカイブを展開して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-ephemeral-storage.html"
+  ],
+  "x": {
+   "axis": "呼び出し内だけで使う大きな一時領域を手軽に用意するのはどれか",
+   "reqs": [
+    "6 GB を展開",
+    "共有しない",
+    "管理を増やさない"
+   ],
+   "choices": [
+    {
+     "label": "エフェメラルを 10 GB",
+     "cells": [
+      "/tmp を拡張",
+      "呼び出し内",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "展開関数"
+      },
+      {
+       "id": "tmp",
+       "svc": "lambda",
+       "label": "/tmp 10 GB"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "サムネイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "tmp",
+       "label": "展開",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tmp",
+       "tone": "ok",
+       "text": "呼び出しごとの領域"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メモリを増やす",
+     "cells": [
+      "/tmp は不変",
+      "呼び出し内",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "展開関数"
+      },
+      {
+       "id": "tmp",
+       "svc": "lambda",
+       "label": "/tmp 512 MB"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "サムネイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "tmp",
+       "label": "展開",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tmp",
+       "tone": "ng",
+       "text": "/tmp は増えない"
+      }
+     ],
+     "cross": [
+      "fn>tmp"
+     ]
+    },
+    {
+     "label": "EFS に展開",
+     "cells": [
+      "容量は十分",
+      "共有の領域",
+      "VPC と FS 管理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "展開関数"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "サムネイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "vpc",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "vpc",
+       "to": "efs",
+       "label": "マウント",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "efs",
+       "tone": "ng",
+       "text": "VPC と FS の管理が増加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "レイヤーに展開",
+     "cells": [
+      "書き込めない",
+      "呼び出し内",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "展開関数"
+      },
+      {
+       "id": "layer",
+       "svc": "lambda",
+       "label": "レイヤー"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "サムネイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "layer",
+       "label": "展開",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "out",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "layer",
+       "tone": "ng",
+       "text": "読み取り専用の領域"
+      }
+     ],
+     "cross": [
+      "fn>layer"
+     ]
+    }
+   ],
+   "review": [
+    "Lambda の /tmp の容量はどの設定で決まり、最大でどれくらいか?",
+    "呼び出しの間でデータを共有しないとき、共有のファイルシステムは必要か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "関数のメモリの設定を最大にして、呼び出しごとに使えるメモリを増やしたうえで、アーカイブを /tmp に展開する構成です。",
+     "処理を速くしたいときや、メモリの上で大きなデータを扱う関数で、メモリと CPU の割り当てを増やすときに使います。",
+     "メモリの設定を増やしても /tmp の容量は変わりません。エフェメラルストレージは既定の 512 MB のままなので、6 GB のアーカイブは展開できず、処理を完了するという要件を満たせません。",
+     "エフェメラルストレージの設定はメモリとは別に /tmp の容量を最大 10,240 MB まで広げるため、6 GB のアーカイブを展開できます。"
+    ],
+    "2": [
+     "EFS のファイルシステムを作り、関数を VPC に接続してマウントし、アーカイブを EFS に展開する構成です。",
+     "複数の呼び出しや関数で同じファイルを共有したいときや、/tmp の上限を超える容量が必要なときに使います。",
+     "関数を VPC に接続し、ファイルシステムとマウントターゲット、アクセスの設定を管理する必要があり、それらを増やさないという条件に反します。展開したファイルを呼び出しの後に消す処理も別に要ります。",
+     "エフェメラルストレージは関数の設定だけで呼び出しごとの領域を広げるため、VPC やファイルシステムを追加せずに展開できます。"
+    ],
+    "3": [
+     "展開に使うツールをレイヤーにまとめて関数に追加し、レイヤーの領域にアーカイブを展開しようとする構成です。",
+     "複数の関数で共通のライブラリやツールを使い回したいときに、関数のコードと分けて配布するために使います。",
+     "レイヤーは実行環境の /opt に読み取り専用で展開されるコードの領域で、関数のパッケージと合わせた展開後の容量にも上限があります。アーカイブの展開先には使えず、容量の不足は解消しません。",
+     "エフェメラルストレージを増やせば /tmp に書き込める容量が広がるため、ツールの配置とは関係なくアーカイブを展開できます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A144": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "gp3 のスループットの追加：IOPS ではなく帯域が頭打ち",
+  "q": "ある企業は、Amazon EC2 インスタンスにアタッチした 1 TiB の gp3 の Amazon EBS ボリュームで、ログの大きなファイルを順番に読み込んで集計しています。Amazon CloudWatch のメトリクスでは、ボリュームの読み取りのスループットが 125 MiB/秒で頭打ちになる一方、IOPS は 3,000 に対して半分も使われていません。インスタンスの EBS の帯域幅には十分な余裕があります。インスタンスを停止せずに、集計の読み込みを 400 MiB/秒程度まで速くする必要があります。これらの要件を最もコスト効率よく満たすソリューションを選択してください。",
+  "o": [
+   "Elastic Volumes で gp3 のボリュームのスループットを 500 MiB/秒に変更し、IOPS は 3,000 のままにして、インスタンスを停止せずに読み込みの速度を上げます。",
+   "Elastic Volumes で gp3 のボリュームの IOPS を 16,000 に変更し、スループットは 125 MiB/秒のままにして、インスタンスを停止せずに読み込みの速度を上げます。",
+   "Elastic Volumes でボリュームのタイプを io2 に変更し、IOPS を 16,000 にプロビジョニングして、インスタンスを停止せずに読み込みの速度を上げます。",
+   "インスタンスのタイプを EBS の帯域幅が大きいタイプに変更し、ボリュームはそのままにして、インスタンスとボリュームの間の帯域を広げます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "gp3 のボリュームは、ベースラインの 3,000 IOPS と 125 MiB/秒に加えて、IOPS とスループットを容量とは別々に追加でプロビジョニングできます。本問ではスループットが 125 MiB/秒で頭打ちになり、IOPS には余裕があるので、足りないのはスループットです。Elastic Volumes でスループットを 500 MiB/秒に変更すれば、インスタンスを停止せずに大きなファイルの順次読み込みを速くでき、追加の料金も必要な分のスループットだけで済みます。IOPS を増やしてもスループットは変わらず、io2 への変更は使わない IOPS の料金が増えます。",
+  "why": {
+   "1": {
+    "why": "読み込みはスループットで頭打ちになっており、IOPS を増やしてもスループットは 125 MiB/秒のままで速くなりません。",
+    "mark": [
+     "スループットは 125 MiB/秒のままにして"
+    ]
+   },
+   "2": {
+    "why": "io2 への変更でも速くできますが、使わない IOPS に料金がかかり、gp3 のスループットだけを上げるより高くなります。",
+    "mark": [
+     "ボリュームのタイプを io2 に変更し"
+    ]
+   },
+   "3": {
+    "why": "インスタンスのタイプの変更には停止が必要で、ボトルネックもインスタンスの帯域ではなくボリュームのスループットです。",
+    "mark": [
+     "インスタンスのタイプを EBS の帯域幅が大きいタイプに変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html",
+   "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modify-volume.html"
+  ],
+  "x": {
+   "axis": "スループットで頭打ちのボリュームを安く速くするのはどれか",
+   "reqs": [
+    "400MiB/秒以上",
+    "停止しない",
+    "コストを抑える"
+   ],
+   "choices": [
+    {
+     "label": "gp3 のスループット増",
+     "cells": [
+      "500 MiB/秒",
+      "オンラインで変更",
+      "必要分だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ev",
+       "svc": "ebs",
+       "label": "ボリューム変更"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "gp3 1 TiB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "集計サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ev",
+       "to": "ebs",
+       "label": "帯域を変更",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "ec2",
+       "label": "順次読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebs",
+       "tone": "ok",
+       "text": "頭打ちの値を引き上げ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "gp3 の IOPS 増",
+     "cells": [
+      "125 MiB/秒のまま",
+      "オンラインで変更",
+      "不要な IOPS"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ev",
+       "svc": "ebs",
+       "label": "ボリューム変更"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "gp3 1 TiB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "集計サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ev",
+       "to": "ebs",
+       "label": "IOPS を変更",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "ec2",
+       "label": "順次読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebs",
+       "tone": "ng",
+       "text": "スループットは不変"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "io2 に変更",
+     "cells": [
+      "速くなる",
+      "オンラインで変更",
+      "高い料金"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ev",
+       "svc": "ebs",
+       "label": "ボリューム変更"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "io2 1 TiB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "集計サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ev",
+       "to": "ebs",
+       "label": "タイプを変更",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "ec2",
+       "label": "順次読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebs",
+       "tone": "ng",
+       "text": "使わない IOPS の料金"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インスタンスを変更",
+     "cells": [
+      "ボリュームが上限",
+      "停止が必要",
+      "効果がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "gp3 1 TiB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "集計サーバー"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "大きなタイプ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "new",
+       "label": "停止して変更",
+       "style": "dashed"
+      },
+      {
+       "from": "ebs",
+       "to": "new",
+       "label": "順次読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "停止が必要"
+      }
+     ],
+     "cross": [
+      "ec2>new"
+     ]
+    }
+   ],
+   "review": [
+    "メトリクスで頭打ちになっているのは、IOPS とスループットのどちらか?",
+    "gp3 では IOPS とスループットを別々に変えられるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Elastic Volumes で gp3 の IOPS を 16,000 に増やし、スループットは 125 MiB/秒のままにする構成です。",
+     "小さな読み書きが大量に発生するデータベースなど、IOPS が頭打ちになっている処理を速くしたいときに使います。",
+     "本問の読み込みはスループットが 125 MiB/秒で頭打ちになり、IOPS は半分も使われていません。IOPS を増やしてもスループットは変わらないため 400 MiB/秒程度まで速くする要件を満たせず、使わない IOPS の料金も増えます。",
+     "スループットを 500 MiB/秒に変更すれば、頭打ちになっている値そのものが引き上げられ、大きなファイルの順次読み込みが速くなります。"
+    ],
+    "2": [
+     "Elastic Volumes でボリュームのタイプを io2 に変え、IOPS を 16,000 にプロビジョニングして性能を引き上げる構成です。",
+     "遅延の小ささや高い耐久性が求められる重要なデータベースで、大きな IOPS を安定して使いたいときに使います。",
+     "io2 は IOPS ごとに料金がかかるため、順次読み込みに必要のない大きな IOPS の費用が増えます。速くはなりますが、gp3 のスループットだけを上げる方法より高く、最もコスト効率よくという要件に合いません。",
+     "gp3 のままスループットだけを追加すれば、不足している値に絞って料金を払うため、io2 に変えるより安く読み込みを速くできます。"
+    ],
+    "3": [
+     "インスタンスのタイプを EBS の帯域幅が大きいものに変え、インスタンスとボリュームの間の帯域を広げる構成です。",
+     "インスタンスの EBS の帯域幅が上限に達して、ボリュームの性能を出し切れないときに使います。",
+     "本問ではインスタンスの帯域幅に余裕があり、頭打ちになっているのはボリュームのスループットです。インスタンスのタイプの変更には停止も必要で、インスタンスを停止しないという要件にも反します。",
+     "gp3 のスループットの変更は Elastic Volumes でオンラインのまま行えるため、停止せずにボトルネックのボリュームの性能を上げられます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A145": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "FSx for Windows のスループットキャパシティの引き上げ",
+  "q": "ある企業は、Amazon FSx for Windows File Server の SSD のファイルシステムを、設計部門の約 400 人のファイル共有に使っています。午前中に多くの利用者が大きな図面を開くと、ファイルを開くまでの時間が長くなります。Amazon CloudWatch のメトリクスでは、ストレージの容量や IOPS には余裕がある一方、ファイルサーバーのネットワークのスループットとメモリの使用率が上限に近づいています。共有のパスや利用者の操作は変えずに、応答を改善する必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ファイルシステムのスループットキャパシティを引き上げ、ネットワークの帯域とメモリのキャッシュを増やして、同じ共有のパスのまま応答を改善します。",
+   "ファイルシステムのストレージの容量を引き上げ、SSD のストレージの IOPS の上限を増やして、同じ共有のパスのまま応答を改善します。",
+   "新しいファイルシステムを追加して DFS 名前空間でまとめ、利用者を部署ごとに分けて、新しい共有のパスに切り替えます。",
+   "ファイルシステムのデプロイの種類をマルチ AZ に変更し、スタンバイのファイルサーバーにも読み取りを分散させて、応答を改善します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "FSx for Windows File Server のスループットキャパシティは、ファイルサーバーのネットワークの帯域、メモリのキャッシュの大きさ、ストレージとの間の性能を決める設定です。本問ではストレージの容量や IOPS に余裕があり、ネットワークのスループットとメモリの使用率が上限に近いので、スループットキャパシティを引き上げるのが直接の対策です。この変更は既存のファイルシステムのまま行え、共有のパスも利用者の操作も変わりません。ストレージの IOPS を増やしても、頭打ちになっているネットワークとメモリは改善しません。",
+  "why": {
+   "1": {
+    "why": "ストレージの容量や IOPS には余裕があり、上限に近いのはネットワークのスループットとメモリなので、応答は改善しません。",
+    "mark": [
+     "SSD のストレージの IOPS の上限を増やして"
+    ]
+   },
+   "2": {
+    "why": "利用者を新しい共有のパスに切り替えるため、共有のパスや利用者の操作を変えないという条件に反します。",
+    "mark": [
+     "新しい共有のパスに切り替えます"
+    ]
+   },
+   "3": {
+    "why": "マルチ AZ のスタンバイのファイルサーバーは利用者の要求に応答せず、デプロイの種類の変更には移行も必要です。",
+    "mark": [
+     "スタンバイのファイルサーバーにも読み取りを分散させて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/performance.html",
+   "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/managing-throughput-capacity.html"
+  ],
+  "x": {
+   "axis": "ネットワークとメモリが頭打ちのファイルサーバーを速くするのはどれか",
+   "reqs": [
+    "帯域とキャッシュ",
+    "パスを変えない",
+    "手間を抑える"
+   ],
+   "choices": [
+    {
+     "label": "スループットキャパシティ",
+     "cells": [
+      "両方を増やす",
+      "同じパス",
+      "設定の変更"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "users",
+       "svc": "user",
+       "label": "設計部門"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx Windows"
+      },
+      {
+       "id": "ssd",
+       "svc": "fsx",
+       "label": "SSD"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "users",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "ssd",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "fsx",
+       "label": "監視",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ok",
+       "text": "帯域とキャッシュを増強"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "容量と IOPS を増やす",
+     "cells": [
+      "変わらない",
+      "同じパス",
+      "設定の変更"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "users",
+       "svc": "user",
+       "label": "設計部門"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx Windows"
+      },
+      {
+       "id": "ssd",
+       "svc": "fsx",
+       "label": "SSD"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "users",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "ssd",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "fsx",
+       "label": "監視",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ssd",
+       "tone": "ng",
+       "text": "余裕のある値を増やす"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DFS で分割",
+     "cells": [
+      "分散で改善",
+      "パスが変わる",
+      "移行の手間"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "users",
+       "svc": "user",
+       "label": "設計部門"
+      },
+      {
+       "id": "dfs",
+       "svc": null,
+       "label": "DFS 名前空間"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "FSx Windows"
+      },
+      {
+       "id": "fsx2",
+       "svc": "fsx",
+       "label": "追加の FSx"
+      }
+     ],
+     "edges": [
+      {
+       "from": "users",
+       "to": "dfs",
+       "label": "新しいパス",
+       "style": "solid"
+      },
+      {
+       "from": "dfs",
+       "to": "fsx",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "dfs",
+       "to": "fsx2",
+       "label": "振り分け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "users",
+       "tone": "ng",
+       "text": "共有のパスが変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "マルチ AZ に変更",
+     "cells": [
+      "読み取りは不変",
+      "パスは同じ",
+      "移行が必要"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "users",
+       "svc": "user",
+       "label": "設計部門"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "優先サーバー"
+      },
+      {
+       "id": "sb",
+       "svc": "fsx",
+       "label": "スタンバイ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "users",
+       "to": "fsx",
+       "label": "SMB",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "sb",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "users",
+       "to": "sb",
+       "label": "読み取り",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sb",
+       "tone": "ng",
+       "text": "スタンバイは応答しない"
+      }
+     ],
+     "cross": [
+      "users>sb"
+     ]
+    }
+   ],
+   "review": [
+    "FSx for Windows でネットワークの帯域とメモリのキャッシュを決める設定は何か?",
+    "メトリクスで余裕のある値を増やしても、応答は改善するか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ファイルシステムのストレージの容量を増やし、SSD のストレージの IOPS の上限を引き上げる構成です。",
+     "データの量が増えたときや、ストレージの IOPS が上限に達して読み書きが待たされているときに使います。",
+     "本問ではストレージの容量や IOPS には余裕があり、上限に近いのはファイルサーバーのネットワークのスループットとメモリです。余裕のある値を増やしても応答は改善せず、増やした容量は減らせません。",
+     "スループットキャパシティを引き上げれば、頭打ちになっているネットワークの帯域とメモリのキャッシュが増え、図面を開くまでの時間が短くなります。"
+    ],
+    "2": [
+     "新しいファイルシステムを追加して DFS 名前空間でまとめ、利用者を部署ごとに分けて別の共有のパスに切り替える構成です。",
+     "1 つのファイルシステムの性能や容量の上限を超える規模で、複数のファイルシステムに負荷を分けたいときに使います。",
+     "利用者を新しい共有のパスに切り替える必要があり、共有のパスや利用者の操作を変えないという条件に反します。データの移行や追加のファイルシステムの管理も増えます。",
+     "スループットキャパシティの変更は既存のファイルシステムの設定を変えるだけなので、共有のパスも利用者の操作も変わりません。"
+    ],
+    "3": [
+     "デプロイの種類をマルチ AZ に変え、スタンバイのファイルサーバーにも読み取りを分けて応答を改善しようとする構成です。",
+     "アベイラビリティーゾーンの障害でもファイル共有を止めないように、可用性を高めたいときに使います。",
+     "マルチ AZ のスタンバイのファイルサーバーは、フェイルオーバーまでは利用者の要求に応答しないため、読み取りの負荷は分散しません。デプロイの種類の変更には新しいファイルシステムへの移行も必要です。",
+     "スループットキャパシティを引き上げれば、同じファイルサーバーの帯域とキャッシュが増え、移行なしで応答が改善します。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A146": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "Lambda から EFS をマウント：上限を超える大きなモデルを共有",
+  "q": "ある企業は、複数の AWS Lambda 関数で、約 20 GB の機械学習のモデルのファイルを読み込んで推論を行っています。現在は呼び出しのたびに Amazon S3 からモデルをダウンロードしていますが、モデルが関数の一時的な領域に収まらず、処理が失敗しています。モデルは月に一度更新され、すべての関数が同じ最新のモデルを読む必要があります。関数のコードはファイルのパスからモデルを読む形のまま、モデルをすべての関数で共有する必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "Amazon EFS のファイルシステムにモデルを置き、関数を VPC に接続して EFS のアクセスポイントをマウントし、すべての関数が同じパスからモデルを読み込みます。",
+   "関数のエフェメラルストレージを 10,240 MB に増やし、呼び出しごとに Amazon S3 から /tmp にモデルをダウンロードして、すべての関数がそのファイルを読み込みます。",
+   "モデルを含めたコンテナイメージを作成して Amazon ECR に登録し、すべての関数をそのイメージからデプロイして、イメージの中のパスからモデルを読み込みます。",
+   "モデルを Lambda レイヤーにまとめて登録し、すべての関数にそのレイヤーを追加して、レイヤーが展開される /opt のパスからモデルを読み込みます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Lambda の関数は Amazon EFS のファイルシステムをマウントでき、関数のパッケージやコンテナイメージ、エフェメラルストレージの上限を超える大きなファイルを、ローカルのパスとして読み込めます。複数の関数が同じアクセスポイントをマウントすれば、月に一度更新するモデルを 1 か所に置くだけで、すべての関数が同じ最新のモデルを読めます。関数は VPC に接続する必要がありますが、コードはファイルのパスから読む形のままです。エフェメラルストレージは最大 10,240 MB、コンテナイメージは最大 10 GB で、約 20 GB のモデルは収まりません。",
+  "why": {
+   "1": {
+    "why": "エフェメラルストレージは最大 10,240 MB で、約 20 GB のモデルは /tmp に収まりません。",
+    "mark": [
+     "関数のエフェメラルストレージを 10,240 MB に増やし"
+    ]
+   },
+   "2": {
+    "why": "Lambda のコンテナイメージは最大 10 GB までで、約 20 GB のモデルを含めることはできません。",
+    "mark": [
+     "モデルを含めたコンテナイメージを作成して"
+    ]
+   },
+   "3": {
+    "why": "関数とレイヤーを合わせた展開後のサイズには 250 MB の上限があり、約 20 GB のモデルは収まりません。",
+    "mark": [
+     "モデルを Lambda レイヤーにまとめて登録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-filesystem.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html"
+  ],
+  "x": {
+   "axis": "上限を超える大きなモデルを複数の関数で共有できるのはどれか",
+   "reqs": [
+    "20 GB を格納",
+    "全関数で共有",
+    "パスで読む"
+   ],
+   "choices": [
+    {
+     "label": "EFS をマウント",
+     "cells": [
+      "上限を気にしない",
+      "同じ EFS",
+      "マウントのパス"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "推論関数 A"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "推論関数 B"
+      },
+      {
+       "id": "ap",
+       "svc": "efs",
+       "label": "アクセスポイント"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "モデル用 EFS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fa",
+       "to": "ap",
+       "label": "マウント",
+       "style": "solid"
+      },
+      {
+       "from": "fb",
+       "to": "ap",
+       "label": "マウント",
+       "style": "solid"
+      },
+      {
+       "from": "ap",
+       "to": "efs",
+       "label": "読み込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "efs",
+       "tone": "ok",
+       "text": "全関数で同じモデル"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "/tmp に毎回取得",
+     "cells": [
+      "10 GB で不足",
+      "呼び出しごと",
+      "/tmp のパス"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "推論関数 A"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "推論関数 B"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデル"
+      },
+      {
+       "id": "tmp",
+       "svc": "lambda",
+       "label": "/tmp 10 GB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fa",
+       "label": "ダウンロード",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "fb",
+       "label": "ダウンロード",
+       "style": "solid"
+      },
+      {
+       "from": "fa",
+       "to": "tmp",
+       "label": "保存",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tmp",
+       "tone": "ng",
+       "text": "20 GB が入らない"
+      }
+     ],
+     "cross": [
+      "fa>tmp"
+     ]
+    },
+    {
+     "label": "コンテナイメージ",
+     "cells": [
+      "10 GB で不足",
+      "同じイメージ",
+      "イメージのパス"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "モデル入り"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "推論関数 A"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "推論関数 B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "fa",
+       "label": "デプロイ",
+       "style": "dashed"
+      },
+      {
+       "from": "ecr",
+       "to": "fb",
+       "label": "デプロイ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ng",
+       "text": "イメージの上限を超える"
+      }
+     ],
+     "cross": [
+      "ecr"
+     ]
+    },
+    {
+     "label": "Lambda レイヤー",
+     "cells": [
+      "250 MB で不足",
+      "同じレイヤー",
+      "/opt のパス"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "layer",
+       "svc": "lambda",
+       "label": "モデルのレイヤー"
+      },
+      {
+       "id": "fa",
+       "svc": "lambda",
+       "label": "推論関数 A"
+      },
+      {
+       "id": "fb",
+       "svc": "lambda",
+       "label": "推論関数 B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "layer",
+       "to": "fa",
+       "label": "追加",
+       "style": "dashed"
+      },
+      {
+       "from": "layer",
+       "to": "fb",
+       "label": "追加",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "layer",
+       "tone": "ng",
+       "text": "レイヤーの上限を超える"
+      }
+     ],
+     "cross": [
+      "layer"
+     ]
+    }
+   ],
+   "review": [
+    "/tmp、コンテナイメージ、レイヤーには、それぞれ容量の上限があるか?",
+    "複数の関数から同じファイルをパスで読むには、どの種類のストレージが向くか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "エフェメラルストレージを最大まで増やし、呼び出しのたびに S3 から /tmp にモデルをダウンロードして読み込む構成です。",
+     "呼び出しの中だけで使う数 GB までの一時ファイルを置く場所として、関数の設定だけで容量を広げたいときに使います。",
+     "エフェメラルストレージは最大 10,240 MB で、約 20 GB のモデルは /tmp に収まりません。呼び出しのたびに大きなファイルをダウンロードする時間もかかり、処理を完了させる要件を満たせません。",
+     "EFS は関数の一時的な領域の上限に縛られずにモデルを置けるため、20 GB のモデルもマウントしたパスからそのまま読み込めます。"
+    ],
+    "2": [
+     "モデルを含めたコンテナイメージを ECR に登録し、すべての関数をそのイメージからデプロイする構成です。",
+     "依存関係の多いアプリケーションを、使い慣れたコンテナのツールでまとめて関数にしたいときに使います。",
+     "Lambda のコンテナイメージは最大 10 GB までで、約 20 GB のモデルを含めることはできません。モデルを更新するたびにイメージを作り直し、すべての関数を更新する手間も残ります。",
+     "EFS ではモデルのファイルを 1 か所で差し替えるだけで、イメージの上限に縛られずにすべての関数が最新のモデルを読めます。"
+    ],
+    "3": [
+     "モデルをレイヤーにまとめて登録し、すべての関数に追加して /opt のパスから読み込む構成です。",
+     "複数の関数で共通のライブラリや小さなデータを使い回したいときに、関数のコードと分けて配布するために使います。",
+     "関数とレイヤーを合わせた展開後のサイズには 250 MB の上限があり、約 20 GB のモデルは収まりません。モデルを更新するたびに新しいバージョンのレイヤーを作り、関数を更新する手間も残ります。",
+     "EFS をマウントすれば、レイヤーのサイズの上限に関係なく、大きなモデルをすべての関数で共有して読み込めます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ },
+ "SAA-C03-A147": {
+  "d": 3,
+  "t": "高パフォーマンスなストレージ",
+  "c": "FSx for Lustre の遅延読み込みと hsm_restore による事前読み込み",
+  "q": "ある企業は、Amazon S3 のバケットをデータリポジトリに関連付けた Amazon FSx for Lustre のファイルシステムで、毎晩のシミュレーションを数百のコンピューティングノードから実行しています。ジョブの開始直後は、各ノードが初めて読むファイルの読み込みが遅く、最初の 1 時間の処理が予定より長くかかっています。入力のファイルの一覧はジョブの前日に決まっており、ジョブの開始後に読むファイルは一覧から変わりません。ジョブのコードは変更せずに、開始直後から読み込みを速くする必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ジョブの開始前に、入力のファイルの一覧に対して lfs hsm_restore のコマンドを実行し、S3 からファイルシステムへファイルの内容を事前に読み込んでおきます。",
+   "ジョブの開始前に、データリポジトリタスクのエクスポートを実行し、入力のファイルの内容をファイルシステムから S3 のバケットへ書き出しておきます。",
+   "ファイルシステムのストレージの容量を増やしてスループットを引き上げ、各ノードが初めてファイルを読むときの S3 からの読み込みを速くします。",
+   "S3 のバケットで S3 Transfer Acceleration を有効にし、ファイルシステムが S3 からファイルの内容を読み込むときのデータの転送を速くします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "S3 をデータリポジトリに関連付けた FSx for Lustre は、ファイルのメタデータだけを先に取り込み、ファイルの内容は初めて読まれたときに S3 から読み込む遅延読み込みで動きます。このため、ジョブの開始直後は初回の読み込みのたびに S3 から内容を取得し、処理が遅くなります。読むファイルが事前に分かっているなら、ジョブの前に lfs hsm_restore で内容を読み込んでおけば、ジョブのコードを変えずに開始直後から高速に読めます。容量を増やしても初回の S3 からの取得は残り、エクスポートは逆向きの処理です。",
+  "why": {
+   "1": {
+    "why": "エクスポートはファイルシステムの内容を S3 へ書き出す処理で、S3 から内容を事前に読み込むものではありません。",
+    "mark": [
+     "ファイルシステムから S3 のバケットへ書き出しておきます"
+    ]
+   },
+   "2": {
+    "why": "容量を増やしても、各ファイルの内容は初めて読まれたときに S3 から取得されるため、初回の遅れは残ります。",
+    "mark": [
+     "ストレージの容量を増やしてスループットを引き上げ"
+    ]
+   },
+   "3": {
+    "why": "Transfer Acceleration は遠く離れたクライアントと S3 の間の転送を速める機能で、ファイルシステムの遅延読み込みは解消しません。",
+    "mark": [
+     "S3 Transfer Acceleration を有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/fsx/latest/LustreGuide/preload-file-contents-hsm-dra.html",
+   "https://docs.aws.amazon.com/fsx/latest/LustreGuide/create-dra-linked-data-repo.html"
+  ],
+  "x": {
+   "axis": "初回の読み込みの遅れをジョブの前に解消できるのはどれか",
+   "reqs": [
+    "初回から速い",
+    "コード変更なし",
+    "手間を抑える"
+   ],
+   "choices": [
+    {
+     "label": "hsm_restore で事前読込",
+     "cells": [
+      "内容を事前取得",
+      "ジョブは不変",
+      "コマンドのみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "入力データ"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "Lustre"
+      },
+      {
+       "id": "job",
+       "svc": "ec2",
+       "label": "計算ノード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fsx",
+       "label": "事前読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "job",
+       "label": "高速に読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ok",
+       "text": "開始前に内容を取得"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エクスポートを実行",
+     "cells": [
+      "読み込まない",
+      "ジョブは不変",
+      "逆向きの処理"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "入力データ"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "Lustre"
+      },
+      {
+       "id": "job",
+       "svc": "ec2",
+       "label": "計算ノード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fsx",
+       "to": "s3",
+       "label": "書き出し",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "job",
+       "label": "初回は遅い",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ng",
+       "text": "S3 へ書き出すだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "容量を増やす",
+     "cells": [
+      "初回は S3 から",
+      "ジョブは不変",
+      "費用が増える"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "入力データ"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "Lustre"
+      },
+      {
+       "id": "job",
+       "svc": "ec2",
+       "label": "計算ノード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fsx",
+       "label": "初回に取得",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "job",
+       "label": "初回は遅い",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fsx",
+       "tone": "ng",
+       "text": "遅延読み込みは残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 転送の高速化",
+     "cells": [
+      "効果がない",
+      "ジョブは不変",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "入力データ"
+      },
+      {
+       "id": "fsx",
+       "svc": "fsx",
+       "label": "Lustre"
+      },
+      {
+       "id": "job",
+       "svc": "ec2",
+       "label": "計算ノード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fsx",
+       "label": "初回に取得",
+       "style": "solid"
+      },
+      {
+       "from": "fsx",
+       "to": "job",
+       "label": "初回は遅い",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "遠隔からの転送向け"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 に関連付けた Lustre は、ファイルの内容をいつ S3 から読み込むか?",
+    "読むファイルが事前に分かっているとき、初回の読み込みをいつ済ませられるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ジョブの前にデータリポジトリタスクのエクスポートを実行し、ファイルシステムの内容を S3 のバケットへ書き出す構成です。",
+     "ファイルシステムで作った結果のファイルを、S3 に保存して別の処理や長期の保管に使いたいときに使います。",
+     "エクスポートはファイルシステムから S3 への書き出しで、S3 にある入力のファイルの内容をファイルシステムへ読み込むものではありません。ジョブの開始直後の初回の読み込みの遅れは解消しません。",
+     "lfs hsm_restore は S3 からファイルシステムへ内容を読み込むため、ジョブの開始前に入力のファイルを手元にそろえておけます。"
+    ],
+    "2": [
+     "ファイルシステムのストレージの容量を増やして、ファイルシステム全体のスループットを引き上げる構成です。",
+     "多数のノードが同時に読み書きして、ファイルシステムのスループットが上限に達しているときに使います。",
+     "容量を増やしても、各ファイルの内容は初めて読まれたときに S3 から取得される仕組みは変わらず、初回の遅れは残ります。使わない容量の費用も増えます。",
+     "事前読み込みでは、ジョブの前にファイルの内容をファイルシステムに読み込むため、ジョブが初めて読むときから S3 への取得が発生しません。"
+    ],
+    "3": [
+     "S3 のバケットで Transfer Acceleration を有効にし、エッジロケーションを経由して S3 との転送を速める構成です。",
+     "遠く離れた拠点や利用者から、インターネット経由で大きなファイルを S3 にアップロードするときに使います。",
+     "Transfer Acceleration は遠隔のクライアントと S3 の間の転送のための機能で、ファイルシステムが初回の読み込みで S3 から内容を取得する遅延読み込みの仕組みは変わりません。",
+     "lfs hsm_restore で事前に内容を読み込めば、ジョブの開始直後から各ノードはファイルシステムにある内容を高速に読めます。"
+    ]
+   }
+  },
+  "tier": "advanced",
+  "lv": 3,
+  "date": "2026-12-11"
+ }
+}
