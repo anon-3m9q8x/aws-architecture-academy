@@ -1,0 +1,2781 @@
+{
+ "SOA-C03-X065": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "タグポリシー・SCP・Config で値と付与と可視化を分担",
+  "q": "ある企業は、AWS Organizations の 25 個のアカウントで、コスト配分のタグ CostCenter を統制しようとしています。現在は各チームが自由な値でタグを付けており、部門ごとのコストを正しく分けられていません。EC2 インスタンスと EBS ボリュームでは、許可された 5 種類以外の値を付ける操作を拒否する必要があります。さらに、CostCenter タグのない EC2 インスタンスの起動を拒否し、既存のリソースのうちタグのないものを組織全体で一覧できるようにします。各アカウントの IAM ポリシーを個別に書き換える運用や、毎月の手作業の集計は避けることにします。これらの要件を満たすために必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "タグポリシーで CostCenter の tag_value に 5 種類の値を指定し、enforced_for に ec2:instance と ec2:volume を指定して組織に適用します。",
+   "タグポリシーの enforced_for に ec2:instance を指定するだけで、CostCenter タグのないインスタンスの起動も拒否されるようにします。",
+   "各アカウントの開発者の IAM ポリシーに、aws:RequestTag/CostCenter が Null の RunInstances を拒否するステートメントを追加します。",
+   "SCP で、aws:RequestTag/CostCenter が Null の ec2:RunInstances によるインスタンスの作成を拒否し、組織のルートに適用します。",
+   "AWS Config の required-tags ルールを組織ルールとして展開し、アグリゲーターで CostCenter タグのないリソースを集約して一覧します。",
+   "Tag Editor で各アカウントのリソースを検索し、CostCenter タグのないリソースの一覧を CSV で書き出して毎月集計します。"
+  ],
+  "a": [
+   0,
+   3,
+   4
+  ],
+  "e": "要件は、(1) EC2 インスタンスと EBS ボリュームで許可外の値を拒否する、(2) CostCenter タグのないインスタンスの起動を拒否する、(3) タグのない既存リソースを組織全体で一覧する、(4) アカウントごとの IAM の書き換えや毎月の手作業を避ける、です。タグポリシーの tag_value で許可する値を定め、enforced_for に対象のリソースタイプを指定すると、許可外の値を付ける操作が拒否されます。ただしタグポリシーは、タグを付けずに作成する操作は拒否しません。(2) には SCP で aws:RequestTag/CostCenter が Null の RunInstances を拒否します。SCP は組織のルートに一度適用すれば全アカウントに効きます。(3) には AWS Config の required-tags を組織ルールとして展開し、アグリゲーターで非準拠のリソースを集約します。タグポリシーだけでタグのない起動を拒否する案は、タグポリシーの仕様と合いません。IAM ポリシーを各アカウントで書き換える案と、Tag Editor で毎月集計する案は (4) に反します。反実仮想として、タグのない起動を止めずに後から付ければよいなら、SCP の代わりに required-tags の自動修復で既定値を付ける方法もあります。",
+  "why": {
+   "1": {
+    "why": "タグポリシーの強制は許可外の値を拒否するもので、タグを付けずに作成する操作は拒否されません。",
+    "mark": [
+     "指定するだけで、CostCenter タグのないインスタンスの起動も拒否される"
+    ]
+   },
+   "2": {
+    "why": "25 アカウントの IAM ポリシーを個別に書き換える運用になり、避けたい作業に該当します。",
+    "mark": [
+     "各アカウントの開発者の IAM ポリシーに"
+    ]
+   },
+   "5": {
+    "why": "アカウントごとに検索して毎月手作業で集計する運用で、手作業を避ける要件に反します。",
+    "mark": [
+     "Tag Editor で各アカウントのリソースを検索し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies-enforcement.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/required-tags.html"
+  ],
+  "x": {
+   "axis": "値・未タグの拒否・既存の一覧をどれが分担するか",
+   "reqs": [
+    "値の制限",
+    "未タグ拒否",
+    "既存の一覧",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "タグポリシーで値を強制",
+     "cells": [
+      "許可外を拒否",
+      "対象外",
+      "対象外",
+      "一度の適用"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tagpol",
+       "svc": "tag",
+       "label": "タグポリシー"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2・EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tagpol",
+       "to": "acca",
+       "label": "値を強制",
+       "style": "solid"
+      },
+      {
+       "from": "tagpol",
+       "to": "accb",
+       "label": "値を強制",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "許可外は拒否",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tagpol",
+       "tone": "ok",
+       "text": "許可外の値を拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タグポリシーだけで拒否",
+     "cells": [
+      "許可外を拒否",
+      "拒否されない",
+      "対象外",
+      "一度の適用"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tagpol",
+       "svc": "tag",
+       "label": "タグポリシー"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2・EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tagpol",
+       "to": "acca",
+       "label": "値を強制",
+       "style": "solid"
+      },
+      {
+       "from": "tagpol",
+       "to": "accb",
+       "label": "値を強制",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "タグなし起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tagpol",
+       "tone": "ng",
+       "text": "タグなしは拒否しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "各アカウントの IAM",
+     "cells": [
+      "対象外",
+      "起動を拒否",
+      "対象外",
+      "個別に書換"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "iama",
+       "svc": "iam-policy",
+       "label": "IAM ポリシーA"
+      },
+      {
+       "id": "iamb",
+       "svc": "iam-policy",
+       "label": "IAM ポリシーB"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2・EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iama",
+       "to": "acca",
+       "label": "個別に追加",
+       "style": "solid"
+      },
+      {
+       "from": "iamb",
+       "to": "accb",
+       "label": "個別に追加",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "未タグを拒否",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iama",
+       "tone": "ng",
+       "text": "25 アカウントで書換"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP で未タグを拒否",
+     "cells": [
+      "対象外",
+      "起動を拒否",
+      "対象外",
+      "ルートに一度"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2・EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "ルートから",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "accb",
+       "label": "ルートから",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "未タグを拒否",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "一度の適用で全体に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config 組織ルール",
+     "cells": [
+      "対象外",
+      "対象外",
+      "組織で集約",
+      "自動で評価"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rulea",
+       "svc": "config",
+       "label": "ルールA"
+      },
+      {
+       "id": "ruleb",
+       "svc": "config",
+       "label": "ルールB"
+      },
+      {
+       "id": "agg",
+       "svc": "config",
+       "label": "アグリゲーター"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "rulea",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "ruleb",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "rulea",
+       "to": "agg",
+       "label": "集約",
+       "style": "solid"
+      },
+      {
+       "from": "ruleb",
+       "to": "agg",
+       "label": "集約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agg",
+       "tone": "ok",
+       "text": "未タグを組織で一覧"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Tag Editor で集計",
+     "cells": [
+      "対象外",
+      "対象外",
+      "一覧できる",
+      "毎月の手作業"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "te",
+       "svc": "resourcegroups",
+       "label": "Tag Editor"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "te",
+       "label": "毎月検索",
+       "style": "solid"
+      },
+      {
+       "from": "te",
+       "to": "acca",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "te",
+       "to": "accb",
+       "label": "検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "毎月の手作業"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "タグポリシーの強制が止める操作と止めない操作は何でしょうか?",
+    "既存のリソースを一覧する要件は、作成時に拒否する仕組みで満たせるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "タグポリシーの enforced_for に ec2:instance を指定するだけで、タグのない起動まで止めようとする構成です。",
+     "タグポリシーの強制は、組織で許可したタグの値以外を付ける操作を拒否し、値の表記をそろえるときに使います。",
+     "本問では「CostCenter タグのない EC2 インスタンスの起動を拒否」する必要があります。タグポリシーの強制は許可外の値を拒否するもので、タグを付けずに作成する操作は拒否されないため、この要件を満たせません。",
+     "SCP で未タグを拒否する構成は、aws:RequestTag/CostCenter が Null の RunInstances を組織のルートで拒否するため、タグのない起動を止められます。"
+    ],
+    "2": [
+     "各アカウントの開発者の IAM ポリシーに、CostCenter タグのない RunInstances を拒否するステートメントを追加する構成です。",
+     "IAM ポリシーの条件キーは、単一のアカウントや特定のロールだけでタグ付けを強制したいときに使います。",
+     "本問では「各アカウントの IAM ポリシーを個別に書き換える運用」を避ける必要があります。25 個のアカウントでポリシーを書き換えて保守することになり、この制約に反します。",
+     "SCP で未タグを拒否する構成は、組織のルートに一度適用すれば全アカウントに効くため、IAM ポリシーを個別に書き換えずに済みます。"
+    ],
+    "5": [
+     "Tag Editor で各アカウントのリソースを検索し、タグのないリソースの一覧を CSV で書き出して毎月集計する構成です。",
+     "Tag Editor は、リソースをタグで検索してまとめてタグを付け直すような、その場の確認や一括の修正に使います。",
+     "本問では「毎月の手作業の集計」を避ける必要があります。アカウントごとに検索して CSV を集計するのは手作業で、この制約に反します。",
+     "Config 組織ルールの構成は required-tags を組織全体に展開し、アグリゲーターで非準拠のリソースを集約するため、手作業なしで一覧できます。"
+    ]
+   },
+   "alone": {
+    "0": "タグポリシーで値を強制するだけでは、タグのない起動は拒否されず、既存のリソースも一覧できません。「SCP で未タグを拒否」と「Config 組織ルール」が補います。",
+    "3": "SCP で未タグを拒否するだけでは、許可外の値の拒否と既存のリソースの一覧に対応できません。「タグポリシーで値を強制」と「Config 組織ルール」が補います。",
+    "4": "Config 組織ルールだけでは、非準拠を検出できても作成時の操作は拒否されません。「タグポリシーで値を強制」と「SCP で未タグを拒否」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "許可値の強制",
+     "該当なし",
+     "該当なし",
+     "未タグの拒否",
+     "既存の可視化",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X066": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "関連付けのオフセット・レート制御・重大度の組合せ",
+  "q": "ある企業は、State Manager の関連付けで、タグ Role=app が付いた 200 台の Linux インスタンスにセキュリティ設定のスクリプトを適用します。この適用は毎月のパッチ適用の作業と重ならないよう、実行日をずらす必要があります。実行は毎月第 2 木曜日の 3 日後の 1 時とし、関連付けの作成直後には実行しないことにします。同時に処理するのは 20 台までとし、6 台目の失敗が返った時点で未処理のインスタンスへの送信を止めます。失敗したインスタンスは、コンプライアンスの画面で重大度 HIGH の非準拠として表示する必要があります。MaxConcurrency と MaxErrors は台数でも割合でも指定できるものとします。これらの要件をすべて満たす関連付けの設定を選択してください。",
+  "o": [
+   "cron(0 1 ? * THU#2 *) と ScheduleOffset 3 を指定し、ApplyOnlyAtCronInterval を有効、MaxConcurrency を 20、MaxErrors を 6、ComplianceSeverity を HIGH にします。",
+   "cron(0 1 ? * THU#2 *) と ScheduleOffset 3 を指定し、ApplyOnlyAtCronInterval を有効、MaxConcurrency を 10%、MaxErrors を 5、ComplianceSeverity を HIGH にします。",
+   "cron(0 1 ? * THU#2 *) と ScheduleOffset 3 を指定し、ApplyOnlyAtCronInterval を無効、MaxConcurrency を 20、MaxErrors を 5、ComplianceSeverity を HIGH にします。",
+   "cron(0 1 ? * SUN#2 *) を指定し、ApplyOnlyAtCronInterval を有効、MaxConcurrency を 20、MaxErrors を 5、ComplianceSeverity を HIGH にして作成します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 毎月第 2 木曜日の 3 日後の 1 時に実行する、(2) 作成直後には実行しない、(3) 同時に 20 台まで、(4) 6 台目の失敗で送信を止める、(5) 失敗を重大度 HIGH の非準拠として表示する、です。第 2 木曜日を cron(0 1 ? * THU#2 *) で表し、ScheduleOffset 3 で 3 日後に実行します。ScheduleOffset には ApplyOnlyAtCronInterval の有効化が必要で、これが (2) も満たします。MaxConcurrency の 10% は 200 台の 10% で 20 台です。MaxErrors は許容するエラー数で、5 にすると 6 件目のエラーで追加の送信が止まります。ComplianceSeverity を HIGH にし、既定のコンプライアンスの同期(AUTO)のままにすれば、失敗したインスタンスは重大度 HIGH の非準拠になります。MaxErrors 6 では 7 件目まで送信が続き (4) を外します。ApplyOnlyAtCronInterval を無効にするとオフセットを使えず、作成直後にも実行され (2) を外します。第 2 日曜日は第 2 木曜日の 3 日後と一致しない月があり (1) を外します。反実仮想として、失敗の数を厳密に 6 件未満に抑える必要があるなら、MaxConcurrency を 1 にして 1 台ずつ処理します。",
+  "why": {
+   "0": {
+    "why": "MaxErrors 6 は 6 件までを許容する意味で、7 件目の失敗まで送信が続き、6 台目で止める要件を外しています。",
+    "mark": [
+     "MaxErrors を 6"
+    ]
+   },
+   "2": {
+    "why": "ScheduleOffset には ApplyOnlyAtCronInterval の有効化が必要で、無効では作成直後の実行も防げません。",
+    "mark": [
+     "ApplyOnlyAtCronInterval を無効"
+    ]
+   },
+   "3": {
+    "why": "第 2 日曜日は月によって第 2 木曜日の 3 日後と一致せず、実行日の要件を外しています。",
+    "mark": [
+     "cron(0 1 ? * SUN#2 *) を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_CreateAssociation.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-about.html"
+  ],
+  "x": {
+   "axis": "5 つの条件をすべて満たす関連付けの設定値はどれか",
+   "reqs": [
+    "実行日",
+    "作成直後なし",
+    "同時 20 台",
+    "6 件目で停止"
+   ],
+   "choices": [
+    {
+     "label": "MaxErrors を 6",
+     "cells": [
+      "第2木曜の3日後",
+      "実行しない",
+      "20 台",
+      "7 件目で停止"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sched",
+       "svc": null,
+       "label": "THU#2+3日"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sched",
+       "to": "assoc",
+       "label": "第2木+3日",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "insta",
+       "label": "最大 20 台",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "instb",
+       "label": "7件目まで送信",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "comp",
+       "label": "HIGH で記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "assoc",
+       "tone": "ng",
+       "text": "6 件まで許容する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "10% と MaxErrors 5",
+     "cells": [
+      "第2木曜の3日後",
+      "実行しない",
+      "200 台の 10%",
+      "6 件目で停止"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sched",
+       "svc": null,
+       "label": "THU#2+3日"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sched",
+       "to": "assoc",
+       "label": "第2木+3日",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "insta",
+       "label": "10%=20台",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "instb",
+       "label": "6件目で停止",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "comp",
+       "label": "HIGH で記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "assoc",
+       "tone": "ok",
+       "text": "6 件目で送信を停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ApplyOnly を無効",
+     "cells": [
+      "オフセット不可",
+      "直後に実行",
+      "20 台",
+      "6 件目で停止"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sched",
+       "svc": null,
+       "label": "THU#2+3日"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sched",
+       "to": "assoc",
+       "label": "オフセット",
+       "style": "dashed"
+      },
+      {
+       "from": "assoc",
+       "to": "insta",
+       "label": "作成直後",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "instb",
+       "label": "最大 20 台",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "comp",
+       "label": "HIGH で記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sched",
+       "tone": "ng",
+       "text": "オフセットを使えない"
+      }
+     ],
+     "cross": [
+      "sched>assoc"
+     ]
+    },
+    {
+     "label": "第 2 日曜日の cron",
+     "cells": [
+      "第2日曜",
+      "実行しない",
+      "20 台",
+      "6 件目で停止"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sched",
+       "svc": null,
+       "label": "SUN#2"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sched",
+       "to": "assoc",
+       "label": "第2日曜",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "insta",
+       "label": "最大 20 台",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "instb",
+       "label": "6件目で停止",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "comp",
+       "label": "HIGH で記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sched",
+       "tone": "ng",
+       "text": "第2木曜の3日後とずれる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "MaxErrors に指定した値は、何件目のエラーで送信が止まることを意味するでしょうか?",
+    "ScheduleOffset を使うときに、一緒に必要な設定は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "cron と ScheduleOffset 3、ApplyOnlyAtCronInterval を正しく指定し、MaxConcurrency を 20、MaxErrors を 6 にした設定です。",
+     "MaxErrors は許容するエラーの数で、その数を超えるエラーが返った時点で未処理のターゲットへの送信を止めるときに使います。",
+     "本問では「6 台目の失敗が返った時点で」送信を止める必要があります。MaxErrors 6 は 6 件までを許容する意味で、7 件目のエラーまで送信が続くため、この要件を外しています。",
+     "10% と MaxErrors 5 の設定は 5 件までを許容し、6 件目のエラーで追加の送信を止めるため、6 台目の失敗で送信が止まります。"
+    ],
+    "2": [
+     "ScheduleOffset 3 を指定しながら、ApplyOnlyAtCronInterval を無効にした設定です。",
+     "ApplyOnlyAtCronInterval を無効にした関連付けは、作成直後に一度実行し、その後はスケジュールどおりに実行したいときに使います。",
+     "本問では作成直後には実行せず、第 2 木曜日の 3 日後に実行する必要があります。ScheduleOffset には ApplyOnlyAtCronInterval の有効化が必要で、無効ではオフセットを使えず、作成直後の実行も防げません。",
+     "10% と MaxErrors 5 の設定は ApplyOnlyAtCronInterval を有効にするため、オフセットを使え、作成直後にも実行されません。"
+    ],
+    "3": [
+     "cron(0 1 ? * SUN#2 *) で、毎月第 2 日曜日の 1 時に実行する設定です。",
+     "SUN#2 のような指定は、毎月第 2 日曜日のように曜日と週の番号で実行日を決めたいときに使います。",
+     "本問の実行日は「毎月第 2 木曜日の 3 日後」です。第 2 日曜日は月によって第 2 木曜日の 3 日後と一致しないため、実行日の要件を外しています。",
+     "10% と MaxErrors 5 の設定は THU#2 と ScheduleOffset 3 を組み合わせ、毎月第 2 木曜日の 3 日後に実行します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X067": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "EventBridge から Automation へ ID を渡す変換と PassRole",
+  "q": "ある企業は、EC2 インスタンスが running になったときに、カスタムランブックで初期設定を行う仕組みを作っています。EventBridge ルールは EC2 Instance State-change Notification のうち state が running のイベントに一致させ、ターゲットに Automation のランブックを指定しました。ランブックは InstanceId と AutomationAssumeRole のパラメータを受け取り、AutomationAssumeRole には固定の実行ロールの ARN を渡します。Lambda 関数は使わず、イベントのたびにそのインスタンスの ID をランブックへ渡す必要があります。ルールのターゲットに付ける IAM ロールの権限を最小限にしつつ、これらの要件をすべて満たす設定を選択してください。",
+  "o": [
+   "入力トランスフォーマーで $.detail.instance-id を InstanceId に渡し、ターゲットのロールに ssm:StartAutomationExecution と実行ロールへの iam:PassRole を許可します。",
+   "入力トランスフォーマーで $.detail.instance-id を InstanceId に渡し、ターゲットのロールに ssm:StartAutomationExecution だけを許可して実行ロールを渡させます。",
+   "入力トランスフォーマーで $.resources を InstanceId に渡し、ターゲットのロールに ssm:StartAutomationExecution と実行ロールへの iam:PassRole を許可します。",
+   "検出したイベント全体を加工せずにそのままランブックの入力として渡し、ターゲットのロールには ssm:* と iam:PassRole をすべてのリソースに対して許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) running になったインスタンスの ID を InstanceId に渡す、(2) AutomationAssumeRole に実行ロールを渡す、(3) Lambda 関数を使わない、(4) ターゲットのロールの権限を最小限にする、です。EC2 の状態変化のイベントでは、インスタンス ID は detail の instance-id に入っています。EventBridge の入力トランスフォーマーで $.detail.instance-id を取り出し、ランブックの InstanceId パラメータに対応づければ、Lambda 関数なしでイベントごとに ID を渡せます。ターゲットのロールは Automation を開始するために ssm:StartAutomationExecution が必要で、さらにランブックの AutomationAssumeRole に実行ロールを渡すため、その実行ロールに対する iam:PassRole も必要です。PassRole がないと、実行ロールを指定した開始が拒否されます。$.resources はインスタンスの ARN を要素とする配列で、InstanceId に必要な ID の形式ではありません。イベント全体を渡すとランブックのパラメータと対応せず、ssm:* と全リソースへの PassRole は (4) に反します。反実仮想として、ランブックが AutomationAssumeRole を使わず、開始したプリンシパルの権限で動く設計なら、iam:PassRole は不要です。",
+  "why": {
+   "1": {
+    "why": "AutomationAssumeRole に実行ロールを渡すには iam:PassRole が必要で、この権限がないと開始が拒否されます。",
+    "mark": [
+     "ssm:StartAutomationExecution だけを許可して"
+    ]
+   },
+   "2": {
+    "why": "$.resources はインスタンスの ARN の配列で、InstanceId パラメータに必要な ID の形式になりません。",
+    "mark": [
+     "$.resources を InstanceId に渡し"
+    ]
+   },
+   "3": {
+    "why": "イベント全体はランブックのパラメータと対応せず、ssm:* と全リソースへの PassRole は最小権限に反します。",
+    "mark": [
+     "ssm:* と iam:PassRole をすべてのリソースに対して許可します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-transform-target-input.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-cwe-target.html"
+  ],
+  "x": {
+   "axis": "Lambda なしで ID を渡し、最小権限で開始できるか",
+   "reqs": [
+    "ID を渡す",
+    "実行ロール",
+    "最小権限",
+    "Lambda なし"
+   ],
+   "choices": [
+    {
+     "label": "detail と PassRole",
+     "cells": [
+      "instance-id",
+      "PassRole あり",
+      "必要な 2 つ",
+      "変換のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ターゲットロール"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "exec",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "eb",
+       "label": "running",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "rb",
+       "label": "ID を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "exec",
+       "label": "PassRole",
+       "style": "solid"
+      },
+      {
+       "from": "exec",
+       "to": "rb",
+       "label": "実行ロール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "開始と PassRole だけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "PassRole なし",
+     "cells": [
+      "instance-id",
+      "開始が拒否",
+      "権限が不足",
+      "変換のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ターゲットロール"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "exec",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "eb",
+       "label": "running",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "rb",
+       "label": "開始が拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "exec",
+       "label": "権限なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "PassRole がない"
+      }
+     ],
+     "cross": [
+      "role>exec"
+     ]
+    },
+    {
+     "label": "$.resources を渡す",
+     "cells": [
+      "ARN の配列",
+      "PassRole あり",
+      "必要な 2 つ",
+      "変換のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ターゲットロール"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "exec",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "eb",
+       "label": "running",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "rb",
+       "label": "ARN の配列",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "exec",
+       "label": "PassRole",
+       "style": "solid"
+      },
+      {
+       "from": "exec",
+       "to": "rb",
+       "label": "実行ロール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "ID の形式にならない"
+      }
+     ],
+     "cross": [
+      "eb>rb"
+     ]
+    },
+    {
+     "label": "イベント全体と ssm:*",
+     "cells": [
+      "対応しない",
+      "PassRole あり",
+      "ssm:* と全体",
+      "変換なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ターゲットロール"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "exec",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "eb",
+       "label": "running",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "rb",
+       "label": "イベント全体",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "exec",
+       "label": "全リソース",
+       "style": "solid"
+      },
+      {
+       "from": "exec",
+       "to": "rb",
+       "label": "実行ロール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "ssm:* は過剰"
+      },
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "パラメータと不一致"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "EC2 の状態変化のイベントで、インスタンス ID はどこに入っているでしょうか?",
+    "ランブックに実行ロールを渡すには、開始の権限のほかに何が必要でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "入力トランスフォーマーで ID を渡し、ターゲットのロールに ssm:StartAutomationExecution だけを許可する構成です。",
+     "開始の権限だけのロールは、ランブックが実行ロールを受け取らず、開始したプリンシパルの権限で動く場合に使います。",
+     "本問では AutomationAssumeRole に「固定の実行ロールの ARN を渡します」。ロールを渡すには iam:PassRole が必要で、この権限がないと実行ロールを指定した開始が拒否されます。",
+     "detail と PassRole の構成は、実行ロールに対する iam:PassRole も許可するため、実行ロールを渡して Automation を開始できます。"
+    ],
+    "2": [
+     "入力トランスフォーマーで、イベントの $.resources をランブックの InstanceId に渡す構成です。",
+     "$.resources は、イベントの対象になったリソースの ARN を受け取りたいターゲットに渡すときに使います。",
+     "本問ではイベントのたびに「そのインスタンスの ID」を InstanceId に渡す必要があります。$.resources はインスタンスの ARN を要素とする配列で、InstanceId に必要な ID の形式になりません。",
+     "detail と PassRole の構成は $.detail.instance-id を取り出すため、インスタンス ID をそのままランブックに渡せます。"
+    ],
+    "3": [
+     "一致したイベント全体を加工せずにランブックへ渡し、ターゲットのロールに ssm:* と全リソースへの iam:PassRole を許可する構成です。",
+     "イベント全体をそのまま渡すのは、ターゲットがイベントの JSON 全体を受け取って自分で解釈できる場合に使います。",
+     "本問ではランブックの InstanceId に ID を渡し、ターゲットのロールの権限を最小限にする必要があります。イベント全体はランブックのパラメータと対応せず、ssm:* と全リソースへの PassRole は最小権限に反します。",
+     "detail と PassRole の構成は ID だけを取り出して渡し、ロールには開始の権限と実行ロールへの PassRole だけを許可します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X068": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "CLI：サーバー側の絞り込みと 1 台 1 行の ID と Name",
+  "q": "ある企業の運用担当者は、AWS CLI で本番環境のインスタンスの一覧を作り、別のスクリプトで 1 行ずつ読み込んで処理します。アカウントには数千台のインスタンスがあり、受け取る応答の量と処理の時間を減らしたいと考えています。対象はタグ Env=prod が付いた稼働中のインスタンスだけで、条件に合わないインスタンスの情報は API から受け取らないようにします。各行にはインスタンス ID と Name タグの値をこの順にタブ区切りで出力し、Name タグがないインスタンスも 1 台が 1 行になる必要があります。jq などの追加ツールは使わないことにします。これらの要件をすべて満たす aws ec2 describe-instances のオプションを選択してください。",
+  "o": [
+   "--filters で状態 running と tag:Env=prod を指定し、--query で Reservations[].Instances[].[InstanceId, Tags[?Key=='Name'].Value | [0]] を選び、--output json を付けます。",
+   "--query で State.Name が running で Env タグが prod の要素を絞り込んでから [InstanceId, Tags[?Key=='Name'].Value | [0]] を選び、--output text を付けます。",
+   "--filters で状態 running と tag:Env=prod を指定し、--query で Reservations[].Instances[].[InstanceId, Tags[?Key=='Name'].Value | [0]] を選び、--output text を付けます。",
+   "--filters で状態 running と tag-key=Env を指定し、--query で Reservations[].Instances[].[InstanceId, Tags[?Key=='Name'].Value | [0]] を選び、--output text を付けます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 稼働中で Env=prod のインスタンスだけを API 側で絞り込む、(2) ID と Name の値をこの順にタブ区切りで出す、(3) Name タグがなくても 1 台 1 行にする、(4) 追加ツールを使わない、です。--filters の instance-state-name と tag:Env はサービス側で評価されるため、条件に合わないインスタンスの情報は返りません。--query の Reservations[].Instances[].[InstanceId, ...] は 1 台ごとに 2 要素のリストを作り、--output text ではそれが 1 行のタブ区切りで出力されます。Tags[?Key=='Name'].Value はリストを返すため、| [0] で先頭の値を取り出して文字列にします。Name タグがない場合は null になり、text では None と出力されて 1 台 1 行が保たれます。--output json では括弧や引用符を含む JSON になり、行単位の処理に向きません。--query の条件式での絞り込みは CLI 側で行われ、全インスタンスの情報を受け取ります。tag-key=Env は値を見ないため、prod 以外のインスタンスも含まれます。4 つの選択肢は 1 か所ずつだけ違い、どの要件を外したかを対応づけることが決め手です。反実仮想として、人が画面で確認するだけなら、--output table で見やすい表にする方法も選べます。",
+  "why": {
+   "0": {
+    "why": "json の出力は括弧や引用符を含み、タブ区切りで 1 台 1 行という要件を外しています。",
+    "mark": [
+     "--output json を付けます"
+    ]
+   },
+   "1": {
+    "why": "--query の絞り込みは応答を受け取った後に CLI 側で行うため、条件に合わない情報も API から受け取ります。",
+    "mark": [
+     "--query で State.Name が running で Env タグが prod の要素を絞り込んでから"
+    ]
+   },
+   "3": {
+    "why": "tag-key=Env はタグの有無だけを見るため、Env の値が prod 以外のインスタンスも対象に含まれます。",
+    "mark": [
+     "tag-key=Env を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-filter.html",
+   "https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html"
+  ],
+  "x": {
+   "axis": "API 側で絞り、1 台 1 行のタブ区切りにできるか",
+   "reqs": [
+    "API 側で絞る",
+    "値 prod で絞る",
+    "タブ区切り"
+   ],
+   "choices": [
+    {
+     "label": "--output json",
+     "cells": [
+      "filters",
+      "tag:Env=prod",
+      "JSON になる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": null,
+       "label": "AWS CLI"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "EC2 API"
+      },
+      {
+       "id": "script",
+       "svc": null,
+       "label": "読込スクリプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "filters",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "cli",
+       "label": "prod のみ",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "script",
+       "label": "JSON",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "script",
+       "tone": "ng",
+       "text": "行単位で読めない"
+      }
+     ],
+     "cross": [
+      "cli>script"
+     ]
+    },
+    {
+     "label": "--query で絞り込み",
+     "cells": [
+      "CLI 側で絞る",
+      "値で絞る",
+      "タブ区切り"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": null,
+       "label": "AWS CLI"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "EC2 API"
+      },
+      {
+       "id": "script",
+       "svc": null,
+       "label": "読込スクリプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "絞らない",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "cli",
+       "label": "全台の情報",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "script",
+       "label": "タブ区切り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "全台の情報を受信"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "filters と text",
+     "cells": [
+      "filters",
+      "tag:Env=prod",
+      "タブ区切り"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": null,
+       "label": "AWS CLI"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "EC2 API"
+      },
+      {
+       "id": "script",
+       "svc": null,
+       "label": "読込スクリプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "filters",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "cli",
+       "label": "prod のみ",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "script",
+       "label": "1 台 1 行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "サーバー側で絞る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "tag-key=Env",
+     "cells": [
+      "filters",
+      "値を見ない",
+      "タブ区切り"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": null,
+       "label": "AWS CLI"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "EC2 API"
+      },
+      {
+       "id": "script",
+       "svc": null,
+       "label": "読込スクリプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "api",
+       "label": "tag-key",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "cli",
+       "label": "prod 以外も",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "script",
+       "label": "タブ区切り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "タグの値を見ない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "--filters と --query は、それぞれどこで絞り込みを行うでしょうか?",
+    "Name タグがないインスタンスは、text の出力でどう表示されるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "--filters で絞り込み、--query で ID と Name を選んだうえで、--output json で出力する構成です。",
+     "--output json は、別のプログラムが JSON として読み込む場合や、入れ子の構造を保ったまま渡したい場合に使います。",
+     "本問では各行に ID と Name を「タブ区切りで出力」し、別のスクリプトで 1 行ずつ読み込みます。JSON の出力は括弧や引用符を含み、1 台が 1 行のタブ区切りにならないため、この要件を外しています。",
+     "filters と text の構成は --output text を使うため、1 台ごとの 2 要素のリストがタブ区切りの 1 行で出力されます。"
+    ],
+    "1": [
+     "--filters を使わず、--query の条件式で稼働中かつ Env=prod のインスタンスを絞り込む構成です。",
+     "--query の条件式は、サーバー側のフィルターにない条件で絞り込みたいときや、出力の形を整えたいときに使います。",
+     "本問では「条件に合わないインスタンスの情報は API から受け取らない」必要があります。--query の絞り込みは応答を受け取った後に CLI 側で行うため、全インスタンスの情報を受け取ることになります。",
+     "filters と text の構成は、instance-state-name と tag:Env をサービス側で評価するため、条件に合うインスタンスの情報だけが返ります。"
+    ],
+    "3": [
+     "--filters に状態 running と tag-key=Env を指定し、--output text で出力する構成です。",
+     "tag-key のフィルターは、値に関係なく特定のタグキーが付いているリソースを探したいときに使います。",
+     "本問の対象は「タグ Env=prod が付いた」稼働中のインスタンスだけです。tag-key=Env はタグの有無だけを見るため、Env の値が prod 以外のインスタンスも対象に含まれます。",
+     "filters と text の構成は tag:Env=prod を指定するため、Env の値が prod のインスタンスだけに絞り込めます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X069": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Run Command の割合指定・しきい値・出力と SNS 通知の権限",
+  "q": "ある企業は、Run Command で 600 台の EC2 インスタンスにミドルウェアの設定変更を配布します。前回の配布では多くのインスタンスへ同時に送信したため、設定の誤りが一度に広がりました。今回は作業時間内に終えるため同時に 30 台ずつ処理し、それより多くは同時に処理しないことにします。また、10 台目の失敗が返った時点で未処理のインスタンスへの送信を止めます。各インスタンスの出力はコンソールの表示では途中で切れることがあるため全体を S3 バケットに保存し、コマンドの完了と失敗は Amazon SNS トピックで運用チームに通知する必要があります。運用担当者の IAM ロールには、必要に応じて権限を追加できることにします。これらの要件を満たすために必要な作業を選択してください。(2 つ選択してください。)",
+  "o": [
+   "同時実行数を 30、エラーのしきい値を 10 にし、出力先の S3 バケットを指定して、インスタンスプロファイルに s3:PutObject を許可します。",
+   "インスタンスプロファイルのロールに sns:Publish を許可し、各インスタンスの SSM Agent から完了と失敗を SNS トピックへ通知させます。",
+   "同時実行数を 5%、エラーのしきい値を 9 にし、出力先の S3 バケットを指定して、インスタンスプロファイルに s3:PutObject を許可します。",
+   "同時実行数を 5、エラーのしきい値を 9 にし、出力先の S3 バケットを指定して、インスタンスプロファイルに s3:PutObject を許可します。",
+   "sns:Publish を持ち ssm.amazonaws.com を信頼するサービスロールを送信時に指定し、運用担当者のロールにそのロールの iam:PassRole を許可します。"
+  ],
+  "a": [
+   2,
+   4
+  ],
+  "e": "要件は、(1) 同時に 30 台ずつ処理する、(2) 10 台目の失敗で送信を止める、(3) 出力全体を S3 に保存する、(4) 完了と失敗を SNS で通知する、です。同時実行数は台数か割合で指定でき、600 台の 5% は 30 台です。エラーのしきい値は許容するエラー数で、9 にすると 10 件目のエラーで追加の送信が止まります。出力は各インスタンスの SSM Agent がインスタンスプロファイルの権限で S3 に書き込むため、s3:PutObject が必要です。SNS の通知は Systems Manager のサービスが送るもので、sns:Publish を持ち ssm.amazonaws.com を信頼するサービスロールを送信時に指定します。送信する運用担当者には、そのロールを渡すための iam:PassRole が必要です。しきい値 10 では 11 件目まで送信が続き (2) を外します。同時実行数 5 は 5 台の意味で (1) の 30 台ずつと一致しません。インスタンスプロファイルに sns:Publish を付けても、Run Command の通知はサービスロールで送られるため通知されません。反実仮想として、通知を EventBridge で受けて加工したい場合は、Run Command のステータス変更イベントをルールで捕まえて SNS へ送る方法もあります。",
+  "why": {
+   "0": {
+    "why": "エラーのしきい値 10 は 10 件まで許容する意味で、11 件目の失敗まで送信が続き、10 台目で止める要件を外しています。",
+    "mark": [
+     "エラーのしきい値を 10 にし"
+    ]
+   },
+   "1": {
+    "why": "Run Command の通知は指定したサービスロールで Systems Manager が送るもので、インスタンスの権限では送られません。",
+    "mark": [
+     "インスタンスプロファイルのロールに sns:Publish を許可し"
+    ]
+   },
+   "3": {
+    "why": "同時実行数 5 は 5 台の意味で、同時に 30 台ずつ処理するという要件と一致しません。",
+    "mark": [
+     "同時実行数を 5、"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-multiple.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-sns-notifications.html"
+  ],
+  "x": {
+   "axis": "速度・停止・出力・通知をどの作業が分担するか",
+   "reqs": [
+    "30 台ずつ",
+    "10 台目で停止",
+    "S3 に出力",
+    "SNS 通知"
+   ],
+   "choices": [
+    {
+     "label": "30 台・しきい値 10",
+     "cells": [
+      "30 台",
+      "11 件目で停止",
+      "PutObject",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "出力バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "rc",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "insta",
+       "label": "30 台ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "instb",
+       "label": "11件目まで",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "s3",
+       "label": "出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ng",
+       "text": "10 件まで許容する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インスタンスから通知",
+     "cells": [
+      "対象外",
+      "対象外",
+      "対象外",
+      "送られない"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS トピック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "insta",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "instb",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "sns",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insta",
+       "tone": "ng",
+       "text": "通知は送られない"
+      }
+     ],
+     "cross": [
+      "insta>sns"
+     ]
+    },
+    {
+     "label": "5%・しきい値 9",
+     "cells": [
+      "600 台の 5%",
+      "10 件目で停止",
+      "PutObject",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "出力バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "rc",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "insta",
+       "label": "5%=30台",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "instb",
+       "label": "10件目で停止",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "s3",
+       "label": "PutObject",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ok",
+       "text": "10 件目で送信を停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "5 台・しきい値 9",
+     "cells": [
+      "5 台",
+      "10 件目で停止",
+      "PutObject",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "出力バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "rc",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "insta",
+       "label": "5 台ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "instb",
+       "label": "10件目で停止",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "s3",
+       "label": "出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ng",
+       "text": "同時に 5 台だけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サービスロールで通知",
+     "cells": [
+      "対象外",
+      "対象外",
+      "対象外",
+      "サービスロール"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "svcrole",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS トピック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "rc",
+       "label": "ロールを渡す",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "svcrole",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "svcrole",
+       "to": "sns",
+       "label": "Publish",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "svcrole",
+       "tone": "ok",
+       "text": "SSM が通知を送る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エラーのしきい値に指定した数は、何件目のエラーで止まることを意味するでしょうか?",
+    "Run Command の通知を送るのは、インスタンスとサービスのどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "同時実行数を 30、エラーのしきい値を 10 にし、出力を S3 バケットに保存する構成です。",
+     "エラーのしきい値は許容するエラーの数で、その数を超えるエラーが返った時点で未処理のインスタンスへの送信を止めるときに使います。",
+     "本問では「10 台目の失敗が返った時点で」送信を止める必要があります。しきい値 10 は 10 件まで許容する意味で、11 件目の失敗まで送信が続くため、この要件を外しています。",
+     "5%・しきい値 9 の構成は 9 件まで許容して 10 件目のエラーで追加の送信を止め、600 台の 5% で同時に 30 台を処理します。"
+    ],
+    "1": [
+     "インスタンスプロファイルのロールに sns:Publish を許可し、各インスタンスから SNS トピックへ通知させようとする構成です。",
+     "インスタンスプロファイルの権限は、インスタンス上の SSM Agent が AWS の API を呼ぶとき、たとえば出力を S3 に書き込むときに使います。",
+     "本問では「コマンドの完了と失敗」を SNS で通知する必要があります。Run Command の通知は Systems Manager のサービスが指定したサービスロールで送るもので、インスタンスの権限では送られません。",
+     "サービスロールで通知する構成は、sns:Publish を持つロールを送信時に指定するため、Systems Manager が完了と失敗を SNS へ通知します。"
+    ],
+    "3": [
+     "同時実行数を 5、エラーのしきい値を 9 にし、出力を S3 バケットに保存する構成です。",
+     "同時実行数を小さな台数で指定するのは、影響を抑えるために少数のインスタンスずつ慎重に配布したいときに使います。",
+     "本問では作業時間内に終えるため「同時に 30 台ずつ処理」する必要があります。同時実行数 5 は 5 台の意味で、割合の 5% とは異なり、30 台ずつという条件と一致しません。",
+     "5%・しきい値 9 の構成は割合で指定するため、600 台の 5% にあたる 30 台を同時に処理できます。"
+    ]
+   },
+   "alone": {
+    "2": "5%・しきい値 9 だけでは、送信の速度と出力の保存は満たせても、SNS の通知が届きません。「サービスロールで通知」が補います。",
+    "4": "サービスロールで通知するだけでは、同時実行数とエラーのしきい値、S3 への出力が決まりません。「5%・しきい値 9」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "該当なし",
+     "該当なし",
+     "速度と出力",
+     "該当なし",
+     "SNS 通知"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X070": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "SSM エンドポイントの集約とプライベートホストゾーン",
+  "q": "ある企業は、30 個の VPC にインターネットへの経路がない EC2 インスタンスを配置し、Transit Gateway で共有サービス VPC と接続しています。現在は VPC ごとに ssm、ssmmessages、ec2messages のインターフェイスエンドポイントを作成しており、費用を減らすため共有サービス VPC に集約したいと考えています。現在は合わせて 90 個のエンドポイントがあり、時間単位の料金がかさんでいます。各インスタンスの SSM Agent は、設定を変えずに既定のリージョンのサービス名で接続を続ける必要があります。インターネットへの経路は追加しないことにします。これらの要件をすべて満たす構成を選択してください。",
+  "o": [
+   "共有サービス VPC にプライベート DNS を無効にしてエンドポイントを作り、サービス名ごとのプライベートホストゾーンにエイリアスを作って 30 個の VPC に関連付けます。",
+   "共有サービス VPC にプライベート DNS を有効にしてエンドポイントを作り、Transit Gateway の経路だけで 30 個の VPC からもエンドポイントの IP を名前解決させます。",
+   "共有サービス VPC に ssm と ssmmessages のゲートウェイエンドポイントを作り、30 個の VPC のルートテーブルに Transit Gateway 経由の経路を追加します。",
+   "共有サービス VPC にエンドポイントを作り、各インスタンスの SSM Agent の設定ファイルでエンドポイント固有の DNS 名を接続先として指定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) エンドポイントを共有サービス VPC に集約する、(2) SSM Agent の設定を変えず既定のサービス名で接続する、(3) インターネットへの経路を追加しない、です。インターフェイスエンドポイントのプライベート DNS は、エンドポイントを作った VPC の中でだけ既定のサービス名をプライベート IP に解決します。ほかの VPC から同じ名前を解決させるには、エンドポイントのプライベート DNS を無効にし、ssm.ap-northeast-1.amazonaws.com のようなサービス名ごとの Route 53 プライベートホストゾーンを作って、エンドポイントへのエイリアスレコードを登録します。そのホストゾーンを 30 個の VPC に関連付ければ、Agent は既定の名前のまま Transit Gateway 経由でエンドポイントに接続します。エンドポイントのセキュリティグループでは、各 VPC の CIDR からの TCP 443 を許可します。プライベート DNS を有効にしても他の VPC の名前解決には効かず、経路があっても既定の名前はパブリック IP に解決されます。ゲートウェイエンドポイントは S3 と DynamoDB にしかありません。Agent の設定ファイルを書き換える案は (2) に反します。反実仮想として、VPC の数が少なく集約の効果が小さいなら、各 VPC にプライベート DNS 有効のエンドポイントを作る構成のほうが単純です。",
+  "why": {
+   "1": {
+    "why": "プライベート DNS は作成した VPC の中でだけ効き、他の VPC では既定の名前がパブリック IP に解決されます。",
+    "mark": [
+     "Transit Gateway の経路だけで 30 個の VPC からも"
+    ]
+   },
+   "2": {
+    "why": "ゲートウェイエンドポイントは S3 と DynamoDB だけで、ssm や ssmmessages には用意されていません。",
+    "mark": [
+     "ssm と ssmmessages のゲートウェイエンドポイントを作り"
+    ]
+   },
+   "3": {
+    "why": "各インスタンスの SSM Agent の設定を書き換えることになり、設定を変えずに接続する要件に反します。",
+    "mark": [
+     "SSM Agent の設定ファイルでエンドポイント固有の DNS 名を"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/centralized-access-to-vpc-private-endpoints.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html",
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html"
+  ],
+  "x": {
+   "axis": "Agent を変えずに他の VPC から既定の名前で届くか",
+   "reqs": [
+    "集約",
+    "設定変更なし",
+    "名前解決"
+   ],
+   "choices": [
+    {
+     "label": "PHZ とエイリアス",
+     "cells": [
+      "共有 VPC に集約",
+      "既定の名前",
+      "私設 IP に解決"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "SSM エンドポイント"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "PHZ"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "phz",
+       "to": "insta",
+       "label": "名前解決",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "tgw",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "instb",
+       "to": "tgw",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "TGW 経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "私設接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "phz",
+       "tone": "ok",
+       "text": "既定の名前で私設 IP"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プライベート DNS 有効",
+     "cells": [
+      "共有 VPC に集約",
+      "既定の名前",
+      "公開 IP に解決"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "SSM エンドポイント"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insta",
+       "to": "tgw",
+       "label": "公開 IP 宛て",
+       "style": "dashed"
+      },
+      {
+       "from": "instb",
+       "to": "tgw",
+       "label": "公開 IP 宛て",
+       "style": "dashed"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "私設接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insta",
+       "tone": "ng",
+       "text": "公開 IP に解決される"
+      }
+     ],
+     "cross": [
+      "tgw>vpce"
+     ]
+    },
+    {
+     "label": "ゲートウェイ型",
+     "cells": [
+      "ssm にはない",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ゲートウェイ型"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insta",
+       "to": "tgw",
+       "label": "経路",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "作れない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "S3 と DynamoDB だけ"
+      }
+     ],
+     "cross": [
+      "vpce"
+     ]
+    },
+    {
+     "label": "Agent の設定変更",
+     "cells": [
+      "共有 VPC に集約",
+      "Agent を変更",
+      "固有の名前"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "SSM エンドポイント"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insta",
+       "to": "tgw",
+       "label": "固有の名前",
+       "style": "solid"
+      },
+      {
+       "from": "instb",
+       "to": "tgw",
+       "label": "固有の名前",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "TGW 経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "私設接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insta",
+       "tone": "ng",
+       "text": "Agent の設定を変更"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "インターフェイスエンドポイントのプライベート DNS は、どの VPC の名前解決に効くでしょうか?",
+    "Agent の設定を変えずに接続先を変えるには、どこを変えればよいでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "共有サービス VPC にプライベート DNS 有効のエンドポイントを作り、Transit Gateway の経路だけで他の VPC から使う構成です。",
+     "プライベート DNS の有効化は、エンドポイントを作った VPC の中で、既定のサービス名をそのままエンドポイントに向けたいときに使います。",
+     "本問では 30 個の VPC の Agent が「既定のリージョンのサービス名」で接続を続けます。プライベート DNS は作成した VPC の中でだけ効き、他の VPC では既定の名前がパブリック IP に解決されるため、経路があっても届きません。",
+     "PHZ とエイリアスの構成は、サービス名ごとのプライベートホストゾーンを 30 個の VPC に関連付けるため、既定の名前がエンドポイントの IP に解決されます。"
+    ],
+    "2": [
+     "共有サービス VPC に ssm と ssmmessages のゲートウェイエンドポイントを作り、ルートテーブルで経路を向ける構成です。",
+     "ゲートウェイエンドポイントは、ルートテーブルの経路で S3 や DynamoDB へインターネットを通らずに接続したいときに使います。",
+     "本問では ssm、ssmmessages、ec2messages への接続を集約する必要があります。ゲートウェイエンドポイントは S3 と DynamoDB にしかなく、ssm や ssmmessages には用意されていないため、この構成は作れません。",
+     "PHZ とエイリアスの構成は、Systems Manager 用のインターフェイスエンドポイントを共有サービス VPC に作り、他の VPC からは名前解決で向けます。"
+    ],
+    "3": [
+     "共有サービス VPC にエンドポイントを作り、各インスタンスの Agent の設定ファイルでエンドポイント固有の DNS 名を指定する構成です。",
+     "エンドポイント固有の DNS 名は、既定のサービス名を使えない環境で、特定のエンドポイントを接続先として明示したいときに使います。",
+     "本問では「SSM Agent は、設定を変えずに既定のリージョンのサービス名で接続を続ける」必要があります。全インスタンスの設定ファイルを書き換えることになり、この要件に反します。",
+     "PHZ とエイリアスの構成は、名前解決の側で既定のサービス名をエンドポイントに向けるため、Agent の設定に手を入れずに済みます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X071": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "禁止ソフトを Inventory と Config マネージドルールで検出",
+  "q": "ある企業は、300 台の Windows Server と Linux サーバーで、社内で禁止されたリモート操作ツールがインストールされていないかを継続的に確認したいと考えています。以前、担当者が個別に導入したツールが残っていたことを監査で指摘されました。禁止ツールが見つかったインスタンスは AWS Config で非準拠として記録し、準拠状況の履歴を残して、非準拠になったときは Amazon SNS で通知する必要があります。全インスタンスはマネージドノードで、AWS Config はすべてのリソースタイプを記録しています。独自のスクリプトや Lambda 関数は作らないことにします。これらの要件をすべて満たす方法を選択してください。",
+  "o": [
+   "Run Command で毎日インストール済みのソフトウェアを一覧するスクリプトを全台に実行し、出力に禁止ツールが含まれるインスタンスを SNS で通知します。",
+   "Inventory でアプリケーションを収集し、Lambda 関数で作成したカスタム Config ルールでインベントリを確認して、非準拠を EventBridge から SNS で通知します。",
+   "Inventory で収集したアプリケーションを ec2-managedinstance-applications-blacklisted で評価し、非準拠を EventBridge で SNS へ通知します。",
+   "Inventory でアプリケーションを収集し、Inventory の画面で禁止ツールの名前を定期的に検索して、該当したインスタンスを運用担当者が SNS で手動で通知します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 禁止ツールのあるインスタンスを Config で非準拠として記録する、(2) 準拠状況の履歴を残す、(3) 非準拠を SNS で通知する、(4) 独自のスクリプトや Lambda 関数を作らない、です。Systems Manager Inventory でインストール済みのアプリケーションを収集すると、AWS Config はその内容を AWS::SSM::ManagedInstanceInventory のリソースとして記録します。マネージドルール ec2-managedinstance-applications-blacklisted は、パラメータで指定したアプリケーション名がインベントリに含まれるインスタンスを NON_COMPLIANT と評価し、その評価の履歴も Config に残ります。非準拠への変化は Config のイベントとして EventBridge に届くため、ルールで SNS トピックへ通知できます。問題文の「全インスタンスはマネージドノード」と「すべてのリソースタイプを記録」という記述が、インベントリや記録の不足という可能性を消しています。Run Command のスクリプトは (4) に反し、Config にも記録されません。Lambda のカスタムルールも (4) に反します。Inventory の画面を人が検索する方法は継続的な確認にならず、(1) と (2) も満たしません。反実仮想として、逆に必ず入っているべきアプリケーションを確認したい場合は、ec2-managedinstance-applications-required を使います。",
+  "why": {
+   "0": {
+    "why": "独自のスクリプトが必要なうえ、結果が Config に非準拠として記録されず、履歴も残りません。",
+    "mark": [
+     "Run Command で毎日インストール済みのソフトウェアを一覧するスクリプトを全台に実行し"
+    ]
+   },
+   "1": {
+    "why": "Lambda 関数のカスタムルールは独自のコードの作成と保守が必要で、制約に反します。",
+    "mark": [
+     "Lambda 関数で作成したカスタム Config ルールで"
+    ]
+   },
+   "3": {
+    "why": "人が画面で検索する運用は継続的な確認にならず、Config での非準拠の記録と履歴も残りません。",
+    "mark": [
+     "Inventory の画面で禁止ツールの名前を定期的に検索して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/ec2-managedinstance-applications-blacklisted.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-inventory.html"
+  ],
+  "x": {
+   "axis": "自作なしで禁止ソフトを Config の非準拠にできるか",
+   "reqs": [
+    "Config に記録",
+    "SNS 通知",
+    "自作なし"
+   ],
+   "choices": [
+    {
+     "label": "Run Command で一覧",
+     "cells": [
+      "記録されない",
+      "SNS で通知",
+      "スクリプト"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "Linux"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "insta",
+       "label": "スクリプト",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "instb",
+       "label": "スクリプト",
+       "style": "solid"
+      },
+      {
+       "from": "insta",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ng",
+       "text": "Config に記録されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda のカスタムルール",
+     "cells": [
+      "非準拠を記録",
+      "EventBridge",
+      "Lambda を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "Inventory"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "カスタムルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insta",
+       "to": "inv",
+       "label": "収集",
+       "style": "solid"
+      },
+      {
+       "from": "inv",
+       "to": "fn",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "Lambda を自作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "マネージドルール",
+     "cells": [
+      "非準拠を記録",
+      "EventBridge",
+      "マネージド"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "instb",
+       "svc": "ec2",
+       "label": "Linux"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "Inventory"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insta",
+       "to": "inv",
+       "label": "収集",
+       "style": "solid"
+      },
+      {
+       "from": "instb",
+       "to": "inv",
+       "label": "収集",
+       "style": "solid"
+      },
+      {
+       "from": "inv",
+       "to": "cfg",
+       "label": "インベントリ",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "禁止ソフトを非準拠に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "画面を人が検索",
+     "cells": [
+      "記録されない",
+      "手動で通知",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "insta",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "Inventory"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insta",
+       "to": "inv",
+       "label": "収集",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "inv",
+       "label": "画面で検索",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "sns",
+       "label": "手動で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "継続的な確認でない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Config が Inventory のデータを評価できるのは、何として記録されるからでしょうか?",
+    "「独自のスクリプトや Lambda 関数は作らない」で外れるのはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Run Command で毎日ソフトウェアを一覧するスクリプトを全台に実行し、禁止ツールがあれば SNS で通知する構成です。",
+     "Run Command のスクリプトは、その場で全台の状態を調べたり、一度だけの調査や修正をまとめて実行したりするときに使います。",
+     "本問では禁止ツールのあるインスタンスを「AWS Config で非準拠として記録」し、履歴を残す必要があります。スクリプトの結果は Config に記録されず、独自のスクリプトを作らない制約にも反します。",
+     "マネージドルールの構成は、Inventory の内容を ec2-managedinstance-applications-blacklisted で評価し、非準拠とその履歴を Config に残します。"
+    ],
+    "1": [
+     "Inventory でアプリケーションを収集し、Lambda 関数で作ったカスタム Config ルールでインベントリを確認する構成です。",
+     "カスタム Config ルールは、マネージドルールにない独自の判定基準でリソースを評価したいときに使います。",
+     "本問では「独自のスクリプトや Lambda 関数は作らない」ことにしています。カスタムルールは Lambda 関数のコードの作成と保守が必要で、この制約に反します。",
+     "マネージドルールの構成は、AWS が用意した ec2-managedinstance-applications-blacklisted にアプリケーション名を指定するだけで評価できます。"
+    ],
+    "3": [
+     "Inventory でアプリケーションを収集し、運用担当者が画面で禁止ツールを定期的に検索して、該当すれば手動で SNS 通知する構成です。",
+     "Inventory の画面での検索は、特定のソフトウェアがどのインスタンスに入っているかを、その場で調べたいときに使います。",
+     "本問では「継続的に確認」し、Config で非準拠として記録して履歴を残す必要があります。人が定期的に検索する運用は継続的な確認にならず、Config での非準拠の記録と履歴も残りません。",
+     "マネージドルールの構成は、インベントリの変化を Config ルールが評価し、非準拠への変化を EventBridge から SNS へ自動で通知します。"
+    ]
+   }
+  }
+ }
+}

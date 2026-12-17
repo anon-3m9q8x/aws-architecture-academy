@@ -1,0 +1,2853 @@
+{
+ "SOA-C03-X057": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "複数アカウント・リージョンの Automation を 1 か所ずつ",
+  "q": "ある企業は、AWS Organizations の本番 OU と検証 OU に属する 18 個のアカウントで、東京、大阪、シンガポールの 3 リージョンに EC2 インスタンスを運用しています。運用アカウントは Systems Manager の委任管理者として登録済みで、ここから AWS 提供のランブック AWS-RestartEC2Instance をタグ指定で実行し、全アカウントの対象インスタンスを再起動する計画です。影響を抑えるため、アカウントとリージョンの組み合わせは 1 つずつ順に処理し、どこか 1 つの組み合わせで失敗したら残りの組み合わせには進まないようにします。各組み合わせの中では、対象インスタンスの 10% ずつを再起動します。メンバーアカウントごとに起動の仕組みを作り込む作業は避けることにします。これらの要件を満たすために必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "運用アカウントに AWS-SystemsManager-AutomationAdministrationRole を作成し、各メンバーアカウントの実行ロールを引き受ける権限を与えます。",
+   "運用アカウントにも実行ロールを作成し、その信頼ポリシーに各メンバーアカウントを登録して、メンバーアカウント側から運用アカウントのロールを引き受けさせます。",
+   "各メンバーアカウントに AWS-SystemsManager-AutomationExecutionRole を作成し、信頼ポリシーに運用アカウントをプリンシパルとして登録します。",
+   "TargetLocations に 2 つの OU と 3 リージョンを指定し、TargetLocationMaxConcurrency 3、TargetLocationMaxErrors 1、同時実行数 10% で開始します。",
+   "各メンバーアカウントの各リージョンに EventBridge ルールを作成し、運用アカウントから送るカスタムイベントを受けて Automation を開始させます。",
+   "TargetLocations に 2 つの OU と 3 リージョンを指定し、TargetLocationMaxConcurrency 1、TargetLocationMaxErrors 0、同時実行数 10% で開始します。"
+  ],
+  "a": [
+   0,
+   2,
+   5
+  ],
+  "e": "要件は、(1) 2 つの OU の 18 アカウントと 3 リージョンを運用アカウントから処理する、(2) アカウントとリージョンの組み合わせを 1 つずつ順に処理する、(3) 1 つの組み合わせが失敗したら残りに進まない、(4) 各組み合わせの中では 10% ずつ再起動する、(5) メンバーアカウントごとの作り込みを避ける、です。複数アカウント・複数リージョンの Automation では、運用アカウントの管理ロールが各アカウントの実行ロールを引き受けて処理します。そのため管理ロールに引き受ける権限を、実行ロールに運用アカウントを信頼する設定を用意します。StartAutomationExecution の TargetLocations には OU とリージョンを指定でき、OU を指定した実行は管理アカウントか委任管理者のアカウントから行えます。TargetLocationMaxConcurrency は同時に処理する組み合わせの数、TargetLocationMaxErrors は許容する失敗した組み合わせの数です。1 と 0 にすると (2) と (3) を満たし、各組み合わせの中のレート制御で同時実行数を 10% にすれば (4) を満たします。TargetLocationMaxConcurrency 3 と TargetLocationMaxErrors 1 は、3 か所を同時に処理し、1 か所の失敗では止まらないため、(2) と (3) を外しています。ロールの向きを逆にした案は引き受けの方向が逆で動きません。EventBridge ルールを各所に作る案は (5) に反し、順序の制御もできません。反実仮想として、全リージョンを並行して早く終えたい場合は、TargetLocationMaxConcurrency を組み合わせの数まで上げます。",
+  "why": {
+   "1": {
+    "why": "引き受けの向きが逆で、運用アカウントの管理ロールがメンバーアカウントの実行ロールを引き受ける仕組みになりません。",
+    "mark": [
+     "メンバーアカウント側から運用アカウントのロールを引き受けさせます"
+    ]
+   },
+   "3": {
+    "why": "3 か所を同時に処理し、1 か所の失敗では止まらないため、1 つずつ処理して失敗で止める要件を外しています。",
+    "mark": [
+     "TargetLocationMaxConcurrency 3、TargetLocationMaxErrors 1"
+    ]
+   },
+   "4": {
+    "why": "アカウントとリージョンごとに仕組みを作り込むことになり、組み合わせを順に処理する制御もできません。",
+    "mark": [
+     "各メンバーアカウントの各リージョンに EventBridge ルールを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_TargetLocation.html"
+  ],
+  "x": {
+   "axis": "順に処理して失敗で止める設定とロールの向きはどれか",
+   "reqs": [
+    "ロールの向き",
+    "1か所ずつ",
+    "失敗で停止",
+    "作り込みなし"
+   ],
+   "choices": [
+    {
+     "label": "運用側の管理ロール",
+     "cells": [
+      "管理→実行",
+      "別の設定で",
+      "別の設定で",
+      "中央に1つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "adm",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exb",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "adm",
+       "tone": "ok",
+       "text": "引き受ける権限を付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "向きが逆のロール",
+     "cells": [
+      "実行→運用",
+      "別の設定で",
+      "別の設定で",
+      "中央に1つ"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "opsr",
+       "svc": "iam-role",
+       "label": "運用側ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "exa",
+       "to": "opsr",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "引き受けない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "opsr",
+       "tone": "ng",
+       "text": "引き受けの向きが逆"
+      }
+     ],
+     "cross": [
+      "exa>opsr"
+     ]
+    },
+    {
+     "label": "メンバー側の実行ロール",
+     "cells": [
+      "運用を信頼",
+      "別の設定で",
+      "別の設定で",
+      "共通のロール"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "信頼される",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exb",
+       "label": "信頼される",
+       "style": "solid"
+      },
+      {
+       "from": "exa",
+       "to": "ec2a",
+       "label": "再起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "exa",
+       "tone": "ok",
+       "text": "運用アカウントを信頼"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同時3・エラー1",
+     "cells": [
+      "該当なし",
+      "3か所同時",
+      "1件は許容",
+      "中央から実行"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "la",
+       "svc": "region",
+       "label": "組合せA"
+      },
+      {
+       "id": "lb",
+       "svc": "region",
+       "label": "組合せB"
+      },
+      {
+       "id": "lc",
+       "svc": "region",
+       "label": "組合せC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "la",
+       "label": "同時",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "lb",
+       "label": "同時",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "lc",
+       "label": "同時",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ssm",
+       "tone": "ng",
+       "text": "3か所同時で失敗も許容"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "各所の EventBridge",
+     "cells": [
+      "該当なし",
+      "制御できない",
+      "制御できない",
+      "各所にルール"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "aws-account",
+       "label": "運用アカウント"
+      },
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "ルールA"
+      },
+      {
+       "id": "ebb",
+       "svc": "eventbridge",
+       "label": "ルールB"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "eba",
+       "label": "カスタム",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "ebb",
+       "label": "カスタム",
+       "style": "solid"
+      },
+      {
+       "from": "eba",
+       "to": "ssm",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eba",
+       "tone": "ng",
+       "text": "各所に作り込みが必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同時1・エラー0",
+     "cells": [
+      "該当なし",
+      "同時数 1",
+      "0 件で停止",
+      "中央から実行"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "la",
+       "svc": "region",
+       "label": "組合せA"
+      },
+      {
+       "id": "lb",
+       "svc": "region",
+       "label": "組合せB"
+      },
+      {
+       "id": "lc",
+       "svc": "region",
+       "label": "組合せC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "la",
+       "label": "1番目",
+       "style": "solid"
+      },
+      {
+       "from": "la",
+       "to": "lb",
+       "label": "成功後",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "lc",
+       "label": "成功後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ssm",
+       "tone": "ok",
+       "text": "1か所ずつ・失敗で停止"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同時に処理する組み合わせの数はどの値で決まるか?",
+    "失敗を 1 件も許さないときの値はいくつか?",
+    "引き受ける側のロールはどちらのアカウントにあるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "運用アカウントにも実行ロールを作り、メンバーアカウント側から運用アカウントのロールを引き受けさせる構成です。",
+     "メンバーアカウントから運用アカウントの資源を操作させたい場合に、このような引き受けの向きを使います。",
+     "複数アカウントの Automation では運用アカウントの管理ロールがメンバーアカウントの実行ロールを引き受けるため、向きが逆のこの構成では各アカウントのインスタンスを処理できません。",
+     "正解は運用側の管理ロールに引き受ける権限を与え、メンバー側の実行ロールで運用アカウントを信頼させます。"
+    ],
+    "3": [
+     "TargetLocations に OU とリージョンを指定し、同時 3 か所・許容エラー 1 で Automation を開始する構成です。",
+     "全体を早く終えたく、1 か所の失敗では止めずに続けたい場合に向く設定です。",
+     "3 か所を同時に処理し、1 か所の失敗では止まらないため、要件の「1 つずつ順に処理」と「1 つの組み合わせで失敗したら残りに進まない」の 2 つを外しています。",
+     "正解は TargetLocationMaxConcurrency 1、TargetLocationMaxErrors 0 で、1 か所ずつ処理し最初の失敗で止めます。"
+    ],
+    "4": [
+     "各メンバーアカウントの各リージョンに EventBridge ルールを作り、カスタムイベントで Automation を起動する構成です。",
+     "アカウントごとに独立して、イベントを契機に処理を始めたい場合に使われます。",
+     "アカウントとリージョンごとにルールを作り込むため要件の作り込みを避ける方針に反し、組み合わせを 1 つずつ順に処理して失敗で止める制御もできません。",
+     "正解は運用アカウントから TargetLocations を指定する 1 回の実行で、順序と停止の条件をまとめて制御します。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では引き受け先のロールが無く、「メンバー側の実行ロール」が各アカウントで処理する権限を補います。",
+    "2": "この選択肢単独では引き受ける側の権限と実行の設定が無く、「運用側の管理ロール」と「同時1・エラー0」が補います。",
+    "5": "この選択肢単独では引き受けに使うロールが無く、「運用側の管理ロール」と「メンバー側の実行ロール」が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "引き受け元",
+     "該当なし",
+     "引き受け先",
+     "不足",
+     "該当なし",
+     "順序と停止"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X058": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "記録されないポート転送を SessionDocumentAccessCheck で禁止",
+  "q": "ある金融系の企業は、Session Manager のログを S3 バケットに保存し、監査部門が全セッションの操作を確認しています。監査の結果、一部の運用担当者が AWS-StartPortForwardingSession でデータベースのポートを転送して作業しており、その操作がログに残っていないことがわかりました。今後は、すべてのセッションの操作をログに残し、シェルのセッションは引き続き使えるようにする必要があります。運用担当者は IAM ロールで対象インスタンスへの ssm:StartSession を許可されており、対象のインスタンスは 200 台です。インスタンスやネットワークの設定を 1 台ずつ変える作業は避けることにします。これらの要件をすべて満たす方法を選択してください。",
+  "o": [
+   "Session Manager の設定でログの送信先を S3 と CloudWatch Logs の両方に広げ、ポート転送のセッションで行われた操作の内容も記録されるようにします。",
+   "ssm:SessionDocumentAccessCheck を true にして StartSession を許可し、ドキュメントは SSM-SessionManagerRunShell だけを許可します。",
+   "200 台のインスタンスのセキュリティグループからデータベースのポートへのインバウンドのルールを外し、ポート転送による接続がデータベースまで届かないようにします。",
+   "運用担当者のロールで AWS-StartSSHSession ドキュメントに対する StartSession を明示的に拒否し、SSH を使ったセッションの開始を防ぐようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) すべてのセッションの操作をログに残す、(2) シェルのセッションは使い続ける、(3) インスタンスやネットワークを 1 台ずつ変えない、です。Session Manager のログは、ポート転送や SSH のセッションでは記録されません。Session Manager はそれらの通信を中継するだけだからです。したがって (1) を満たすには、記録できないセッションの種類そのものを開始できないようにします。IAM ポリシーで条件キー ssm:SessionDocumentAccessCheck を true にして StartSession を許可すると、利用者はセッションのドキュメントにも明示的な許可が必要になります。許可するドキュメントを SSM-SessionManagerRunShell だけにすれば、シェルのセッションは使え、AWS-StartPortForwardingSession は拒否されます。ロールのポリシーだけの変更で済み (3) も満たします。ログの送信先を増やしても、ポート転送が記録されない仕様は変わりません。セキュリティグループはインスタンス内の SSM Agent を経由する転送を止められず、200 台の設定変更も必要です。SSH のドキュメントを拒否しても、ポート転送のドキュメントは使えたままです。反実仮想として、ポート転送を例外的に許可したい担当者がいるなら、その担当者のロールにだけ AWS-StartPortForwardingSession への許可を追加します。",
+  "why": {
+   "0": {
+    "why": "ポート転送や SSH のセッションは送信先にかかわらずログに記録されず、記録されない操作が残ります。",
+    "mark": [
+     "ポート転送のセッションで行われた操作の内容も記録されるようにします"
+    ]
+   },
+   "2": {
+    "why": "転送はインスタンス内の SSM Agent を経由するため、セキュリティグループでは止められず、200 台の個別変更も必要です。",
+    "mark": [
+     "セキュリティグループからデータベースのポートへのインバウンドのルールを外し"
+    ]
+   },
+   "3": {
+    "why": "SSH のドキュメントを拒否しても、問題の AWS-StartPortForwardingSession は引き続き使えます。",
+    "mark": [
+     "AWS-StartSSHSession ドキュメントに対する StartSession を明示的に拒否し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-quickstart.html"
+  ],
+  "x": {
+   "axis": "記録できないセッションを止める手段はどれか",
+   "reqs": [
+    "全操作の記録",
+    "シェルは継続",
+    "個別変更なし"
+   ],
+   "choices": [
+    {
+     "label": "ログ送信先の追加",
+     "cells": [
+      "転送は記録不可",
+      "継続",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sm",
+       "label": "ポート転送",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2",
+       "label": "中継",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "s3",
+       "label": "ログ",
+       "style": "dashed"
+      },
+      {
+       "from": "sm",
+       "to": "cwl",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "転送の操作は記録不可"
+      }
+     ],
+     "cross": [
+      "sm>cwl"
+     ]
+    },
+    {
+     "label": "ドキュメント許可の強制",
+     "cells": [
+      "転送を開始不可",
+      "RunShell許可",
+      "ロールのみ変更"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "運用ロール"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "role",
+       "label": "開始要求",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sm",
+       "label": "RunShellのみ",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2",
+       "label": "シェル",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "s3",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "転送のドキュメントを拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG のルール削除",
+     "cells": [
+      "転送は止まらない",
+      "継続",
+      "200台を変更"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sm",
+       "label": "ポート転送",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2",
+       "label": "Agent経由",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "ec2",
+       "label": "ルール削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "Agent経由は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSH ドキュメントの拒否",
+     "cells": [
+      "転送は使える",
+      "継続",
+      "ロールのみ変更"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "運用ロール"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "role",
+       "label": "開始要求",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sm",
+       "label": "転送は許可",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2",
+       "label": "ポート転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "転送のドキュメントは残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ポート転送のセッションでは何が記録されないのか?",
+    "セッションのドキュメントへの許可を必須にする条件キーは?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Session Manager のログの送信先を S3 と CloudWatch Logs の両方に広げ、ポート転送の操作も記録しようとする構成です。",
+     "シェルのセッションのログを複数の場所に保存し、検索や長期保管に使い分けたい場合に向きます。",
+     "ポート転送や SSH のセッションでは Session Manager は通信を中継するだけで、送信先を増やしても操作は記録されないため、要件の「すべてのセッションの操作をログに残す」を満たせません。",
+     "正解は記録できない種類のセッションをポリシーで開始できなくし、記録されるシェルのセッションだけを残します。"
+    ],
+    "2": [
+     "200 台のインスタンスのセキュリティグループからデータベースのポートへのインバウンドのルールを外す構成です。",
+     "ネットワーク経由でインスタンスの外から届く接続を止めたい場合に使う方法です。",
+     "ポート転送はインスタンス内の SSM Agent を経由するためセキュリティグループでは止められず、200 台の設定変更も必要で、要件の「1 台ずつ変える作業は避ける」にも反します。",
+     "正解は運用担当者のロールのポリシーだけを変え、ポート転送のドキュメントを開始できなくします。"
+    ],
+    "3": [
+     "運用担当者のロールで AWS-StartSSHSession のドキュメントに対する StartSession を明示的に拒否する構成です。",
+     "SSH を使ったセッションだけを禁止し、他の種類のセッションは許可したい場合に使います。",
+     "問題で使われているのは AWS-StartPortForwardingSession で、SSH のドキュメントを拒否してもポート転送は開始でき、記録されない操作が残り続けます。",
+     "正解は SessionDocumentAccessCheck でドキュメントへの許可を必須にし、SSM-SessionManagerRunShell だけを許可します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X059": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "セッションログを暗号化済みロググループへストリーミング",
+  "q": "ある企業は、プライベートサブネットの 150 台の EC2 インスタンスに Session Manager で接続しており、logs と kms を含む必要な VPC エンドポイントは作成済みです。新しい監査方針では、セッションの操作をほぼリアルタイムで CloudWatch Logs に送り、送信先のロググループが KMS キーで暗号化されていない場合は送信しないようにする必要があります。運用担当者には ssm:StartSession がすでに許可されており、SSM Agent は最新のバージョンです。ロググループは新規に作成し、運用担当者の IAM ロールは変更しないことにします。S3 へのログの保存は求められていません。これらの要件を満たすために必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "運用担当者の IAM ロールに logs:CreateLogStream と logs:PutLogEvents を許可し、セッションを開始した利用者の権限でログを送らせます。",
+   "Session Manager の設定で送信先のロググループを指定し、暗号化されたロググループだけを許可する設定とストリーミングを有効にします。",
+   "Session Manager の設定で S3 バケットへのログの送信を有効にし、暗号化されたバケットだけを許可する設定でログを保存させます。",
+   "ロググループを作成して KMS キーを関連付け、キーポリシーで CloudWatch Logs のサービスプリンシパルにキーの使用を許可します。",
+   "インスタンスプロファイルのロールに、ロググループへの logs:CreateLogStream、logs:PutLogEvents、logs:DescribeLogGroups などを許可します。",
+   "各インスタンスに CloudWatch エージェントをインストールし、Session Manager のセッションのログファイルを収集の対象に追加します。"
+  ],
+  "a": [
+   1,
+   3,
+   4
+  ],
+  "e": "要件は、(1) セッションの操作をほぼリアルタイムで CloudWatch Logs に送る、(2) ロググループが KMS で暗号化されていなければ送らない、(3) 運用担当者のロールは変えない、(4) S3 は使わない、です。Session Manager の設定では、送信先のロググループの指定に加え、暗号化されたロググループだけを許可する設定(cloudWatchEncryptionEnabled)と、セッションのデータを逐次送るストリーミングの設定を有効にできます。暗号化の強制を満たすには、ロググループに KMS キーを関連付け、キーポリシーで CloudWatch Logs のサービスプリンシパルにキーの使用を許可します。ログを実際に送るのはインスタンス上の SSM Agent なので、インスタンスプロファイルのロールにロググループへの書き込みと、ロググループの暗号化の確認に使う Describe 系の権限が必要です。利用者のロールに権限を付けてもログは送られず、(3) にも反します。S3 への送信は (4) の範囲外です。CloudWatch エージェントは不要で、セッションの記録は Session Manager の機能で行われます。反実仮想として、ストリーミングではなくセッション終了時にまとめて送ればよいなら、ストリーミングの設定を無効のままにできます。",
+  "why": {
+   "0": {
+    "why": "ログを送るのはインスタンスの SSM Agent で、利用者のロールに権限を足しても送信されず、ロールを変えない制約にも反します。",
+    "mark": [
+     "セッションを開始した利用者の権限でログを送らせます"
+    ]
+   },
+   "2": {
+    "why": "S3 への保存は求められておらず、CloudWatch Logs へのほぼリアルタイムの送信という要件を満たしません。",
+    "mark": [
+     "S3 バケットへのログの送信を有効にし"
+    ]
+   },
+   "5": {
+    "why": "セッションの記録は Session Manager の機能で送られ、エージェントでログファイルを集める仕組みは不要です。",
+    "mark": [
+     "CloudWatch エージェントをインストールし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging-cwl-streaming.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html"
+  ],
+  "x": {
+   "axis": "ストリーミングと暗号化の強制に必要な設定はどれか",
+   "reqs": [
+    "CWLへ逐次送信",
+    "暗号化の強制",
+    "担当者ロール不変"
+   ],
+   "choices": [
+    {
+     "label": "利用者ロールに権限",
+     "cells": [
+      "送信されない",
+      "該当なし",
+      "ロールを変更"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "urole",
+       "svc": "iam-role",
+       "label": "担当者ロール"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "urole",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "urole",
+       "to": "cwl",
+       "label": "書き込み",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "urole",
+       "tone": "ng",
+       "text": "送るのは Agent 側"
+      }
+     ],
+     "cross": [
+      "urole>cwl"
+     ]
+    },
+    {
+     "label": "Session Manager 設定",
+     "cells": [
+      "ストリーミング",
+      "暗号化のみ許可",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ec2",
+       "label": "設定を適用",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "cwl",
+       "label": "逐次送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "暗号化のみ許可を有効化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 への送信",
+     "cells": [
+      "S3は対象外",
+      "該当なし",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ec2",
+       "label": "設定を適用",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "S3 は求められていない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロググループに KMS",
+     "cells": [
+      "該当なし",
+      "キーで暗号化",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "cwl",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "Logs にキー使用を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロファイルの権限",
+     "cells": [
+      "Agentが送信",
+      "Describeで確認",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "prof",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "cwl",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ok",
+       "text": "Agent の送信権限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudWatch エージェント",
+     "cells": [
+      "不要な仕組み",
+      "該当なし",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "cwa",
+       "svc": "cloudwatch",
+       "label": "エージェント"
+      },
+      {
+       "id": "cwl",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "cwa",
+       "label": "ログファイル",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "cwl",
+       "label": "収集",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwa",
+       "tone": "ng",
+       "text": "記録は SM の機能で送る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "セッションのログを実際に送るのはどこで動くソフトウェアか?",
+    "暗号化のみ許可する設定はロググループの何を確かめるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "運用担当者の IAM ロールに logs:CreateLogStream と logs:PutLogEvents を許可し、利用者の権限でログを送らせる構成です。",
+     "利用者自身が CLI などから直接ロググループに書き込む場合に、その利用者のロールに付ける権限です。",
+     "セッションのログはインスタンス上の SSM Agent が送るため利用者のロールに権限を足しても送信されず、要件の「運用担当者の IAM ロールは変更しない」にも反します。",
+     "正解はインスタンスプロファイルのロールに書き込みと Describe の権限を与え、SSM Agent に送らせます。"
+    ],
+    "2": [
+     "Session Manager の設定で S3 バケットへのログの送信を有効にし、暗号化されたバケットだけを許可する構成です。",
+     "セッションのログをセッション終了後にまとめて長期保存したい場合に使う送信先です。",
+     "要件は CloudWatch Logs へのほぼリアルタイムの送信で、S3 への保存は求められておらず、S3 に送ってもロググループの暗号化の強制とストリーミングを満たせません。",
+     "正解は送信先にロググループを指定し、暗号化のみ許可する設定とストリーミングを有効にします。"
+    ],
+    "5": [
+     "各インスタンスに CloudWatch エージェントを入れ、セッションのログファイルを収集の対象に加える構成です。",
+     "OS やアプリケーションが書き出すログファイルを CloudWatch Logs に集めたい場合に使います。",
+     "セッションの記録は Session Manager の機能で SSM Agent から送られるため、エージェントで集める仕組みは不要で、150 台への導入の手間も増えます。",
+     "正解は Session Manager の設定とインスタンスプロファイルの権限だけで、セッションのデータを逐次送ります。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では暗号化されたロググループと送信の権限が無く、「ロググループに KMS」と「プロファイルの権限」が補います。",
+    "3": "この選択肢単独では送信の設定と権限が無く、「Session Manager 設定」と「プロファイルの権限」が補います。",
+    "4": "この選択肢単独では送信先の設定と暗号化されたロググループが無く、「Session Manager 設定」と「ロググループに KMS」が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "送信の設定",
+     "該当なし",
+     "暗号化",
+     "送信の権限",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X060": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "組織全体の DHMC とインスタンスプロファイルの整理",
+  "q": "ある企業は、AWS Organizations の 40 個のアカウントと 4 つのリージョンで EC2 インスタンスを運用しています。すべてのインスタンスは IMDSv2 を使い、SSM Agent も DHMC に対応したバージョンです。Systems Manager の権限は各インスタンスプロファイルのロールに AmazonSSMManagedInstanceCore をアタッチして付与していますが、今後はアカウントとリージョンごとの共通のロールに一本化したいと考えており、Default Host Management Configuration(DHMC)の利用を検討しています。既存のインスタンスプロファイルのロールにはアプリケーション用の権限も含まれており、インスタンスプロファイル自体は外せません。設定は組織全体を対象にした 1 つの構成で管理し、インスタンスは停止しないことにします。これらの要件をすべて満たす方法を選択してください。",
+  "o": [
+   "Quick Setup で DHMC を組織全体を対象に作成し、既存のインスタンスプロファイルのロールの権限はそのまま維持します。",
+   "管理アカウントの 4 リージョンで DHMC を有効にし、既存のロールから AmazonSSMManagedInstanceCore を外して共通のロールを使わせます。",
+   "Quick Setup で Host Management を組織全体に作成し、既存のインスタンスプロファイルのロールに必要な IAM ポリシーを追加させます。",
+   "Quick Setup で DHMC を組織全体を対象に作成し、既存のインスタンスプロファイルのロールから AmazonSSMManagedInstanceCore を外します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 40 アカウントと 4 リージョンで Systems Manager の権限を共通のロールに一本化する、(2) インスタンスプロファイルは外さない、(3) 組織全体を 1 つの構成で管理する、(4) インスタンスを停止しない、です。Default Host Management Configuration(DHMC)はアカウントとリージョンごとの設定で、有効にするとその範囲の EC2 インスタンスが共通の IAM ロールでマネージドノードになります。Quick Setup の DHMC の構成を使うと、組織のすべてのアカウントとリージョンでまとめて有効にできます。ただし SSM Agent はインスタンスプロファイルの権限を DHMC より先に試し、インスタンスプロファイルのロールが ssm:UpdateInstanceInformation を許可していると DHMC の権限は使われません。そのため既存のロールから AmazonSSMManagedInstanceCore を外す必要があり、アプリケーション用の権限は残せます。既存のロールの権限を維持する案は優先順位のため一本化されません。管理アカウントだけで有効にする案は組織の他のアカウントに効きません。Host Management の構成で既存のロールにポリシーを足す案は、権限をインスタンスごとに持たせる形のままで (1) を満たしません。反実仮想として、インスタンスプロファイルのないインスタンスだけなら、DHMC を有効にするだけで足ります。",
+  "why": {
+   "0": {
+    "why": "インスタンスプロファイルの権限が DHMC より優先されるため、既存のインスタンスは共通のロールを使いません。",
+    "mark": [
+     "既存のインスタンスプロファイルのロールの権限はそのまま維持します"
+    ]
+   },
+   "1": {
+    "why": "DHMC はアカウントとリージョンごとの設定で、管理アカウントで有効にしても他の 39 アカウントには適用されません。",
+    "mark": [
+     "管理アカウントの 4 リージョンで"
+    ]
+   },
+   "2": {
+    "why": "既存のロールに権限を足す形はインスタンスごとの付与のままで、共通のロールへの一本化になりません。",
+    "mark": [
+     "既存のインスタンスプロファイルのロールに必要な IAM ポリシーを追加させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/quick-setup-default-host-management-configuration.html"
+  ],
+  "x": {
+   "axis": "DHMC の権限が使われる条件と適用範囲はどれか",
+   "reqs": [
+    "共通ロール",
+    "組織全体",
+    "プロファイル維持"
+   ],
+   "choices": [
+    {
+     "label": "既存の権限を維持",
+     "cells": [
+      "プロファイル優先",
+      "組織全体",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "qs",
+       "svc": "ssm",
+       "label": "Quick Setup"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "共通ロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "既存ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "qs",
+       "to": "dhmc",
+       "label": "DHMC",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "ec2",
+       "label": "先に使用",
+       "style": "solid"
+      },
+      {
+       "from": "dhmc",
+       "to": "ec2",
+       "label": "使われない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ng",
+       "text": "プロファイルが優先"
+      }
+     ],
+     "cross": [
+      "dhmc>ec2"
+     ]
+    },
+    {
+     "label": "管理アカウントだけ",
+     "cells": [
+      "共通ロール",
+      "1アカウントのみ",
+      "維持"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "共通ロール"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "dhmc",
+       "label": "有効化",
+       "style": "solid"
+      },
+      {
+       "from": "dhmc",
+       "to": "mem",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ng",
+       "text": "他の 39 アカウントは対象外"
+      }
+     ],
+     "cross": [
+      "dhmc>mem"
+     ]
+    },
+    {
+     "label": "Host Management",
+     "cells": [
+      "個別の付与",
+      "組織全体",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "qs",
+       "svc": "ssm",
+       "label": "Quick Setup"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "既存ロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "qs",
+       "to": "prof",
+       "label": "ポリシー追加",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "ec2",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ng",
+       "text": "インスタンスごとの付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DHMC と Core の削除",
+     "cells": [
+      "共通ロール",
+      "組織全体",
+      "アプリ権限を残す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "qs",
+       "svc": "ssm",
+       "label": "Quick Setup"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "共通ロール"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "既存ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "qs",
+       "to": "dhmc",
+       "label": "DHMC",
+       "style": "solid"
+      },
+      {
+       "from": "dhmc",
+       "to": "ec2",
+       "label": "共通の権限",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "ec2",
+       "label": "アプリ用のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ok",
+       "text": "Core を外し優先を解消"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SSM Agent が先に試す権限はどちらか?",
+    "DHMC はどの単位で有効になる設定か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Quick Setup で DHMC を組織全体に作り、既存のインスタンスプロファイルのロールの権限はそのまま残す構成です。",
+     "インスタンスプロファイルを持たないインスタンスに、Systems Manager の権限を自動で与えたい場合に向きます。",
+     "SSM Agent はインスタンスプロファイルの権限を先に試し、ssm:UpdateInstanceInformation を許可するロールがあると DHMC の権限は使われず、要件の共通のロールへの一本化になりません。",
+     "正解は既存のロールから AmazonSSMManagedInstanceCore を外し、DHMC の共通のロールが使われるようにします。"
+    ],
+    "1": [
+     "管理アカウントの 4 リージョンでだけ DHMC を有効にし、既存のロールから管理用のポリシーを外す構成です。",
+     "単一のアカウントで、そのアカウントのインスタンスだけを共通のロールにしたい場合に使えます。",
+     "DHMC はアカウントとリージョンごとの設定で、管理アカウントで有効にしても他の 39 アカウントには適用されず、要件の「組織全体を対象にした 1 つの構成で管理」を満たせません。",
+     "正解は Quick Setup の DHMC の構成で、組織のすべてのアカウントとリージョンでまとめて有効にします。"
+    ],
+    "2": [
+     "Quick Setup の Host Management を組織全体に作り、既存のインスタンスプロファイルのロールにポリシーを足す構成です。",
+     "インスタンスプロファイルごとに Systems Manager の権限をそろえたい場合に使う構成です。",
+     "権限をインスタンスプロファイルのロールごとに持たせる形のままで、要件の「アカウントとリージョンごとの共通のロールに一本化」になりません。",
+     "正解は DHMC の共通のロールで権限を与え、既存のロールにはアプリケーション用の権限だけを残します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X061": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "パラメータのラベル移動で段階反映と即時の巻き戻し",
+  "q": "ある企業では、200 台のアプリケーションサーバーが Parameter Store の /prod/app/flags を、ラベルを付けた名前 /prod/app/flags:live で読み込んでいます。アプリケーションは数秒ごとにパラメータを読み直す作りになっています。機能フラグの変更では、まず検証用の 10 台だけが /prod/app/flags:canary を読み込んで新しい値を試し、問題がなければ全台に反映します。問題が見つかった場合は、アプリケーションの再デプロイや設定ファイルの変更なしに、数秒で直前の値へ戻す必要があります。変更の履歴は監査のために残し、パラメータの名前は変えないことにします。これらの要件をすべて満たす運用手順を選択してください。",
+  "o": [
+   "同じパラメータを新しい値で上書きして新バージョンを作り、canary を新バージョンに付けて検証後に live を移し、戻すときは live を旧バージョンへ移します。",
+   "同じパラメータを新しい値で上書きして新バージョンを作り、全台の読み込み先をバージョン番号付きの名前に書き換え、戻すときは旧番号に書き換えます。",
+   "新しい値で /prod/app/flags-v2 という別のパラメータを作り、検証後に全台の読み込み先を切り替え、戻すときは元のパラメータ名へ切り替えます。",
+   "パラメータを削除して新しい値で作り直し、live と canary のラベルを付け直して全台へ反映し、戻すときは旧い値で再び作り直します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 検証用の 10 台で先に試す、(2) 再デプロイや設定ファイルの変更なしに数秒で戻す、(3) 変更の履歴を残す、(4) パラメータの名前を変えない、です。Parameter Store のパラメータは更新のたびにバージョンが作られ、各バージョンにラベルを付けられます。読み込む側は「名前:ラベル」の形で指定すると、そのラベルが付いたバージョンの値を受け取ります。ラベルは 1 つのパラメータの中で同時に 1 つのバージョンにしか付かず、LabelParameterVersion で別のバージョンに付けると移動します。新バージョンに canary を付ければ検証用の 10 台だけが新しい値を読み、問題がなければ live を新バージョンへ移して全台に反映し、問題があれば live を旧バージョンへ戻すだけで済みます。バージョンの履歴はそのまま残ります。バージョン番号を指定する方法は、変更のたびに読み込み先を書き換える必要があり (2) に反します。別名のパラメータを作る方法は (4) に反します。削除して作り直す方法は、それまでのバージョンの履歴が失われ (3) に反します。反実仮想として、値を変えずに古い値を参照するだけなら、GetParameterHistory で過去のバージョンを確認できます。",
+  "why": {
+   "1": {
+    "why": "変更や巻き戻しのたびに全台の読み込み先を書き換える必要があり、設定の変更なしに戻す要件に反します。",
+    "mark": [
+     "バージョン番号付きの名前に書き換え"
+    ]
+   },
+   "2": {
+    "why": "パラメータの名前を変えることになり、切り替えのたびに読み込み先の変更も必要です。",
+    "mark": [
+     "/prod/app/flags-v2 という別のパラメータを作り"
+    ]
+   },
+   "3": {
+    "why": "パラメータを削除するとそれまでのバージョンの履歴が失われ、監査のために履歴を残す要件に反します。",
+    "mark": [
+     "パラメータを削除して新しい値で作り直し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-labels.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-versions.html"
+  ],
+  "x": {
+   "axis": "名前を変えずに参照先を切り替える仕組みはどれか",
+   "reqs": [
+    "先行検証",
+    "設定変更なし",
+    "履歴を残す",
+    "名前を維持"
+   ],
+   "choices": [
+    {
+     "label": "ラベルの移動",
+     "cells": [
+      "canaryで検証",
+      "ラベル移動のみ",
+      "バージョン保持",
+      "同じ名前"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cn",
+       "svc": "ec2",
+       "label": "検証用10台"
+      },
+      {
+       "id": "all",
+       "svc": "ec2",
+       "label": "全200台"
+      },
+      {
+       "id": "v1",
+       "svc": null,
+       "label": "旧バージョン"
+      },
+      {
+       "id": "v2",
+       "svc": null,
+       "label": "新バージョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cn",
+       "to": "v2",
+       "label": ":canary",
+       "style": "solid"
+      },
+      {
+       "from": "all",
+       "to": "v2",
+       "label": ":live",
+       "style": "solid"
+      },
+      {
+       "from": "all",
+       "to": "v1",
+       "label": "戻すとき",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "all",
+       "tone": "ok",
+       "text": "live を移すだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バージョン番号の指定",
+     "cells": [
+      "番号で検証",
+      "全台を書き換え",
+      "バージョン保持",
+      "同じ名前"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cn",
+       "svc": "ec2",
+       "label": "検証用10台"
+      },
+      {
+       "id": "all",
+       "svc": "ec2",
+       "label": "全200台"
+      },
+      {
+       "id": "v1",
+       "svc": null,
+       "label": "旧バージョン"
+      },
+      {
+       "id": "v2",
+       "svc": null,
+       "label": "新バージョン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cn",
+       "to": "v2",
+       "label": "番号指定",
+       "style": "solid"
+      },
+      {
+       "from": "all",
+       "to": "v2",
+       "label": "番号指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "all",
+       "tone": "ng",
+       "text": "全台の参照を書き換え"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "別名のパラメータ",
+     "cells": [
+      "別名で検証",
+      "全台を書き換え",
+      "別名に分散",
+      "名前が変わる"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "all",
+       "svc": "ec2",
+       "label": "全200台"
+      },
+      {
+       "id": "p1",
+       "svc": "ssm",
+       "label": "flags"
+      },
+      {
+       "id": "p2",
+       "svc": "ssm",
+       "label": "flags-v2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "all",
+       "to": "p2",
+       "label": "切り替え",
+       "style": "solid"
+      },
+      {
+       "from": "all",
+       "to": "p1",
+       "label": "戻すとき",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "p2",
+       "tone": "ng",
+       "text": "名前を変えている"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "削除して再作成",
+     "cells": [
+      "先行検証なし",
+      "作り直し",
+      "履歴が消える",
+      "同じ名前"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "all",
+       "svc": "ec2",
+       "label": "全200台"
+      },
+      {
+       "id": "v1",
+       "svc": null,
+       "label": "旧バージョン"
+      },
+      {
+       "id": "pn",
+       "svc": "ssm",
+       "label": "再作成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "all",
+       "to": "pn",
+       "label": ":live",
+       "style": "solid"
+      },
+      {
+       "from": "pn",
+       "to": "v1",
+       "label": "削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "v1",
+       "tone": "ng",
+       "text": "履歴が失われる"
+      }
+     ],
+     "cross": [
+      "v1"
+     ]
+    }
+   ],
+   "review": [
+    "1 つのラベルは同時にいくつのバージョンに付けられるか?",
+    "名前を変えずに直前の値へ戻すには何を動かすか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "パラメータを上書きして新バージョンを作り、全台の読み込み先をバージョン番号付きの名前に書き換える構成です。",
+     "特定のバージョンの値を固定して読み込み続けたい場合に、番号を指定する方法が使われます。",
+     "変更や巻き戻しのたびに 200 台の読み込み先を書き換える必要があり、要件の「再デプロイや設定ファイルの変更なしに、数秒で直前の値へ戻す」を満たせません。",
+     "正解は読み込み先を「名前:ラベル」のまま固定し、ラベルをバージョン間で移すだけで切り替えます。"
+    ],
+    "2": [
+     "新しい値で /prod/app/flags-v2 という別のパラメータを作り、全台の読み込み先を切り替える構成です。",
+     "設定の構造が大きく変わり、旧い値と並行して別のパラメータとして管理したい場合に使います。",
+     "要件の「パラメータの名前は変えない」に反し、切り替えや巻き戻しのたびに全台の読み込み先を変える必要があるため、設定の変更なしに数秒で戻すこともできません。",
+     "正解は同じパラメータのバージョンにラベルを付け、名前を変えずに参照先のバージョンを動かします。"
+    ],
+    "3": [
+     "パラメータを削除して新しい値で作り直し、live と canary のラベルを付け直して全台へ反映する構成です。",
+     "不要になったパラメータを整理し、履歴を引き継がずに新しく始めたい場合の操作です。",
+     "削除するとそれまでのバージョンの履歴が失われ、要件の「変更の履歴は監査のために残す」に反し、検証用の 10 台だけで先に試す段階も踏めません。",
+     "正解はパラメータを上書きしてバージョンを積み重ね、履歴を残したままラベルで段階的に反映します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X062": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "委任管理者からの組織適合パックと配信バケット名",
+  "q": "ある企業は、AWS Organizations の 60 個のアカウントに、セキュリティアカウントから組織の適合パックを展開する計画です。管理アカウントからの日常的な作業は避ける方針で、管理アカウントでは信頼されたアクセスの有効化などの初期設定だけを行います。サンドボックス用の 3 個のアカウントは展開の対象から外し、展開したルールをメンバーアカウントの管理者が変更できないようにします。適合パックの配信先の S3 バケットは、セキュリティアカウントに新しく 1 つ作成し、全アカウントの配信先として指定します。全アカウントで Config の記録はすでに有効になっています。これらの要件を満たすために必要な作業を選択してください。(2 つ選択してください。)",
+  "o": [
+   "管理アカウントで、セキュリティアカウントを config.amazonaws.com のサービスの委任管理者として登録し、適合パックの展開を任せます。",
+   "管理アカウントで、セキュリティアカウントを config-multiaccountsetup.amazonaws.com のサービスの委任管理者として登録します。",
+   "セキュリティアカウントで組織の適合パックを作成し、配信先に config-central-artifacts という名前の S3 バケットを指定して 3 個を除外します。",
+   "CloudFormation StackSets でサンドボックス以外の OU に通常の適合パックを展開し、配信先には各アカウントで作成した S3 バケットを指定します。",
+   "セキュリティアカウントで組織の適合パックを作成し、配信先に awsconfigconforms で始まる名前の S3 バケットを指定して 3 個を除外します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) 管理アカウントではなくセキュリティアカウントから展開する、(2) サンドボックスの 3 アカウントを除外する、(3) 展開したルールをメンバーアカウントで変更できないようにする、(4) 配信先にセキュリティアカウントの 1 つの S3 バケットを指定する、です。組織の Config ルールや組織の適合パックを管理アカウント以外から展開するには、管理アカウントでそのアカウントを config-multiaccountsetup.amazonaws.com のサービスの委任管理者として登録します。config.amazonaws.com の委任管理者は、アグリゲーターの作成に使う登録で、組織の適合パックの展開には使えません。組織の適合パックで展開したルールは、メンバーアカウントでは変更できません。PutOrganizationConformancePack では、除外するアカウントを ExcludedAccounts に、配信先を DeliveryS3Bucket に指定できます。DeliveryS3Bucket は適合パックのテンプレートなどを保存するバケットで、名前は awsconfigconforms で始める必要があり、config-central-artifacts のような名前は指定できません。StackSets で通常の適合パックを展開すると、メンバーアカウントでルールを変更でき、配信先も各アカウントのバケットに分かれるため (3) と (4) を満たしません。反実仮想として、委任管理者を使わずに管理アカウントから展開してよいなら、委任管理者の登録は不要で、バケット名の制約だけが残ります。",
+  "why": {
+   "0": {
+    "why": "config.amazonaws.com の委任管理者はアグリゲーター向けの登録で、組織の適合パックの展開には使えません。",
+    "mark": [
+     "config.amazonaws.com のサービスの委任管理者"
+    ]
+   },
+   "2": {
+    "why": "組織の適合パックの配信先のバケット名は awsconfigconforms で始める必要があり、この名前は指定できません。",
+    "mark": [
+     "config-central-artifacts という名前の S3 バケット"
+    ]
+   },
+   "3": {
+    "why": "通常の適合パックはメンバーアカウントでルールを変更でき、配信先も各アカウントのバケットに分かれます。",
+    "mark": [
+     "通常の適合パックを展開し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/APIReference/API_PutOrganizationConformancePack.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html"
+  ],
+  "x": {
+   "axis": "委任先のサービス名とバケット名の制約はどれか",
+   "reqs": [
+    "委任管理者",
+    "3個を除外",
+    "配信バケット",
+    "変更不可"
+   ],
+   "choices": [
+    {
+     "label": "config の委任",
+     "cells": [
+      "アグリゲーター用",
+      "該当なし",
+      "該当なし",
+      "該当なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "sec",
+       "svc": "aws-account",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "組織の適合パック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "sec",
+       "label": "config委任",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "cfg",
+       "label": "展開",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ng",
+       "text": "アグリゲーター用の登録"
+      }
+     ],
+     "cross": [
+      "sec>cfg"
+     ]
+    },
+    {
+     "label": "マルチアカウント設定の委任",
+     "cells": [
+      "展開を委任",
+      "該当なし",
+      "該当なし",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "sec",
+       "svc": "aws-account",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "組織の適合パック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "sec",
+       "label": "委任登録",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "cfg",
+       "label": "展開",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ok",
+       "text": "組織の適合パックを展開"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "任意の名前のバケット",
+     "cells": [
+      "該当なし",
+      "除外できる",
+      "接頭辞が違う",
+      "組織のパック"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "aws-account",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "組織の適合パック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配信バケット"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "cfg",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "s3",
+       "label": "配信",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "mem",
+       "label": "展開",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "名前の接頭辞が違う"
+      }
+     ],
+     "cross": [
+      "cfg>s3"
+     ]
+    },
+    {
+     "label": "StackSets で展開",
+     "cells": [
+      "該当なし",
+      "OU で除外",
+      "各アカウント",
+      "変更できる"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      },
+      {
+       "id": "s3m",
+       "svc": "s3",
+       "label": "メンバー側"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "mem",
+       "label": "通常のパック",
+       "style": "solid"
+      },
+      {
+       "from": "mem",
+       "to": "s3m",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ng",
+       "text": "メンバーが変更できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "接頭辞付きのバケット",
+     "cells": [
+      "該当なし",
+      "除外できる",
+      "所定の接頭辞",
+      "組織のパック"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "aws-account",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "組織の適合パック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "配信バケット"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      },
+      {
+       "id": "sbx",
+       "svc": "aws-account",
+       "label": "サンドボックス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "cfg",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "mem",
+       "label": "展開",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "sbx",
+       "label": "除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "接頭辞を満たす名前"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "組織の適合パックを委任するときのサービスプリンシパルは?",
+    "配信先のバケットの名前にはどんな制約があるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "管理アカウントでセキュリティアカウントを config.amazonaws.com のサービスの委任管理者として登録する構成です。",
+     "組織全体の Config のデータを集めるアグリゲーターを、管理アカウント以外で作りたい場合に使う登録です。",
+     "この登録では組織の適合パックの展開は任せられず、要件の「管理アカウントではなくセキュリティアカウントから展開する」を満たせません。",
+     "正解は config-multiaccountsetup.amazonaws.com の委任管理者として登録し、組織の適合パックの展開を任せます。"
+    ],
+    "2": [
+     "セキュリティアカウントで組織の適合パックを作り、配信先に config-central-artifacts という名前のバケットを指定する構成です。",
+     "組織の適合パックで 3 個のアカウントを ExcludedAccounts で除外する手順そのものは、この要件に合っています。",
+     "組織の適合パックの配信先のバケット名は awsconfigconforms で始める必要があり、この名前では要件の「セキュリティアカウントのバケットを配信先に指定」を満たせません。",
+     "正解は awsconfigconforms で始まる名前のバケットを配信先に指定し、同じ手順で 3 個を除外します。"
+    ],
+    "3": [
+     "CloudFormation StackSets でサンドボックス以外の OU に通常の適合パックを展開し、各アカウントのバケットを使う構成です。",
+     "組織の適合パックを使わずに、各アカウントで個別に管理する適合パックを配りたい場合に使えます。",
+     "通常の適合パックはメンバーアカウントでルールを変更でき、配信先も各アカウントのバケットに分かれるため、要件の「メンバーアカウントで変更できない」と 1 つのバケットの指定を満たせません。",
+     "正解は組織の適合パックを使い、メンバーアカウントで変更できないルールを 1 つの配信先とともに展開します。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では適合パックそのものが作られず、「接頭辞付きのバケット」が除外と配信先を指定して展開します。",
+    "4": "この選択肢単独ではセキュリティアカウントに展開の権限が無く、「マルチアカウント設定の委任」が委任の登録を補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "委任の登録",
+     "該当なし",
+     "該当なし",
+     "パックの作成"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X063": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Scheduler の現地時刻・時間枠・再試行・DLQ の組合せ",
+  "q": "ある小売企業は、ロンドンの店舗向けの在庫集計を EventBridge Scheduler で毎朝起動しています。集計処理は AWS Lambda 関数で、スケジュールのターゲットに直接指定しています。集計は平日の現地時間 8 時に始める必要があり、夏時間の切り替え後も現地時間の 8 時を保たなければなりません。また、同じ時刻に動く他の処理との競合を避けるため、起動を最大 10 分の範囲で分散させます。ターゲットに配信できない場合は 1 時間まで再試行して打ち切り、打ち切った呼び出しは後で調査できるように Amazon SQS のキューに残します。調査用の SQS 標準キューはすでに用意されています。これらの要件をすべて満たすスケジュールの設定を選択してください。",
+  "o": [
+   "cron(0 8 ? * MON-FRI *) とタイムゾーン UTC を指定し、柔軟な時間枠を 10 分、イベントの最大有効期間を 3600 秒、DLQ に SQS キューを指定します。",
+   "cron(0 8 ? * MON-FRI *) とタイムゾーン Europe/London を指定し、柔軟な時間枠を OFF、イベントの最大有効期間を 3600 秒、DLQ に SQS キューを指定します。",
+   "cron(0 8 ? * MON-FRI *) とタイムゾーン Europe/London を指定し、柔軟な時間枠を 10 分、イベントの最大有効期間を 3600 秒、DLQ に SQS キューを指定します。",
+   "cron(0 8 ? * MON-FRI *) とタイムゾーン Europe/London を指定し、柔軟な時間枠を 10 分、イベントの最大有効期間を 3600 秒、DLQ に SNS トピックを指定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 平日の現地時間 8 時に起動し夏時間に追従する、(2) 起動を最大 10 分の範囲で分散する、(3) 再試行は 1 時間で打ち切る、(4) 打ち切った呼び出しを SQS に残す、の 4 つです。EventBridge Scheduler は cron 式にタイムゾーンを指定でき、Europe/London を指定すると夏時間の切り替えを自動で反映して現地時間の 8 時に起動します。柔軟な時間枠を FLEXIBLE にして最大 10 分の枠を指定すると起動が分散し、再試行ポリシーのイベントの最大有効期間を 3600 秒にすると 1 時間で再試行が打ち切られます。打ち切った呼び出しは、デッドレターキューに指定した SQS キューに送られます。タイムゾーン UTC では、夏時間の期間に現地時間の 9 時に起動してしまい (1) を外します。柔軟な時間枠を OFF にすると全件が同じ時刻に起動し (2) を外します。デッドレターキューに指定できるのは SQS キューで、SNS トピックでは (4) を満たしません。4 つの選択肢は 1 か所ずつだけ違うため、要件と設定を 1 つずつ対応づけて確認することが決め手です。反実仮想として、起動時刻を厳密に 8 時ちょうどにしたいなら、柔軟な時間枠は OFF にし、他の処理の時刻をずらして競合を避けます。",
+  "why": {
+   "0": {
+    "why": "UTC の 8 時は夏時間の期間にロンドンの 9 時になり、現地時間の 8 時を保つ要件を外しています。",
+    "mark": [
+     "タイムゾーン UTC を指定し"
+    ]
+   },
+   "1": {
+    "why": "柔軟な時間枠が OFF ではすべての呼び出しが同じ時刻に起動し、10 分の範囲で分散する要件を外しています。",
+    "mark": [
+     "柔軟な時間枠を OFF"
+    ]
+   },
+   "3": {
+    "why": "EventBridge Scheduler のデッドレターキューには SQS キューを指定する必要があり、SNS トピックは使えません。",
+    "mark": [
+     "DLQ に SNS トピックを指定します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html",
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/configuring-schedule-dlq.html",
+   "https://docs.aws.amazon.com/scheduler/latest/APIReference/API_FlexibleTimeWindow.html"
+  ],
+  "x": {
+   "axis": "現地時刻・分散・再試行・DLQ を満たす設定の組はどれか",
+   "reqs": [
+    "現地8時",
+    "10分で分散",
+    "1時間で打切",
+    "SQSに残す"
+   ],
+   "choices": [
+    {
+     "label": "タイムゾーン UTC",
+     "cells": [
+      "夏時間は9時",
+      "FLEXIBLE 10分",
+      "3600 秒",
+      "SQS キュー"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "UTC 8時",
+       "style": "solid"
+      },
+      {
+       "from": "sch",
+       "to": "dlq",
+       "label": "打ち切り分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ng",
+       "text": "夏時間は現地 9 時"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "時間枠 OFF",
+     "cells": [
+      "Europe/London",
+      "同時に起動",
+      "3600 秒",
+      "SQS キュー"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "全件8時",
+       "style": "solid"
+      },
+      {
+       "from": "sch",
+       "to": "dlq",
+       "label": "打ち切り分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ng",
+       "text": "全件が同時刻に起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "London・10分・SQS",
+     "cells": [
+      "Europe/London",
+      "FLEXIBLE 10分",
+      "3600 秒",
+      "SQS キュー"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "調査用キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "現地8時台",
+       "style": "solid"
+      },
+      {
+       "from": "sch",
+       "to": "dlq",
+       "label": "打ち切り分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ok",
+       "text": "現地 8 時から最大 10 分"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DLQ に SNS",
+     "cells": [
+      "Europe/London",
+      "FLEXIBLE 10分",
+      "3600 秒",
+      "SNS は不可"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "topic",
+       "svc": "sns",
+       "label": "SNS トピック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "現地8時台",
+       "style": "solid"
+      },
+      {
+       "from": "sch",
+       "to": "topic",
+       "label": "打ち切り分",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "topic",
+       "tone": "ng",
+       "text": "DLQ は SQS キューのみ"
+      }
+     ],
+     "cross": [
+      "sch>topic"
+     ]
+    }
+   ],
+   "review": [
+    "夏時間に追従させるにはどの値を指定するか?",
+    "DLQ に指定できるリソースの種類は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "cron 式にタイムゾーン UTC を指定し、時間枠 10 分、最大有効期間 3600 秒、DLQ に SQS キューを指定する設定です。",
+     "夏時間のない地域や、世界共通の時刻で動かしたい処理に向くタイムゾーンの指定です。",
+     "UTC の 8 時は夏時間の期間にロンドンの 9 時になるため、要件の「夏時間の切り替え後も現地時間の 8 時を保つ」を外しています。",
+     "正解はタイムゾーンに Europe/London を指定し、夏時間の切り替えを自動で反映して現地の 8 時に起動します。"
+    ],
+    "1": [
+     "タイムゾーン Europe/London を指定し、柔軟な時間枠を OFF にして、再試行と DLQ を設定する構成です。",
+     "起動時刻を厳密に指定の時刻ちょうどにそろえたい場合に使う時間枠の設定です。",
+     "時間枠が OFF ではすべての呼び出しが同じ時刻に起動するため、要件の「起動を最大 10 分の範囲で分散させる」を外しています。",
+     "正解は柔軟な時間枠を FLEXIBLE にして最大 10 分を指定し、他の処理との競合を避けます。"
+    ],
+    "3": [
+     "タイムゾーンと時間枠と再試行は要件どおりに設定し、DLQ に SNS トピックを指定する構成です。",
+     "SNS トピックは、処理の失敗や完了を運用担当者に通知したい場合の送信先として使われます。",
+     "EventBridge Scheduler のデッドレターキューに指定できるのは SQS の標準キューで、SNS トピックでは要件の「打ち切った呼び出しを SQS のキューに残す」を満たせません。",
+     "正解は用意済みの SQS 標準キューを DLQ に指定し、打ち切った呼び出しを後で調査できるようにします。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X064": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Retry のジッターと上限、Catch の ResultPath の組合せ",
+  "q": "ある企業は、Step Functions の Task ステートで、外部の配送 API を呼ぶ Lambda 関数を実行しています。Lambda のスロットリング(Lambda.TooManyRequestsException)のときだけ、最大 6 回まで指数的に間隔を延ばして再試行する必要があります。多数の実行が同じ時刻に再試行しないよう待機時間をばらつかせ、1 回の待機は 30 秒を超えないようにします。再試行で解決しなかった場合を含め、すべてのエラーで通知用のステートへ遷移し、元の入力とエラーの内容を $.error に入れて渡します。通知用のステートでは、元の注文情報を使って担当者に連絡します。これらの要件をすべて満たす定義を選択してください。",
+  "o": [
+   "Retry に Lambda.TooManyRequestsException を MaxAttempts 6、BackoffRate 2.0、JitterStrategy FULL、MaxDelaySeconds 30 で定義し、Catch で States.ALL を ResultPath $ で通知へ遷移させます。",
+   "Retry に Lambda.TooManyRequestsException を MaxAttempts 6、BackoffRate 2.0、JitterStrategy NONE、MaxDelaySeconds 30 で定義し、Catch で States.ALL を ResultPath $.error で通知へ遷移させます。",
+   "Retry に States.ALL を MaxAttempts 6、BackoffRate 2.0、JitterStrategy FULL、MaxDelaySeconds 30 で定義し、Catch で States.ALL を ResultPath $.error で通知へ遷移させます。",
+   "Retry に Lambda.TooManyRequestsException を MaxAttempts 6、BackoffRate 2.0、JitterStrategy FULL、MaxDelaySeconds 30 で定義し、Catch で States.ALL を ResultPath $.error で通知へ遷移させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) スロットリングのときだけ最大 6 回、間隔を指数的に延ばして再試行する、(2) 待機時間をばらつかせる、(3) 1 回の待機は 30 秒以内、(4) すべてのエラーで通知へ遷移する、(5) 元の入力を残してエラーを $.error に入れる、です。Step Functions の Retry では、ErrorEquals で対象のエラーを絞り、MaxAttempts と BackoffRate で回数と倍率を決めます。JitterStrategy を FULL にすると各待機時間がランダムに短くなり、多数の実行の再試行が同じ時刻に重なりません。MaxDelaySeconds は 1 回の待機の上限です。Catch の States.ALL は、再試行を使い切ったスロットリングも含めてすべてのエラーを受け取り、ResultPath $.error で元の入力にエラーの情報を追加します。ResultPath $ では入力がエラーの情報に置き換わり (5) を外します。JitterStrategy NONE では待機が一定の倍率で伸びるだけで (2) を外します。Retry の対象を States.ALL にすると、スロットリング以外のエラーも再試行され (1) を外します。反実仮想として、スロットリング以外のエラーも別の条件で再試行したい場合は、ErrorEquals の異なる Retry を追加して並べます。",
+  "why": {
+   "0": {
+    "why": "ResultPath $ では状態の入力がエラーの情報に置き換わり、元の入力を残して渡す要件を外しています。",
+    "mark": [
+     "ResultPath $ で通知へ遷移させます"
+    ]
+   },
+   "1": {
+    "why": "JitterStrategy NONE では待機時間がばらつかず、多数の実行の再試行が同じ時刻に重なります。",
+    "mark": [
+     "JitterStrategy NONE"
+    ]
+   },
+   "2": {
+    "why": "States.ALL を再試行の対象にすると、スロットリング以外のエラーも再試行され、対象を絞る要件を外しています。",
+    "mark": [
+     "Retry に States.ALL を"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html"
+  ],
+  "x": {
+   "axis": "再試行の対象・ばらつき・エラーの渡し方の組はどれか",
+   "reqs": [
+    "対象を限定",
+    "ばらつき",
+    "入力を保持"
+   ],
+   "choices": [
+    {
+     "label": "ResultPath $",
+     "cells": [
+      "スロットリング",
+      "FULL",
+      "$ で置換"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "Task ステート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送API関数"
+      },
+      {
+       "id": "ntf",
+       "svc": "stepfn",
+       "label": "通知ステート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "ntf",
+       "label": "Catch",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ntf",
+       "tone": "ng",
+       "text": "入力がエラーに置換"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "JitterStrategy NONE",
+     "cells": [
+      "スロットリング",
+      "NONE",
+      "$.error"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "Task ステート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送API関数"
+      },
+      {
+       "id": "ntf",
+       "svc": "stepfn",
+       "label": "通知ステート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "ntf",
+       "label": "Catch",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ng",
+       "text": "待機時間がそろう"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Retry に States.ALL",
+     "cells": [
+      "全エラー",
+      "FULL",
+      "$.error"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "Task ステート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送API関数"
+      },
+      {
+       "id": "ntf",
+       "svc": "stepfn",
+       "label": "通知ステート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "ntf",
+       "label": "Catch",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ng",
+       "text": "他のエラーも再試行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "限定・FULL・$.error",
+     "cells": [
+      "スロットリング",
+      "FULL",
+      "$.error"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "stepfn",
+       "label": "Task ステート"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "配送API関数"
+      },
+      {
+       "id": "ntf",
+       "svc": "stepfn",
+       "label": "通知ステート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "ntf",
+       "label": "Catch",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ok",
+       "text": "対象を絞りばらつかせる"
+      },
+      {
+       "at": "ntf",
+       "tone": "ok",
+       "text": "入力とエラーを渡す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Retry の対象はどのフィールドで絞るか?",
+    "ResultPath を $ にすると状態の入力はどうなるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "スロットリングだけを FULL のジッターで再試行し、Catch の ResultPath を $ にして通知へ遷移させる定義です。",
+     "後続のステートにエラーの情報だけを渡せば足り、元の入力が不要な場合に使う指定です。",
+     "ResultPath $ では状態の入力がエラーの情報に置き換わるため、要件の「元の入力とエラーの内容を $.error に入れて渡す」を外しています。",
+     "正解は ResultPath $.error で、元の入力を残したままエラーの情報を追加して通知のステートへ渡します。"
+    ],
+    "1": [
+     "スロットリングだけを再試行し、JitterStrategy を NONE にして ResultPath $.error で通知へ遷移させる定義です。",
+     "同時に動く実行が少なく、待機時間を一定の倍率で予測どおりに伸ばしたい場合に向く設定です。",
+     "NONE では待機時間がばらつかず、多数の実行の再試行が同じ時刻に重なるため、要件の「待機時間をばらつかせる」を外しています。",
+     "正解は JitterStrategy FULL で各待機時間をランダムに短くし、再試行の時刻を分散させます。"
+    ],
+    "2": [
+     "Retry の対象を States.ALL にして FULL のジッターで再試行し、ResultPath $.error で通知へ遷移させる定義です。",
+     "どのエラーも一時的なものとみなし、種類を問わず再試行したい場合に使う指定です。",
+     "スロットリング以外のエラーも最大 6 回まで再試行されるため、要件の「スロットリングのときだけ再試行する」を外し、通知も遅れます。",
+     "正解は ErrorEquals に Lambda.TooManyRequestsException だけを指定し、他のエラーはすぐに Catch へ渡します。"
+    ]
+   }
+  }
+ }
+}

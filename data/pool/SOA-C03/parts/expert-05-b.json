@@ -1,0 +1,2926 @@
+{
+ "SOA-C03-X049": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "EC2 の復旧アクション：システムステータスチェックで ID と IP を維持",
+  "q": "ある企業は、ホスト名と IP アドレスに紐付くライセンスのため Auto Scaling グループを使えない業務サーバーを、EBS ボリュームだけを使う 1 台の EC2 インスタンスで運用しています。データは毎晩の EBS スナップショットで保護しています。昨年はホストの障害に気付くのが遅れ、担当者が手動で停止と起動を行うまで業務が止まりました。要件は、(1) 基盤となるハードウェアの障害時に自動で復旧させる、(2) 復旧後もインスタンス ID、プライベート IP アドレス、Elastic IP アドレスを維持する、(3) OS 内のプロセス障害で不要に別のホストへ移さない、(4) 復旧したことを運用チームへ通知する、の 4 つです。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "最小・最大・希望容量が 1 台の Auto Scaling グループに入れ、ステータスチェックで異常なら置き換えて、SNS トピックで運用チームに通知します。",
+   "StatusCheckFailed_System が 2 分間続いたら ALARM になる CloudWatch アラームを作成し、EC2 の復旧アクションと SNS トピックへの通知を設定します。",
+   "StatusCheckFailed_Instance が 2 分間続いたら ALARM になる CloudWatch アラームを作成し、EC2 の復旧アクションと SNS トピックへの通知を設定します。",
+   "StatusCheckFailed_System が 2 分間続いたら ALARM になる CloudWatch アラームを作成し、EC2 の再起動アクションと SNS トピックへの通知を設定します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ハードウェア障害時の自動復旧、(2) インスタンス ID と IP アドレスの維持、(3) OS 内の問題で別ホストへ移さない、(4) 通知、の 4 つです。システムステータスチェック(StatusCheckFailed_System)は、電源やネットワーク、ホストのハードウェアなど AWS 側の問題を検知します。このメトリクスのアラームに EC2 の復旧アクションを設定すると、インスタンスを別の正常なホストへ移して起動し直し、インスタンス ID、プライベート IP アドレス、Elastic IP アドレス、メタデータを維持します。インスタンスストアを使わず EBS だけの構成である点も前提を満たします。同じアラームに SNS の通知を加えれば (4) を満たせます。インスタンスステータスチェックは OS 内の問題を示すため、復旧アクションの対象には使えず、(3) にも反します。再起動アクションは同じホストで再起動するため、ハードウェア障害からは復旧できません。Auto Scaling グループの置き換えは新しいインスタンスになり、インスタンス ID とプライベート IP アドレスが変わります。反実仮想として、OS 内の問題からも自動で立ち直らせたいなら、StatusCheckFailed_Instance のアラームに再起動アクションを別に設定します。",
+  "why": {
+   "0": {
+    "why": "Auto Scaling の置き換えは新しいインスタンスを起動するため、インスタンス ID とプライベート IP アドレスが変わります。",
+    "mark": [
+     "Auto Scaling グループに入れ"
+    ]
+   },
+   "2": {
+    "why": "インスタンスステータスチェックは OS 内の問題を示し、復旧アクションの対象にはできず、プロセス障害で移す動きにもなります。",
+    "mark": [
+     "StatusCheckFailed_Instance が 2 分間続いたら"
+    ]
+   },
+   "3": {
+    "why": "再起動アクションは同じホストで再起動するため、基盤のハードウェア障害からは復旧できません。",
+    "mark": [
+     "EC2 の再起動アクション"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html",
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/UsingAlarmActions.html"
+  ],
+  "x": {
+   "axis": "ID と IP を保ったままハードウェア障害から戻せるか",
+   "reqs": [
+    "HW 障害で復旧",
+    "ID・IP 維持",
+    "OS 障害で移さない",
+    "通知"
+   ],
+   "choices": [
+    {
+     "label": "1 台の ASG で置き換え",
+     "cells": [
+      "置き換えで復旧",
+      "ID と IP が変わる",
+      "OS 障害でも置換",
+      "SNS で通知"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務サーバー"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG(1 台)"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "asg",
+       "label": "異常を検知",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "new",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "ID と IP が変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "System+復旧アクション",
+     "cells": [
+      "別ホストで復旧",
+      "維持される",
+      "System のみ監視",
+      "SNS で通知"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務サーバー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "cw",
+       "label": "System 失敗",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ec2",
+       "label": "復旧",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "別ホストで ID を維持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Instance+復旧アクション",
+     "cells": [
+      "復旧の対象外",
+      "変わらない",
+      "OS 障害に反応",
+      "SNS で通知"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務サーバー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "cw",
+       "label": "OS 側の失敗",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ec2",
+       "label": "復旧",
+       "style": "dashed"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "復旧アクションに使えない"
+      }
+     ],
+     "cross": [
+      "cw>ec2"
+     ]
+    },
+    {
+     "label": "System+再起動アクション",
+     "cells": [
+      "同じホストで再起動",
+      "維持される",
+      "System のみ監視",
+      "SNS で通知"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "業務サーバー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "cw",
+       "label": "System 失敗",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ec2",
+       "label": "再起動",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "故障したホストのまま"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ID と IP を保ったまま別のホストへ移せる操作はどれか?",
+    "OS 内の問題とホストの問題はどのメトリクスで分かれるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "最小・最大・希望容量が 1 台の Auto Scaling グループに入れ、ステータスチェックの異常で置き換えて SNS で通知する構成です。",
+     "1 台の Auto Scaling グループは、ID や IP に依存しないサーバーを自動で作り直したい場合に使います。",
+     "置き換えでは新しいインスタンスが起動するため、要件の「インスタンス ID、プライベート IP アドレス、Elastic IP アドレスを維持する」を満たせず、ライセンスの前提も崩れます。",
+     "正解は StatusCheckFailed_System のアラームで復旧アクションを実行し、同じインスタンスを別のホストへ移して ID と IP を保ちます。"
+    ],
+    "2": [
+     "StatusCheckFailed_Instance のアラームに EC2 の復旧アクションと SNS の通知を設定する構成です。",
+     "インスタンスステータスチェックのアラームは、OS 内の問題を検知して再起動などで立ち直らせたい場合に使います。",
+     "復旧アクションは StatusCheckFailed_System でしか使えず、インスタンスステータスチェックは OS 内の問題に反応するため、要件の「基盤となるハードウェアの障害時に自動で復旧」と「プロセス障害で不要に別のホストへ移さない」に合いません。",
+     "正解は AWS 側の問題を示す StatusCheckFailed_System を監視し、ハードウェアの障害のときだけ別のホストへ移します。"
+    ],
+    "3": [
+     "StatusCheckFailed_System のアラームに EC2 の再起動アクションと SNS の通知を設定する構成です。",
+     "再起動アクションは、同じホストのままで済む一時的な問題から立ち直らせたい場合に使います。",
+     "再起動は同じホストで行われるため、要件の「基盤となるハードウェアの障害時に自動で復旧させる」を満たせず、故障したホストの上で止まったままになります。",
+     "正解は同じアラームに復旧アクションを設定し、インスタンスを正常な別のホストへ移して起動し直します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X050": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "FIS 実験テンプレート：AZ フィルター、複数の停止条件、ログ",
+  "q": "ある企業の運用チームは、AWS FIS で AZ-a の EC2 インスタンス障害を模擬する実験テンプレートを作ります。対象の候補は App=web タグの付いた 3 つの AZ の 18 台です。要件は、(1) 対象は AZ-a にある App=web タグのインスタンスのうち半数だけにする、(2) ALB の 5xx エラー率のアラームと p99 レイテンシーのアラームのどちらかが ALARM になったら実験を自動で止める、(3) 実験で実行したアクションの記録を後から CloudWatch Logs で確認できるようにする、の 3 つです。実験を制御する自作のコードは作らない方針です。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "ターゲットで App=web タグだけを指定して選択モードを PERCENT(50) にし、AZ を問わず候補の 18 台から半数を対象にします。",
+   "ターゲットで App=web タグに加えて Placement.AvailabilityZone のフィルターで AZ-a に絞り込み、選択モードを PERCENT(50) にします。",
+   "5xx エラー率と p99 レイテンシーの 2 つのアラームを AND 条件でまとめた複合アラームを作成し、実験テンプレートの停止条件に 1 つだけ指定します。",
+   "5xx エラー率のアラームと p99 レイテンシーのアラームを、実験テンプレートの停止条件として別々の項目でそれぞれ個別に指定します。",
+   "実験テンプレートのログ設定で送信先に CloudWatch Logs のロググループを指定し、実験の開始やアクションの実行の記録を送らせます。",
+   "CloudTrail の証跡で FIS のデータイベントの記録を有効にし、実験のアクションの記録を CloudWatch Logs のロググループに送らせます。"
+  ],
+  "a": [
+   1,
+   3,
+   4
+  ],
+  "e": "要件は、(1) AZ-a の App=web のうち半数だけを対象にする、(2) 2 つのアラームのどちらかで止める、(3) アクションの記録を CloudWatch Logs で確認する、(4) 自作のコードを作らない、の 4 つです。(1) は FIS のターゲットで、リソースタグに加えて Placement.AvailabilityZone などのフィルターで AZ-a に絞り込み、選択モード PERCENT(50) で半数を選びます。タグだけでは 3 つの AZ の 18 台が候補になり、AZ-a の障害の模擬になりません。(2) は停止条件で、実験テンプレートには複数の CloudWatch アラームを停止条件として指定でき、どれか 1 つが ALARM になると実験が止まります。AND 条件の複合アラームは両方が ALARM になるまで止まらないため、どちらか一方で止める要件に反します。(3) は実験のログ設定で、ロググループ(または S3 バケット)を指定すると、実験の開始や各アクションの開始と終了、ターゲットの解決などの記録が送られます。CloudTrail のデータイベントの対象に FIS は含まれておらず、アクションの詳細はログ設定で得ます。反実仮想として、AZ 全体の電源喪失を模擬したいなら、AZ Availability: Power Interruption のシナリオを使う方法があります。",
+  "why": {
+   "0": {
+    "why": "タグだけでは 3 つの AZ の 18 台が候補になり、AZ-a のインスタンスに限定できません。",
+    "mark": [
+     "AZ を問わず候補の 18 台から半数を対象にします"
+    ]
+   },
+   "2": {
+    "why": "AND 条件の複合アラームは両方が ALARM になるまで止まらず、どちらか一方で止める要件に反します。",
+    "mark": [
+     "AND 条件でまとめた複合アラーム"
+    ]
+   },
+   "5": {
+    "why": "FIS の実験のアクションの記録は実験のログ設定で送る仕組みで、CloudTrail のデータイベントで得るものではありません。",
+    "mark": [
+     "CloudTrail の証跡で FIS のデータイベントの記録を有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/fis/latest/userguide/targets.html",
+   "https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html",
+   "https://docs.aws.amazon.com/fis/latest/userguide/monitoring-logging.html"
+  ],
+  "x": {
+   "axis": "対象・停止・記録をそれぞれどの設定で決めるか",
+   "reqs": [
+    "AZ-a の半数",
+    "どちらかで停止",
+    "ログで確認"
+   ],
+   "choices": [
+    {
+     "label": "タグだけで 50%",
+     "cells": [
+      "3 AZ が候補",
+      "含まれない",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "実験テンプレート"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "web(AZ-a)"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "web(AZ-b)"
+      },
+      {
+       "id": "ic",
+       "svc": "ec2",
+       "label": "web(AZ-c)"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fis",
+       "to": "ia",
+       "label": "50% を選択",
+       "style": "solid"
+      },
+      {
+       "from": "fis",
+       "to": "ib",
+       "label": "50% を選択",
+       "style": "solid"
+      },
+      {
+       "from": "fis",
+       "to": "ic",
+       "label": "50% を選択",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fis",
+       "tone": "ng",
+       "text": "AZ-b と AZ-c も対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タグ+AZ フィルター",
+     "cells": [
+      "AZ-a に絞る",
+      "含まれない",
+      "含まれない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "実験テンプレート"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "web(AZ-a)"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "web(AZ-b)"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fis",
+       "to": "ia",
+       "label": "50% を選択",
+       "style": "solid"
+      },
+      {
+       "from": "fis",
+       "to": "ib",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fis",
+       "tone": "ok",
+       "text": "AZ-a に絞り込み"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AND の複合アラーム",
+     "cells": [
+      "含まれない",
+      "両方で停止",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a5",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "a99",
+       "svc": "cloudwatch",
+       "label": "p99 アラーム"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合(AND)"
+      },
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "実験テンプレート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a5",
+       "to": "comp",
+       "label": "AND",
+       "style": "solid"
+      },
+      {
+       "from": "a99",
+       "to": "comp",
+       "label": "AND",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "fis",
+       "label": "停止条件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ng",
+       "text": "両方そろうまで止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アラームを個別に指定",
+     "cells": [
+      "含まれない",
+      "どれか 1 つで停止",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a5",
+       "svc": "cloudwatch",
+       "label": "5xx アラーム"
+      },
+      {
+       "id": "a99",
+       "svc": "cloudwatch",
+       "label": "p99 アラーム"
+      },
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "実験テンプレート"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a5",
+       "to": "fis",
+       "label": "停止条件",
+       "style": "solid"
+      },
+      {
+       "from": "a99",
+       "to": "fis",
+       "label": "停止条件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fis",
+       "tone": "ok",
+       "text": "どちらかで停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "実験のログ設定",
+     "cells": [
+      "含まれない",
+      "含まれない",
+      "ロググループへ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "実験テンプレート"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fis",
+       "to": "logs",
+       "label": "実験ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ok",
+       "text": "アクションの記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail データイベント",
+     "cells": [
+      "含まれない",
+      "含まれない",
+      "該当の記録なし"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "実験テンプレート"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fis",
+       "to": "ct",
+       "label": "データイベント",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "logs",
+       "label": "送信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "FIS は対象外"
+      }
+     ],
+     "cross": [
+      "fis>ct"
+     ]
+    }
+   ],
+   "review": [
+    "候補を AZ で絞り込むのは選択モードかフィルターか?",
+    "複数の停止条件は、どれか 1 つで止まるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ターゲットを App=web タグだけで指定し、選択モード PERCENT(50) で 3 つの AZ の 18 台から半数を選ぶ構成です。",
+     "タグだけの指定は、AZ を問わずアプリケーション全体のインスタンスの一部を止めたい場合に使います。",
+     "タグだけでは 3 つの AZ のインスタンスが候補になり、要件の「対象は AZ-a にある App=web タグのインスタンスのうち半数だけ」を満たせず、AZ-a の障害の模擬になりません。",
+     "正解はタグに加えて Placement.AvailabilityZone のフィルターで AZ-a に絞り込み、その中から PERCENT(50) で半数を選びます。"
+    ],
+    "2": [
+     "2 つのアラームを AND 条件の複合アラームにまとめ、実験テンプレートの停止条件に 1 つだけ指定する構成です。",
+     "AND 条件の複合アラームは、複数の症状がそろったときだけ反応させたい場合に使います。",
+     "複合アラームは 2 つのアラームが両方とも ALARM になるまで ALARM にならないため、要件の「どちらかが ALARM になったら実験を自動で止める」を満たせません。",
+     "正解は 2 つのアラームを停止条件として別々に指定し、どちらか一方が ALARM になった時点で実験を止めます。"
+    ],
+    "5": [
+     "CloudTrail の証跡で FIS のデータイベントを有効にし、アクションの記録を CloudWatch Logs に送ろうとする構成です。",
+     "CloudTrail の証跡は、アカウントの API 呼び出しの履歴を残して監査したい場合に使います。",
+     "CloudTrail のデータイベントの対象に FIS は含まれず、実験のアクションの記録は実験のログ設定で送る仕組みのため、要件の「実験で実行したアクションの記録を後から CloudWatch Logs で確認」を実現できません。",
+     "正解は実験テンプレートのログ設定でロググループを指定し、実験の開始やアクションの開始と終了を記録させます。"
+    ]
+   },
+   "alone": {
+    "1": "対象を AZ-a の半数に絞るだけでは、実験が止まる条件も記録の送り先も決まりません。「アラームを個別に指定」と「実験のログ設定」が補います。",
+    "3": "停止条件を指定するだけでは、対象が AZ-a に絞られず記録も残りません。「タグ+AZ フィルター」と「実験のログ設定」が補います。",
+    "4": "ログ設定だけでは、対象の絞り込みと自動停止が満たせません。「タグ+AZ フィルター」と「アラームを個別に指定」が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "対象を絞る",
+     "該当なし",
+     "停止条件",
+     "記録の送信",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X051": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Resilience Hub：ポリシー、評価、運用上の推奨事項の取り込み",
+  "q": "ある企業は、CloudFormation スタックで管理する Amazon ECS、ALB、Amazon RDS からなるアプリケーションの回復性を継続的に管理したいと考えています。要件は、(1) AZ 障害とリージョン障害のそれぞれに RTO と RPO の目標を定める、(2) 構成が目標を満たすかを見積もり、満たさない場合の改善案を得る、(3) 回復性に関わるアラームや障害注入の実験の推奨も得て運用手順に取り込む、の 3 つです。評価の仕組みを自作することは避けたい方針です。対象のアプリケーションは今後も増える予定で、同じ手順を繰り返し使えることが望まれます。担当者は四半期ごとに評価結果を経営層へ報告します。必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "AWS Resilience Hub で、AZ 障害やリージョン障害などの障害の種類ごとに RTO と RPO の目標を定めた回復性ポリシーを作成します。",
+   "AWS Trusted Advisor で耐障害性のチェックを有効にし、AZ 障害とリージョン障害の RTO と RPO の目標を登録します。",
+   "AWS Resilience Hub に CloudFormation スタックをアプリとして追加してポリシーを関連付け、評価を実行して推奨事項を確認します。",
+   "AWS Config の適合パックで回復性に関するルールを有効にし、評価結果から各障害の推定 RTO と推定 RPO を確認します。",
+   "AWS Well-Architected Tool でワークロードを定義し、信頼性の柱の質問に回答して推定 RTO と推定 RPO を確認します。",
+   "AWS Resilience Hub の運用上の推奨事項からアラームと FIS の実験のテンプレートを取り込み、運用手順に組み込みます。"
+  ],
+  "a": [
+   0,
+   2,
+   5
+  ],
+  "e": "要件は、(1) 障害の種類ごとの RTO と RPO の目標、(2) 目標に対する見積もりと改善案、(3) アラームや障害注入の実験の推奨を取り込む、(4) 自作しない、の 4 つです。AWS Resilience Hub では、まず回復性ポリシーで、アプリケーション、インフラストラクチャ、AZ、リージョンの障害の種類ごとに RTO と RPO の目標を定めます。次に CloudFormation スタックなどからアプリケーションを追加してポリシーを関連付け、評価を実行すると、構成から推定した RTO と RPO が目標と比べられ、満たさない場合は回復性の推奨事項が示されます。さらに運用上の推奨事項として、監視すべき CloudWatch アラーム、標準運用手順(SOP)、FIS の実験が CloudFormation テンプレートの形で提供され、自分の環境に取り込めます。Trusted Advisor には RTO と RPO の目標を登録する機能はなく、Config の適合パックは設定の準拠を評価するもので RTO と RPO を推定しません。Well-Architected Tool は人の回答に基づくレビューで、推定値は出しません。反実仮想として、構成の変更による逸脱を日々把握したいなら、Resilience Hub の定期的な評価とドリフトの通知を有効にします。",
+  "why": {
+   "1": {
+    "why": "Trusted Advisor には RTO と RPO の目標を登録する機能はなく、障害の種類ごとの評価もしません。",
+    "mark": [
+     "Trusted Advisor で耐障害性のチェックを有効にし"
+    ]
+   },
+   "3": {
+    "why": "Config の適合パックは設定の準拠を評価する仕組みで、推定 RTO と推定 RPO は算出しません。",
+    "mark": [
+     "AWS Config の適合パックで回復性に関するルールを有効にし"
+    ]
+   },
+   "4": {
+    "why": "Well-Architected Tool は人が質問に答えるレビューで、構成から RTO と RPO を推定しません。",
+    "mark": [
+     "信頼性の柱の質問に回答して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/resilience-hub/latest/userguide/what-is.html",
+   "https://docs.aws.amazon.com/resilience-hub/latest/userguide/resiliency-policies.html"
+  ],
+  "x": {
+   "axis": "目標・見積もり・運用の推奨をどこで得るか",
+   "reqs": [
+    "目標の定義",
+    "見積と改善案",
+    "運用の推奨"
+   ],
+   "choices": [
+    {
+     "label": "回復性ポリシー作成",
+     "cells": [
+      "障害ごとに定義",
+      "含まれない",
+      "含まれない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "rh",
+       "svc": "resiliencehub",
+       "label": "Res. Hub"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "回復性ポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "rh",
+       "label": "目標を設定",
+       "style": "solid"
+      },
+      {
+       "from": "rh",
+       "to": "pol",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "RTO・RPO を障害別に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Trusted Advisor",
+     "cells": [
+      "登録できない",
+      "含まれない",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "ta",
+       "svc": "trustedadvisor",
+       "label": "TA チェック"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ta",
+       "label": "目標を登録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ta",
+       "tone": "ng",
+       "text": "目標を登録する機能なし"
+      }
+     ],
+     "cross": [
+      "ops>ta"
+     ]
+    },
+    {
+     "label": "アプリ追加と評価",
+     "cells": [
+      "含まれない",
+      "推定値と改善案",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "stk",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "回復性ポリシー"
+      },
+      {
+       "id": "rh",
+       "svc": "resiliencehub",
+       "label": "Res. Hub"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "stk",
+       "to": "rh",
+       "label": "アプリ追加",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "rh",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "rh",
+       "to": "ops",
+       "label": "推奨事項",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rh",
+       "tone": "ok",
+       "text": "推定値を目標と比較"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config 適合パック",
+     "cells": [
+      "含まれない",
+      "推定しない",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "stk",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "適合パック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "stk",
+       "to": "cfg",
+       "label": "設定を評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "ops",
+       "label": "推定 RTO",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "RTO・RPO を推定しない"
+      }
+     ],
+     "cross": [
+      "cfg>ops"
+     ]
+    },
+    {
+     "label": "Well-Architected",
+     "cells": [
+      "含まれない",
+      "推定しない",
+      "含まれない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "wa",
+       "svc": "watool",
+       "label": "WA Tool"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "wa",
+       "label": "質問に回答",
+       "style": "solid"
+      },
+      {
+       "from": "wa",
+       "to": "ops",
+       "label": "推定値",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wa",
+       "tone": "ng",
+       "text": "人の回答によるレビュー"
+      }
+     ],
+     "cross": [
+      "wa>ops"
+     ]
+    },
+    {
+     "label": "運用上の推奨の取り込み",
+     "cells": [
+      "含まれない",
+      "含まれない",
+      "アラームと実験"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rh",
+       "svc": "resiliencehub",
+       "label": "Res. Hub"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "fis",
+       "svc": "fis",
+       "label": "FIS 実験"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rh",
+       "to": "cw",
+       "label": "テンプレート",
+       "style": "solid"
+      },
+      {
+       "from": "rh",
+       "to": "fis",
+       "label": "テンプレート",
+       "style": "solid"
+      },
+      {
+       "from": "rh",
+       "to": "ops",
+       "label": "SOP",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rh",
+       "tone": "ok",
+       "text": "運用の推奨を取り込む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "RTO と RPO の目標を障害の種類ごとに持てるのはどこか?",
+    "構成から推定値を出すのは、人の回答か評価か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "AWS Trusted Advisor の耐障害性のチェックを有効にし、障害ごとの RTO と RPO の目標を登録しようとする構成です。",
+     "Trusted Advisor の耐障害性のチェックは、アカウント全体の構成のよくある問題を一覧で確認したい場合に使います。",
+     "Trusted Advisor には RTO と RPO の目標を登録する機能がなく、障害の種類ごとの評価もしないため、要件の「AZ 障害とリージョン障害のそれぞれに RTO と RPO の目標を定める」を満たせません。",
+     "正解は Resilience Hub の回復性ポリシーで、AZ やリージョンなど障害の種類ごとに RTO と RPO の目標を定めます。"
+    ],
+    "3": [
+     "AWS Config の適合パックで回復性に関するルールを有効にし、評価結果から推定 RTO と推定 RPO を読もうとする構成です。",
+     "Config の適合パックは、リソースの設定がルールに準拠しているかを継続的に確かめたい場合に使います。",
+     "適合パックは設定の準拠を評価する仕組みで推定 RTO と推定 RPO を算出しないため、要件の「構成が目標を満たすかを見積もり、満たさない場合の改善案を得る」を実現できません。",
+     "正解は Resilience Hub でアプリに評価を実行し、構成から推定した RTO と RPO を目標と比べて推奨事項を示します。"
+    ],
+    "4": [
+     "AWS Well-Architected Tool でワークロードを定義し、信頼性の柱の質問に回答して推定値を得ようとする構成です。",
+     "Well-Architected Tool は、ベストプラクティスに照らして設計を人がふり返りたい場合に使います。",
+     "人が質問に答えるレビューで構成から RTO と RPO を推定しないため、要件の「構成が目標を満たすかを見積もり」を満たせず、アラームや実験の推奨も得られません。",
+     "正解は Resilience Hub の評価でスタックの構成から推定値を出し、目標に届かない点の改善案を受け取ります。"
+    ]
+   },
+   "alone": {
+    "0": "ポリシーを作るだけでは評価も推奨も得られません。「アプリ追加と評価」で見積もり、「運用上の推奨の取り込み」で運用に反映します。",
+    "2": "評価を実行するには比べる目標が必要です。「回復性ポリシー作成」で目標を定め、「運用上の推奨の取り込み」でアラームと実験を加えます。",
+    "5": "運用上の推奨だけでは目標と見積もりがありません。「回復性ポリシー作成」と「アプリ追加と評価」が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "目標を定義",
+     "該当なし",
+     "見積と改善",
+     "該当なし",
+     "該当なし",
+     "運用に反映"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X052": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "パイロットライト：RPO・RTO・コスト・書き込み先を同時に満たす",
+  "q": "ある企業は、東京の EC2 Auto Scaling グループと Aurora PostgreSQL で構成する EC サイトの DR を大阪に用意します。東京の Aurora クラスターには注文が絶えず書き込まれており、障害時に失ってよいデータは直近のわずかな分だけです。大阪には現在、VPC などのネットワークだけを作成済みです。要件は、(1) RPO は 1 分以内、(2) RTO は 1 時間以内で、障害時に大阪でアプリケーション層を起動する時間は約 20 分と見積もられている、(3) 大阪の平常時のコストを最小にする、(4) 切り替え後の書き込みは大阪で受け付ける、の 4 つです。起動テンプレートと AMI は大阪にコピー済みです。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "Aurora Global Database で大阪へ複製し、大阪の Auto Scaling グループを希望容量 0 で用意して、障害時に容量を増やしデータベースをフェイルオーバーします。",
+   "Aurora Global Database で大阪へ複製し、大阪の Auto Scaling グループを本番の半分の容量で常時稼働させ、障害時にデータベースをフェイルオーバーします。",
+   "AWS Backup で 1 時間ごとに Aurora のスナップショットを大阪へコピーし、障害時にスナップショットから復元してアプリケーション層を起動します。",
+   "Aurora Global Database で大阪へ複製し、大阪の Auto Scaling グループを希望容量 0 で用意して、障害時はセカンダリを読み取り専用のまま使います。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) RPO 1 分以内、(2) RTO 1 時間以内、(3) 平常時のコスト最小、(4) 切り替え後に大阪で書き込みを受け付ける、の 4 つです。パイロットライト戦略では、データベースのような中核のデータだけを継続的に複製し、アプリケーション層は起動テンプレートや AMI を用意して容量 0 のまま待機させます。Aurora Global Database の複製の遅れは通常 1 秒程度で (1) を満たし、障害時にアプリケーション層を約 20 分で起動してデータベースをフェイルオーバーすれば (2) の 1 時間に収まります。平常時に動くのはセカンダリクラスターだけなので (3) も満たします。フェイルオーバーで大阪のクラスターが書き込み可能なプライマリになるため (4) を満たします。半分の容量を常時稼働させるウォームスタンバイは要件を満たしますが、コストが増えて (3) に反します。1 時間ごとのスナップショットは最大 1 時間分を失うため (1) を満たしません。セカンダリを読み取り専用のまま使うと書き込みを受け付けられず (4) に反します。反実仮想として、RTO が 15 分程度でアプリケーション層の起動を待てないなら、ウォームスタンバイが必要になります。",
+  "why": {
+   "1": {
+    "why": "要件は満たしますが、半分の容量を常時稼働させる分だけ平常時のコストが増え、最小にする要件に反します。",
+    "mark": [
+     "本番の半分の容量で常時稼働させ"
+    ]
+   },
+   "2": {
+    "why": "1 時間ごとのスナップショットでは最大 1 時間分のデータを失い、RPO 1 分以内を満たしません。",
+    "mark": [
+     "1 時間ごとに Aurora のスナップショットを大阪へコピーし"
+    ]
+   },
+   "3": {
+    "why": "セカンダリは読み取り専用のため、切り替え後に大阪で書き込みを受け付ける要件を満たしません。",
+    "mark": [
+     "セカンダリを読み取り専用のまま使います"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html",
+   "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html"
+  ],
+  "x": {
+   "axis": "RPO・RTO・平常時コスト・書き込みを同時に満たすか",
+   "reqs": [
+    "RPO 1 分",
+    "RTO 1 時間",
+    "平常時コスト",
+    "大阪で書き込み"
+   ],
+   "choices": [
+    {
+     "label": "Global DB+容量 0",
+     "cells": [
+      "約 1 秒の遅れ",
+      "約 20 分で起動",
+      "容量 0 で待機",
+      "昇格して書き込み"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tk",
+       "svc": "aurora",
+       "label": "東京 Aurora"
+      },
+      {
+       "id": "os",
+       "svc": "aurora",
+       "label": "大阪 Aurora"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "大阪 ASG(0)"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tk",
+       "to": "os",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "asg",
+       "label": "切り替え後",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "os",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ok",
+       "text": "容量 0 で待機"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Global DB+半分稼働",
+     "cells": [
+      "約 1 秒の遅れ",
+      "起動待ちなし",
+      "半分を常時稼働",
+      "昇格して書き込み"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tk",
+       "svc": "aurora",
+       "label": "東京 Aurora"
+      },
+      {
+       "id": "os",
+       "svc": "aurora",
+       "label": "大阪 Aurora"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "大阪 ASG 半分"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tk",
+       "to": "os",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "asg",
+       "label": "切り替え後",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "os",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "常時稼働のコスト"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "毎時スナップショット",
+     "cells": [
+      "最大 1 時間",
+      "復元して起動",
+      "スナップのみ",
+      "復元後に書込"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tk",
+       "svc": "aurora",
+       "label": "東京 Aurora"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "AWS Backup"
+      },
+      {
+       "id": "os",
+       "svc": "aurora",
+       "label": "大阪 Aurora"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "大阪 ASG"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tk",
+       "to": "bk",
+       "label": "毎時スナップ",
+       "style": "solid"
+      },
+      {
+       "from": "bk",
+       "to": "os",
+       "label": "コピーと復元",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "asg",
+       "label": "切り替え後",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "os",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bk",
+       "tone": "ng",
+       "text": "最大 1 時間分を失う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "読み取り専用のまま",
+     "cells": [
+      "約 1 秒の遅れ",
+      "約 20 分で起動",
+      "容量 0 で待機",
+      "書き込めない"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "tk",
+       "svc": "aurora",
+       "label": "東京 Aurora"
+      },
+      {
+       "id": "os",
+       "svc": "aurora",
+       "label": "大阪 Aurora"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "大阪 ASG(0)"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tk",
+       "to": "os",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "asg",
+       "label": "切り替え後",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "os",
+       "label": "書き込み",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "os",
+       "tone": "ng",
+       "text": "読み取り専用のまま"
+      }
+     ],
+     "cross": [
+      "asg>os"
+     ]
+    }
+   ],
+   "review": [
+    "アプリ層の起動時間を足しても RTO に収まるか?",
+    "切り替え後にセカンダリで書き込むには何が要るか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Aurora Global Database で複製し、大阪のアプリケーション層を本番の半分の容量で常時稼働させる構成です。",
+     "ウォームスタンバイは、アプリケーション層の起動を待てない短い RTO を求める場合に使います。",
+     "RPO、RTO、書き込みの要件は満たしますが、半分の容量を平常時も動かし続ける分だけコストが増え、要件の「大阪の平常時のコストを最小にする」に反します。",
+     "正解はアプリケーション層を希望容量 0 で待機させ、約 20 分の起動を RTO 1 時間の範囲に収めて平常時のコストを抑えます。"
+    ],
+    "2": [
+     "AWS Backup で 1 時間ごとに Aurora のスナップショットを大阪へコピーし、障害時に復元する構成です。",
+     "スナップショットのコピーは、数時間単位のデータ損失を許容できるバックアップとリストアの DR に使います。",
+     "1 時間ごとのコピーでは直前のコピー以降のデータを最大 1 時間分失うため、要件の「RPO は 1 分以内」を満たせません。",
+     "正解は Aurora Global Database で通常 1 秒程度の遅れで継続的に複製し、RPO 1 分以内に収めます。"
+    ],
+    "3": [
+     "Aurora Global Database で複製してアプリケーション層を容量 0 で待機させ、障害時もセカンダリを読み取り専用のまま使う構成です。",
+     "読み取り専用のセカンダリは、ほかのリージョンの利用者に近い場所から読み取りを返したい場合に使います。",
+     "データベースをフェイルオーバーしないとセカンダリは書き込みを受け付けないため、要件の「切り替え後の書き込みは大阪で受け付ける」を満たせません。",
+     "正解は障害時にデータベースをフェイルオーバーし、大阪のクラスターを書き込み可能なプライマリにします。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X053": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "CloudFront オリジンフェイルオーバー：条件コードと接続タイムアウト×試行回数",
+  "q": "ある企業は、CloudFront で配信する動画カタログの API について、東京の ALB をプライマリ、大阪の ALB をセカンダリとするオリジングループを構成しています。大阪の ALB の背後でも東京と同じアプリケーションが常時稼働しています。要件は、(1) プライマリが 503 または 504 を返した場合や接続できない場合はセカンダリへ切り替える、(2) 接続できない場合は約 6 秒以内にセカンダリへ切り替える、(3) カタログの取得は GET リクエストで行う、の 3 つです。現在のプライマリのオリジンは接続タイムアウトと接続試行回数が既定値のままで、接続できないときの切り替えに約 30 秒かかっています。これらを満たすオリジングループとプライマリのオリジンの設定を選択してください。",
+  "o": [
+   "フェイルオーバー条件に 503 と 504 を指定し、プライマリの接続タイムアウトを 10 秒、接続試行回数を 1 回に設定します。",
+   "フェイルオーバー条件に 500 と 502 を指定し、プライマリの接続タイムアウトを 3 秒、接続試行回数を 2 回に設定します。",
+   "フェイルオーバー条件に 503 と 504 を指定し、プライマリの応答タイムアウトを 3 秒、接続試行回数を 3 回に設定します。",
+   "フェイルオーバー条件に 503 と 504 を指定し、プライマリの接続タイムアウトを 3 秒、接続試行回数を 2 回に設定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 503、504、接続失敗で切り替える、(2) 接続失敗時は約 6 秒以内に切り替える、(3) GET リクエストで使う、の 3 つです。CloudFront のオリジングループは、プライマリが指定したステータスコードを返したときにセカンダリへ切り替えます。プライマリに接続できない場合は 503 を、応答が遅すぎる場合は 504 をフェイルオーバー条件に含めておく必要があります。接続できない場合の切り替えまでの時間は、接続タイムアウト(1〜10 秒、既定 10 秒)と接続試行回数(1〜3 回、既定 3 回)でおおむね決まり、既定値では 10 秒 × 3 回で約 30 秒です。接続タイムアウト 3 秒 × 2 回なら約 6 秒で切り替わります。10 秒 × 1 回では約 10 秒かかります。応答タイムアウトは接続後の応答を待つ時間で、接続できない場合の時間は短くなりません。500 と 502 だけでは接続失敗時に切り替わりません。なお、オリジンフェイルオーバーは GET、HEAD、OPTIONS のリクエストだけが対象で、(3) の GET は条件を満たします。反実仮想として、POST の注文 API にも切り替えが必要なら、オリジングループではなく Route 53 のフェイルオーバーなど別の方法が必要です。",
+  "why": {
+   "0": {
+    "why": "接続タイムアウト 10 秒 × 1 回で約 10 秒かかり、約 6 秒以内に切り替える要件を満たしません。",
+    "mark": [
+     "接続タイムアウトを 10 秒、接続試行回数を 1 回"
+    ]
+   },
+   "1": {
+    "why": "条件に 503 がないと接続できない場合に切り替わらず、503 と 504 の応答でも切り替わりません。",
+    "mark": [
+     "フェイルオーバー条件に 500 と 502 を指定し"
+    ]
+   },
+   "2": {
+    "why": "応答タイムアウトは接続後の待ち時間で、接続タイムアウトが既定の 10 秒のままでは約 30 秒かかります。",
+    "mark": [
+     "応答タイムアウトを 3 秒"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html"
+  ],
+  "x": {
+   "axis": "接続できないとき何秒で、どの条件で切り替わるか",
+   "reqs": [
+    "503・504",
+    "接続失敗",
+    "約 6 秒"
+   ],
+   "choices": [
+    {
+     "label": "10 秒 × 1 回",
+     "cells": [
+      "指定済み",
+      "切り替わる",
+      "約 10 秒"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "p",
+       "svc": "alb",
+       "label": "東京 ALB"
+      },
+      {
+       "id": "s",
+       "svc": "alb",
+       "label": "大阪 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "p",
+       "label": "10 秒 × 1",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "s",
+       "label": "切り替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "約 10 秒かかる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "500・502 を条件に",
+     "cells": [
+      "500・502 のみ",
+      "切り替わらない",
+      "切り替えなし"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "p",
+       "svc": "alb",
+       "label": "東京 ALB"
+      },
+      {
+       "id": "s",
+       "svc": "alb",
+       "label": "大阪 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "p",
+       "label": "接続失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "s",
+       "label": "切り替え",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "503 が条件にない"
+      }
+     ],
+     "cross": [
+      "cf>s"
+     ]
+    },
+    {
+     "label": "応答タイムアウト 3 秒",
+     "cells": [
+      "指定済み",
+      "切り替わる",
+      "約 30 秒"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "p",
+       "svc": "alb",
+       "label": "東京 ALB"
+      },
+      {
+       "id": "s",
+       "svc": "alb",
+       "label": "大阪 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "p",
+       "label": "10 秒 × 3",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "s",
+       "label": "切り替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "p",
+       "tone": "ng",
+       "text": "応答待ちは別の設定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "3 秒 × 2 回",
+     "cells": [
+      "指定済み",
+      "切り替わる",
+      "3 秒 × 2 回"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "p",
+       "svc": "alb",
+       "label": "東京 ALB"
+      },
+      {
+       "id": "s",
+       "svc": "alb",
+       "label": "大阪 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "p",
+       "label": "3 秒 × 2",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "s",
+       "label": "約 6 秒で切替",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "503・504 で切り替え"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "接続できないときの切り替えはどの状態コードに結び付くか?",
+    "切り替えまでの時間を決める 2 つの設定値は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "フェイルオーバー条件に 503 と 504 を指定し、プライマリの接続タイムアウトを 10 秒、接続試行回数を 1 回にする構成です。",
+     "接続タイムアウト 10 秒は、応答の遅い接続を待ってでもプライマリを使い続けたい場合に使います。",
+     "接続できない場合の切り替えまでは接続タイムアウト × 接続試行回数で約 10 秒かかり、要件の「約 6 秒以内にセカンダリへ切り替える」を満たせません。",
+     "正解は接続タイムアウト 3 秒 × 接続試行回数 2 回で、接続できない場合に約 6 秒で切り替えます。"
+    ],
+    "1": [
+     "フェイルオーバー条件に 500 と 502 を指定し、接続タイムアウト 3 秒、接続試行回数 2 回にする構成です。",
+     "500 と 502 の条件は、オリジンのアプリケーションエラーや不正な応答で切り替えたい場合に使います。",
+     "接続できない場合の切り替えは 503 を条件に含めたときに行われるため、要件の「503 または 504 を返した場合や接続できない場合はセカンダリへ切り替える」を満たせません。",
+     "正解はフェイルオーバー条件に 503 と 504 を指定し、応答と接続失敗のどちらでもセカンダリへ切り替えます。"
+    ],
+    "2": [
+     "フェイルオーバー条件に 503 と 504 を指定し、プライマリの応答タイムアウトを 3 秒、接続試行回数を 3 回にする構成です。",
+     "応答タイムアウトは、接続した後にオリジンの応答を待つ時間を調整したい場合に使います。",
+     "接続タイムアウトが既定の 10 秒のままで 3 回試すため、接続できない場合は約 30 秒かかり、要件の「約 6 秒以内にセカンダリへ切り替える」を満たせません。",
+     "正解は応答タイムアウトではなく接続タイムアウトを 3 秒にし、試行回数 2 回と合わせて約 6 秒に収めます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X054": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "S3 マルチリージョンアクセスポイント：アクティブ/パッシブと RTC",
+  "q": "ある企業は、us-east-1 と us-west-2 の S3 バケットに同じ画像データを保持し、世界中のアプリケーションから 1 つのエンドポイントで読み書きさせたいと考えています。要件は、(1) 平常時は us-east-1 だけでリクエストを処理するアクティブ/パッシブの構成にする、(2) us-east-1 の障害時は運用担当者の操作で数分以内に us-west-2 へ切り替える、(3) 切り替え後もアプリケーションのエンドポイントを変えない、(4) バケット間のデータは 15 分以内の SLA に裏付けられた複製にする、の 4 つです。両方のバケットでバージョニングは有効です。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "S3 マルチリージョンアクセスポイントを作成して両方のバケットをアクティブにし、双方向のレプリケーションで S3 RTC を有効にします。",
+   "Route 53 のフェイルオーバーレコードで 2 つのバケットのエンドポイントを切り替え、双方向のレプリケーションで S3 RTC を有効にします。",
+   "S3 マルチリージョンアクセスポイントで us-west-2 をパッシブにしてフェイルオーバーコントロールで切り替え、双方向のレプリケーションで S3 RTC を有効にします。",
+   "S3 マルチリージョンアクセスポイントで us-west-2 をパッシブにしてフェイルオーバーコントロールで切り替え、双方向のレプリケーションは RTC なしで構成します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 平常時は us-east-1 だけのアクティブ/パッシブ、(2) 担当者の操作で数分以内に切り替える、(3) エンドポイントを変えない、(4) 15 分以内の SLA 付きの複製、の 4 つです。S3 マルチリージョンアクセスポイントは、複数のリージョンのバケットに 1 つのグローバルなエンドポイントを提供します。フェイルオーバーコントロールで各リージョンのルーティングをアクティブまたはパッシブに設定でき、平常時は us-west-2 をパッシブにして us-east-1 だけで処理し、障害時は担当者が状態を入れ替えて数分以内に us-west-2 へ切り替えられます。アプリケーションは同じエンドポイントを使い続けます。切り替え後に us-west-2 で書かれたデータを戻せるよう、バケット間は双方向のレプリケーションにし、S3 RTC を有効にすれば 15 分以内の複製が SLA で裏付けられます。両方をアクティブにすると平常時も両リージョンで処理され (1) に反します。S3 のリクエストはバケット名をホストに含むため、Route 53 のレコードで別名の 2 つのバケットを切り替えることはできません。RTC なしでは (4) を満たしません。反実仮想として、平常時も近いリージョンで処理したいなら、両方をアクティブにして近接ルーティングに任せます。",
+  "why": {
+   "0": {
+    "why": "両方をアクティブにすると平常時も両リージョンで処理され、us-east-1 だけで処理する要件に反します。",
+    "mark": [
+     "両方のバケットをアクティブにし"
+    ]
+   },
+   "1": {
+    "why": "S3 のリクエストはバケット名をホストに含むため、別名のバケットを DNS のレコードで切り替えることはできません。",
+    "mark": [
+     "Route 53 のフェイルオーバーレコードで 2 つのバケットのエンドポイントを切り替え"
+    ]
+   },
+   "3": {
+    "why": "RTC なしのレプリケーションには複製時間の SLA がなく、15 分以内の裏付けという要件を満たしません。",
+    "mark": [
+     "レプリケーションは RTC なしで構成します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/MultiRegionAccessPoints.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/MrapFailover.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-time-control.html"
+  ],
+  "x": {
+   "axis": "1 つのエンドポイントで能動的に切り替え SLA 付きで複製できるか",
+   "reqs": [
+    "アクティブ/パッシブ",
+    "操作で切替",
+    "同じエンドポイント",
+    "15 分の SLA"
+   ],
+   "choices": [
+    {
+     "label": "両方アクティブ",
+     "cells": [
+      "両方で処理",
+      "状態を変更",
+      "MRAP で 1 つ",
+      "RTC で SLA"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "mrap",
+       "svc": "s3",
+       "label": "MRAP"
+      },
+      {
+       "id": "be",
+       "svc": "s3",
+       "label": "us-east-1"
+      },
+      {
+       "id": "bw",
+       "svc": "s3",
+       "label": "us-west-2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "mrap",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "be",
+       "label": "アクティブ",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "bw",
+       "label": "アクティブ",
+       "style": "solid"
+      },
+      {
+       "from": "be",
+       "to": "bw",
+       "label": "RTC 複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bw",
+       "tone": "ng",
+       "text": "平常時も処理する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Route 53 で切り替え",
+     "cells": [
+      "成立しない",
+      "成立しない",
+      "切り替え不可",
+      "RTC で SLA"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "Route 53"
+      },
+      {
+       "id": "be",
+       "svc": "s3",
+       "label": "us-east-1"
+      },
+      {
+       "id": "bw",
+       "svc": "s3",
+       "label": "us-west-2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "r53",
+       "label": "名前解決",
+       "style": "solid"
+      },
+      {
+       "from": "r53",
+       "to": "be",
+       "label": "レコード",
+       "style": "solid"
+      },
+      {
+       "from": "r53",
+       "to": "bw",
+       "label": "レコード",
+       "style": "dashed"
+      },
+      {
+       "from": "be",
+       "to": "bw",
+       "label": "RTC 複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "r53",
+       "tone": "ng",
+       "text": "バケット名と合わない"
+      }
+     ],
+     "cross": [
+      "r53>bw"
+     ]
+    },
+    {
+     "label": "パッシブ+RTC",
+     "cells": [
+      "西をパッシブ",
+      "操作で数分",
+      "MRAP で 1 つ",
+      "RTC で SLA"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "mrap",
+       "svc": "s3",
+       "label": "MRAP"
+      },
+      {
+       "id": "be",
+       "svc": "s3",
+       "label": "us-east-1"
+      },
+      {
+       "id": "bw",
+       "svc": "s3",
+       "label": "us-west-2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "mrap",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "be",
+       "label": "アクティブ",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "bw",
+       "label": "パッシブ",
+       "style": "dashed"
+      },
+      {
+       "from": "be",
+       "to": "bw",
+       "label": "RTC 双方向",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mrap",
+       "tone": "ok",
+       "text": "操作で数分以内に切替"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パッシブ+RTC なし",
+     "cells": [
+      "西をパッシブ",
+      "操作で数分",
+      "MRAP で 1 つ",
+      "SLA なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "mrap",
+       "svc": "s3",
+       "label": "MRAP"
+      },
+      {
+       "id": "be",
+       "svc": "s3",
+       "label": "us-east-1"
+      },
+      {
+       "id": "bw",
+       "svc": "s3",
+       "label": "us-west-2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "mrap",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "be",
+       "label": "アクティブ",
+       "style": "solid"
+      },
+      {
+       "from": "mrap",
+       "to": "bw",
+       "label": "パッシブ",
+       "style": "dashed"
+      },
+      {
+       "from": "be",
+       "to": "bw",
+       "label": "RTC なし",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "be",
+       "tone": "ng",
+       "text": "複製時間の SLA なし"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "平常時に片方だけで処理させる設定はどこで決めるか?",
+    "複製時間を SLA で裏付ける機能は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "S3 マルチリージョンアクセスポイントで両方のバケットをアクティブにし、双方向のレプリケーションで RTC を有効にする構成です。",
+     "両方をアクティブにする構成は、平常時も利用者に近いリージョンで処理させたい場合に使います。",
+     "両方がアクティブだと平常時も us-west-2 にリクエストが届くため、要件の「平常時は us-east-1 だけでリクエストを処理するアクティブ/パッシブの構成」を満たせません。",
+     "正解はフェイルオーバーコントロールで us-west-2 をパッシブにし、平常時は us-east-1 だけで処理させます。"
+    ],
+    "1": [
+     "Route 53 のフェイルオーバーレコードで 2 つのバケットのエンドポイントを切り替え、RTC 付きで複製する構成です。",
+     "Route 53 のフェイルオーバーレコードは、同じホスト名で受けられる複数のエンドポイントを切り替えたい場合に使います。",
+     "S3 のリクエストはバケット名をホストに含むため、別名の 2 つのバケットを DNS のレコードで切り替えられず、要件の「切り替え後もアプリケーションのエンドポイントを変えない」が成立しません。",
+     "正解はマルチリージョンアクセスポイントの 1 つのグローバルなエンドポイントを使い、切り替え後も同じエンドポイントで読み書きします。"
+    ],
+    "3": [
+     "マルチリージョンアクセスポイントで us-west-2 をパッシブにして切り替え、双方向のレプリケーションを RTC なしで構成します。",
+     "RTC なしのレプリケーションは、複製の完了時間に保証を求めないデータの複製に使います。",
+     "RTC なしでは複製時間に SLA がなく、要件の「バケット間のデータは 15 分以内の SLA に裏付けられた複製にする」を満たせません。",
+     "正解は双方向のレプリケーションで S3 RTC を有効にし、15 分以内の複製を SLA で裏付けます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X055": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Auto Scaling のゾーンシフト：障害 AZ の異常時の動作",
+  "q": "ある企業は、3 つの AZ にまたがる Auto Scaling グループと、クロスゾーン負荷分散を有効にした ALB で Web アプリケーションを運用しています。グループは各 AZ に 4 台ずつ、合計 12 台で稼働しています。AZ の部分的な障害が起きると、障害の出た AZ でヘルスチェックの失敗が断続的に発生します。運用担当者の 1 回の操作で、(1) 障害の出た AZ に新しいインスタンスを起動させない、(2) 障害の出た AZ で異常と判定されたインスタンスは置き換えのために終了させず、残りの AZ の異常なインスタンスだけを置き換える、(3) 退避は一時的なものとし、期限が来たら自動で元に戻す、の 3 つを実現したいと考えています。これらをすべて満たす設定を選択してください。",
+  "o": [
+   "グループで ARC のゾーンシフトを有効にして異常時の動作を IgnoreUnhealthy にし、障害時に有効期限付きのゾーンシフトを開始します。",
+   "グループで ARC のゾーンシフトを有効にして異常時の動作を ReplaceUnhealthy にし、障害時に有効期限付きのゾーンシフトを開始します。",
+   "障害時にグループのサブネットから障害の出た AZ のサブネットを外し、障害の復旧後に運用担当者がサブネットを手作業で元に戻します。",
+   "障害時にグループの Launch と ReplaceUnhealthy のプロセスを中断し、スケジュールされたアクションで中断を後から解除します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 障害の AZ に起動しない、(2) 障害の AZ の異常なインスタンスは置き換えず、ほかの AZ では置き換える、(3) 期限付きで自動で戻る、(4) 1 回の操作、の 4 つです。Auto Scaling グループで ARC のゾーンシフトを有効にすると、ゾーンシフトの開始で対象の AZ が障害として扱われ、スケールアウトの起動は残りの AZ だけで行われます。AZ の障害時の動作は ReplaceUnhealthy と IgnoreUnhealthy から選べ、IgnoreUnhealthy ならシフト中の AZ の異常なインスタンスは置き換えず、ほかの AZ の異常なインスタンスだけを置き換えます。部分的な障害で断続的に失敗するインスタンスを次々に終了させないため、(2) に合います。ReplaceUnhealthy はすべての AZ で置き換えます。ゾーンシフトには有効期限があり、期限が来ると自動で終わるため (3) を満たします。サブネットを外すと AZ 間の再分散でその AZ のインスタンスが終了され、戻すのも手作業です。プロセスの中断はすべての AZ の起動と置き換えを止めます。反実仮想として、AWS が検知した AZ の障害に自動で退避させたいなら、ゾーンオートシフトを有効にします。",
+  "why": {
+   "1": {
+    "why": "ReplaceUnhealthy はシフト中の AZ の異常なインスタンスも置き換えるため、障害の AZ で終了させない要件に反します。",
+    "mark": [
+     "異常時の動作を ReplaceUnhealthy にし"
+    ]
+   },
+   "2": {
+    "why": "サブネットを外すと再分散でその AZ のインスタンスが終了され、元に戻す操作も手作業になります。",
+    "mark": [
+     "障害の出た AZ のサブネットを外し"
+    ]
+   },
+   "3": {
+    "why": "プロセスの中断はすべての AZ に及び、残りの AZ での起動と置き換えまで止まります。",
+    "mark": [
+     "Launch と ReplaceUnhealthy のプロセスを中断し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-zonal-shift.html",
+   "https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.html"
+  ],
+  "x": {
+   "axis": "障害 AZ を残したまま、期限付きで退避できるか",
+   "reqs": [
+    "新規起動しない",
+    "障害 AZ は残す",
+    "自動で戻る",
+    "1 回の操作"
+   ],
+   "choices": [
+    {
+     "label": "IgnoreUnhealthy",
+     "cells": [
+      "残りの AZ に起動",
+      "置き換えない",
+      "期限で終了",
+      "シフトを開始"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "arc",
+       "svc": "arc",
+       "label": "ゾーンシフト"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "za",
+       "svc": "ec2",
+       "label": "AZ-a の台"
+      },
+      {
+       "id": "zb",
+       "svc": "ec2",
+       "label": "AZ-b の台"
+      },
+      {
+       "id": "zc",
+       "svc": "ec2",
+       "label": "AZ-c の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "arc",
+       "to": "asg",
+       "label": "AZ-a を退避",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "zb",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "zc",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "za",
+       "label": "置換なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ok",
+       "text": "IgnoreUnhealthy"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ReplaceUnhealthy",
+     "cells": [
+      "残りの AZ に起動",
+      "置き換える",
+      "期限で終了",
+      "シフトを開始"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "arc",
+       "svc": "arc",
+       "label": "ゾーンシフト"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "za",
+       "svc": "ec2",
+       "label": "AZ-a の台"
+      },
+      {
+       "id": "zb",
+       "svc": "ec2",
+       "label": "AZ-b の台"
+      },
+      {
+       "id": "zc",
+       "svc": "ec2",
+       "label": "AZ-c の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "arc",
+       "to": "asg",
+       "label": "AZ-a を退避",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "zb",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "zc",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "za",
+       "label": "置き換え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "za",
+       "tone": "ng",
+       "text": "障害 AZ でも終了"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サブネットを外す",
+     "cells": [
+      "起動しない",
+      "終了される",
+      "手作業で戻す",
+      "サブネット変更"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "za",
+       "svc": "ec2",
+       "label": "AZ-a の台"
+      },
+      {
+       "id": "zb",
+       "svc": "ec2",
+       "label": "AZ-b の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "asg",
+       "label": "サブネット削除",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "za",
+       "label": "終了",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "zb",
+       "label": "再分散",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "za",
+       "tone": "ng",
+       "text": "再分散で終了される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロセスを中断",
+     "cells": [
+      "全 AZ で停止",
+      "全 AZ で止まる",
+      "予約で解除",
+      "中断を実行"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "zb",
+       "svc": "ec2",
+       "label": "AZ-b の台"
+      },
+      {
+       "id": "zc",
+       "svc": "ec2",
+       "label": "AZ-c の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "asg",
+       "label": "プロセス中断",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "zb",
+       "label": "置き換え",
+       "style": "dashed"
+      },
+      {
+       "from": "asg",
+       "to": "zc",
+       "label": "置き換え",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "全 AZ で止まる"
+      }
+     ],
+     "cross": [
+      "asg>zb",
+      "asg>zc"
+     ]
+    }
+   ],
+   "review": [
+    "シフト中の AZ の異常なインスタンスをどう扱う設定があるか?",
+    "退避を自動で終わらせるのは何の仕組みか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "グループで ARC のゾーンシフトを有効にし、異常時の動作を ReplaceUnhealthy にして期限付きでシフトする構成です。",
+     "ReplaceUnhealthy は、障害の AZ でも異常なインスタンスをすぐに作り直したい場合に使います。",
+     "ReplaceUnhealthy はシフト中の AZ を含むすべての AZ で異常なインスタンスを置き換えるため、要件の「障害の出た AZ で異常と判定されたインスタンスは置き換えのために終了させず」を満たせません。",
+     "正解は IgnoreUnhealthy を選び、シフト中の AZ の異常なインスタンスは残して、ほかの AZ だけで置き換えます。"
+    ],
+    "2": [
+     "障害時にグループから障害の出た AZ のサブネットを外し、復旧後に運用担当者がサブネットを手作業で戻す構成です。",
+     "サブネットの削除は、その AZ の利用を恒久的にやめたい場合に使います。",
+     "サブネットを外すと AZ 間の再分散でその AZ のインスタンスが終了され、戻すのも手作業のため、要件の「置き換えのために終了させず」と「期限が来たら自動で元に戻す」を満たせません。",
+     "正解はゾーンシフトで退避し、インスタンスを残したまま有効期限が来たら自動で元の状態に戻します。"
+    ],
+    "3": [
+     "障害時にグループの Launch と ReplaceUnhealthy のプロセスを中断し、スケジュールされたアクションで後から解除する構成です。",
+     "プロセスの中断は、保守作業などでグループ全体の自動の動きを一時的に止めたい場合に使います。",
+     "中断はすべての AZ に及び、残りの AZ での起動と置き換えまで止まるため、要件の「残りの AZ の異常なインスタンスだけを置き換える」を満たせません。",
+     "正解はゾーンシフトで対象の AZ だけを退避させ、残りの AZ では起動と置き換えを続けます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X056": {
+  "d": 2,
+  "t": "可用性とレジリエンス",
+  "lv": 4,
+  "tier": "expert",
+  "c": "ターゲットグループ：登録解除の遅延・スロースタート・判定時間の組合せ",
+  "q": "ある企業は、ALB と Auto Scaling グループで動画変換の受付 API を運用しています。ターゲットグループの属性とヘルスチェックはすべて既定値のままですが、要件の見直しで設定を変更します。現在は新しいインスタンスに登録直後から通常の量のリクエストが届き、応答が遅れることがあります。要件は、(1) スケールイン時に処理中の最長 90 秒のリクエストを完了させ、それ以上は待たない、(2) 新しく登録したターゲットにはキャッシュの準備のため 60 秒かけて徐々にリクエストを増やす、(3) 応答しなくなったターゲットは約 20 秒以内にルーティング対象から外す、(4) ヘルスチェックの間隔は 10 秒より短くしない、の 4 つです。これらをすべて満たすターゲットグループの設定を選択してください。",
+  "o": [
+   "ターゲットグループの登録解除の遅延を 120 秒、スロースタートを 60 秒にし、ヘルスチェックを間隔 5 秒・異常しきい値 4 回にします。",
+   "ターゲットグループの登録解除の遅延を 120 秒、スロースタートを 60 秒にし、ヘルスチェックを間隔 10 秒・異常しきい値 2 回にします。",
+   "ターゲットグループの登録解除の遅延を 60 秒、スロースタートを 60 秒にし、ヘルスチェックを間隔 10 秒・異常しきい値 2 回にします。",
+   "ターゲットグループの登録解除の遅延を 120 秒、スロースタートは無効のままにし、ヘルスチェックを間隔 10 秒・異常しきい値 2 回にします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 最長 90 秒の処理を完了させ過剰には待たない、(2) 新しいターゲットへ 60 秒かけて増やす、(3) 約 20 秒以内に切り離す、(4) 間隔は 10 秒以上、の 4 つです。(1) は登録解除の遅延で、登録解除中のターゲットは処理中のリクエストを続け、遅延が終わると終了します。既定の 300 秒は長すぎ、60 秒では 90 秒の処理が切断されるため、120 秒が適切です。(2) はスロースタートで、30〜900 秒の範囲で指定した時間をかけて、新しく登録したターゲットへの割り当てを徐々に増やします。既定は無効なので 60 秒を設定します。(3)(4) は、切り離しまでの時間がおおむね「間隔 × 異常しきい値」で、間隔 10 秒・2 回なら約 20 秒です。間隔 5 秒・4 回も約 20 秒ですが、(4) に反します。各誤答はこの 4 つのうち 1 つだけを外しています。反実仮想として、処理中のリクエストが最長 10 分かかるなら、登録解除の遅延もそれを上回る値まで延ばす必要があります。",
+  "why": {
+   "0": {
+    "why": "間隔 5 秒は、ヘルスチェックの間隔を 10 秒より短くしないという要件に反します。",
+    "mark": [
+     "間隔 5 秒・異常しきい値 4 回"
+    ]
+   },
+   "2": {
+    "why": "登録解除の遅延 60 秒では、最長 90 秒の処理中のリクエストが途中で切断されます。",
+    "mark": [
+     "登録解除の遅延を 60 秒"
+    ]
+   },
+   "3": {
+    "why": "スロースタートが無効のままでは、新しいターゲットに登録直後から通常の割合でリクエストが送られます。",
+    "mark": [
+     "スロースタートは無効のままにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html",
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html"
+  ],
+  "x": {
+   "axis": "4 つの数値要件を 1 つも外さない組み合わせはどれか",
+   "reqs": [
+    "90 秒の完了",
+    "60 秒で増加",
+    "約 20 秒で除外",
+    "間隔 10 秒以上"
+   ],
+   "choices": [
+    {
+     "label": "間隔 5 秒 × 4 回",
+     "cells": [
+      "120 秒",
+      "60 秒",
+      "5 秒 × 4",
+      "5 秒"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "ターゲットグループ"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "登録解除中"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新しいターゲット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tg",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "old",
+       "label": "120 秒待つ",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "new",
+       "label": "60 秒で増加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tg",
+       "tone": "ng",
+       "text": "間隔 5 秒は不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "120 秒・60 秒・10×2",
+     "cells": [
+      "120 秒",
+      "60 秒",
+      "10 秒 × 2",
+      "10 秒"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "ターゲットグループ"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "登録解除中"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新しいターゲット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tg",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "old",
+       "label": "120 秒待つ",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "new",
+       "label": "60 秒で増加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tg",
+       "tone": "ok",
+       "text": "4 つの要件を満たす"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "登録解除の遅延 60 秒",
+     "cells": [
+      "60 秒で切断",
+      "60 秒",
+      "10 秒 × 2",
+      "10 秒"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "ターゲットグループ"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "登録解除中"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新しいターゲット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tg",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "old",
+       "label": "60 秒で切断",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "new",
+       "label": "60 秒で増加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "old",
+       "tone": "ng",
+       "text": "90 秒の処理が途切れる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "スロースタート無効",
+     "cells": [
+      "120 秒",
+      "無効のまま",
+      "10 秒 × 2",
+      "10 秒"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tg",
+       "svc": null,
+       "label": "ターゲットグループ"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "登録解除中"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新しいターゲット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tg",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "old",
+       "label": "120 秒待つ",
+       "style": "solid"
+      },
+      {
+       "from": "tg",
+       "to": "new",
+       "label": "すぐ通常量",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "準備前に通常量が届く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "切り離しまでの時間は、どの 2 つの値の積で決まるか?",
+    "登録解除の遅延は処理時間とどう比べて決めるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "登録解除の遅延 120 秒、スロースタート 60 秒に、ヘルスチェックを間隔 5 秒・異常しきい値 4 回にする構成です。",
+     "間隔 5 秒のヘルスチェックは、ターゲットへの確認の頻度が増えても異常をこまめに見たい場合に使います。",
+     "切り離しまでは約 20 秒で要件 (3) は満たしますが、間隔 5 秒は要件の「ヘルスチェックの間隔は 10 秒より短くしない」に反します。",
+     "正解は間隔 10 秒・異常しきい値 2 回で、同じ約 20 秒の切り離しを間隔の制約の範囲で実現します。"
+    ],
+    "2": [
+     "登録解除の遅延 60 秒、スロースタート 60 秒、ヘルスチェックを間隔 10 秒・異常しきい値 2 回にする構成です。",
+     "登録解除の遅延 60 秒は、処理中のリクエストが 1 分以内に終わるアプリケーションで使います。",
+     "遅延が 60 秒で終わるとその時点で接続が終了され、要件の「処理中の最長 90 秒のリクエストを完了させ」を満たせません。",
+     "正解は登録解除の遅延を 120 秒にし、90 秒の処理を完了させつつ既定の 300 秒ほどは待ちません。"
+    ],
+    "3": [
+     "登録解除の遅延 120 秒、スロースタートは無効のまま、ヘルスチェックを間隔 10 秒・異常しきい値 2 回にする構成です。",
+     "スロースタートの無効は、新しいターゲットが登録直後から通常の量を処理できる場合に使います。",
+     "スロースタートが無効だと新しいターゲットに登録直後から通常の割合でリクエストが送られ、要件の「60 秒かけて徐々にリクエストを増やす」を満たせません。",
+     "正解はスロースタートを 60 秒に設定し、新しいターゲットへの割り当てを 60 秒かけて徐々に増やします。"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,3315 @@
+{
+ "SOA-C03-X001": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "SQS の滞留アラーム：統計・M of N・欠落データの組み合わせ",
+  "q": "ある物流会社の受注処理では、Amazon SQS の標準キューに溜まった注文を、Auto Scaling グループの EC2 ワーカーが取り出して処理しています。先月はワーカーの不調に気付くのが遅れ、出荷が半日止まりました。そこで ApproximateAgeOfOldestMessage にアラームを作り、SNS で当番に通知します。要件は次の 4 つです。最も古いメッセージの経過時間が 300 秒を超えたかを 1 分単位で判定します。直近 5 分のうち 3 分で超えたら通知します。超えた分が連続していなくても通知します。夜間などキューが長時間使われずメトリクスが届かない時間帯は正常として扱います。これらをすべて満たすアラームの設定を選択してください。",
+  "o": [
+   "統計を Maximum、期間を 300 秒、しきい値を 300 にして、評価期間 1 のうち 1 データポイントで ALARM にし、欠落データは notBreaching にします。",
+   "統計を Maximum、期間を 60 秒、しきい値を 300 にして、評価期間 3 のうち 3 データポイントで ALARM にし、欠落データは notBreaching にします。",
+   "統計を Maximum、期間を 60 秒、しきい値を 300 にして、評価期間 5 のうち 3 データポイントで ALARM にし、欠落データは notBreaching にします。",
+   "統計を Maximum、期間を 60 秒、しきい値を 300 にして、評価期間 5 のうち 3 データポイントで ALARM にし、欠落データは breaching にします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 1 分単位で 300 秒超えを判定する、(2) 直近 5 分のうち 3 分で超えたら通知する、(3) 連続していなくても通知する、(4) メトリクスが届かない時間帯は正常として扱う、の 4 つです。ApproximateAgeOfOldestMessage はキュー内で最も古いメッセージの経過時間で、期間内の最悪値を見る Maximum が適しています。期間 60 秒で 1 分単位の判定になり、評価期間 5 のうち 3 データポイント(3 out of 5)にすれば、超えた分が飛び飛びでも 5 分の中に 3 つあれば ALARM になります。欠落データを notBreaching にすれば、SQS が一定時間使われていないキューのメトリクスを送らなくなる時間帯も正常として評価されます。期間 300 秒の 1 out of 1 は 5 分間の最大値を 1 回見るだけで、1 分単位の判定ができず要件 (1)(2) を外れます。3 out of 3 は連続した 3 分を求めるため要件 (3) を外れます。breaching は欠落を超過とみなすため、夜間の空いたキューで ALARM になり要件 (4) を外れます。4 つの選択肢はそれぞれ 1 つの値だけが違い、どの要件を外すかで見分けます。反実仮想として、一瞬でも超えたら即座に知りたいなら、1 out of 1 の 60 秒期間にします。",
+  "why": {
+   "0": {
+    "why": "5 分間の最大値を 1 回見るだけで、1 分単位で 5 分中 3 分を数える判定になりません。",
+    "mark": [
+     "期間を 300 秒",
+     "評価期間 1 のうち 1 データポイント"
+    ]
+   },
+   "1": {
+    "why": "3 out of 3 は連続した 3 分を求めるため、飛び飛びの超過では通知されません。",
+    "mark": [
+     "評価期間 3 のうち 3 データポイント"
+    ]
+   },
+   "3": {
+    "why": "欠落を超過とみなすため、メトリクスが届かない夜間に ALARM になります。",
+    "mark": [
+     "欠落データは breaching にします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html",
+   "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html"
+  ],
+  "x": {
+   "axis": "1 分単位で 5 分中 3 分の超過を数える設定はどれか",
+   "reqs": [
+    "1 分単位",
+    "5 分中 3 分",
+    "飛び飛び可",
+    "欠落は正常"
+   ],
+   "choices": [
+    {
+     "label": "300 秒・1 of 1",
+     "cells": [
+      "5 分ごと",
+      "1 回で判定",
+      "区別しない",
+      "正常扱い"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ワーカー"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "注文キュー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sqs",
+       "to": "ec2",
+       "label": "注文を処理",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "cw",
+       "label": "経過時間",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "超過した分数を数えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "60 秒・3 of 3",
+     "cells": [
+      "1 分ごと",
+      "3 分連続のみ",
+      "連続が必要",
+      "正常扱い"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ワーカー"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "注文キュー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sqs",
+       "to": "ec2",
+       "label": "注文を処理",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "cw",
+       "label": "経過時間",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "飛び飛びの超過を逃す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "60 秒・3 of 5",
+     "cells": [
+      "1 分ごと",
+      "5 分中 3 分",
+      "飛び飛びで可",
+      "正常扱い"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ワーカー"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "注文キュー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sqs",
+       "to": "ec2",
+       "label": "注文を処理",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "cw",
+       "label": "経過時間",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "5 つ中 3 つで ALARM"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "breaching",
+     "cells": [
+      "1 分ごと",
+      "5 分中 3 分",
+      "飛び飛びで可",
+      "欠落を超過扱い"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ワーカー"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "注文キュー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sqs",
+       "to": "ec2",
+       "label": "注文を処理",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "cw",
+       "label": "経過時間",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "夜間の欠落で ALARM"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "5 分間に何回超えたかを数えるには、期間を何秒にする必要があるでしょうか?",
+    "「連続していなくても」を表すのは M of N のどちらの値でしょうか?",
+    "メトリクスが届かない時間帯を正常とみなす設定はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "統計 Maximum、期間 300 秒、評価期間 1 のうち 1 データポイントで、5 分間の最大値を 1 回だけ判定するアラームの設定です。",
+     "期間 300 秒の 1 out of 1 は、5 分ごとの最悪値が上限を超えたかどうかだけを大まかに知りたいときに使う設定です。",
+     "本問は「1 分単位で判定」し「直近 5 分のうち 3 分で超えたら通知」する必要があります。5 分間の最大値を 1 回見るだけでは、超えたのが 1 分だけか 3 分かを区別できず、1 分の超過でも通知されます。",
+     "「60 秒・3 of 5」は 1 分ごとのデータポイントを 5 つ並べ、そのうち 3 つが超えたときだけ ALARM にするため、超過した分数を数えられます。"
+    ],
+    "1": [
+     "期間 60 秒で 1 分ごとに判定し、評価期間 3 のうち 3 データポイントがすべて超えたときに ALARM にする設定です。",
+     "3 out of 3 は、超過が途切れずに続いたときだけ通知し、一時的な揺れを無視したいときに使う設定です。",
+     "本問は「超えた分が連続していなくても通知します」という要件があります。3 out of 3 は連続した 3 分の超過を求めるため、超過と正常が交互に起きると、5 分中 3 分超えても通知されません。",
+     "「60 秒・3 of 5」は直近 5 つのデータポイントのうち任意の 3 つが超えれば ALARM になるため、飛び飛びの超過も通知できます。"
+    ],
+    "3": [
+     "60 秒・3 of 5 の判定は正解と同じで、欠落データの扱いだけを breaching にして、欠落を超過とみなす設定です。",
+     "breaching は、メトリクスが届かないこと自体が障害の兆候になる対象で、欠落を異常として扱いたいときに使います。",
+     "本問は「キューが長時間使われずメトリクスが届かない時間帯は正常として扱います」という要件があります。breaching では夜間の欠落が超過とみなされ、ワーカーが正常でも ALARM になります。",
+     "「60 秒・3 of 5」は欠落データを notBreaching にするため、夜間に SQS がメトリクスを送らなくても、しきい値内として評価されます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X002": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "複合アラームのルール式・子アラームの通知・メンテナンス抑制",
+  "q": "ある動画配信サービスの運用チームは、API の 5XX エラー数(A)、API の p99 応答時間(B)、Route 53 のヘルスチェック(C)の 3 つの CloudWatch アラームを、それぞれ SNS で当番に通知しています。一時的な揺れでも個別に呼び出されるため、夜間の呼び出しが多すぎると不満が出ています。今後は、A と B が同時に ALARM のとき、または C が ALARM のときだけ当番に通知します。個々のアラームから直接の通知は止めます。毎週のメンテナンス中に ALARM になる Maintenance アラームがあり、その間と終了後 15 分間は通知しないようにします。これらを満たすために必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "ルール式を (ALARM(A) AND ALARM(B)) OR ALARM(C) とした複合アラームを作り、アラームアクションに当番用の SNS トピックを指定します。",
+   "ルール式を ALARM(A) OR ALARM(B) OR ALARM(C) とした複合アラームを作り、アラームアクションに当番用の SNS トピックを指定します。",
+   "A、B、C の 3 つのアラームから SNS のアラームアクションを外し、状態の変化は複合アラームの評価だけに使われるようにします。",
+   "A、B、C の 3 つのアラームの SNS のアクションは残したまま、複合アラームからも同じ SNS トピックへ重ねて通知させます。",
+   "複合アラームのアクション抑制アラームに Maintenance を指定し、ActionsSuppressorExtensionPeriod を 900 秒に設定します。",
+   "複合アラームのアクション抑制アラームに Maintenance を指定し、ActionsSuppressorWaitPeriod を 900 秒に設定します。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) A と B が同時に ALARM、または C が ALARM のときだけ通知する、(2) 個々のアラームからの直接の通知を止める、(3) メンテナンス中と終了後 15 分間は通知しない、の 3 つです。複合アラームのルール式は ALARM()、OK() などの関数と AND、OR、NOT を括弧で組み合わせられるので、(ALARM(A) AND ALARM(B)) OR ALARM(C) で条件 (1) をそのまま表せます。子アラームのアクションを外しても、子アラームの状態は複合アラームの評価に使われ続けるため、通知は複合アラームからだけになります。Maintenance をアクション抑制アラームに指定し、抑制アラームが ALARM から抜けた後も抑制を続ける ActionsSuppressorExtensionPeriod を 900 秒にすれば、終了後 15 分間も通知されません。A OR B OR C の式は A だけ、B だけでも通知するため条件 (1) を外れます。子アラームのアクションを残すと直接の通知が続き、条件 (2) を外れます。ActionsSuppressorWaitPeriod は複合アラームが ALARM になってから抑制アラームが ALARM になるのを待つ時間で、終了後の猶予にはならず条件 (3) を外れます。反実仮想として、メンテナンスの開始直後に抑制アラームが遅れて ALARM になることが心配なら、WaitPeriod も合わせて設定します。",
+  "why": {
+   "1": {
+    "why": "A だけ、B だけでも通知されるため、A と B が同時のときだけという条件を外れます。",
+    "mark": [
+     "ALARM(A) OR ALARM(B) OR ALARM(C)"
+    ]
+   },
+   "3": {
+    "why": "子アラームからの直接の通知が続くため、個々の通知を止める要件を外れます。",
+    "mark": [
+     "SNS のアクションは残したまま"
+    ]
+   },
+   "5": {
+    "why": "WaitPeriod は抑制アラームを待つ時間で、メンテナンス終了後 15 分の猶予にはなりません。",
+    "mark": [
+     "ActionsSuppressorWaitPeriod を 900 秒に設定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-suppression.html"
+  ],
+  "x": {
+   "axis": "条件付きの通知と抑制を複合アラームで組む設定はどれか",
+   "reqs": [
+    "通知の条件",
+    "直接通知停止",
+    "終了後の抑制"
+   ],
+   "choices": [
+    {
+     "label": "AND と OR の式",
+     "cells": [
+      "(A かつ B) か C",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "cloudwatch",
+       "label": "アラーム A"
+      },
+      {
+       "id": "b",
+       "svc": "cloudwatch",
+       "label": "アラーム B"
+      },
+      {
+       "id": "c",
+       "svc": "cloudwatch",
+       "label": "アラーム C"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "b",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "c",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ok",
+       "text": "A と B が同時か C"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "3 つの OR",
+     "cells": [
+      "どれか 1 つで",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "cloudwatch",
+       "label": "アラーム A"
+      },
+      {
+       "id": "b",
+       "svc": "cloudwatch",
+       "label": "アラーム B"
+      },
+      {
+       "id": "c",
+       "svc": "cloudwatch",
+       "label": "アラーム C"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "b",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "c",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ng",
+       "text": "A だけでも通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "子のアクションを外す",
+     "cells": [
+      "別の設定",
+      "複合だけが通知",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "cloudwatch",
+       "label": "アラーム A"
+      },
+      {
+       "id": "b",
+       "svc": "cloudwatch",
+       "label": "アラーム B"
+      },
+      {
+       "id": "c",
+       "svc": "cloudwatch",
+       "label": "アラーム C"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "b",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "c",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "a",
+       "tone": "ok",
+       "text": "評価にだけ使う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "子のアクションを残す",
+     "cells": [
+      "別の設定",
+      "直接通知が続く",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "cloudwatch",
+       "label": "アラーム A"
+      },
+      {
+       "id": "b",
+       "svc": "cloudwatch",
+       "label": "アラーム B"
+      },
+      {
+       "id": "c",
+       "svc": "cloudwatch",
+       "label": "アラーム C"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "b",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "c",
+       "to": "comp",
+       "label": "状態",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "a",
+       "to": "sns",
+       "label": "直接通知",
+       "style": "solid"
+      },
+      {
+       "from": "b",
+       "to": "sns",
+       "label": "直接通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ng",
+       "text": "個別の呼び出しが続く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ExtensionPeriod",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "終了後 15 分抑制"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mnt",
+       "svc": "cloudwatch",
+       "label": "Maintenance"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mnt",
+       "to": "comp",
+       "label": "抑制",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "抑制中",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mnt",
+       "tone": "ok",
+       "text": "終了後も 900 秒抑制"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "WaitPeriod",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "開始待ちだけ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "mnt",
+       "svc": "cloudwatch",
+       "label": "Maintenance"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mnt",
+       "to": "comp",
+       "label": "抑制",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "終了直後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ng",
+       "text": "終了後の猶予にならない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "「A と B が同時に」を式で表すとき、どの演算子で括るでしょうか?",
+    "子アラームのアクションを外しても状態が使われ続けるのはなぜでしょうか?",
+    "抑制アラームが終わった後の時間を決める設定はどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ルール式を ALARM(A) OR ALARM(B) OR ALARM(C) とし、3 つのどれか 1 つが ALARM になれば当番に通知する複合アラームです。",
+     "すべて OR の式は、どのアラームも単独で重大な場合に、通知先を 1 つの複合アラームにまとめたいときに使います。",
+     "本問は「A と B が同時に ALARM のとき、または C が ALARM のときだけ」通知する必要があります。OR だけの式では A だけ、B だけの揺れでも通知され、夜間の呼び出しが減りません。",
+     "「AND と OR の式」は A と B を AND で括ってから C と OR で結ぶため、A か B の片方だけが ALARM になっても通知しません。"
+    ],
+    "3": [
+     "A、B、C の SNS のアクションを残したまま、複合アラームからも同じトピックへ重ねて通知させる設定です。",
+     "子アラームの通知を残すのは、複合アラームを試験的に追加し、既存の通知と並べて動きを確かめたい場合に使う方法です。",
+     "本問は「個々のアラームから直接の通知は止めます」という要件があります。子アラームのアクションが残ると、A だけの揺れでも従来どおり当番が呼び出されます。",
+     "「子のアクションを外す」なら子アラームの状態は複合アラームの評価にだけ使われ、通知は複合アラームからの 1 本にまとまります。"
+    ],
+    "5": [
+     "Maintenance を複合アラームのアクション抑制アラームに指定し、ActionsSuppressorWaitPeriod を 900 秒にする設定です。",
+     "WaitPeriod は、複合アラームが ALARM になってから抑制アラームが ALARM になるのを待つ時間で、抑制アラームの遅れに備えるときに使います。",
+     "本問は、メンテナンス中と「終了後 15 分間は通知しない」必要があります。WaitPeriod は抑制アラームを待つ時間で、Maintenance が ALARM から抜けた後の猶予にはならず、終了直後に通知されます。",
+     "「ExtensionPeriod」は抑制アラームが ALARM から抜けた後も 900 秒抑制を続けるため、メンテナンス終了後 15 分間の通知を止められます。"
+    ]
+   },
+   "alone": {
+    "0": "ルール式だけでは子アラームからの直接の通知が続き、メンテナンス中も呼び出されるため、「子のアクションを外す」と「ExtensionPeriod」が補います。",
+    "2": "子のアクションを外すだけでは通知する経路がなくなり、「AND と OR の式」の複合アラームが通知の条件と通知先を補います。",
+    "4": "抑制の設定だけでは通知の条件そのものが決まらず、「AND と OR の式」が A と B の同時発生か C かの条件を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "通知の条件",
+     "該当なし",
+     "直接通知を止める",
+     "該当なし",
+     "終了後の抑制",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X003": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Systems Manager でエージェントの導入と設定を全台に維持",
+  "q": "ある保険会社は、Systems Manager のマネージドノードとして登録済みの Amazon Linux の EC2 インスタンス 200 台を運用しており、Auto Scaling で毎日台数が変わります。運用チームは、CloudWatch エージェントを全台に導入し、新しく起動したインスタンスにも自動で導入されるようにしたいと考えています。設定ファイルは 1 か所で管理し、変更したときはインスタンスにログインせずに全台へ反映させます。インスタンスのロールには CloudWatchAgentServerPolicy と AmazonSSMManagedInstanceCore を付けており、カスタムの IAM ポリシーは増やしません。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "State Manager の関連付けで AWS-ConfigureAWSPackage を使い、AmazonCloudWatchAgent パッケージをタグで指定した全台に導入させます。",
+   "起動テンプレートのユーザーデータにエージェントのインストール手順を書き、これから新しく起動するインスタンスにだけエージェントを導入させます。",
+   "エージェントの設定を AmazonCloudWatch-linux-app という名前の Parameter Store のパラメータとして保存し、全台が参照する設定の正本にします。",
+   "エージェントの設定を ops-cwagent-linux という名前の Parameter Store のパラメータとして保存し、全台が参照する設定の正本にします。",
+   "State Manager の関連付けで AmazonCloudWatch-ManageAgent を使い、configure の操作で ssm のパラメータを設定の取得元に指定します。",
+   "担当者が各インスタンスに SSH で接続し、Parameter Store の設定を手で取得してから fetch-config でエージェントに読み込ませます。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) 既存の全台と新しく起動するインスタンスにエージェントを導入する、(2) 設定を 1 か所で管理する、(3) 変更時はログインせずに全台へ反映する、(4) カスタムの IAM ポリシーは増やさない、の 4 つです。State Manager の関連付けは、ターゲットに合うインスタンスに指定したドキュメントを適用し、新しく対象に加わったインスタンスにも自動で適用します。AWS-ConfigureAWSPackage で AmazonCloudWatchAgent を導入すれば要件 (1) を満たします。設定は Parameter Store に保存しますが、CloudWatchAgentServerPolicy が読み取りを許可するのは名前が AmazonCloudWatch- で始まるパラメータだけなので、この命名にすれば要件 (4) を守れます。さらに AmazonCloudWatch-ManageAgent の関連付けで configure の操作と ssm のパラメータ名を指定し、スケジュールで実行するかパラメータの変更後に関連付けを再適用すれば、ログインせずに設定の変更を全台へ反映できます。ユーザーデータは新しいインスタンスにしか効かず、既存の 200 台が漏れ要件 (1) を外れます。ops- で始まる名前は管理ポリシーの範囲外で読み取りが拒否され、要件 (4) を外れます。SSH での手作業は要件 (3) を外れます。反実仮想として、既存のパラメータ名を変えられないなら、その名前を読める IAM ポリシーを追加する必要があり、要件 (4) を緩めることになります。",
+  "why": {
+   "1": {
+    "why": "ユーザーデータは新しく起動したインスタンスにしか効かず、既存の 200 台に導入されません。",
+    "mark": [
+     "新しく起動するインスタンスにだけエージェントを導入"
+    ]
+   },
+   "3": {
+    "why": "CloudWatchAgentServerPolicy は AmazonCloudWatch- で始まる名前のパラメータしか読めず、拒否されます。",
+    "mark": [
+     "ops-cwagent-linux という名前"
+    ]
+   },
+   "5": {
+    "why": "各インスタンスにログインする手作業になり、ログインせずに反映する要件を外れます。",
+    "mark": [
+     "担当者が各インスタンスに SSH で接続し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/installing-cloudwatch-agent-ssm.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-iam-roles-for-cloudwatch-agent.html"
+  ],
+  "x": {
+   "axis": "エージェントの導入と設定を全台に保つ仕組みはどれか",
+   "reqs": [
+    "既存と新規",
+    "設定を一元化",
+    "ログイン不要",
+    "ポリシー追加なし"
+   ],
+   "choices": [
+    {
+     "label": "ConfigureAWSPackage",
+     "cells": [
+      "全台に導入",
+      "別の設定",
+      "ログイン不要",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンス A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンス B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "ec2a",
+       "label": "導入",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2b",
+       "label": "導入",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ssm",
+       "tone": "ok",
+       "text": "新しい台にも自動適用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ユーザーデータ",
+     "cells": [
+      "新規だけ",
+      "別の設定",
+      "ログイン不要",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "lt",
+       "svc": "ec2",
+       "label": "起動テンプレート"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "既存の台"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "新しい台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lt",
+       "to": "ec2b",
+       "label": "導入",
+       "style": "solid"
+      },
+      {
+       "from": "lt",
+       "to": "ec2a",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "既存の 200 台が漏れる"
+      }
+     ],
+     "cross": [
+      "lt>ec2a"
+     ]
+    },
+    {
+     "label": "AmazonCloudWatch- 名",
+     "cells": [
+      "別の設定",
+      "1 か所で管理",
+      "別の設定",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "param",
+       "svc": "ssm",
+       "label": "設定パラメータ"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンス A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンス B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "param",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "param",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "param",
+       "tone": "ok",
+       "text": "管理ポリシーで読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ops- で始まる名前",
+     "cells": [
+      "別の設定",
+      "読めない",
+      "別の設定",
+      "追加が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "param",
+       "svc": "ssm",
+       "label": "設定パラメータ"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンス A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンス B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "param",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2b",
+       "to": "param",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "param",
+       "tone": "ng",
+       "text": "管理ポリシーの範囲外"
+      }
+     ],
+     "cross": [
+      "ec2a>param",
+      "ec2b>param"
+     ]
+    },
+    {
+     "label": "ManageAgent 設定",
+     "cells": [
+      "別の設定",
+      "パラメータ参照",
+      "全台へ反映",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "param",
+       "svc": "ssm",
+       "label": "設定パラメータ"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンス A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンス B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "ec2a",
+       "label": "configure",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2b",
+       "label": "configure",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "param",
+       "label": "設定取得",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "param",
+       "label": "設定取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ssm",
+       "tone": "ok",
+       "text": "ログインせず全台へ反映"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSH で手作業",
+     "cells": [
+      "別の設定",
+      "1 か所で管理",
+      "ログインが必要",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンス A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンス B"
+      },
+      {
+       "id": "param",
+       "svc": "ssm",
+       "label": "設定パラメータ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ec2a",
+       "label": "SSH",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ec2b",
+       "label": "SSH",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "param",
+       "label": "手で取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "全台へログインが必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既存の台と新しい台の両方に効く仕組みはどれでしょうか?",
+    "管理ポリシーが読み取りを許可するパラメータ名には、どんな決まりがあるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "起動テンプレートのユーザーデータにインストール手順を書き、新しく起動するインスタンスにエージェントを入れる方法です。",
+     "ユーザーデータは、インスタンスの起動時に実行したい初期設定を、起動テンプレートに組み込みたいときに使います。",
+     "本問は「全台に導入し、新しく起動したインスタンスにも自動で」入れる必要があります。ユーザーデータは起動時にしか実行されないため、すでに動いている 200 台には導入されません。",
+     "「ConfigureAWSPackage」の関連付けはターゲットに合う既存の台に適用し、新しく対象に加わった台にも自動で適用します。"
+    ],
+    "3": [
+     "エージェントの設定を ops-cwagent-linux という名前で Parameter Store に保存し、設定の正本にする方法です。",
+     "独自の命名規則のパラメータは、チームのルールで名前を管理し、読み取り権限を自分で設計したい場合に使います。",
+     "本問は「カスタムの IAM ポリシーは増やしません」という制約があります。CloudWatchAgentServerPolicy が読み取りを許可するのは AmazonCloudWatch- で始まるパラメータだけで、ops- の名前は拒否されます。",
+     "「AmazonCloudWatch- 名」で保存すれば、ロールに付けた管理ポリシーのままエージェントが設定を読み取れます。"
+    ],
+    "5": [
+     "担当者が各インスタンスに SSH で接続し、Parameter Store の設定を手で取得して fetch-config で読み込ませる方法です。",
+     "手作業での読み込みは、検証用の 1 台で設定を試すなど、対象が少なく一時的な作業に使う方法です。",
+     "本問は「インスタンスにログインせずに全台へ反映」する必要があります。200 台へ SSH で接続する手作業はこの条件に反し、Auto Scaling で入れ替わる台にも追いつきません。",
+     "「ManageAgent 設定」の関連付けなら、ssm のパラメータから設定を取得させる処理を Systems Manager が全台に実行します。"
+    ]
+   },
+   "alone": {
+    "0": "導入の関連付けだけではエージェントに設定が配られず、「AmazonCloudWatch- 名」と「ManageAgent 設定」が設定の保管と反映を補います。",
+    "2": "パラメータに保存するだけでは各台が設定を読み込まず、「ManageAgent 設定」が全台への反映を、「ConfigureAWSPackage」が導入を補います。",
+    "4": "configure の関連付けだけではエージェント本体が入っておらず、「ConfigureAWSPackage」が既存と新規の台への導入を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "導入",
+     "該当なし",
+     "設定の保管",
+     "該当なし",
+     "設定の反映",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X004": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "1 秒値のカスタムメトリクス：検知時間と調査用の保持期間",
+  "q": "ある暗号資産の取引所では、注文照合エンジンの処理待ち件数を、アプリケーションが PutMetricData で 1 秒ごとにカスタムメトリクスとして送っています。相場が急変すると処理待ちが数十秒で膨らむため、運用チームはアラームで早く気付き、既存の SNS トピックで当番に知らせたいと考えています。要件は次の 4 つです。処理待ちが急増したら 30 秒以内に通知します。一瞬の揺れでは通知しないよう、しきい値超えが 3 回連続したときだけ通知します。障害の 2 週間後でも、1 分単位の推移を CloudWatch 上で確認できるようにします。メトリクスを外部へ送る仕組みは作りません。これらをすべて満たす送信とアラームの設定を選択してください。",
+  "o": [
+   "StorageResolution を 1 にして送り、期間 10 秒、評価期間 3 のうち 3 データポイントのアラームを作り、調査時は 60 秒単位で取得します。",
+   "StorageResolution を 1 にして送り、期間 30 秒、評価期間 3 のうち 3 データポイントのアラームを作り、調査時は 60 秒単位で取得します。",
+   "StorageResolution を 60 にして送り、期間 10 秒、評価期間 3 のうち 3 データポイントのアラームを作り、調査時は 60 秒単位で取得します。",
+   "StorageResolution を 1 にして送り、期間 10 秒、評価期間 3 のうち 3 データポイントのアラームを作り、調査時は 2 週間後も 10 秒単位で取得します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 30 秒以内に通知する、(2) しきい値超えが 3 回連続したときだけ通知する、(3) 2 週間後でも 1 分単位の推移を確認する、(4) 外部へ送る仕組みは作らない、の 4 つです。StorageResolution を 1 にすると高解像度メトリクスとして保存され、期間 10 秒または 30 秒のアラームを作れます。期間 10 秒の 3 out of 3 なら、3 回連続の超過を 30 秒で判定でき、要件 (1)(2) を満たします。高解像度のデータは 60 秒未満の単位では 3 時間だけ保持され、その後は 1 分単位で 15 日間保持されるため、2 週間後でも 60 秒単位で取得すれば要件 (3) を満たします。期間 30 秒の 3 out of 3 は判定に 90 秒かかり、要件 (1) を外れます。StorageResolution 60 の標準解像度のメトリクスに期間 10 秒のアラームを設定しても、値は 1 分単位でしか得られず、多くの期間がデータ不足になるため 30 秒以内の判定が成り立たず、要件 (1) を外れます。2 週間後に 10 秒単位で取得しようとしても、そのデータは 3 時間で集約されて残っておらず、要件 (3) の確認方法として成り立ちません。反実仮想として、調査を障害から 3 時間以内に行うのであれば、10 秒単位のまま推移を取得できます。",
+  "why": {
+   "1": {
+    "why": "期間 30 秒で 3 回連続を判定すると 90 秒かかり、30 秒以内の通知になりません。",
+    "mark": [
+     "期間 30 秒"
+    ]
+   },
+   "2": {
+    "why": "標準解像度のメトリクスは 1 分単位でしか値がなく、期間 10 秒のアラームはデータ不足になりやすく判定が成り立ちません。",
+    "mark": [
+     "StorageResolution を 60 にして送り"
+    ]
+   },
+   "3": {
+    "why": "60 秒未満の単位のデータは 3 時間で集約され、2 週間後に 10 秒単位では取得できません。",
+    "mark": [
+     "2 週間後も 10 秒単位で取得します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html"
+  ],
+  "x": {
+   "axis": "30 秒の検知と 2 週間後の確認を両立する設定はどれか",
+   "reqs": [
+    "30 秒以内",
+    "3 回連続",
+    "2 週間後 1 分"
+   ],
+   "choices": [
+    {
+     "label": "1 秒・期間 10 秒",
+     "cells": [
+      "30 秒で判定",
+      "3 回連続",
+      "60 秒で取得"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "照合エンジン"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "調査担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "alarm",
+       "label": "10 秒期間",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cw",
+       "label": "60 秒単位",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ok",
+       "text": "30 秒で 3 回連続を判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "期間 30 秒",
+     "cells": [
+      "判定に 90 秒",
+      "3 回連続",
+      "60 秒で取得"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "照合エンジン"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "調査担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "alarm",
+       "label": "30 秒期間",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cw",
+       "label": "60 秒単位",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ng",
+       "text": "判定に 90 秒かかる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "標準解像度で送信",
+     "cells": [
+      "データ不足",
+      "判定できない",
+      "60 秒で取得"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "照合エンジン"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "調査担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 分単位",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "alarm",
+       "label": "10 秒期間",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "cw",
+       "label": "60 秒単位",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "1 分単位の値しかない"
+      }
+     ],
+     "cross": [
+      "cw>alarm"
+     ]
+    },
+    {
+     "label": "2 週間後も 10 秒",
+     "cells": [
+      "30 秒で判定",
+      "3 回連続",
+      "残っていない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "照合エンジン"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "調査担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "alarm",
+       "label": "10 秒期間",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cw",
+       "label": "10 秒単位",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "3 時間で 1 分に集約"
+      }
+     ],
+     "cross": [
+      "user>cw"
+     ]
+    }
+   ],
+   "review": [
+    "期間 10 秒の評価を 3 回重ねると、判定に何秒かかるでしょうか?",
+    "60 秒未満の単位のデータは、どれくらいの間その細かさで残るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "StorageResolution 1 で送り、期間 30 秒・評価期間 3 のうち 3 データポイントで判定するアラームの設定です。",
+     "期間 30 秒の高解像度アラームは、10 秒ほどの細かさは要らないが、1 分より早く傾向をつかみたいときに使います。",
+     "本問は「30 秒以内に通知」し「3 回連続」を確かめる必要があります。期間 30 秒で 3 回連続を判定すると 30 秒の 3 倍の 90 秒かかり、30 秒以内という条件を満たせません。",
+     "「1 秒・期間 10 秒」は 10 秒の期間を 3 つ並べて判定するため、3 回連続の超過を 30 秒で確かめられます。"
+    ],
+    "2": [
+     "StorageResolution 60 の標準解像度で送り、期間 10 秒・3 out of 3 のアラームを設定する方法です。",
+     "標準解像度は PutMetricData の既定の保存単位で、1 分単位の値で十分なメトリクスを記録したいときに使います。",
+     "本問は「30 秒以内に通知」する必要があります。標準解像度のメトリクスは 1 分単位でしか値がなく、期間 10 秒のアラームは多くの期間でデータ不足になり、30 秒での判定が成り立ちません。",
+     "「1 秒・期間 10 秒」は StorageResolution 1 の高解像度で保存するため、10 秒ごとの期間にデータがそろいます。"
+    ],
+    "3": [
+     "StorageResolution 1 と期間 10 秒のアラームは正解と同じで、2 週間後の調査で 10 秒単位の値を取得しようとする方法です。",
+     "10 秒単位の取得は、障害の直後に秒単位の細かい推移を確かめたいときに使う方法です。",
+     "本問は「2 週間後でも 1 分単位の推移を確認」する必要があります。60 秒未満の単位のデータは 3 時間だけ保持された後に 1 分単位へ集約されるため、2 週間後に 10 秒単位では取得できません。",
+     "「1 秒・期間 10 秒」は調査時に 60 秒単位で取得するため、15 日間保持される 1 分単位のデータで 2 週間後も推移を確かめられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X005": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "組織全体のクロスアカウントオブザーバビリティを自動で拡張",
+  "q": "ある小売グループは AWS Organizations で 30 のアカウントを運用しており、新しい事業の立ち上げに合わせて毎月数個のメンバーアカウントが追加されます。障害の調査では、担当者がアカウントごとにサインインし直して原因を探しており、時間がかかっています。運用部門は監視専用のアカウントを用意し、CloudWatch のクロスアカウントオブザーバビリティを使う方針です。要件は次の 4 つです。全アカウントのメトリクス、ログ、トレースを監視専用のアカウントから横断的に調べます。新しく組織に加わったアカウントも手作業なしで対象に含めます。アラームは監視専用のアカウントで作成し、そこから SNS で通知します。データを別の保管先へ複製する仕組みは作りません。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "監視専用のアカウントにシンクを作り、既存の 30 アカウントで個別にリンクを作成してメトリクス、ログ、トレースを共有し、アラームは監視専用のアカウントで作ります。",
+   "監視専用のアカウントにシンクを作り、StackSets の自動デプロイでリンクを作ってメトリクスだけを共有し、アラームは監視専用のアカウントで作ります。",
+   "監視専用のアカウントにシンクを作り、StackSets の自動デプロイでリンクを作ってメトリクス、ログ、トレースを共有し、アラームは各ソースアカウントで作ります。",
+   "監視専用のアカウントにシンクを作り、StackSets の自動デプロイでリンクを作ってメトリクス、ログ、トレースを共有し、アラームは監視専用のアカウントで作ります。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 全アカウントのメトリクス、ログ、トレースを横断的に調べる、(2) 新しいアカウントも手作業なしで含める、(3) アラームは監視専用のアカウントで作成して通知する、(4) データを複製しない、の 4 つです。CloudWatch のクロスアカウントオブザーバビリティでは、監視アカウントにシンクを作り、シンクのポリシーで組織からのリンクを許可します。ソースアカウント側のリンクは CloudFormation のテンプレートで作れるため、組織全体または OU を展開先にして、サービスマネージドの StackSets を組織に対して自動デプロイ付きで展開すれば、新しく加わったアカウントにもリンクが自動で作られます。共有するデータの種類にメトリクス、ログ、トレースを選べば要件 (1) を満たし、監視アカウントではソースアカウントのメトリクスにアラームを作成できます。データは複製されず、参照されるだけです。個別にリンクを作る方法は新しいアカウントに手作業が必要で、要件 (2) を外れます。メトリクスだけの共有は、ログとトレースを横断的に調べられず要件 (1) を外れます。アラームを各アカウントで作る方法は要件 (3) を外れます。4 つの選択肢は共通の骨格を持ち、どの要件を 1 つ外しているかで見分けます。反実仮想として、アカウントが固定で増えないなら、個別にリンクを作っても運用の負担は小さく済みます。",
+  "why": {
+   "0": {
+    "why": "個別にリンクを作るため、新しく加わったアカウントを含めるのに手作業が必要です。",
+    "mark": [
+     "既存の 30 アカウントで個別にリンクを作成して"
+    ]
+   },
+   "1": {
+    "why": "メトリクスだけの共有では、ログとトレースを横断的に調べられません。",
+    "mark": [
+     "メトリクスだけを共有し"
+    ]
+   },
+   "2": {
+    "why": "アラームが各アカウントに分散し、監視専用のアカウントで作成する要件を外れます。",
+    "mark": [
+     "アラームは各ソースアカウントで作ります"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account-Setup.html"
+  ],
+  "x": {
+   "axis": "新しいアカウントも自動で横断監視に加える構成はどれか",
+   "reqs": [
+    "3 種類を横断",
+    "新規も自動",
+    "中央でアラーム",
+    "複製しない"
+   ],
+   "choices": [
+    {
+     "label": "個別にリンク",
+     "cells": [
+      "3 種類",
+      "手作業が必要",
+      "監視側で作成",
+      "参照だけ"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "srca",
+       "svc": null,
+       "label": "アカウント A"
+      },
+      {
+       "id": "srcb",
+       "svc": null,
+       "label": "アカウント B"
+      },
+      {
+       "id": "srcn",
+       "svc": null,
+       "label": "新アカウント"
+      },
+      {
+       "id": "sink",
+       "svc": "cloudwatch",
+       "label": "監視アカウント"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "srca",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srcb",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srcn",
+       "to": "sink",
+       "label": "リンクなし",
+       "style": "dashed"
+      },
+      {
+       "from": "sink",
+       "to": "sns",
+       "label": "アラーム",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srcn",
+       "tone": "ng",
+       "text": "手作業でリンクが必要"
+      }
+     ],
+     "cross": [
+      "srcn>sink"
+     ]
+    },
+    {
+     "label": "メトリクスだけ共有",
+     "cells": [
+      "メトリクスだけ",
+      "自動で追加",
+      "監視側で作成",
+      "参照だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": null,
+       "label": "StackSets"
+      },
+      {
+       "id": "srca",
+       "svc": null,
+       "label": "アカウント A"
+      },
+      {
+       "id": "srcb",
+       "svc": null,
+       "label": "アカウント B"
+      },
+      {
+       "id": "srcn",
+       "svc": null,
+       "label": "新アカウント"
+      },
+      {
+       "id": "sink",
+       "svc": "cloudwatch",
+       "label": "監視アカウント"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "srcn",
+       "label": "リンク作成",
+       "style": "solid"
+      },
+      {
+       "from": "srca",
+       "to": "sink",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "srcb",
+       "to": "sink",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "srcn",
+       "to": "sink",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "sink",
+       "to": "sns",
+       "label": "アラーム",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sink",
+       "tone": "ng",
+       "text": "ログとトレースが見えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "各アカウントでアラーム",
+     "cells": [
+      "3 種類",
+      "自動で追加",
+      "各アカウント",
+      "参照だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": null,
+       "label": "StackSets"
+      },
+      {
+       "id": "srca",
+       "svc": null,
+       "label": "アカウント A"
+      },
+      {
+       "id": "srcb",
+       "svc": null,
+       "label": "アカウント B"
+      },
+      {
+       "id": "srcn",
+       "svc": null,
+       "label": "新アカウント"
+      },
+      {
+       "id": "sink",
+       "svc": "cloudwatch",
+       "label": "監視アカウント"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "srcn",
+       "label": "リンク作成",
+       "style": "solid"
+      },
+      {
+       "from": "srca",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srcb",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srcn",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srca",
+       "to": "sns",
+       "label": "アラーム",
+       "style": "solid"
+      },
+      {
+       "from": "srcb",
+       "to": "sns",
+       "label": "アラーム",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srca",
+       "tone": "ng",
+       "text": "アラームが分散する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StackSets で 3 種類",
+     "cells": [
+      "3 種類",
+      "自動で追加",
+      "監視側で作成",
+      "参照だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": null,
+       "label": "StackSets"
+      },
+      {
+       "id": "srca",
+       "svc": null,
+       "label": "アカウント A"
+      },
+      {
+       "id": "srcb",
+       "svc": null,
+       "label": "アカウント B"
+      },
+      {
+       "id": "srcn",
+       "svc": null,
+       "label": "新アカウント"
+      },
+      {
+       "id": "sink",
+       "svc": "cloudwatch",
+       "label": "監視アカウント"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "srcn",
+       "label": "リンク作成",
+       "style": "solid"
+      },
+      {
+       "from": "srca",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srcb",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "srcn",
+       "to": "sink",
+       "label": "3 種類",
+       "style": "solid"
+      },
+      {
+       "from": "sink",
+       "to": "sns",
+       "label": "アラーム",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ss",
+       "tone": "ok",
+       "text": "新アカウントにも自動"
+      },
+      {
+       "at": "sink",
+       "tone": "ok",
+       "text": "監視側でアラーム"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "新しく加わったアカウントにリンクを自動で作る仕組みはどれでしょうか?",
+    "監視アカウントで調べられるデータの種類はどこで決まるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "監視専用のアカウントにシンクを作り、既存の 30 アカウントでそれぞれリンクを作成して 3 種類を共有する構成です。",
+     "個別のリンク作成は、ソースアカウントの数が少なく、今後もほとんど増えない場合に使う方法です。",
+     "本問は「新しく組織に加わったアカウントも手作業なしで対象に含めます」という要件があります。個別に作ったリンクは既存の 30 アカウントにしかなく、追加されるアカウントには毎回手作業が必要です。",
+     "「StackSets で 3 種類」はサービスマネージドの StackSets を自動デプロイ付きで展開するため、新しく加わったアカウントにもリンクが自動で作られます。"
+    ],
+    "1": [
+     "StackSets の自動デプロイでリンクを作るが、共有するデータの種類をメトリクスだけにする構成です。",
+     "メトリクスだけの共有は、監視アカウントにアラームとダッシュボードだけを集約し、ログやトレースは各アカウントで見る場合に使います。",
+     "本問は「全アカウントのメトリクス、ログ、トレースを監視専用のアカウントから横断的に調べます」という要件があります。メトリクスだけでは、ログとトレースは各アカウントにサインインして見ることになります。",
+     "「StackSets で 3 種類」は共有するデータにメトリクス、ログ、トレースを選ぶため、監視専用のアカウントから 3 種類をまとめて調べられます。"
+    ],
+    "2": [
+     "StackSets の自動デプロイでリンクを作って 3 種類を共有し、アラームは各ソースアカウントで作る構成です。",
+     "各アカウントでのアラーム作成は、アカウントごとに別のチームが通知先を持ち、独立して運用したい場合に使う方法です。",
+     "本問は「アラームは監視専用のアカウントで作成し、そこから SNS で通知します」という要件があります。アラームを各アカウントで作ると、30 を超えるアカウントにアラームと通知先が分散します。",
+     "「StackSets で 3 種類」は監視専用のアカウントでソースアカウントのメトリクスにアラームを作るため、通知の設定を 1 か所にまとめられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X006": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "組織全体の API イベントを中央のイベントバスで通知",
+  "q": "あるゲーム会社は AWS Organizations で 25 のアカウントを運用しており、組織の証跡で全アカウントの管理イベントを記録しています。過去に、開発用のアカウントでセキュリティグループが広く開放されたまま数日放置されたことがありました。セキュリティチームは、どのメンバーアカウントでもセキュリティグループのインバウンドルールが追加されたら、セキュリティアカウントの SNS トピックで数分以内に通知を受けたいと考えています。新しく組織に加わったアカウントも、各アカウントでの手作業や受信側の設定変更なしで対象に含める必要があります。通知の処理はセキュリティアカウントにまとめます。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "StackSets の自動デプロイで全アカウントに、AuthorizeSecurityGroupIngress の API 呼び出しに一致するルールと送信用の IAM ロールを作り、中央のバスへ送ります。",
+   "セキュリティアカウントのカスタムイベントバスのポリシーで、aws:PrincipalOrgID の条件付きで events:PutEvents を許可します。",
+   "セキュリティアカウントのカスタムイベントバスに同じイベントに一致するルールを作り、ターゲットに当番への通知用の SNS トピックを指定します。",
+   "セキュリティアカウントの既定のバスに、パターンで 25 のアカウント ID を列挙したルールを作り、各アカウントのイベントを直接受け取ります。",
+   "セキュリティアカウントのカスタムイベントバスのポリシーで、25 のアカウント ID を 1 つずつプリンシパルとして events:PutEvents を許可します。",
+   "各アカウントの担当者に、AuthorizeSecurityGroupIngress に一致するルールを手作業で作ってもらい、中央のバスへ送る設定を依頼します。"
+  ],
+  "a": [
+   0,
+   1,
+   2
+  ],
+  "e": "要件は、(1) 全アカウントのインバウンドルールの追加を数分以内に通知する、(2) 新しいアカウントも手作業や受信側の変更なしで含める、(3) 通知の処理をセキュリティアカウントにまとめる、の 3 つです。API 呼び出しのイベント(AWS API Call via CloudTrail)は、CloudTrail の証跡が記録している管理イベントをもとに各アカウントの既定のイベントバスに届きます。各アカウントに AuthorizeSecurityGroupIngress に一致するルールを作り、セキュリティアカウントのカスタムイベントバスへ送らせます。別のアカウントのイベントバスをターゲットにする新しいルールには、送信用の IAM ロールが必要です。このルールをサービスマネージドの StackSets で自動デプロイ付きにすれば、新しいアカウントにも自動で作られます。受信側のバスのポリシーで aws:PrincipalOrgID を条件に PutEvents を許可すれば、アカウントが増えてもポリシーの変更は不要です。受信側のバスに同じイベントのルールを作って SNS をターゲットにすれば、通知の処理が中央にまとまります。既定のバスでアカウント ID を列挙しても、他のアカウントのイベントは送られてこないため届きません。アカウント ID を 1 つずつ許可するポリシーは、新しいアカウントのたびに受信側の変更が必要で要件 (2) を外れます。担当者による手作業も要件 (2) を外れます。反実仮想として、送信元が組織外のパートナーのアカウントなら、組織 ID ではなくアカウント ID で個別に許可します。",
+  "why": {
+   "3": {
+    "why": "他のアカウントのイベントは送られてこないため、パターンで ID を列挙しても受け取れません。",
+    "mark": [
+     "パターンで 25 のアカウント ID を列挙したルール"
+    ]
+   },
+   "4": {
+    "why": "新しいアカウントが加わるたびに受信側のポリシーを変更する必要があります。",
+    "mark": [
+     "25 のアカウント ID を 1 つずつプリンシパルとして"
+    ]
+   },
+   "5": {
+    "why": "各アカウントでの手作業になり、新しいアカウントを自動で含める要件を外れます。",
+    "mark": [
+     "手作業で作ってもらい"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html"
+  ],
+  "x": {
+   "axis": "組織全体の API イベントを中央で通知する分担はどれか",
+   "reqs": [
+    "全アカウント",
+    "新規も自動",
+    "中央で通知"
+   ],
+   "choices": [
+    {
+     "label": "各アカウントのルール",
+     "cells": [
+      "API 呼び出し一致",
+      "自動デプロイ",
+      "中央へ送る"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": null,
+       "label": "StackSets"
+      },
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "既定バス A"
+      },
+      {
+       "id": "ebn",
+       "svc": "eventbridge",
+       "label": "既定バス 新"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "中央バス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "ebn",
+       "label": "ルール作成",
+       "style": "solid"
+      },
+      {
+       "from": "eba",
+       "to": "bus",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "ebn",
+       "to": "bus",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ss",
+       "tone": "ok",
+       "text": "新アカウントにも作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "組織 ID で許可",
+     "cells": [
+      "組織全体を許可",
+      "変更不要",
+      "受信を許可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "既定バス A"
+      },
+      {
+       "id": "ebn",
+       "svc": "eventbridge",
+       "label": "既定バス 新"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "中央バス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eba",
+       "to": "bus",
+       "label": "PutEvents",
+       "style": "solid"
+      },
+      {
+       "from": "ebn",
+       "to": "bus",
+       "label": "PutEvents",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bus",
+       "tone": "ok",
+       "text": "PrincipalOrgID で許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "中央バスで SNS へ",
+     "cells": [
+      "一致を判定",
+      "変更不要",
+      "SNS へ通知"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "既定バス A"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "中央バス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS 通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eba",
+       "to": "bus",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bus",
+       "tone": "ok",
+       "text": "処理を中央に集約"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定バスで ID 列挙",
+     "cells": [
+      "届かない",
+      "届かない",
+      "中央で判定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "既定バス A"
+      },
+      {
+       "id": "ebn",
+       "svc": "eventbridge",
+       "label": "既定バス 新"
+      },
+      {
+       "id": "sec",
+       "svc": "eventbridge",
+       "label": "中央の既定バス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS 通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eba",
+       "to": "sec",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "ebn",
+       "to": "sec",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "sec",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ng",
+       "text": "他のイベントは届かない"
+      }
+     ],
+     "cross": [
+      "eba>sec",
+      "ebn>sec"
+     ]
+    },
+    {
+     "label": "ID を 1 つずつ許可",
+     "cells": [
+      "既存は許可",
+      "都度変更が必要",
+      "受信を許可"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "既定バス A"
+      },
+      {
+       "id": "ebn",
+       "svc": "eventbridge",
+       "label": "既定バス 新"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "中央バス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eba",
+       "to": "bus",
+       "label": "PutEvents",
+       "style": "solid"
+      },
+      {
+       "from": "ebn",
+       "to": "bus",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bus",
+       "tone": "ng",
+       "text": "新規ごとに変更が必要"
+      }
+     ],
+     "cross": [
+      "ebn>bus"
+     ]
+    },
+    {
+     "label": "担当者が手作業",
+     "cells": [
+      "既存は送れる",
+      "手作業が必要",
+      "中央へ送る"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "eba",
+       "svc": "eventbridge",
+       "label": "既定バス A"
+      },
+      {
+       "id": "ebn",
+       "svc": "eventbridge",
+       "label": "既定バス 新"
+      },
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "中央バス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "eba",
+       "label": "手作業",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ebn",
+       "label": "依頼が必要",
+       "style": "dashed"
+      },
+      {
+       "from": "eba",
+       "to": "bus",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebn",
+       "tone": "ng",
+       "text": "新規に手作業が必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "他のアカウントで起きた API 呼び出しのイベントは、まずどこのバスに届くでしょうか?",
+    "アカウントが増えても書き換えずに済む許可の書き方はどれでしょうか?",
+    "新しいアカウントにルールを自動で作る仕組みは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "3": [
+     "セキュリティアカウントの既定のバスに、25 のアカウント ID をパターンで列挙したルールを作り、イベントを直接受け取ろうとする構成です。",
+     "イベントパターンの account は、自分のバスに届いたイベントを送信元のアカウントで絞り込みたいときに使います。",
+     "本問は「どのメンバーアカウントでも」追加を通知する必要があります。API 呼び出しのイベントは発生したアカウントの既定のバスに届くだけで、他のアカウントへは送られないため、ID を列挙しても受け取れません。",
+     "「各アカウントのルール」は各アカウントの既定のバスでイベントを捕まえ、セキュリティアカウントのカスタムイベントバスへ転送させます。"
+    ],
+    "4": [
+     "カスタムイベントバスのポリシーで、25 のアカウント ID を 1 つずつプリンシパルに並べて PutEvents を許可する構成です。",
+     "アカウント ID での許可は、組織外のパートナーのアカウントなど、組織 ID でまとめられない送信元を許可したいときに使います。",
+     "本問は新しいアカウントを「受信側の設定変更なしで」含める必要があります。ID を列挙したポリシーでは、アカウントが加わるたびに受信側のバスのポリシーを書き換える必要があります。",
+     "「組織 ID で許可」は aws:PrincipalOrgID を条件にするため、組織に加わったアカウントはポリシーを変えずに送信を許可されます。"
+    ],
+    "5": [
+     "各アカウントの担当者に依頼し、AuthorizeSecurityGroupIngress に一致するルールを手作業で作ってもらう方法です。",
+     "担当者による手作業の設定は、対象のアカウントが少なく、一度だけ設定すれば済む場合に使う方法です。",
+     "本問は「各アカウントでの手作業」なしで新しいアカウントを含める必要があります。担当者への依頼では、アカウントが加わるたびに依頼と作業が発生し、設定漏れも起きます。",
+     "「各アカウントのルール」はサービスマネージドの StackSets の自動デプロイで展開するため、新しいアカウントにもルールが自動で作られます。"
+    ]
+   },
+   "alone": {
+    "0": "送信側のルールだけでは受信側のバスが PutEvents を拒否し、「組織 ID で許可」が受信の許可を、「中央バスで SNS へ」が通知を補います。",
+    "1": "受信の許可だけでは各アカウントからイベントが送られず、「各アカウントのルール」が送信を、「中央バスで SNS へ」が通知を補います。",
+    "2": "中央のルールだけではイベントがバスに届かず、「各アカウントのルール」と「組織 ID で許可」が転送と受信の許可を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "送信",
+     "受信の許可",
+     "通知",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X007": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "CloudTrail の改ざん検知・削除防止・7 年間の SQL 調査",
+  "q": "ある証券会社は、規制当局の監査に備えて、AWS Organizations の全アカウントの CloudTrail の記録を見直すことにしました。これまではアカウントごとに証跡を作っており、保存期間も削除の権限もばらばらでした。要件は次の 4 つです。組織内のすべてのアカウントの管理イベントを 1 か所に記録します。配信されたログファイルが変更・削除されていないことを検証できるようにします。ログファイルは 7 年間、管理者であっても削除や上書きができないようにします。7 年分のイベントを SQL で調べられるようにし、そのための Athena や Glue の基盤は維持しません。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "管理アカウントで組織の証跡を作成し、ログファイルの整合性検証を有効にして、全アカウントのイベントを専用の S3 バケットに配信します。",
+   "配信先の S3 バケットで Object Lock を有効にし、コンプライアンスモードで 7 年間の既定の保持期間を設定して、ログファイルを保護します。",
+   "配信先の S3 バケットで Object Lock を有効にし、ガバナンスモードで 7 年間の既定の保持期間を設定して、ログファイルを保護します。",
+   "組織の証跡から CloudWatch Logs のロググループにもイベントを送り、保持期間を 7 年にして、Logs Insights の SQL で調べます。",
+   "組織の証跡で CloudTrail Insights を有効にし、ログファイルが変更された場合に Insights イベントとして通知させて検知します。",
+   "配信先の S3 バケットでバージョニングだけを有効にし、上書きや削除をされても以前のバージョンからログファイルを復元できるようにします。"
+  ],
+  "a": [
+   0,
+   1,
+   3
+  ],
+  "e": "要件は、(1) 組織内の全アカウントを 1 か所に記録する、(2) ログファイルの変更・削除を検証できる、(3) 7 年間は管理者でも削除や上書きができない、(4) Athena や Glue を維持せずに 7 年分を SQL で調べる、の 4 つです。組織の証跡は管理アカウント(または委任管理者)で作成し、全メンバーアカウントのイベントを 1 つのバケットに配信します。ログファイルの整合性検証を有効にすれば、ダイジェストファイルとの照合で変更・削除を検出できます。S3 Object Lock のコンプライアンスモードでは、保持期間中はルートユーザーを含めてどのユーザーもオブジェクトのバージョンを削除・上書きできないため、要件 (3) を満たします。組織の証跡は、証跡を作成したアカウントの CloudWatch Logs のロググループにもイベントを送れます。ロググループの保持期間には 7 年(2557 日)を指定でき、Logs Insights は OpenSearch の SQL でのクエリに対応しているため、基盤を持たずに要件 (4) を満たします。ガバナンスモードは特別な権限を持つユーザーが保持を解除して削除できるため、要件 (3) を外れます。CloudTrail Insights は API 呼び出しの量やエラー率の異常を検出する機能で、ログファイルの変更は検知しません。バージョニングだけでは古いバージョンも削除でき、削除そのものを防げません。なお、この用途で使われてきた CloudTrail Lake は、2026 年 5 月 31 日以降は新しい利用者が使い始められなくなっています。反実仮想として、削除の防止を担当者の承認付きで例外的に解除できる運用でよいなら、ガバナンスモードも選択肢になります。",
+  "why": {
+   "2": {
+    "why": "ガバナンスモードは特別な権限を持つユーザーが保持を解除して削除できるため、管理者でも削除できない要件を外れます。",
+    "mark": [
+     "ガバナンスモードで 7 年間"
+    ]
+   },
+   "4": {
+    "why": "CloudTrail Insights は API 呼び出しの量やエラー率の異常を検出する機能で、ログファイルの変更は検知しません。",
+    "mark": [
+     "ログファイルが変更された場合に Insights イベントとして通知"
+    ]
+   },
+   "5": {
+    "why": "バージョニングだけでは以前のバージョンも削除でき、削除そのものを防げません。",
+    "mark": [
+     "バージョニングだけを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/send-cloudtrail-events-to-cloudwatch-logs.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html"
+  ],
+  "x": {
+   "axis": "記録・検証・削除防止・SQL 調査をどう分担するか",
+   "reqs": [
+    "1 か所に記録",
+    "改ざん検証",
+    "削除の防止",
+    "SQL で調査"
+   ],
+   "choices": [
+    {
+     "label": "組織の証跡と検証",
+     "cells": [
+      "全アカウント",
+      "ダイジェスト照合",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "trail",
+       "label": "管理イベント",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "trail",
+       "tone": "ok",
+       "text": "変更・削除を検出"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "コンプライアンスモード",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "ルートも不可",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "保持中は誰も削除不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ガバナンスモード",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "権限で解除可",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "adm",
+       "svc": "user",
+       "label": "管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "s3",
+       "label": "保持を解除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "特別な権限で削除できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Logs Insights の SQL",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "別の設定",
+      "基盤なしで SQL"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "監査担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "logs",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "logs",
+       "label": "SQL",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ok",
+       "text": "7 年保持して SQL で調査"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail Insights",
+     "cells": [
+      "別の設定",
+      "検知しない",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ins",
+       "svc": "cloudtrail",
+       "label": "Insights"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "ins",
+       "label": "API の量",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ins",
+       "label": "検知しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ins",
+       "tone": "ng",
+       "text": "ファイルの変更は見ない"
+      }
+     ],
+     "cross": [
+      "s3>ins"
+     ]
+    },
+    {
+     "label": "バージョニングだけ",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "旧版も消せる",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "adm",
+       "svc": "user",
+       "label": "管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "s3",
+       "label": "旧版も削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "削除そのものを防げない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ガバナンスモードとコンプライアンスモードでは、保持を解除できる人がどう違うでしょうか?",
+    "ログファイルの改ざんを確かめる機能と、API の異常を見る機能はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "配信先の S3 バケットで Object Lock を有効にし、ガバナンスモードで 7 年間の既定の保持期間を設定する方法です。",
+     "ガバナンスモードは、通常のユーザーの削除を防ぎつつ、特別な権限を持つ担当者が例外的に保持を解除したい場合に使います。",
+     "本問は「7 年間、管理者であっても削除や上書きができない」必要があります。ガバナンスモードは特別な権限を持つユーザーが保持を解除して削除できるため、この条件を満たせません。",
+     "「コンプライアンスモード」は保持期間中、ルートユーザーを含めてどのユーザーもオブジェクトのバージョンを削除・上書きできません。"
+    ],
+    "4": [
+     "組織の証跡で CloudTrail Insights を有効にし、ログファイルの変更を Insights イベントとして通知させようとする方法です。",
+     "CloudTrail Insights は、API 呼び出しの量やエラー率がふだんと違う動きをしたときに、その異常を検出したい場合に使います。",
+     "本問は「配信されたログファイルが変更・削除されていないことを検証」する必要があります。Insights は API 呼び出しの量やエラー率の異常を見る機能で、配信されたログファイルの変更は検知しません。",
+     "「組織の証跡と検証」はログファイルの整合性検証を有効にするため、ダイジェストファイルとの照合で変更や削除を検出できます。"
+    ],
+    "5": [
+     "配信先の S3 バケットでバージョニングだけを有効にし、上書きや削除の後に以前のバージョンから戻せるようにする方法です。",
+     "バージョニングは、誤って上書きや削除をしたオブジェクトを、以前のバージョンから復元したいときに使います。",
+     "本問は「管理者であっても削除や上書きができない」必要があります。バージョニングだけでは、権限のあるユーザーが以前のバージョンも削除できるため、削除そのものを防げません。",
+     "「コンプライアンスモード」は Object Lock の保持期間中、ルートユーザーを含めてバージョンの削除と上書きを拒否します。"
+    ]
+   },
+   "alone": {
+    "0": "組織の証跡と整合性検証だけではログファイルの削除を防げず、「コンプライアンスモード」が削除の防止を、「Logs Insights の SQL」が調査を補います。",
+    "1": "Object Lock だけでは組織全体の記録も SQL での調査もできず、「組織の証跡と検証」と「Logs Insights の SQL」がそれを補います。",
+    "3": "ロググループへの送信は組織の証跡がなければ始まらず、「組織の証跡と検証」が記録と検証を、「コンプライアンスモード」が削除の防止を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "記録と検証",
+     "削除の防止",
+     "該当なし",
+     "SQL で調査",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X008": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "ログの短期保持・S3 へのほぼリアルタイム保管・エラー監視",
+  "q": "ある旅行予約サイトのアプリケーションログは、1 日に約 200 GB が CloudWatch Logs のロググループに取り込まれており、保持期間は「失効しない」のままです。保存料金が毎月増え続けているため、運用チームはログの扱いを見直し、保存料金を抑えつつ、長期の保管と障害の早期検知は続けたいと考えています。新しい方針は次の 4 つです。CloudWatch Logs には 30 日だけ残し、障害時の検索に使います。同じログを数分以内に S3 へ保存し、1 年間保管します。ERROR を含むログが 5 分間に 20 件を超えたら、運用チームの SNS トピックで通知します。これらを自作のコードを書かずに実現します。すべてを満たす構成を選択してください。",
+  "o": [
+   "保持期間を 30 日にし、毎日 CreateExportTask で前日分を S3 へエクスポートし、メトリクスフィルターの件数にアラームを設定します。",
+   "保持期間を 30 日にし、Data Firehose へのサブスクリプションフィルターで S3 へ送り、メトリクスフィルターの件数にアラームを設定します。",
+   "保持期間を 365 日にし、Data Firehose へのサブスクリプションフィルターで S3 へ送り、メトリクスフィルターの件数にアラームを設定します。",
+   "保持期間を 30 日にし、Lambda 関数へのサブスクリプションフィルターで S3 へ書き込み、メトリクスフィルターの件数にアラームを設定します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) CloudWatch Logs には 30 日だけ残す、(2) 数分以内に S3 へ保存して 1 年間保管する、(3) ERROR が 5 分間に 20 件を超えたら通知する、(4) 自作のコードを書かない、の 4 つです。ロググループの保持期間を 30 日にすれば、それより古いイベントは自動で削除されます。Data Firehose を送信先にしたサブスクリプションフィルターは、取り込まれたログをほぼリアルタイムに Firehose へ流し、Firehose がバッファリングして S3 に書き込みます。S3 側はライフサイクルルールで 1 年後に削除すれば保管期間を管理できます。ERROR の件数はメトリクスフィルターで数え、期間 300 秒の Sum が 20 を超えたら ALARM にするアラームで通知します。どれもコードは不要です。CreateExportTask によるエクスポートは日次の一括処理で数分以内という要件 (2) を外れ、毎日の実行も手間です。保持期間 365 日は要件 (1) を外れ、取り込み済みデータの保存料金も増えます。Lambda 関数で S3 に書き込む方法は自作のコードが必要で、要件 (4) を外れます。反実仮想として、S3 への保存が翌日でよく件数も少ないなら、エクスポートタスクでも要件を満たせます。",
+  "why": {
+   "0": {
+    "why": "エクスポートタスクは日次の一括処理で、数分以内に S3 へ保存する要件を外れます。",
+    "mark": [
+     "毎日 CreateExportTask で前日分を S3 へエクスポートし"
+    ]
+   },
+   "2": {
+    "why": "CloudWatch Logs に 30 日だけ残す要件を外れ、保存料金も増えます。",
+    "mark": [
+     "保持期間を 365 日にし"
+    ]
+   },
+   "3": {
+    "why": "S3 へ書き込む Lambda 関数を自作することになり、コードを書かない要件を外れます。",
+    "mark": [
+     "Lambda 関数へのサブスクリプションフィルターで S3 へ書き込み"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html"
+  ],
+  "x": {
+   "axis": "短期保持・数分での S3 保管・件数通知を両立する構成はどれか",
+   "reqs": [
+    "30 日保持",
+    "数分で S3",
+    "ERROR 通知",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "日次エクスポート",
+     "cells": [
+      "30 日",
+      "翌日になる",
+      "件数で通知",
+      "コード不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "予約アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      },
+      {
+       "id": "mf",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "s3",
+       "label": "翌日に一括",
+       "style": "dashed"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "件数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "数分以内に届かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Firehose へ送信",
+     "cells": [
+      "30 日",
+      "数分で保存",
+      "件数で通知",
+      "コード不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "予約アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      },
+      {
+       "id": "mf",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "fh",
+       "label": "サブスク",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "s3",
+       "label": "バッファ後",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "件数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fh",
+       "tone": "ok",
+       "text": "ほぼリアルタイムに保存"
+      },
+      {
+       "at": "mf",
+       "tone": "ok",
+       "text": "Sum が 20 超で通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "保持期間 365 日",
+     "cells": [
+      "365 日残る",
+      "数分で保存",
+      "件数で通知",
+      "コード不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "予約アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      },
+      {
+       "id": "mf",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "fh",
+       "label": "サブスク",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "s3",
+       "label": "バッファ後",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "件数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "30 日を超えて残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で書き込み",
+     "cells": [
+      "30 日",
+      "数分で保存",
+      "件数で通知",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "予約アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "自作関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      },
+      {
+       "id": "mf",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "fn",
+       "label": "サブスク",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "件数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "自作のコードが必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "数分以内に S3 へ届けたいとき、日次のエクスポートとサブスクリプションのどちらを選ぶでしょうか?",
+    "ERROR の件数をアラームにするには、まず何でメトリクスにするでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "保持期間を 30 日にし、毎日 CreateExportTask で前日分のログを S3 へまとめてエクスポートする構成です。",
+     "エクスポートタスクは、過去のログをまとめて S3 へ移したい場合や、保存が翌日でよい場合に使う方法です。",
+     "本問は「同じログを数分以内に S3 へ保存」する必要があります。エクスポートタスクは日次の一括処理で、取り込みから S3 に届くまで最大で 1 日ほど遅れるうえ、毎日の実行の手間も残ります。",
+     "「Firehose へ送信」はサブスクリプションフィルターで取り込まれたログをほぼリアルタイムに流し、Firehose が S3 に書き込みます。"
+    ],
+    "2": [
+     "保持期間を 365 日にし、Data Firehose へのサブスクリプションフィルターで S3 にも送る構成です。",
+     "長い保持期間は、1 年前のログも CloudWatch Logs 上で直接検索したい場合に使う設定です。",
+     "本問は「CloudWatch Logs には 30 日だけ残し」という方針があります。365 日にすると 30 日を過ぎたログも残り続け、1 日 200 GB の取り込み済みデータの保存料金も増えます。",
+     "「Firehose へ送信」は保持期間を 30 日にするため、それより古いイベントは自動で削除され、1 年間の保管は S3 側が担います。"
+    ],
+    "3": [
+     "保持期間を 30 日にし、Lambda 関数へのサブスクリプションフィルターで受け取ったログを S3 へ書き込む構成です。",
+     "Lambda 関数への配信は、ログを受け取るたびに独自の加工や判定をしたい場合に使う方法です。",
+     "本問は「自作のコードを書かずに実現します」という方針があります。Lambda 関数で S3 へ書き込むには、ログを受け取って保存する処理を自作する必要があり、この方針に反します。",
+     "「Firehose へ送信」は Firehose がバッファリングと S3 への書き込みを担うため、コードを書かずに数分以内の保存ができます。"
+    ]
+   }
+  }
+ }
+}
