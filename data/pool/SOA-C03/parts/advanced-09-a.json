@@ -1,0 +1,4829 @@
+{
+ "SOA-C03-A210": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ロール作成の委任：iam:PermissionsBoundary 条件で境界を強制",
+  "q": "ある企業の運用チームは、開発チームに IAM ロールの作成を任せ、Lambda 関数用のロールを開発チーム自身で作れるようにしたいと考えています。運用チームは、ロールに与えてよい権限の上限を定めた管理ポリシー DevBoundary をすでに用意しています。開発チームが DevBoundary を付けずにロールを作成したり、作成後に境界を外したりして権限を広げることは防ぐ必要があります。作成されたロールを運用チームが 1 つずつ確認する手作業は避けます。開発チームの IAM ポリシーに加える設定を選択してください。",
+  "o": [
+   "iam:CreateRole を aws:RequestTag 条件で Boundary=DevBoundary というタグが付く場合に限って許可し、作成後のタグの削除を iam:UntagRole の拒否で防ぎます。",
+   "ロールの作成と境界の設定を iam:PermissionsBoundary 条件で DevBoundary の ARN に限って許可し、境界を削除する操作を拒否します。",
+   "iam:CreateRole を許可したうえで、作成されたロールを Access Analyzer の未使用アクセスで定期的に確認し、権限が広すぎるロールを運用チームが削除します。",
+   "iam:CreateRole と iam:AttachRolePolicy を許可し、開発チームの IAM ユーザー自身に DevBoundary をアクセス許可の境界として設定して上限を守らせます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 開発チームがロールを自分で作れる、(2) 作るロールには必ず DevBoundary を境界として付ける、(3) 作成後に境界を外させない、(4) 人手の確認をしない、です。IAM には iam:PermissionsBoundary という条件キーがあり、iam:CreateRole や iam:PutRolePermissionsBoundary の呼び出しで指定された境界ポリシーの ARN を評価できます。この条件で DevBoundary の ARN と一致する場合だけ作成と境界の設定を許可すれば、境界なしや別のポリシーを境界にしたロールの作成は拒否されます。さらに iam:DeleteRolePermissionsBoundary を明示的に拒否すれば、作成後に境界を外すこともできません。境界は許可ポリシーとの共通部分だけを有効にするため、開発チームが AdministratorAccess を付けても DevBoundary の範囲を超えません。問題文の「付けずに作成」「作成後に外す」という 2 つの経路をどちらも塞ぐのが決め手です。開発者自身への境界は自分の操作の上限であり、作ったロールには及ばない点が近い誤答との違いです。反実仮想として、DevBoundary 自体を開発チームが編集できると上限が意味を失うため、iam:CreatePolicyVersion などで DevBoundary の変更も拒否しておく必要があります。",
+  "why": {
+   "0": {
+    "why": "タグはアクセス許可の境界として働かず、Boundary というタグを付けても作成したロールの権限の上限は設定されません。",
+    "mark": [
+     "aws:RequestTag 条件で Boundary=DevBoundary というタグが付く場合"
+    ]
+   },
+   "2": {
+    "why": "作成後に確認して削除する事後対応で、運用チームの手作業が残り、境界のないロールが作られること自体は防げません。",
+    "mark": [
+     "運用チームが削除します"
+    ]
+   },
+   "3": {
+    "why": "開発者自身に設定した境界は、その開発者が作るロールには引き継がれないため、強い権限のロールを作れてしまいます。",
+    "mark": [
+     "IAM ユーザー自身に DevBoundary をアクセス許可の境界として設定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html"
+  ],
+  "x": {
+   "axis": "作るロールに境界を強制できる条件はどれか",
+   "reqs": [
+    "境界の強制",
+    "外させない",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "タグ条件で作成許可",
+     "cells": [
+      "タグは境界でない",
+      "境界自体がない",
+      "自動"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "Lambda ロール"
+      },
+      {
+       "id": "tag",
+       "svc": "tag",
+       "label": "Boundary タグ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "iam",
+       "label": "CreateRole",
+       "style": "solid"
+      },
+      {
+       "from": "iam",
+       "to": "role",
+       "label": "作成を許可",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "tag",
+       "label": "タグ付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "権限の上限が無い"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "境界 ARN を条件で強制",
+     "cells": [
+      "ARN一致で許可",
+      "削除を拒否",
+      "ポリシーで自動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "Lambda ロール"
+      },
+      {
+       "id": "bnd",
+       "svc": "iam-policy",
+       "label": "DevBoundary"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "iam",
+       "label": "CreateRole",
+       "style": "solid"
+      },
+      {
+       "from": "iam",
+       "to": "role",
+       "label": "ARN一致で作成",
+       "style": "solid"
+      },
+      {
+       "from": "bnd",
+       "to": "role",
+       "label": "境界を設定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ok",
+       "text": "境界なしは拒否"
+      },
+      {
+       "at": "bnd",
+       "tone": "ok",
+       "text": "境界の削除を拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Analyzerで事後確認",
+     "cells": [
+      "作成は防げない",
+      "事後に削除",
+      "手作業が残る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "Lambda ロール"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "Analyzer"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "iam",
+       "label": "CreateRole",
+       "style": "solid"
+      },
+      {
+       "from": "iam",
+       "to": "role",
+       "label": "境界なし作成",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "role",
+       "label": "定期確認",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "role",
+       "label": "手で削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "境界なしで作成"
+      },
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "確認と削除が手作業"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "開発者自身に境界",
+     "cells": [
+      "ロールに及ばない",
+      "境界が付かない",
+      "自動"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発チーム"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "Lambda ロール"
+      },
+      {
+       "id": "bnd",
+       "svc": "iam-policy",
+       "label": "DevBoundary"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bnd",
+       "to": "dev",
+       "label": "自身に境界",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "iam",
+       "label": "CreateRole",
+       "style": "solid"
+      },
+      {
+       "from": "iam",
+       "to": "role",
+       "label": "強いロール作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "境界が引き継がれない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "境界なしでロールを作る経路はいくつ考えられますか?",
+    "タグや開発者自身の境界は、作られたロールの権限を縛りますか?",
+    "人の確認を前提にした方法は要件のどの語に反しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Boundary=DevBoundary というタグが付く場合だけロールの作成を許可し、タグの削除を拒否する構成です。",
+     "タグ条件は、作成するリソースに決まったタグを付けさせ、タグを使った管理やアクセス制御につなげたい場合に使います。",
+     "要件の「DevBoundary を付けずに作成させない」を満たせません。タグはアクセス許可の境界として働かないため、Boundary タグを付けても作成したロールの権限の上限は設定されません。",
+     "境界 ARN を条件で強制は、作成と境界の設定を DevBoundary の ARN と一致する場合だけ許可し、境界の削除も拒否するため、上限のないロールは作られません。"
+    ],
+    "2": [
+     "ロールの作成を許可し、作成後に Access Analyzer の未使用アクセスで確認して、権限が広すぎるロールを運用チームが削除する運用です。",
+     "未使用アクセスの分析は、使われていない権限やロールを見つけて、権限を後から整理したい場合に使います。",
+     "要件の「境界なしの作成を防ぐ」と「1 つずつ確認する手作業を避ける」を満たせません。作成後に確認して削除する事後対応で、境界のないロールが作られること自体は止まりません。",
+     "境界 ARN を条件で強制は、IAM ポリシーの評価で境界のない作成を拒否するため、作成の時点で防げて人の確認も要りません。"
+    ],
+    "3": [
+     "ロールの作成とポリシーのアタッチを許可し、開発チームの IAM ユーザー自身に DevBoundary を境界として設定する構成です。",
+     "ユーザー自身への境界は、その開発者が自分で行える操作の上限を定めたい場合に使います。",
+     "要件の「作るロールに DevBoundary を付けさせる」を満たせません。開発者自身に設定した境界は、その開発者が作るロールには引き継がれないため、強い権限のロールを作れてしまいます。",
+     "境界 ARN を条件で強制は、作るロールそのものに DevBoundary を付けた場合だけ作成を許可するため、作られたロールの権限が上限を超えません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A211": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "SCP の適用範囲：管理アカウントは対象外",
+  "q": "ある企業は AWS Organizations で 30 個のアカウントを管理し、組織のルートに GPU を搭載したインスタンスタイプでの ec2:RunInstances を拒否する SCP をアタッチしました。メンバーアカウントでは GPU インスタンスの起動が拒否されることを確認できました。ところが、管理アカウントの IAM ユーザーは同じインスタンスタイプを起動できてしまいます。SCP の記述と IAM ポリシーには誤りがないことを確認済みです。この動作の原因と、組織の方針に合わせた運用として適切なものを選択してください。",
+  "o": [
+   "SCP はアタッチしてから管理アカウントに反映されるまで最大 24 時間かかるため、反映を待ってから管理アカウントでもう一度起動を試して確認します。",
+   "SCP は IAM ユーザーを制限せず IAM ロールだけを制限するため、管理アカウントの IAM ユーザーを廃止して、IAM ロールから操作するよう切り替えます。",
+   "SCP は管理アカウントのユーザーとロールを制限しないため、管理アカウントではワークロードを動かさず、管理アカウント内の IAM ポリシーで起動権限を絞ります。",
+   "ルートにアタッチした SCP は OU 配下のアカウントにだけ継承されるため、同じ SCP を管理アカウントに直接アタッチし直して起動を拒否させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 組織全体で GPU インスタンスの起動を禁止する、(2) 管理アカウントで起動できてしまう理由を特定する、(3) 方針に沿った運用に直す、です。SCP は組織のメンバーアカウントにある IAM ユーザーとロール(ルートユーザーを含む)が使える権限の上限を定めますが、管理アカウントのユーザーとロールにはどこにアタッチしても効きません。問題文の「メンバーアカウントでは拒否される」「SCP と IAM ポリシーに誤りがない」という正常な部分が、記述ミスや反映待ちの可能性を消し、管理アカウントという例外だけを残します。AWS は管理アカウントを組織の管理専用にし、ワークロードはメンバーアカウントで動かすよう推奨しています。管理アカウントでどうしても制限が必要な操作は、その中の IAM ポリシーや権限境界で絞ります。管理アカウントへの直接アタッチは操作としては可能でも効果がない点が、近い誤答との違いです。また SCP はサービスにリンクされたロールも制限しません。反実仮想として、起動できたのがメンバーアカウントの委任管理者だったなら、SCP は効くため記述や継承の誤りを疑うことになります。",
+  "why": {
+   "0": {
+    "why": "SCP の反映に 24 時間待つ仕組みはなく、メンバーアカウントですでに効いていることからも時間の問題ではありません。",
+    "mark": [
+     "反映されるまで最大 24 時間かかる"
+    ]
+   },
+   "1": {
+    "why": "SCP はメンバーアカウントの IAM ユーザーにもロールにも効き、ユーザーかロールかは原因ではありません。",
+    "mark": [
+     "SCP は IAM ユーザーを制限せず IAM ロールだけを制限する"
+    ]
+   },
+   "3": {
+    "why": "管理アカウントに SCP を直接アタッチしても、管理アカウントのプリンシパルには効果がありません。",
+    "mark": [
+     "同じ SCP を管理アカウントに直接アタッチし直して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_best-practices_mgmt-acct.html"
+  ],
+  "x": {
+   "axis": "SCP が効かないプリンシパルはどこか",
+   "reqs": [
+    "原因の特定",
+    "方針どおりの運用"
+   ],
+   "choices": [
+    {
+     "label": "反映待ち24時間",
+     "cells": [
+      "反映待ちはない",
+      "時間では直らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "GPU 拒否 SCP"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "org",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "mem",
+       "label": "拒否が効く",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "mgmt",
+       "label": "反映を待つ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mgmt",
+       "tone": "ng",
+       "text": "反映待ちではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAMユーザーは対象外",
+     "cells": [
+      "ユーザーにも効く",
+      "ロール化は無意味"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "GPU 拒否 SCP"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "IAM ユーザー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "org",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "mem",
+       "label": "ユーザーも拒否",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "mgmt",
+       "label": "ロールへ移行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "usr",
+       "tone": "ng",
+       "text": "SCP はユーザーにも効く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理アカウントは対象外",
+     "cells": [
+      "管理アカウント例外",
+      "IAMで絞る"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "GPU 拒否 SCP"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "iam",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "org",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "mem",
+       "label": "拒否が効く",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "mgmt",
+       "label": "効かない",
+       "style": "dashed"
+      },
+      {
+       "from": "iam",
+       "to": "mgmt",
+       "label": "起動権限を絞る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mgmt",
+       "tone": "ok",
+       "text": "管理専用で運用"
+      },
+      {
+       "at": "iam",
+       "tone": "ok",
+       "text": "アカウント内で制限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理アカウントへ直接",
+     "cells": [
+      "継承の誤解",
+      "アタッチは無効"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "GPU 拒否 SCP"
+      },
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "org",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "mem",
+       "label": "拒否が効く",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "mgmt",
+       "label": "直接アタッチ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mgmt",
+       "tone": "ng",
+       "text": "管理アカウントに無効"
+      }
+     ],
+     "cross": [
+      "scp>mgmt"
+     ]
+    }
+   ],
+   "review": [
+    "メンバーアカウントで拒否されていることから、どの可能性が消えますか?",
+    "SCP が上限を定めないアカウントはどれですか?",
+    "管理アカウントでワークロードを動かすことは推奨されていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SCP の反映に最大 24 時間かかると考え、時間をおいてから管理アカウントでもう一度起動を試す対応です。",
+     "時間をおいて再確認する対応は、設定の伝わり方に遅れがある仕組みで、結果が出そろうのを待つ場合に取ります。",
+     "要件の「起動できる理由を特定する」を満たせません。SCP の反映に 24 時間待つ仕組みはなく、メンバーアカウントですでに拒否が効いていることからも時間の問題ではありません。",
+     "管理アカウントは対象外は、SCP が管理アカウントのユーザーとロールを制限しないことを原因とし、管理アカウント内の IAM ポリシーで起動を絞ります。"
+    ],
+    "1": [
+     "SCP は IAM ロールだけを制限すると考え、管理アカウントの IAM ユーザーを廃止してロールから操作させる対応です。",
+     "IAM ユーザーからロールへの切り替えは、長期の認証情報をなくし、一時的な認証情報で操作させたい場合に使います。",
+     "要件の「起動できる理由を特定する」を満たせません。SCP はメンバーアカウントの IAM ユーザーにもロールにも効き、ユーザーかロールかは原因ではありません。",
+     "管理アカウントは対象外は、ユーザーかロールかではなく管理アカウントという例外を原因とし、ワークロードを置かずに IAM ポリシーで権限を絞ります。"
+    ],
+    "3": [
+     "ルートの SCP は OU 配下にだけ継承されると考え、同じ SCP を管理アカウントに直接アタッチし直す対応です。",
+     "アカウントへの直接のアタッチは、特定のメンバーアカウントだけに追加の制限をかけたい場合に使います。",
+     "要件の「方針に合わせた運用に直す」を満たせません。管理アカウントに SCP を直接アタッチしても、管理アカウントのプリンシパルには効果がなく、起動は止まりません。",
+     "管理アカウントは対象外は、SCP では管理アカウントを縛れないことを前提に、ワークロードを置かない運用と管理アカウント内の IAM ポリシーで起動を絞ります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A212": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "共有バケットを aws:PrincipalOrgID で組織内に限定",
+  "q": "ある企業は、ビルド成果物を置く S3 バケットを共有アカウントに 1 つ持ち、40 個のメンバーアカウントから読み取らせています。共有アカウントと各メンバーアカウントは、同じ AWS Organizations の組織に属しています。現在のバケットポリシーにはアカウント ID を 40 個列挙しており、毎月数個のアカウントが新設されるたびに運用担当者が手で追記しています。組織外のアカウントからの読み取りは引き続き拒否する必要があります。アカウントの追加や削除のたびにポリシーを編集する作業はなくしたいと考えています。最も運用効率のよい方法を選択してください。",
+  "o": [
+   "Principal を \"*\" とし、s3:GetObject の許可に aws:ResourceOrgID 条件で自社組織の ID を指定して、組織内のリソースに対する読み取りだけを許可します。",
+   "Principal に組織の ARN を直接指定し、s3:GetObject を許可して、組織に属するアカウントのすべてのプリンシパルに読み取りを許可します。",
+   "アカウント作成の CreateAccountResult イベントを EventBridge で受けて Lambda 関数を起動し、新しいアカウント ID をバケットポリシーへ自動で追記します。",
+   "Principal を \"*\" とし、s3:GetObject の許可に aws:PrincipalOrgID 条件で自社組織の ID を指定して、組織内のアカウントのプリンシパルだけに読み取りを許可します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 組織内の全アカウントから読み取れる、(2) 組織外からは拒否する、(3) アカウントの増減でポリシーを編集しない、です。グローバル条件キー aws:PrincipalOrgID は、リクエストしたプリンシパルが属する組織の ID を表します。バケットポリシーで Principal を \"*\" にし、この条件で自社の組織 ID と一致する場合だけ許可すれば、新しく組織に加わったアカウントは自動的に対象になり、組織を離れたアカウントは自動的に外れます。各アカウント側では IAM ポリシーで s3:GetObject の許可も必要です(クロスアカウントでは両側の許可が要ります)。似た名前の aws:ResourceOrgID はリソース側の組織を表し、自社のバケットに書くと常に真になるため、Principal \"*\" と組み合わせると誰にでも開いてしまう点が最大の違いです。問題文の「手で追記」「編集する作業はなくしたい」が、自動追記の Lambda 方式を運用効率の面で落とします。反実仮想として、組織の中でも特定の OU のアカウントだけに絞りたいなら、aws:PrincipalOrgPaths で OU のパスを指定します。",
+  "why": {
+   "0": {
+    "why": "aws:ResourceOrgID はアクセス先のリソースが属する組織を表すため、このバケットでは常に一致し、組織外からの読み取りも許してしまいます。",
+    "mark": [
+     "aws:ResourceOrgID 条件"
+    ]
+   },
+   "1": {
+    "why": "バケットポリシーの Principal に組織の ARN は指定できず、組織単位の限定は条件キーで行います。",
+    "mark": [
+     "Principal に組織の ARN を直接指定し"
+    ]
+   },
+   "2": {
+    "why": "動きますが関数の作成と保守が必要で、アカウント削除時の反映も別に作る必要があり、条件キー 1 つで済む方法より運用負荷が高くなります。",
+    "mark": [
+     "Lambda 関数を起動し、新しいアカウント ID をバケットポリシーへ自動で追記します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies.html"
+  ],
+  "x": {
+   "axis": "リクエストした側の組織で判定する条件キーはどれか",
+   "reqs": [
+    "組織内は許可",
+    "組織外は拒否",
+    "編集作業なし"
+   ],
+   "choices": [
+    {
+     "label": "aws:ResourceOrgID",
+     "cells": [
+      "許可される",
+      "常に真で開く",
+      "編集不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "組織外"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mem",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "条件で判定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "組織外も読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Principalに組織ARN",
+     "cells": [
+      "指定できない",
+      "判定できない",
+      "編集不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "組織外"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "組織ARN指定",
+       "style": "dashed"
+      },
+      {
+       "from": "mem",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "組織 ARN は指定不可"
+      }
+     ],
+     "cross": [
+      "pol"
+     ]
+    },
+    {
+     "label": "Lambdaで自動追記",
+     "cells": [
+      "追記で許可",
+      "列挙で拒否",
+      "関数の保守"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "組織外"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "追記関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "作成イベント",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "pol",
+       "label": "ID を追記",
+       "style": "solid"
+      },
+      {
+       "from": "mem",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "s3",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数の作成と保守"
+      }
+     ],
+     "cross": [
+      "ext>s3"
+     ]
+    },
+    {
+     "label": "aws:PrincipalOrgID",
+     "cells": [
+      "自動で対象",
+      "組織外は不一致",
+      "編集不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mem",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "組織外"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "成果物バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mem",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "s3",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "組織で判定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ok",
+       "text": "新規も自動で対象"
+      },
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "組織外は不一致"
+      }
+     ],
+     "cross": [
+      "ext>s3"
+     ]
+    }
+   ],
+   "review": [
+    "条件キーは、リクエストした側とリソース側のどちらの組織を表しますか?",
+    "アカウントの増減でポリシーの編集が要らなくなるのはなぜですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Principal を \"*\" とし、aws:ResourceOrgID 条件で自社組織の ID と一致する場合に読み取りを許可するバケットポリシーです。",
+     "aws:ResourceOrgID は、アクセス先のリソースが属する組織を表し、リソース側の組織で判定したい場合に使います。",
+     "要件の「組織外のアカウントからの読み取りは拒否する」を満たせません。この条件は自社のバケットでは常に一致するため、Principal \"*\" と組み合わせると組織外からの読み取りも許してしまいます。",
+     "aws:PrincipalOrgID は、リクエストしたプリンシパルが属する組織を表すため、組織外のアカウントからのリクエストは条件に一致せず許可されません。"
+    ],
+    "1": [
+     "バケットポリシーの Principal に組織の ARN を直接指定し、組織に属するアカウントのプリンシパルに読み取りを許可しようとする構成です。",
+     "Principal 要素は、アクセスを許可する AWS アカウントや IAM ロールなどを個別に指定する場合に使います。",
+     "要件の「組織内の全アカウントから読み取れる」を満たせません。バケットポリシーの Principal に組織の ARN は指定できず、組織単位の限定は条件キーで行う必要があります。",
+     "aws:PrincipalOrgID は、Principal を \"*\" にしたうえで条件キーで組織 ID を判定するため、組織に属するアカウントだけを対象にできます。"
+    ],
+    "2": [
+     "アカウント作成のイベントを EventBridge で受けて Lambda 関数を起動し、新しいアカウント ID をバケットポリシーへ追記する構成です。",
+     "イベント駆動の自動化は、条件キーなどの仕組みで表せない変更を、手作業なしで設定に反映したい場合に使います。",
+     "要件の「最も運用効率がよい」を満たせません。動きますが関数の作成と保守が必要で、アカウントを削除したときの反映も別に作る必要があります。",
+     "aws:PrincipalOrgID は、条件キー 1 つで組織への参加と離脱に自動で追従するため、関数を作らずにポリシーの編集をなくせます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A213": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "S3 を特定の VPC エンドポイント経由に限定：aws:SourceVpce",
+  "q": "ある企業は、プライベートサブネットの EC2 インスタンスから S3 バケットの機密データを読み取っています。バケットポリシーは NAT ゲートウェイの Elastic IP 以外からのアクセスを aws:SourceIp 条件で拒否していましたが、通信料金を下げるためにゲートウェイ型の VPC エンドポイントを追加したところ、AccessDenied が返るようになりました。エンドポイントは削除せず、このバケットへのアクセスを特定のエンドポイント vpce-0a1b2c3d 経由のものだけに限る必要があります。バケットポリシーの修正として適切なものを選択してください。",
+  "o": [
+   "aws:SourceIp の条件を、aws:SourceVpce が vpce-0a1b2c3d と一致しない場合にアクセスを拒否する条件に置き換え、指定したエンドポイント経由だけを通します。",
+   "aws:SourceIp の条件に VPC のプライベート CIDR を追加し、エンドポイント経由で届くインスタンスのプライベート IP アドレスを拒否の対象から外します。",
+   "aws:SourceIp の条件を、aws:SourceVpc がこの VPC の ID と一致しない場合にアクセスを拒否する条件に置き換え、VPC 内からの通信だけを通します。",
+   "バケットポリシーは変えずに、VPC エンドポイントポリシーでこのバケットへの s3:GetObject だけを許可して、エンドポイント経由のアクセスを限定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) ゲートウェイエンドポイント経由で読み取れるようにする、(2) 特定のエンドポイント vpce-0a1b2c3d 以外からのアクセスは拒否する、(3) エンドポイントは削除しない、です。VPC エンドポイントを通ったリクエストは送信元がパブリック IP ではなくなるため、NAT ゲートウェイの EIP を指定した aws:SourceIp 条件に一致せず拒否されました。エンドポイント経由のリクエストには aws:SourceVpce(エンドポイント ID)と aws:SourceVpc(VPC ID)が付くので、バケットポリシーで aws:SourceVpce が vpce-0a1b2c3d と一致しない場合を Deny にすれば、指定したエンドポイント以外からの読み取りを確実に拒否できます。問題文の「特定のエンドポイント経由のものだけ」が、VPC 単位で判定する aws:SourceVpc を落とす決め手です。aws:SourceIp はエンドポイント経由ではプライベート IP を評価しないため(VPC 内の IP には aws:VpcSourceIp を使います)、CIDR の追加では直りません。反実仮想として、同じ VPC のどのエンドポイントからでもよいという要件なら aws:SourceVpc でも満たせます。なお、全面的な Deny を書く場合は管理者のコンソール操作まで拒否しないよう、例外のプリンシパルを検討します。",
+  "why": {
+   "1": {
+    "why": "VPC エンドポイント経由のリクエストでは aws:SourceIp でプライベート IP を評価できないため、CIDR を足しても一致しません。",
+    "mark": [
+     "aws:SourceIp の条件に VPC のプライベート CIDR を追加し"
+    ]
+   },
+   "2": {
+    "why": "VPC 単位の判定になり、同じ VPC に別のエンドポイントを作ればそこからも通るため、特定のエンドポイントに限る要件を満たしません。",
+    "mark": [
+     "aws:SourceVpc がこの VPC の ID と一致しない場合"
+    ]
+   },
+   "3": {
+    "why": "エンドポイントポリシーは経由する通信を絞るだけで、バケットポリシーの aws:SourceIp による拒否は残り、他経路からのアクセスも制限しません。",
+    "mark": [
+     "バケットポリシーは変えずに、VPC エンドポイントポリシーで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "特定のエンドポイント経由かを判定する条件キーはどれか",
+   "reqs": [
+    "経由で読める",
+    "特定のエンドポイント"
+   ],
+   "choices": [
+    {
+     "label": "aws:SourceVpce で拒否",
+     "cells": [
+      "一致で通る",
+      "ID で限定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の VPCE"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "機密バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "SourceVpce",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "指定 ID 以外は拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SourceIp に CIDR 追加",
+     "cells": [
+      "私的IPは不一致",
+      "限定できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の VPCE"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "機密バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "拒否される",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "CIDR 追加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "私的IPは評価されない"
+      }
+     ],
+     "cross": [
+      "vpce>s3"
+     ]
+    },
+    {
+     "label": "aws:SourceVpc で拒否",
+     "cells": [
+      "VPC 内は通る",
+      "別の経路も通る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の VPCE"
+      },
+      {
+       "id": "vpce2",
+       "svc": "vpce",
+       "label": "別のエンドポイント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "機密バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "vpce2",
+       "to": "s3",
+       "label": "これも通る",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "SourceVpc",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce2",
+       "tone": "ng",
+       "text": "別の経路も許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エンドポイントポリシー",
+     "cells": [
+      "拒否が残る",
+      "他経路は無制限"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "指定の VPCE"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "機密バケット"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "経由",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "拒否が残る",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "SourceIp",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "IP の拒否が残る"
+      }
+     ],
+     "cross": [
+      "vpce>s3"
+     ]
+    }
+   ],
+   "review": [
+    "エンドポイント経由のリクエストで、aws:SourceIp は何を評価しますか?",
+    "VPC 単位とエンドポイント単位のどちらの判定が求められていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "aws:SourceIp の条件に VPC のプライベート CIDR を足し、インスタンスのプライベート IP アドレスを拒否の対象から外そうとする修正です。",
+     "aws:SourceIp は、パブリック IP アドレスで届くリクエストを送信元のアドレス範囲で絞りたい場合に使います。",
+     "要件の「エンドポイント経由で読み取れる」を満たせません。VPC エンドポイント経由のリクエストでは aws:SourceIp でプライベート IP を評価できないため、CIDR を足しても一致しません。",
+     "aws:SourceVpce で拒否は、エンドポイント経由のリクエストに付くエンドポイント ID で判定するため、vpce-0a1b2c3d 経由の読み取りだけを通せます。"
+    ],
+    "2": [
+     "aws:SourceVpc がこの VPC の ID と一致しない場合に拒否し、VPC 内からの通信だけを通すバケットポリシーです。",
+     "aws:SourceVpc は、同じ VPC のどのエンドポイントからでもアクセスを認めてよい場合に使います。",
+     "要件の「特定のエンドポイント vpce-0a1b2c3d 経由だけに限る」を満たせません。VPC 単位の判定になり、同じ VPC に別のエンドポイントを作ればそこからも通ります。",
+     "aws:SourceVpce で拒否は、エンドポイント ID そのものを判定するため、同じ VPC の別のエンドポイントからの読み取りも拒否できます。"
+    ],
+    "3": [
+     "バケットポリシーは変えずに、VPC エンドポイントポリシーでこのバケットへの s3:GetObject だけを許可する構成です。",
+     "エンドポイントポリシーは、そのエンドポイントを経由して行える操作や対象のバケットを絞りたい場合に使います。",
+     "要件の「エンドポイント経由で読み取れる」と「特定のエンドポイントだけに限る」を満たせません。バケットポリシーの aws:SourceIp による拒否は残り、他の経路からのアクセスも制限しません。",
+     "aws:SourceVpce で拒否は、バケットポリシー側の条件を置き換えるため、エンドポイント経由の読み取りを通しつつ他の経路を拒否できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A214": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "リージョン制限 SCP とグローバルサービス：NotAction で除外",
+  "q": "ある企業は、東京リージョンと大阪リージョン以外の利用を禁止するため、aws:RequestedRegion が ap-northeast-1 と ap-northeast-3 以外なら Action \"*\" を拒否する SCP を本番 OU にアタッチしました。適用後、本番アカウントで IAM ロールの作成、Route 53 のレコード変更、CloudFront ディストリビューションの更新がすべて拒否されるようになりました。us-east-1 でリソースを作られることは引き続き防ぐ必要があります。SCP の修正として適切なものを選択してください。",
+  "o": [
+   "aws:RequestedRegion の許可リストに us-east-1 を追加し、グローバルサービスの API が送られる us-east-1 へのリクエストを拒否の対象から外します。",
+   "Action \"*\" を NotAction に変え、IAM、Route 53、CloudFront などのグローバルサービスの操作を列挙して、それ以外の操作だけを東京と大阪以外で拒否します。",
+   "SCP は変えずに、IAM と Route 53 の操作は AWS CLI の --region に ap-northeast-1 を指定して東京リージョンのエンドポイントへ送るよう手順を変えます。",
+   "SCP の条件キーを aws:RequestedRegion から ec2:Region に変え、EC2 の操作だけをリージョンで判定して、その他のサービスはリージョンに関係なく許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 東京と大阪以外のリージョンでの利用を禁止する、(2) IAM、Route 53、CloudFront などの必要な操作を通す、(3) us-east-1 でのリソース作成は防ぐ、です。IAM、Route 53、CloudFront、Organizations、Support などのグローバルサービスは、リクエストが us-east-1 で処理されるため、aws:RequestedRegion は us-east-1 として評価されます。Action \"*\" を対象にした拒否ではこれらがすべて止まるので、AWS の SCP 例にあるように NotAction でグローバルサービスの操作を列挙して除外し、残りの操作だけをリージョン条件で拒否します。こうすれば us-east-1 で EC2 などを作る操作は引き続き拒否されます。問題文の「us-east-1 でリソースを作られることは防ぐ」が、許可リストに us-east-1 を足す近い誤答を落とします。CLI の --region を変えても、グローバルサービスの評価リージョンは変わりません。反実仮想として、特定の管理用ロールだけはどのリージョンでも操作させたいなら、aws:PrincipalArn の ArnNotLike 条件でそのロールを例外にします。",
+  "why": {
+   "0": {
+    "why": "us-east-1 を許可すると、グローバルサービス以外の EC2 や RDS なども us-east-1 で作れてしまい、要件に反します。",
+    "mark": [
+     "許可リストに us-east-1 を追加し"
+    ]
+   },
+   "2": {
+    "why": "IAM などのグローバルサービスのリクエストは、--region を変えても us-east-1 として評価されるため、拒否は続きます。",
+    "mark": [
+     "--region に ap-northeast-1 を指定して"
+    ]
+   },
+   "3": {
+    "why": "EC2 以外のサービス(RDS や Lambda など)がリージョン制限から外れ、東京と大阪以外での利用を禁止する要件を満たしません。",
+    "mark": [
+     "その他のサービスはリージョンに関係なく許可します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "グローバルサービスはどのリージョンで評価されるか",
+   "reqs": [
+    "他地域の禁止",
+    "グローバル操作",
+    "米国東部で拒否"
+   ],
+   "choices": [
+    {
+     "label": "許可リストに us-east-1",
+     "cells": [
+      "us-east-1も許可",
+      "通る",
+      "EC2 も作れる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "リージョン SCP"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "ec2u",
+       "svc": "ec2",
+       "label": "東部の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "scp",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "iam",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ec2u",
+       "label": "作成できる",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2u",
+       "tone": "ng",
+       "text": "us-east-1で作成可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NotAction で除外",
+     "cells": [
+      "拒否を維持",
+      "除外して通す",
+      "EC2 は拒否"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "リージョン SCP"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "Route 53"
+      },
+      {
+       "id": "ec2u",
+       "svc": "ec2",
+       "label": "東部の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "scp",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "iam",
+       "label": "除外で許可",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "r53",
+       "label": "除外で許可",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ec2u",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "NotActionで除外"
+      },
+      {
+       "at": "ec2u",
+       "tone": "ok",
+       "text": "作成は拒否"
+      }
+     ],
+     "cross": [
+      "scp>ec2u"
+     ]
+    },
+    {
+     "label": "--region を東京に",
+     "cells": [
+      "拒否を維持",
+      "拒否が続く",
+      "拒否を維持"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "リージョン SCP"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "r53",
+       "svc": "route53",
+       "label": "Route 53"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "scp",
+       "label": "--region",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "iam",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "scp",
+       "to": "r53",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "us-east-1で評価"
+      }
+     ],
+     "cross": [
+      "scp>iam",
+      "scp>r53"
+     ]
+    },
+    {
+     "label": "ec2:Region で判定",
+     "cells": [
+      "EC2 以外は自由",
+      "通る",
+      "RDS は作れる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "リージョン SCP"
+      },
+      {
+       "id": "ec2u",
+       "svc": "ec2",
+       "label": "東部の EC2"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "東部の RDS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "scp",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ec2u",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "scp",
+       "to": "rds",
+       "label": "作成できる",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rds",
+       "tone": "ng",
+       "text": "EC2 以外は無制限"
+      }
+     ],
+     "cross": [
+      "scp>ec2u"
+     ]
+    }
+   ],
+   "review": [
+    "IAM や Route 53 の API はどのリージョンとして評価されますか?",
+    "us-east-1 を許可リストに足すと、どの操作まで通りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "許可するリージョンに us-east-1 を加え、グローバルサービスの API が送られる us-east-1 へのリクエストを拒否の対象から外す修正です。",
+     "許可リストへの追加は、そのリージョンを業務で正式に使うことにした場合に取る方法です。",
+     "要件の「us-east-1 でリソースを作られることは防ぐ」を満たせません。us-east-1 を許可すると、グローバルサービス以外の EC2 や RDS なども us-east-1 で作れてしまいます。",
+     "NotAction で除外は、グローバルサービスの操作だけをリージョン条件の対象から外すため、us-east-1 での EC2 などの作成は引き続き拒否されます。"
+    ],
+    "2": [
+     "SCP は変えずに、IAM と Route 53 の操作で AWS CLI の --region に ap-northeast-1 を指定するよう手順を変える対応です。",
+     "--region の指定は、リージョンごとのエンドポイントを持つサービスで、操作先のリージョンを切り替えたい場合に使います。",
+     "要件の「IAM、Route 53、CloudFront の操作を通す」を満たせません。グローバルサービスのリクエストは --region を変えても us-east-1 として評価されるため、拒否は続きます。",
+     "NotAction で除外は、評価されるリージョンを変えるのではなく、グローバルサービスの操作そのものを拒否の対象から外すため、これらの操作を通せます。"
+    ],
+    "3": [
+     "条件キーを aws:RequestedRegion から ec2:Region に変え、EC2 の操作だけをリージョンで判定する SCP です。",
+     "ec2:Region は、EC2 の操作に限ってリージョンを条件にしたい場合に使います。",
+     "要件の「東京と大阪以外のリージョンでの利用を禁止する」を満たせません。EC2 以外のサービス(RDS や Lambda など)がリージョン制限から外れ、どのリージョンでも使えてしまいます。",
+     "NotAction で除外は、グローバルサービスだけを除いて残りの操作を aws:RequestedRegion で判定するため、EC2 以外のサービスもリージョンで制限できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A215": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "RCP で組織外プリンシパルからの S3 アクセスを一括拒否",
+  "q": "ある企業は 120 個のメンバーアカウントを持ち、各チームが自由に S3 バケットを作成しています。組織ではすべての機能が有効になっています。監査で、バケットポリシーの誤りから組織外のアカウントに読み取りを許していたバケットが見つかりました。今後は、個々のバケットポリシーの内容にかかわらず、組織外のプリンシパルからメンバーアカウントのバケットへのアクセスを拒否したいと考えています。ただし、AWS のサービスがサービスプリンシパルとして行うアクセスは止めないようにします。最も運用効率のよい方法を選択してください。",
+  "o": [
+   "組織のルートに SCP をアタッチし、aws:PrincipalOrgID が自社組織と一致せず aws:PrincipalIsAWSService が false の場合に s3:* を拒否します。",
+   "全メンバーアカウントで S3 のアカウントレベルのパブリックアクセスブロックを StackSets で有効にし、バケットポリシーによる外部への公開と共有を止めます。",
+   "組織のルートに RCP をアタッチし、aws:PrincipalOrgID が自社組織と一致せず aws:PrincipalIsAWSService が false の場合に s3:* を拒否します。",
+   "IAM Access Analyzer の外部アクセスアナライザーを組織を信頼ゾーンとして作成し、組織外への共有が検出されたバケットのポリシーを運用担当者が修正します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) バケットポリシーの内容にかかわらず組織外のプリンシパルを拒否する、(2) 120 アカウントのバケットに一括で効かせる、(3) AWS のサービスプリンシパルによるアクセスは止めない、です。リソースコントロールポリシー(RCP)は Organizations の承認ポリシーで、S3 などの対応サービスについて、メンバーアカウントのリソースに対して誰がアクセスできるかの上限を定めます。組織内外のどのプリンシパルからのリクエストにも効き、許可は与えずに上限だけを定めます。aws:PrincipalOrgID が自社組織と異なる場合に拒否し、aws:PrincipalIsAWSService で AWS サービスからのアクセスを例外にすれば、誤ったバケットポリシーが残っていても外部からは読めません。問題文の「組織外のプリンシパルから」が、組織内のプリンシパルにしか効かない SCP を落とす決め手です。パブリックアクセスブロックは公開を止めるだけで、特定アカウントへの共有は止めません。なお RCP は管理アカウントのリソースとサービスにリンクされたロールには効きません。反実仮想として、取引先 1 社のアカウントにだけ読み取りを残す必要があるなら、RCP の条件にそのアカウントを例外として加えます。",
+  "why": {
+   "0": {
+    "why": "SCP は組織内のプリンシパルの権限だけを制限し、組織外のアカウントのプリンシパルからのアクセスには効きません。",
+    "mark": [
+     "組織のルートに SCP をアタッチし"
+    ]
+   },
+   "1": {
+    "why": "パブリックアクセスブロックは不特定多数への公開を止めますが、特定の外部アカウントを指定したクロスアカウント共有は止めません。",
+    "mark": [
+     "アカウントレベルのパブリックアクセスブロック"
+    ]
+   },
+   "3": {
+    "why": "検出して人が直す事後対応で、修正までの間は外部からアクセスできてしまい、運用負荷も残ります。",
+    "mark": [
+     "運用担当者が修正します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "組織外のプリンシパルに上限をかけるポリシーはどれか",
+   "reqs": [
+    "組織外を拒否",
+    "一括で適用",
+    "サービスは通す"
+   ],
+   "choices": [
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "組織外に効かない",
+      "ルートで一括",
+      "例外条件あり"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "SCP"
+      },
+      {
+       "id": "ext",
+       "svc": "user",
+       "label": "組織外の利用者"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "メンバーのバケット"
+      },
+      {
+       "id": "svcp",
+       "svc": null,
+       "label": "AWS サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "pol",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "svcp",
+       "to": "bkt",
+       "label": "サービス利用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "SCP は組織外に無効"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パブリックアクセスブロック",
+     "cells": [
+      "共有は止まらない",
+      "StackSetsで適用",
+      "影響なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bpa",
+       "svc": "s3",
+       "label": "アクセスブロック"
+      },
+      {
+       "id": "ext",
+       "svc": "user",
+       "label": "組織外の利用者"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "メンバーのバケット"
+      },
+      {
+       "id": "svcp",
+       "svc": null,
+       "label": "AWS サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bpa",
+       "to": "bkt",
+       "label": "公開を停止",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "共有で読める",
+       "style": "solid"
+      },
+      {
+       "from": "svcp",
+       "to": "bkt",
+       "label": "サービス利用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "特定アカウント共有は可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RCP で拒否",
+     "cells": [
+      "条件で拒否",
+      "ルートで一括",
+      "例外条件で通す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "RCP"
+      },
+      {
+       "id": "ext",
+       "svc": "user",
+       "label": "組織外の利用者"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "メンバーのバケット"
+      },
+      {
+       "id": "svcp",
+       "svc": null,
+       "label": "AWS サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "pol",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "bkt",
+       "label": "上限を適用",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "svcp",
+       "to": "bkt",
+       "label": "例外で許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "組織外を一括拒否"
+      },
+      {
+       "at": "svcp",
+       "tone": "ok",
+       "text": "サービスは止めない"
+      }
+     ],
+     "cross": [
+      "ext>bkt"
+     ]
+    },
+    {
+     "label": "Access Analyzer で検出",
+     "cells": [
+      "修正まで読める",
+      "検出は一括",
+      "影響なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "アナライザー"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "ext",
+       "svc": "user",
+       "label": "組織外の利用者"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "メンバーのバケット"
+      },
+      {
+       "id": "svcp",
+       "svc": null,
+       "label": "AWS サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "bkt",
+       "label": "検出",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "bkt",
+       "label": "手で修正",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "修正まで読める",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "修正までは読める"
+      },
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "人が修正する"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SCP と RCP は、それぞれ誰の権限に上限をかけますか?",
+    "パブリックアクセスブロックは特定のアカウントへの共有を止めますか?",
+    "サービスプリンシパルを例外にする条件キーは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "組織のルートに SCP をアタッチし、組織外のプリンシパルで AWS サービスでない場合に s3:* を拒否する構成です。",
+     "SCP は、組織のメンバーアカウントにある IAM ユーザーとロールが使える権限の上限を定めたい場合に使います。",
+     "要件の「組織外のプリンシパルからのアクセスを拒否する」を満たせません。SCP は組織内のプリンシパルの権限だけを制限し、組織外のアカウントのプリンシパルからのアクセスには効きません。",
+     "RCP で拒否は、メンバーアカウントのリソースに対するアクセスの上限を定め、組織内外のどのプリンシパルからのリクエストにも効きます。"
+    ],
+    "1": [
+     "全メンバーアカウントで S3 のアカウントレベルのパブリックアクセスブロックを StackSets で有効にする構成です。",
+     "パブリックアクセスブロックは、バケットやオブジェクトが不特定多数に公開されることを止めたい場合に使います。",
+     "要件の「組織外のプリンシパルからのアクセスを拒否する」を満たせません。特定の外部アカウントを指定したクロスアカウント共有は止まらず、誤ったバケットポリシーによる読み取りが残ります。",
+     "RCP で拒否は、公開か共有かを問わず、aws:PrincipalOrgID が自社組織と異なるプリンシパルからのアクセスを拒否します。"
+    ],
+    "3": [
+     "IAM Access Analyzer の外部アクセスアナライザーで組織外への共有を検出し、運用担当者がバケットポリシーを修正する運用です。",
+     "外部アクセスの分析は、組織の外と共有されているリソースを洗い出し、意図した共有かを確かめたい場合に使います。",
+     "要件の「バケットポリシーの内容にかかわらず拒否する」を満たせません。検出して人が直す事後対応で、修正までの間は外部からアクセスでき、運用負荷も残ります。",
+     "RCP で拒否は、誤ったバケットポリシーが残っていても組織外からのアクセスを拒否するため、人の修正を待たずに外部から読めなくなります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A216": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "宣言型ポリシーで組織全体の EBS スナップショット公開を禁止",
+  "q": "ある企業は 60 個のアカウントで EC2 を運用しており、過去に EBS スナップショットが誤って公開されたことがあります。組織ではすべての機能が有効になっており、管理アカウントから設定を一元管理しています。すでに公開状態のスナップショットも含めて、組織内のどのアカウントでもスナップショットが公開されないようにする必要があります。新しく組織に加わるアカウントにも自動で適用し、メンバーアカウントの管理者が設定を戻せないようにします。また、各アカウントで設定が適用されているかを一覧で確認したいと考えています。最も適切な方法を選択してください。",
+  "o": [
+   "ec2:ModifySnapshotAttribute で公開の作成ボリューム許可を付ける操作を拒否する SCP をルートにアタッチし、Config の適合状況ダッシュボードで確認します。",
+   "Config の ebs-snapshot-public-restorable-check ルールを組織ルールとして展開し、公開状態のスナップショットを検出したら自動修復で公開を解除します。",
+   "StackSets で全アカウントのスナップショットのパブリックアクセスブロックを有効にし、新規アカウントには StackSets の自動デプロイで同じ設定を適用します。",
+   "EC2 の宣言型ポリシーでスナップショットのパブリックアクセスブロックをすべての共有のブロックに設定して組織のルートにアタッチし、アカウントステータスレポートで確認します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 既存のものを含めてスナップショットを公開させない、(2) 新しいアカウントにも自動で適用する、(3) メンバーアカウントの管理者に戻させない、(4) 適用状況を一覧で確認する、です。Organizations の宣言型ポリシーは、サービスのコントロールプレーンで設定そのものを強制する管理ポリシーで、EC2 ではスナップショットや AMI のパブリックアクセスブロック、IMDS の既定値などを組織、OU、アカウント単位で指定できます。スナップショットのパブリックアクセスブロックを「すべての共有をブロック」にすると、既存の公開スナップショットも公開として扱われなくなります。宣言型ポリシーで強制した設定はアカウント側から変更できず、新しく加わるアカウントは継承し、新しい API が追加されても基準の設定が保たれます。アカウントステータスレポートで、対象アカウントの属性ごとの状態を確認できます。問題文の「すでに公開状態のものも含めて」が SCP を、「戻せない」が StackSets を落とします。反実仮想として、既存の公開は残したまま新規の公開だけを止めたいなら、「新しい公開共有のブロック」を選びます。",
+  "why": {
+   "0": {
+    "why": "SCP は今後の公開操作を拒否するだけで、すでに公開状態のスナップショットは公開されたまま残ります。",
+    "mark": [
+     "ec2:ModifySnapshotAttribute で公開の作成ボリューム許可を付ける操作を拒否する SCP"
+    ]
+   },
+   "1": {
+    "why": "検出してから修復する方式で、検出までの間は公開状態が続き、管理者が設定を変えること自体も防げません。",
+    "mark": [
+     "検出したら自動修復で公開を解除します"
+    ]
+   },
+   "2": {
+    "why": "アカウント側の設定として入るため、メンバーアカウントの管理者が設定を無効に戻せてしまいます。",
+    "mark": [
+     "StackSets で全アカウントのスナップショットのパブリックアクセスブロックを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html",
+   "https://docs.aws.amazon.com/ebs/latest/userguide/block-public-access-snapshots.html"
+  ],
+  "x": {
+   "axis": "既存の公開も含めて設定を強制できるのはどれか",
+   "reqs": [
+    "既存も非公開",
+    "戻せない",
+    "新規にも適用"
+   ],
+   "choices": [
+    {
+     "label": "公開操作を拒否する SCP",
+     "cells": [
+      "既存は公開のまま",
+      "公開操作を拒否",
+      "継承で適用"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "SCP"
+      },
+      {
+       "id": "acct",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "adm",
+       "svc": "user",
+       "label": "アカウント管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "org",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acct",
+       "label": "継承",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "snap",
+       "label": "公開操作",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "snap",
+       "tone": "ng",
+       "text": "既存の公開は残る"
+      }
+     ],
+     "cross": [
+      "adm>snap"
+     ]
+    },
+    {
+     "label": "Config で検出と修復",
+     "cells": [
+      "検出まで公開",
+      "変更は防げない",
+      "組織ルール"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "acct",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "adm",
+       "svc": "user",
+       "label": "アカウント管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "snap",
+       "label": "検出と修復",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "acct",
+       "label": "設定を変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "snap",
+       "tone": "ng",
+       "text": "検出まで公開が続く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StackSets で有効化",
+     "cells": [
+      "ブロックを有効化",
+      "管理者が戻せる",
+      "自動デプロイ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acct",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "adm",
+       "svc": "user",
+       "label": "アカウント管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "acct",
+       "label": "BPA を有効化",
+       "style": "solid"
+      },
+      {
+       "from": "acct",
+       "to": "snap",
+       "label": "ブロック",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "acct",
+       "label": "無効に戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "adm",
+       "tone": "ng",
+       "text": "管理者が設定を戻せる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "宣言型ポリシー",
+     "cells": [
+      "全共有をブロック",
+      "変更できない",
+      "継承で適用"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織のルート"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "宣言型ポリシー"
+      },
+      {
+       "id": "acct",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "adm",
+       "svc": "user",
+       "label": "アカウント管理者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "org",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acct",
+       "label": "設定を強制",
+       "style": "solid"
+      },
+      {
+       "from": "acct",
+       "to": "snap",
+       "label": "全共有ブロック",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "acct",
+       "label": "変更不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "snap",
+       "tone": "ok",
+       "text": "既存の公開も非公開"
+      },
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "レポートで確認"
+      }
+     ],
+     "cross": [
+      "adm>acct"
+     ]
+    }
+   ],
+   "review": [
+    "SCP は今後の操作と既存の状態のどちらに効きますか?",
+    "アカウント側の設定として入れたものは誰が変えられますか?",
+    "既存の公開も止めるのはどちらのブロックモードですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "公開の作成ボリューム許可を付ける ec2:ModifySnapshotAttribute を SCP で拒否し、Config で状況を確認する構成です。",
+     "公開操作を拒否する SCP は、今後の公開の設定をメンバーアカウントのプリンシパルにさせないようにしたい場合に使います。",
+     "要件の「すでに公開状態のものも含めて公開させない」を満たせません。SCP は今後の公開操作を拒否するだけで、すでに公開状態のスナップショットは公開されたまま残ります。",
+     "宣言型ポリシーは、スナップショットのパブリックアクセスブロックをすべての共有のブロックにするため、既存の公開スナップショットも公開として扱われなくなります。"
+    ],
+    "1": [
+     "Config の ebs-snapshot-public-restorable-check を組織ルールとして展開し、公開を検出したら自動修復で解除する構成です。",
+     "Config ルールと自動修復は、設定のずれを検出して決まった手順で元に戻したい場合に使います。",
+     "要件の「公開させない」と「管理者に戻させない」を満たせません。検出してから修復する方式で、検出までの間は公開状態が続き、管理者が設定を変えること自体も防げません。",
+     "宣言型ポリシーは、サービスのコントロールプレーンで設定そのものを強制するため、検出を待たずに公開を止め、アカウント側から変更もできません。"
+    ],
+    "2": [
+     "StackSets で全アカウントのスナップショットのパブリックアクセスブロックを有効にし、新規アカウントには自動デプロイで適用する構成です。",
+     "StackSets は、同じ設定やリソースを多数のアカウントとリージョンへまとめて展開したい場合に使います。",
+     "要件の「メンバーアカウントの管理者が設定を戻せない」を満たせません。アカウント側の設定として入るため、メンバーアカウントの管理者が設定を無効に戻せてしまいます。",
+     "宣言型ポリシーで強制した設定はアカウント側から変更できず、新しく加わるアカウントも継承し、アカウントステータスレポートで状態を確認できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A217": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "権限セットのカスタマー管理ポリシー参照：各アカウントに同名で作成",
+  "q": "ある企業は IAM Identity Center の権限セット OpsSet を、運用 OU の 12 個のアカウントに割り当てています。OpsSet は、各アカウントにある同名のカスタマー管理ポリシー OpsActions を参照しており、ポリシーの中身はアカウントごとに異なるリソース ARN を含みます。先週 OU に追加した 3 つのアカウントでは、割り当ての処理が失敗しました。今後も OU に追加されるアカウントで同じ失敗を起こさず、既存アカウントのポリシーはそのまま維持する必要があります。対応として適切なものを選択してください。(2 つ選択してください。)",
+  "o": [
+   "サービスマネージド型の StackSets で運用 OU を対象に自動デプロイを有効にし、既存の 12 アカウントを除く各アカウントに同じ名前とパスの OpsActions を作成します。",
+   "OpsSet のカスタマー管理ポリシーの参照を外し、同じ内容を権限セットのインラインポリシーに移して、全アカウントに共通のポリシーとして配布します。",
+   "OpsActions を管理アカウントにだけ作成し、Identity Center が管理アカウントのポリシーを参照して各メンバーアカウントのロールへ配布するように設定します。",
+   "失敗した 3 つのアカウントに OpsActions が作成されたことを確認してから、Identity Center で OpsSet をそれらのアカウントに再プロビジョニングします。",
+   "失敗した 3 つのアカウントで Identity Center のサービスにリンクされたロールに IAMFullAccess を付け、ポリシーを自動作成できる権限を与えます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) 新しい 3 アカウントで割り当てを成功させる、(2) 今後追加されるアカウントでも失敗させない、(3) アカウントごとに内容の違う OpsActions を維持する、です。権限セットでカスタマー管理ポリシーを参照する場合、Identity Center は割り当て先の各アカウントに、指定した名前とパスのポリシーが存在することを前提にロールへアタッチします。存在しないアカウントではプロビジョニングが失敗します。そこで、OU を対象にしたサービスマネージド型の StackSets で、ポリシーがすでにある既存の 12 アカウントをアカウントフィルターで除いて OpsActions を作成し、自動デプロイを有効にすれば、OU に追加されたアカウントにもポリシーが作られます(テンプレートで AWS::AccountId 擬似パラメータを使えば、ARN をアカウントごとに変えられます)。ポリシーができたあとに、失敗したアカウントへ権限セットを再プロビジョニングすると割り当てが完了します。問題文の「アカウントごとに異なるリソース ARN」が、全アカウント共通のインラインポリシーへの置き換えを落とします。反実仮想として、全アカウントで中身が同じでよいなら、インラインポリシーや AWS 管理ポリシーで足り、各アカウントへの事前作成は不要です。",
+  "why": {
+   "1": {
+    "why": "インラインポリシーは全アカウントで同じ内容になるため、アカウントごとに異なるリソース ARN を持つ既存のポリシーを維持できません。",
+    "mark": [
+     "権限セットのインラインポリシーに移して"
+    ]
+   },
+   "2": {
+    "why": "カスタマー管理ポリシーの参照は、割り当て先の各アカウントに同じ名前とパスのポリシーがあることが前提で、管理アカウントから配布はされません。",
+    "mark": [
+     "管理アカウントのポリシーを参照して各メンバーアカウントのロールへ配布"
+    ]
+   },
+   "4": {
+    "why": "Identity Center は参照先のカスタマー管理ポリシーを作成しないため、権限を足しても失敗の原因である不在は解消しません。",
+    "mark": [
+     "IAMFullAccess を付け、ポリシーを自動作成できる権限"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetcustom.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html"
+  ],
+  "x": {
+   "axis": "参照するポリシーは誰がどこに用意するか",
+   "reqs": [
+    "新規で成功",
+    "今後も防ぐ",
+    "中身を維持"
+   ],
+   "choices": [
+    {
+     "label": "StackSets で事前作成",
+     "cells": [
+      "作成のみ",
+      "自動デプロイ",
+      "既存は除外"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "OpsSet"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acctb",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      },
+      {
+       "id": "polb",
+       "svc": "iam-policy",
+       "label": "OpsActions"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "polb",
+       "label": "ポリシー作成",
+       "style": "solid"
+      },
+      {
+       "from": "polb",
+       "to": "acctb",
+       "label": "同名で配置",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "acctb",
+       "label": "割り当て",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ok",
+       "text": "新規にも自動作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インラインに移行",
+     "cells": [
+      "割り当ては通る",
+      "参照をやめる",
+      "全社共通になる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "OpsSet"
+      },
+      {
+       "id": "accta",
+       "svc": "aws-account",
+       "label": "既存アカウント"
+      },
+      {
+       "id": "acctb",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      },
+      {
+       "id": "inl",
+       "svc": "iam-policy",
+       "label": "インライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "inl",
+       "to": "sso",
+       "label": "内容を移す",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "accta",
+       "label": "共通を配布",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "acctb",
+       "label": "共通を配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "accta",
+       "tone": "ng",
+       "text": "ARN の違いが消える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理アカウントにだけ作成",
+     "cells": [
+      "配布されない",
+      "失敗が続く",
+      "既存は残る"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "OpsSet"
+      },
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "polm",
+       "svc": "iam-policy",
+       "label": "OpsActions"
+      },
+      {
+       "id": "acctb",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "polm",
+       "to": "mgmt",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "acctb",
+       "label": "配布",
+       "style": "dashed"
+      },
+      {
+       "from": "sso",
+       "to": "acctb",
+       "label": "割り当て失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acctb",
+       "tone": "ng",
+       "text": "ポリシーが無い"
+      }
+     ],
+     "cross": [
+      "mgmt>acctb"
+     ]
+    },
+    {
+     "label": "作成後に再プロビジョニング",
+     "cells": [
+      "割り当て完了",
+      "今後は防げない",
+      "既存は残る"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "OpsSet"
+      },
+      {
+       "id": "acctb",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      },
+      {
+       "id": "polb",
+       "svc": "iam-policy",
+       "label": "OpsActions"
+      }
+     ],
+     "edges": [
+      {
+       "from": "polb",
+       "to": "acctb",
+       "label": "作成を確認",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "acctb",
+       "label": "再プロビジョン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sso",
+       "tone": "ok",
+       "text": "割り当てが完了"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAMFullAccess を付与",
+     "cells": [
+      "作られない",
+      "防げない",
+      "既存は残る"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "OpsSet"
+      },
+      {
+       "id": "acctb",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      },
+      {
+       "id": "slr",
+       "svc": "iam-role",
+       "label": "連携ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "slr",
+       "to": "acctb",
+       "label": "権限を追加",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "acctb",
+       "label": "割り当て失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acctb",
+       "tone": "ng",
+       "text": "ポリシーは作られない"
+      }
+     ],
+     "cross": [
+      "sso>acctb"
+     ]
+    }
+   ],
+   "review": [
+    "カスタマー管理ポリシーの参照は、各アカウントに何があることを前提にしますか?",
+    "ポリシーを作ったあと、失敗した割り当てはどう完了させますか?",
+    "中身がアカウントごとに違うことは、どの方法を落としますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "権限セットからカスタマー管理ポリシーの参照を外し、同じ内容をインラインポリシーに移して全アカウントに配布する対応です。",
+     "インラインポリシーは、割り当て先のすべてのアカウントで同じ内容の権限を与えればよい場合に使います。",
+     "要件の「アカウントごとに異なるリソース ARN を持つポリシーを維持する」を満たせません。インラインポリシーは全アカウントで同じ内容になるため、ARN の違いを表せません。",
+     "StackSets で事前作成と作成後に再プロビジョニングは、各アカウントに同じ名前とパスのポリシーを用意してから割り当てるため、アカウントごとの中身を保てます。"
+    ],
+    "2": [
+     "OpsActions を管理アカウントにだけ作成し、Identity Center がそれを各メンバーアカウントのロールへ配布すると考える対応です。",
+     "管理アカウントでの一元的な定義は、権限セットそのものやインラインポリシーのように、Identity Center が配布する設定に当てはまります。",
+     "要件の「新しい 3 アカウントで割り当てを成功させる」を満たせません。カスタマー管理ポリシーの参照は、割り当て先の各アカウントに同じ名前とパスのポリシーがあることが前提で、管理アカウントから配布はされません。",
+     "StackSets で事前作成は、割り当て先の各アカウントにポリシーそのものを作るため、参照の前提を満たしてプロビジョニングを成功させます。"
+    ],
+    "4": [
+     "失敗したアカウントで Identity Center のサービスにリンクされたロールに IAMFullAccess を付け、ポリシーを自動作成させようとする対応です。",
+     "権限の追加は、操作の失敗が権限不足によるものだと分かっている場合に取る対応です。",
+     "要件の「割り当てを成功させる」を満たせません。Identity Center は参照先のカスタマー管理ポリシーを作成しないため、権限を足しても失敗の原因であるポリシーの不在は解消しません。",
+     "StackSets で事前作成は、不在だったポリシーを各アカウントに作り、作成後に再プロビジョニングで割り当てを完了させます。"
+    ]
+   },
+   "alone": {
+    "0": "StackSets で事前作成だけでは今後のアカウントにはポリシーが用意されますが、失敗済みの 3 つの割り当ては残ります。「作成後に再プロビジョニング」が割り当てを完了させます。",
+    "3": "作成後に再プロビジョニングだけでは失敗した 3 つは直せても、今後追加されるアカウントで同じ失敗が起きます。「StackSets で事前作成」が新規アカウントにもポリシーを作ります。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "ポリシーを用意",
+     "該当なし",
+     "該当なし",
+     "割り当てを完了",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A218": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Identity Center の ABAC：IdP の属性をセッションタグで照合",
+  "q": "ある企業は外部の SAML IdP と IAM Identity Center を連携し、300 人の利用者に開発アカウントへのアクセスを提供しています。利用者は Project タグが自分の担当プロジェクトと一致する EC2 インスタンスだけを起動・停止できる必要があり、担当は IdP の project 属性で管理されています。担当の異動は月に数十件あります。プロジェクトごとに権限セットを作ることは避け、異動時に AWS 側の設定を変えずに済むようにしたいと考えています。最も適切な方法を選択してください。",
+  "o": [
+   "アクセス制御の属性で project 属性を Project キーに対応付け、権限セットで aws:RequestTag/Project と ${aws:PrincipalTag/Project} の一致を条件にします。",
+   "アクセス制御の属性で project 属性を Project キーに対応付け、権限セットで ec2:ResourceTag/Project と ${aws:PrincipalTag/Project} の一致を条件にします。",
+   "IdP の project 属性の値ごとに Identity Center のグループを作成し、プロジェクトごとの権限セットを各グループに割り当てて、異動時はグループの所属だけを変えます。",
+   "権限セットで ec2:ResourceTag/Project と ${aws:userid} の一致を条件にし、各 EC2 インスタンスの Project タグに担当者のユーザー ID を設定しておきます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 自分の担当プロジェクトの Project タグを持つインスタンスだけを操作させる、(2) 権限セットはプロジェクトごとに作らない、(3) 異動時は IdP 側の属性変更だけで済ませる、です。IAM Identity Center のアクセス制御の属性(ABAC)を有効にすると、IdP から SAML で渡される属性や Identity Center のユーザー属性を、AWS へのサインイン時のセッションタグとして渡せます。権限セットのポリシーで ec2:ResourceTag/Project が ${aws:PrincipalTag/Project} と一致する場合に ec2:StartInstances と ec2:StopInstances を許可すれば、1 つの権限セットで全プロジェクトを扱え、異動は IdP の属性を変えるだけで次のサインインから反映されます。既存のリソースに付いているタグとの照合には ResourceTag を使う点が決め手で、作成時のリクエストに含まれるタグを表す aws:RequestTag とは役割が違います。問題文の「権限セットを作ることは避け」がグループごとの権限セットを落とします。反実仮想として、利用者がインスタンスを新規作成するときに自分のプロジェクトのタグを付けさせたいなら、そのときは aws:RequestTag/Project と PrincipalTag の一致を条件にします。",
+  "why": {
+   "0": {
+    "why": "aws:RequestTag はリクエストで付けようとするタグを表し、既存インスタンスの起動・停止では付いているタグとの照合になりません。",
+    "mark": [
+     "aws:RequestTag/Project と ${aws:PrincipalTag/Project} の一致"
+    ]
+   },
+   "2": {
+    "why": "プロジェクトごとの権限セットを作ることになり、避けたい構成で、プロジェクトの増減のたびに AWS 側の設定変更も必要です。",
+    "mark": [
+     "プロジェクトごとの権限セットを各グループに割り当てて"
+    ]
+   },
+   "3": {
+    "why": "インスタンスのタグに個人を結び付けるため、異動のたびにタグを書き換える必要があり、プロジェクト単位の制御になりません。",
+    "mark": [
+     "Project タグに担当者のユーザー ID を設定しておきます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/singlesignon/latest/userguide/abac.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction_attribute-based-access-control.html"
+  ],
+  "x": {
+   "axis": "既存リソースのタグと照合する条件キーはどれか",
+   "reqs": [
+    "担当分だけ操作",
+    "権限セット1つ",
+    "異動はIdPだけ"
+   ],
+   "choices": [
+    {
+     "label": "RequestTag と照合",
+     "cells": [
+      "既存と照合しない",
+      "1つで済む",
+      "IdP だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "外部 IdP"
+      },
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "権限セット"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "担当の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "idp",
+       "to": "sso",
+       "label": "project 属性",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "usr",
+       "label": "セッションタグ",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "ec2a",
+       "label": "停止を拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "既存タグと照合しない"
+      }
+     ],
+     "cross": [
+      "usr>ec2a"
+     ]
+    },
+    {
+     "label": "ResourceTag と照合",
+     "cells": [
+      "タグ一致で許可",
+      "1つで済む",
+      "IdP だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "外部 IdP"
+      },
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "権限セット"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "担当の EC2"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "他案件の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "idp",
+       "to": "sso",
+       "label": "project 属性",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "usr",
+       "label": "セッションタグ",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "ec2a",
+       "label": "起動・停止",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "ec2b",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sso",
+       "tone": "ok",
+       "text": "タグの一致で許可"
+      }
+     ],
+     "cross": [
+      "usr>ec2b"
+     ]
+    },
+    {
+     "label": "グループ別の権限セット",
+     "cells": [
+      "担当分を操作",
+      "案件ごとに作成",
+      "増減で設定変更"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "外部 IdP"
+      },
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "権限セット"
+      },
+      {
+       "id": "sso2",
+       "svc": "sso",
+       "label": "別の権限セット"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "担当の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "idp",
+       "to": "sso",
+       "label": "グループA",
+       "style": "solid"
+      },
+      {
+       "from": "idp",
+       "to": "sso2",
+       "label": "グループB",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "usr",
+       "label": "割り当て",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "ec2a",
+       "label": "起動・停止",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sso2",
+       "tone": "ng",
+       "text": "案件ごとに作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "userid と照合",
+     "cells": [
+      "個人に結び付く",
+      "1つで済む",
+      "タグを書き換え"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "外部 IdP"
+      },
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "権限セット"
+      },
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "担当の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "idp",
+       "to": "sso",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "usr",
+       "label": "userid",
+       "style": "solid"
+      },
+      {
+       "from": "usr",
+       "to": "ec2a",
+       "label": "ID 一致で操作",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "異動でタグ書き換え"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "起動・停止の対象は、既存のインスタンスと新規作成のどちらですか?",
+    "異動のたびに AWS 側で何も変えずに済むのは、担当をどこで管理するときですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IdP の project 属性をセッションタグとして渡し、aws:RequestTag/Project と PrincipalTag の一致を条件にする権限セットです。",
+     "aws:RequestTag は、インスタンスの新規作成時などに、リクエストで付けようとするタグを自分のプロジェクトに限らせたい場合に使います。",
+     "要件の「Project タグが担当と一致するインスタンスだけを起動・停止できる」を満たせません。既存インスタンスの起動・停止では、付いているタグとの照合になりません。",
+     "ResourceTag と照合は、既存のインスタンスに付いている Project タグと ${aws:PrincipalTag/Project} を比べるため、担当分だけを起動・停止させられます。"
+    ],
+    "2": [
+     "IdP の project 属性の値ごとにグループを作り、プロジェクトごとの権限セットを各グループに割り当てる構成です。",
+     "グループごとの権限セットは、プロジェクトの数が少なく、権限の中身がプロジェクトごとに大きく異なる場合に使います。",
+     "要件の「プロジェクトごとに権限セットを作ることは避ける」を満たせません。権限セットがプロジェクトの数だけ必要になり、プロジェクトの増減のたびに AWS 側の設定変更も必要です。",
+     "ResourceTag と照合は、1 つの権限セットで全プロジェクトを扱い、異動は IdP の属性を変えるだけで次のサインインから反映されます。"
+    ],
+    "3": [
+     "${aws:userid} と ec2:ResourceTag/Project の一致を条件にし、インスタンスの Project タグに担当者のユーザー ID を設定する構成です。",
+     "ユーザー ID とタグの照合は、リソースを特定の個人の持ち物として扱い、その本人だけに操作させたい場合に使います。",
+     "要件の「異動時に AWS 側の設定を変えずに済む」を満たせません。インスタンスのタグに個人を結び付けるため、異動のたびにタグを書き換える必要があり、プロジェクト単位の制御にもなりません。",
+     "ResourceTag と照合は、タグにはプロジェクト名を置き、利用者の担当は IdP の属性で渡すため、異動しても AWS 側のタグを変えずに済みます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A219": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "サービスプリンシパルの混乱した代理を aws:SourceArn で防止",
+  "q": "ある企業は、S3 バケット app-uploads へのオブジェクト作成イベントを SNS トピックで受け、運用チームに通知しています。トピックのアクセスポリシーは、サービスプリンシパル s3.amazonaws.com に sns:Publish を許可しているだけです。セキュリティレビューで、他のアカウントのバケットからもこのトピックへ通知を送れてしまう状態だと指摘されました。S3 からの通知は止めずに、このバケットからの発行だけを受け付ける必要があります。トピックのアクセスポリシーの修正として適切なものを選択してください。",
+  "o": [
+   "sns:Publish の許可に、aws:PrincipalOrgID が自社組織の ID と一致するという条件を加え、組織内のアカウントのバケットからの通知だけを受け付けます。",
+   "Principal を s3.amazonaws.com から app-uploads のバケット ARN に置き換え、バケットそのものをプリンシパルとして sns:Publish を許可します。",
+   "sns:Publish の許可に、aws:SourceArn が app-uploads のバケット ARN と一致し、aws:SourceAccount が自社のアカウント ID と一致するという条件を加えます。",
+   "sns:Publish の許可に、aws:SourceVpce が S3 用 VPC エンドポイントの ID と一致するという条件を加え、VPC 経由で届く通知だけを受け付けます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) S3 からのイベント通知は受け続ける、(2) app-uploads バケットからの発行だけを受け付ける、(3) 他のアカウントのバケットを使った発行を防ぐ、です。サービスプリンシパルにだけ許可したリソースポリシーは、そのサービスが誰の代わりに動いているかを区別しないため、他人のバケットの通知先にこのトピックを指定されると発行できてしまいます。これが混乱した代理(confused deputy)の問題です。AWS はリソースポリシーで aws:SourceArn(代理の元になったリソースの ARN)と aws:SourceAccount(その所有アカウント)を条件にするよう推奨しており、S3 から SNS への発行ではこれらのキーがリクエストに含まれます。バケット ARN とアカウント ID の両方を指定すれば、このバケットからの通知だけが通ります。問題文の「S3 からの通知は止めずに」が、サービスからのリクエストに含まれない aws:PrincipalOrgID や aws:SourceVpce を条件にする誤答を落とします。反実仮想として、同じアカウント内の複数バケットから受けたいなら、aws:SourceArn をワイルドカードにするか aws:SourceAccount だけで絞ります。",
+  "why": {
+   "0": {
+    "why": "S3 サービスが発行するリクエストには組織 ID が付かないため条件に一致せず、正規の通知まで止まります。",
+    "mark": [
+     "aws:PrincipalOrgID が自社組織の ID と一致する"
+    ]
+   },
+   "1": {
+    "why": "バケットの ARN はプリンシパルとして指定できず、サービスからのアクセスはサービスプリンシパルと条件キーで絞ります。",
+    "mark": [
+     "バケットそのものをプリンシパルとして"
+    ]
+   },
+   "3": {
+    "why": "S3 のイベント通知はサービス間で送られ VPC エンドポイントを通らないため、条件に一致せず通知が届かなくなります。",
+    "mark": [
+     "aws:SourceVpce が S3 用 VPC エンドポイントの ID と一致する"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/grant-destinations-permissions-to-s3.html"
+  ],
+  "x": {
+   "axis": "代理で発行したリソースを判定する条件キーはどれか",
+   "reqs": [
+    "通知は継続",
+    "このバケットだけ"
+   ],
+   "choices": [
+    {
+     "label": "PrincipalOrgID を条件",
+     "cells": [
+      "正規の通知も停止",
+      "組織 ID は付かない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "app-uploads"
+      },
+      {
+       "id": "ext",
+       "svc": "s3",
+       "label": "他社のバケット"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bkt",
+       "to": "sns",
+       "label": "発行",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "sns",
+       "label": "発行",
+       "style": "dashed"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ng",
+       "text": "組織 ID が付かない"
+      }
+     ],
+     "cross": [
+      "bkt>sns"
+     ]
+    },
+    {
+     "label": "バケットを Principal",
+     "cells": [
+      "指定できない",
+      "指定できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "app-uploads"
+      },
+      {
+       "id": "ext",
+       "svc": "s3",
+       "label": "他社のバケット"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bkt",
+       "to": "sns",
+       "label": "Principal",
+       "style": "dashed"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ng",
+       "text": "ARN は指定不可"
+      }
+     ],
+     "cross": [
+      "bkt>sns"
+     ]
+    },
+    {
+     "label": "SourceArn で限定",
+     "cells": [
+      "通知は届く",
+      "ARN で限定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "app-uploads"
+      },
+      {
+       "id": "ext",
+       "svc": "s3",
+       "label": "他社のバケット"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bkt",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "sns",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ok",
+       "text": "ARN と ID で限定"
+      }
+     ],
+     "cross": [
+      "ext>sns"
+     ]
+    },
+    {
+     "label": "SourceVpce を条件",
+     "cells": [
+      "通知が届かない",
+      "経路が違う"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "app-uploads"
+      },
+      {
+       "id": "ext",
+       "svc": "s3",
+       "label": "他社のバケット"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知トピック"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bkt",
+       "to": "sns",
+       "label": "発行",
+       "style": "dashed"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ng",
+       "text": "VPCE を通らない"
+      }
+     ],
+     "cross": [
+      "bkt>sns"
+     ]
+    }
+   ],
+   "review": [
+    "サービスプリンシパルだけに許可したポリシーでは、何が区別できませんか?",
+    "S3 から SNS への発行リクエストに含まれる条件キーはどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "sns:Publish の許可に aws:PrincipalOrgID の条件を加え、組織内のアカウントのバケットからの通知だけを受け付けようとする修正です。",
+     "aws:PrincipalOrgID は、組織内のアカウントの IAM ユーザーやロールからのリクエストだけを許可したい場合に使います。",
+     "要件の「S3 からの通知は止めない」を満たせません。S3 サービスが発行するリクエストには組織 ID が付かないため条件に一致せず、正規の通知まで止まります。",
+     "SourceArn で限定は、S3 から SNS への発行に含まれる aws:SourceArn と aws:SourceAccount を使うため、正規の通知を通しつつ発行元を絞れます。"
+    ],
+    "1": [
+     "Principal を s3.amazonaws.com から app-uploads のバケット ARN に置き換え、バケットそのものに sns:Publish を許可しようとする修正です。",
+     "Principal 要素は、アクセスを許可する AWS アカウントやロール、サービスプリンシパルを指定する場合に使います。",
+     "要件の「S3 からの通知は止めない」を満たせません。バケットの ARN はプリンシパルとして指定できず、サービスからのアクセスはサービスプリンシパルと条件キーで絞る必要があります。",
+     "SourceArn で限定は、Principal をサービスプリンシパルのまま残し、条件キーで代理の元になったバケットを指定するため、通知を止めずに発行元を限れます。"
+    ],
+    "3": [
+     "sns:Publish の許可に aws:SourceVpce の条件を加え、S3 用 VPC エンドポイントを経由して届く通知だけを受け付けようとする修正です。",
+     "aws:SourceVpce は、VPC 内のリソースから特定のエンドポイントを通って届くリクエストだけを許可したい場合に使います。",
+     "要件の「S3 からの通知は止めない」を満たせません。S3 のイベント通知はサービス間で送られ VPC エンドポイントを通らないため、条件に一致せず通知が届かなくなります。",
+     "SourceArn で限定は、通知の経路ではなく発行元のバケット ARN とアカウント ID で判定するため、サービス間の通知でも条件に一致します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A220": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "クロスアカウント AssumeRole：呼び出し側の sts:AssumeRole 許可漏れ",
+  "q": "ある企業は、ツールアカウントの CodeBuild プロジェクトが使うサービスロール BuildRole から、本番アカウントの DeployRole を引き受けてデプロイしようとしています。DeployRole の信頼ポリシーには BuildRole の ARN がプリンシパルとして正しく指定されており、本番アカウント側の SCP にも拒否はありません。しかし AssumeRole の呼び出しは AccessDenied になります。BuildRole の IAM ポリシーには S3 と CodeBuild、CloudWatch Logs の操作だけが許可されています。最小権限を保ったまま問題を解決する方法を選択してください。",
+  "o": [
+   "DeployRole の信頼ポリシーに sts:ExternalId 条件を追加し、BuildRole から AssumeRole を呼び出すときに同じ外部 ID を渡すようにビルドの手順を変えます。",
+   "DeployRole の信頼ポリシーのプリンシパルを、BuildRole の ARN からツールアカウントのルート(アカウント ID)に広げて、アカウント全体からの引き受けを認めます。",
+   "BuildRole に AdministratorAccess をアタッチしてツールアカウント内のすべての操作を許可し、本番アカウントへの引き受けを含めて権限不足をなくします。",
+   "BuildRole の IAM ポリシーに、Resource を DeployRole の ARN に限った sts:AssumeRole の許可を追加し、ツールアカウント側でも引き受けを認めます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) BuildRole から DeployRole を引き受けられるようにする、(2) 最小権限を保つ、です。クロスアカウントでロールを引き受けるには、引き受ける側のロールの信頼ポリシーで呼び出し元を信頼することと、呼び出し元のアカウントで呼び出し元のプリンシパルに sts:AssumeRole の許可があることの両方が必要です。問題文では「信頼ポリシーに BuildRole の ARN が正しく指定」「SCP に拒否はない」と本番側の正常な部分が列挙され、BuildRole には S3、CodeBuild、CloudWatch Logs の操作しかないことが示されているので、呼び出し側の IAM ポリシーに sts:AssumeRole がないことが原因に絞れます。Resource を DeployRole の ARN に限って許可すれば、ほかのロールは引き受けられないまま問題が解決します。信頼ポリシーをアカウント全体に広げる誤答は、原因に触れずに信頼の範囲だけを広げる点で正解と異なります。反実仮想として、ツールアカウントの OU に sts:AssumeRole を拒否する SCP があれば、IAM ポリシーに許可を足しても拒否されるため、SCP の例外も必要になります。",
+  "why": {
+   "0": {
+    "why": "外部 ID は第三者による混乱した代理を防ぐための条件で、呼び出し側に sts:AssumeRole の許可がないという原因は解消しません。",
+    "mark": [
+     "sts:ExternalId 条件を追加し"
+    ]
+   },
+   "1": {
+    "why": "信頼ポリシーは BuildRole を正しく指定済みで、プリンシパルを広げても呼び出し側の許可不足は残り、信頼の範囲が不要に広がります。",
+    "mark": [
+     "ツールアカウントのルート(アカウント ID)に広げて"
+    ]
+   },
+   "2": {
+    "why": "引き受けは成功しますが、ツールアカウント内で不要な権限まで与えることになり、最小権限の要件に反します。",
+    "mark": [
+     "AdministratorAccess をアタッチして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_aws-accounts.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_roles.html"
+  ],
+  "x": {
+   "axis": "クロスアカウントの引き受けに両側で何が要るか",
+   "reqs": [
+    "引き受け成功",
+    "最小権限"
+   ],
+   "choices": [
+    {
+     "label": "外部 ID を追加",
+     "cells": [
+      "許可不足が残る",
+      "変化なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "build",
+       "svc": "iam-role",
+       "label": "BuildRole"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "deploy",
+       "svc": "iam-role",
+       "label": "DeployRole"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "build",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "dashed"
+      },
+      {
+       "from": "sts",
+       "to": "deploy",
+       "label": "外部 ID 照合",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "build",
+       "tone": "ng",
+       "text": "呼び出し許可がない"
+      }
+     ],
+     "cross": [
+      "build>sts"
+     ]
+    },
+    {
+     "label": "信頼をアカウント全体に",
+     "cells": [
+      "許可不足が残る",
+      "信頼が広がる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "build",
+       "svc": "iam-role",
+       "label": "BuildRole"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "deploy",
+       "svc": "iam-role",
+       "label": "DeployRole"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "build",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "dashed"
+      },
+      {
+       "from": "sts",
+       "to": "deploy",
+       "label": "アカウント全体",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "build",
+       "tone": "ng",
+       "text": "呼び出し許可がない"
+      },
+      {
+       "at": "deploy",
+       "tone": "ng",
+       "text": "信頼が広がる"
+      }
+     ],
+     "cross": [
+      "build>sts"
+     ]
+    },
+    {
+     "label": "AdministratorAccess",
+     "cells": [
+      "成功する",
+      "不要な権限"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "build",
+       "svc": "iam-role",
+       "label": "BuildRole"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "deploy",
+       "svc": "iam-role",
+       "label": "DeployRole"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "build",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "deploy",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "build",
+       "tone": "ng",
+       "text": "不要な権限まで付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AssumeRole を許可",
+     "cells": [
+      "両側の許可がそろう",
+      "DeployRoleに限定"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "build",
+       "svc": "iam-role",
+       "label": "BuildRole"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "deploy",
+       "svc": "iam-role",
+       "label": "DeployRole"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "build",
+       "label": "使用",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "sts",
+       "label": "AssumeRole",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "deploy",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "build",
+       "tone": "ok",
+       "text": "DeployRole だけ許可"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "本番アカウント側で正常だと確認できている設定はどれですか?",
+    "呼び出し元のアカウントで、呼び出し元のロールに必要な許可は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "DeployRole の信頼ポリシーに sts:ExternalId 条件を加え、ビルドの手順で同じ外部 ID を渡すようにする対応です。",
+     "外部 ID は、第三者がロールを引き受ける場面で、混乱した代理の問題を防ぎたい場合に使います。",
+     "要件の「BuildRole から DeployRole を引き受けられる」を満たせません。呼び出し側の BuildRole に sts:AssumeRole の許可がないという原因は、外部 ID を足しても解消しません。",
+     "AssumeRole を許可は、呼び出し側の IAM ポリシーに不足していた sts:AssumeRole を足すため、信頼ポリシーと合わせて両側の許可がそろいます。"
+    ],
+    "1": [
+     "DeployRole の信頼ポリシーのプリンシパルを、BuildRole の ARN からツールアカウント全体に広げる対応です。",
+     "アカウント全体を信頼する指定は、引き受けてよいプリンシパルを呼び出し元アカウントの IAM ポリシーで管理させたい場合に使います。",
+     "要件の「引き受けられる」と「最小権限を保つ」を満たせません。信頼ポリシーは BuildRole を正しく指定済みで、広げても呼び出し側の許可不足は残り、信頼の範囲が不要に広がります。",
+     "AssumeRole を許可は、原因である呼び出し側の許可不足を直し、Resource を DeployRole の ARN に限るため、信頼の範囲も広げません。"
+    ],
+    "2": [
+     "BuildRole に AdministratorAccess をアタッチし、ツールアカウント内のすべての操作と引き受けを許可する対応です。",
+     "広い管理ポリシーは、アカウント全体を管理する管理者のロールに、すべての操作を任せたい場合に使います。",
+     "要件の「最小権限を保つ」を満たせません。引き受けは成功しますが、ツールアカウント内で不要な権限まで BuildRole に与えることになります。",
+     "AssumeRole を許可は、sts:AssumeRole だけを DeployRole の ARN に限って足すため、引き受けを成功させつつ他の権限は増やしません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A221": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "KMS キーポリシー：IAM ポリシーでの許可を有効にするステートメント",
+  "q": "ある企業は CloudFormation でカスタマー管理の KMS キーを作成し、キーポリシーにはキー管理者ロールだけをプリンシパルとして記述しました。アプリケーションのロールには、このキーの ARN に対する kms:Decrypt を許可する IAM ポリシーを付けましたが、復号の呼び出しは AccessDenied になります。今後追加されるアプリケーションのロールにも、キーポリシーを都度編集せず IAM ポリシーだけで権限を与えられるようにしたいと考えています。キーポリシーの修正として適切なものを選択してください。",
+  "o": [
+   "キーポリシーに、Principal を自アカウントのルート(arn:aws:iam::アカウントID:root)とし kms:* を許可するステートメントを加え、IAM ポリシーによる許可を有効にします。",
+   "キーポリシーに、Principal をアプリケーションのロールの ARN とし kms:Decrypt を許可するステートメントを加え、ロールが増えるたびに同じ形で追記します。",
+   "キーポリシーは変えずに、アプリケーションのロールに AWS 管理ポリシーの AWSKeyManagementServicePowerUser をアタッチして、KMS の操作権限を広げます。",
+   "キーポリシーは変えずに、組織の SCP で kms:Decrypt を許可するステートメントを追加し、アカウント内のすべてのロールが復号できるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) アプリケーションのロールで復号できるようにする、(2) 今後のロールはキーポリシーを編集せず IAM ポリシーだけで許可する、です。KMS キーへのアクセスは、キーポリシーが起点です。IAM ポリシーでキーへの権限を与えられるのは、キーポリシーがアカウント(ルートのプリンシパル)にアクセスを許可しているときだけです。コンソールの既定のキーポリシーにはこのステートメント(Enable IAM User Permissions)が入りますが、CloudFormation で独自に書いたポリシーでは自分で入れない限り含まれません。問題文の「キー管理者ロールだけを記述」が、IAM ポリシーが効かない原因を示しています。アカウントのルートを Principal にしたステートメントはルートユーザーだけを許すのではなく、アカウントの IAM ポリシーで権限を委ねることを意味します。ロールの ARN を個別に追記する方法も動きますが、「都度編集せず」に反します。SCP は許可を与えません。反実仮想として、特定のロール以外には IAM で一切委ねたくないキーなら、ルートのステートメントを入れずにキーポリシーで個別に許可する方式を選びます。",
+  "why": {
+   "1": {
+    "why": "この方法でも復号はできますが、ロールが増えるたびにキーポリシーを編集する必要があり、要件に反します。",
+    "mark": [
+     "ロールが増えるたびに同じ形で追記します"
+    ]
+   },
+   "2": {
+    "why": "キーポリシーで IAM ポリシーによる許可が有効になっていないため、IAM 側でどの管理ポリシーを付けてもキーへのアクセスは許可されません。",
+    "mark": [
+     "AWSKeyManagementServicePowerUser をアタッチして"
+    ]
+   },
+   "3": {
+    "why": "SCP は権限の上限を定めるだけで許可を与えず、キーポリシーで IAM による許可が有効でない状態は変わりません。",
+    "mark": [
+     "SCP で kms:Decrypt を許可するステートメントを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/control-access.html"
+  ],
+  "x": {
+   "axis": "IAM ポリシーでキーの権限を与えられる条件は何か",
+   "reqs": [
+    "復号できる",
+    "都度編集なし"
+   ],
+   "choices": [
+    {
+     "label": "ルートに kms:* を許可",
+     "cells": [
+      "IAM で許可",
+      "IAM だけで追加"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "kp",
+       "svc": "iam-policy",
+       "label": "キーポリシー"
+      },
+      {
+       "id": "ip",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kp",
+       "to": "kms",
+       "label": "ルートを許可",
+       "style": "solid"
+      },
+      {
+       "from": "ip",
+       "to": "app",
+       "label": "復号を許可",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kp",
+       "tone": "ok",
+       "text": "IAM での許可を有効化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロールを個別に追記",
+     "cells": [
+      "復号できる",
+      "都度追記"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "kp",
+       "svc": "iam-policy",
+       "label": "キーポリシー"
+      },
+      {
+       "id": "ip",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kp",
+       "to": "kms",
+       "label": "ロールを列挙",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kp",
+       "tone": "ng",
+       "text": "ロールごとに編集"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "PowerUser を付与",
+     "cells": [
+      "許可されない",
+      "IAM が効かない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "kp",
+       "svc": "iam-policy",
+       "label": "キーポリシー"
+      },
+      {
+       "id": "ip",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ip",
+       "to": "app",
+       "label": "PowerUser",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "復号",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "IAM の許可が無効"
+      }
+     ],
+     "cross": [
+      "app>kms"
+     ]
+    },
+    {
+     "label": "SCP で許可",
+     "cells": [
+      "許可を与えない",
+      "IAM が効かない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "kp",
+       "svc": "iam-policy",
+       "label": "キーポリシー"
+      },
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "app",
+       "label": "許可を追加",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "復号",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "SCP は許可を与えない"
+      }
+     ],
+     "cross": [
+      "app>kms"
+     ]
+    }
+   ],
+   "review": [
+    "KMS キーへのアクセスの起点になるポリシーはどれですか?",
+    "コンソールの既定のキーポリシーと、CloudFormation で書いたポリシーは何が違いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "キーポリシーにアプリケーションのロールの ARN を Principal とするステートメントを加え、ロールが増えるたびに追記する方法です。",
+     "キーポリシーでの個別の許可は、特定のロール以外には IAM ポリシーで権限を委ねたくないキーで使います。",
+     "要件の「今後のロールはキーポリシーを都度編集せず IAM ポリシーだけで許可する」を満たせません。復号はできますが、ロールが増えるたびにキーポリシーの編集が必要です。",
+     "ルートに kms:* を許可は、アカウントの IAM ポリシーへ権限を委ねるため、新しいロールには IAM ポリシーを付けるだけで復号を許可できます。"
+    ],
+    "2": [
+     "キーポリシーは変えずに、アプリケーションのロールに AWS 管理ポリシーの AWSKeyManagementServicePowerUser をアタッチする対応です。",
+     "AWS 管理ポリシーの付与は、キーポリシーで IAM による許可が有効なキーについて、KMS の操作権限をまとめて与えたい場合に使います。",
+     "要件の「アプリケーションのロールで復号できる」を満たせません。キーポリシーで IAM ポリシーによる許可が有効になっていないため、IAM 側でどの管理ポリシーを付けてもキーへのアクセスは許可されません。",
+     "ルートに kms:* を許可は、キーポリシーで IAM ポリシーによる許可を有効にするため、すでに付けた kms:Decrypt の IAM ポリシーがそのまま効くようになります。"
+    ],
+    "3": [
+     "キーポリシーは変えずに、組織の SCP に kms:Decrypt を許可するステートメントを加え、アカウント内のロールに復号させようとする対応です。",
+     "SCP は、組織のメンバーアカウントのプリンシパルが使える権限の上限を定めたい場合に使います。",
+     "要件の「アプリケーションのロールで復号できる」を満たせません。SCP は権限の上限を定めるだけで許可を与えず、キーポリシーで IAM による許可が有効でない状態は変わりません。",
+     "ルートに kms:* を許可は、キーポリシー側で IAM ポリシーによる許可を有効にするため、ロールの IAM ポリシーの kms:Decrypt が効くようになります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A222": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "kms:ViaService で S3 経由の復号だけを許可",
+  "q": "ある企業のアプリケーションロールは、SSE-KMS で暗号化した S3 オブジェクトを東京リージョンのバケットから読み取っています。キーはカスタマー管理キーで、キーポリシーはアカウントの IAM ポリシーによる許可を有効にしています。セキュリティチームは、このロールが KMS の Decrypt API を直接呼び出して、S3 以外から入手した暗号文を復号できる状態を問題視しています。S3 からの読み取りは今までどおり行える必要があります。ロールのアクセス許可ポリシーを修正し、キーポリシーは変更しません。kms:Decrypt の許可に加える条件として適切なものを選択してください。",
+  "o": [
+   "aws:ViaAWSService が true の場合だけ kms:Decrypt を許可し、AWS のサービスがロールの代わりに呼び出す復号だけを認めて直接の呼び出しを防ぎます。",
+   "kms:ViaService が s3.ap-northeast-1.amazonaws.com と一致する場合だけ kms:Decrypt を許可し、S3 がロールの代わりに呼び出す復号だけを認めます。",
+   "aws:SourceVpce が KMS 用インターフェイスエンドポイントの ID と一致する場合だけ kms:Decrypt を許可し、VPC 内からの呼び出しだけを認めます。",
+   "aws:SourceIp がアプリケーションの NAT ゲートウェイの Elastic IP と一致する場合だけ kms:Decrypt を許可し、社外からの直接の呼び出しを防ぎます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) S3 からの SSE-KMS オブジェクトの読み取りは続ける、(2) Decrypt API の直接呼び出しによる復号は防ぐ、(3) 修正はロールのポリシーで行う、です。SSE-KMS のオブジェクトを読むとき、S3 はリクエストしたプリンシパルの代わりに KMS の Decrypt を呼び出し、そのリクエストには kms:ViaService として s3.<リージョン>.amazonaws.com が付きます。ロールの kms:Decrypt の許可にこの条件を付ければ、S3 経由の復号だけが許可され、ロールが自分で Decrypt を呼んだ場合は条件に一致せず拒否されます。kms:ViaService はキーポリシーでも IAM ポリシーでも使えるため、キーポリシーを変えない制約も守れます。aws:ViaAWSService はどのサービス経由でも真になるため、要件の「S3 から」より広い点が近い誤答との違いです。送信元の IP やエンドポイントは、誰がどの経路で呼んだかを表すだけで、サービス経由かどうかを区別しません。反実仮想として、S3 に加えて EBS の暗号化にも同じキーを使うなら、kms:ViaService に ec2.ap-northeast-1.amazonaws.com も加えます。",
+  "why": {
+   "0": {
+    "why": "S3 以外のサービス経由の復号もすべて通るため、S3 経由だけに限るという要件より範囲が広くなります。",
+    "mark": [
+     "aws:ViaAWSService が true の場合だけ"
+    ]
+   },
+   "2": {
+    "why": "VPC 内からなら Decrypt API を直接呼び出せるため、S3 以外で入手した暗号文の復号を防げません。",
+    "mark": [
+     "aws:SourceVpce が KMS 用インターフェイスエンドポイントの ID と一致する"
+    ]
+   },
+   "3": {
+    "why": "アプリケーション自身の直接の呼び出しは同じ IP から来るため、直接の復号を防げず、S3 からの呼び出しでは送信元 IP が一致しないこともあります。",
+    "mark": [
+     "aws:SourceIp がアプリケーションの NAT ゲートウェイの Elastic IP と一致する"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html"
+  ],
+  "x": {
+   "axis": "どのサービス経由の呼び出しかを判定する条件キーはどれか",
+   "reqs": [
+    "S3 経由は許可",
+    "S3 経由だけ"
+   ],
+   "choices": [
+    {
+     "label": "aws:ViaAWSService",
+     "cells": [
+      "許可される",
+      "他サービスも通る"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "暗号化バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "oth",
+       "svc": null,
+       "label": "他のサービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "代理で復号",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "oth",
+       "label": "利用",
+       "style": "solid"
+      },
+      {
+       "from": "oth",
+       "to": "kms",
+       "label": "代理で復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "oth",
+       "tone": "ng",
+       "text": "S3 以外も通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "kms:ViaService",
+     "cells": [
+      "S3 の代理を許可",
+      "直接は不一致"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "暗号化バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "代理で復号",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kms",
+       "label": "直接 Decrypt",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "S3 経由だけ一致"
+      }
+     ],
+     "cross": [
+      "app>kms"
+     ]
+    },
+    {
+     "label": "SourceVpce を条件",
+     "cells": [
+      "経由を区別しない",
+      "直接呼び出せる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "暗号化バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "KMS 用 VPCE"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "vpce",
+       "label": "直接 Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "kms",
+       "label": "許可される",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "直接の復号を防げない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SourceIp を条件",
+     "cells": [
+      "一致しないことも",
+      "直接呼び出せる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "暗号化バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT ゲートウェイ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "nat",
+       "label": "直接 Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "kms",
+       "label": "許可される",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "IP 不一致",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "直接も同じ IP"
+      }
+     ],
+     "cross": [
+      "s3>kms"
+     ]
+    }
+   ],
+   "review": [
+    "S3 が代わりに KMS を呼ぶとき、リクエストに何が付きますか?",
+    "どのサービス経由でも真になる条件キーは、要件より広くありませんか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "aws:ViaAWSService が true の場合だけ kms:Decrypt を許可し、AWS のサービスがロールの代わりに呼び出す復号だけを認める修正です。",
+     "aws:ViaAWSService は、サービスを問わず、AWS のサービスが代わりに呼び出すリクエストだけを認めたい場合に使います。",
+     "要件の「S3 経由の復号だけを認める」を満たせません。この条件はどのサービス経由でも真になるため、S3 以外のサービス経由の復号もすべて通ります。",
+     "kms:ViaService は、値を s3.ap-northeast-1.amazonaws.com に指定するため、S3 がロールの代わりに呼び出す復号だけに限れます。"
+    ],
+    "2": [
+     "aws:SourceVpce が KMS 用インターフェイスエンドポイントの ID と一致する場合だけ kms:Decrypt を許可する修正です。",
+     "aws:SourceVpce は、特定の VPC エンドポイントを通る呼び出しだけを認め、経路を VPC 内に限りたい場合に使います。",
+     "要件の「Decrypt API の直接呼び出しを防ぐ」を満たせません。エンドポイントは呼び出しの経路を表すだけで、VPC 内からなら Decrypt API を直接呼び出せます。",
+     "kms:ViaService は、経路ではなく S3 が代わりに呼び出したかどうかで判定するため、ロール自身による直接の呼び出しを拒否できます。"
+    ],
+    "3": [
+     "aws:SourceIp がアプリケーションの NAT ゲートウェイの Elastic IP と一致する場合だけ kms:Decrypt を許可する修正です。",
+     "aws:SourceIp は、パブリック IP アドレスで届く呼び出しを、決まった送信元のアドレスに限りたい場合に使います。",
+     "要件の「直接呼び出しを防ぐ」を満たせません。アプリケーション自身の直接の呼び出しは同じ IP から来るため防げず、S3 からの呼び出しでは送信元 IP が一致しないこともあります。",
+     "kms:ViaService は、送信元のアドレスではなく S3 経由かどうかで判定するため、S3 からの読み取りを続けつつ直接の呼び出しを拒否できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A223": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "セッションポリシーでテナントごとに権限を絞る",
+  "q": "ある SaaS 企業は、バッチ基盤のロール BatchRole で 1 つの S3 バケットにある全テナントのデータを処理しています。各ジョブは STS の AssumeRole で BatchRole の一時的な認証情報を取得してから処理を始めます。テナントごとのジョブが誤って他テナントのプレフィックスに書き込む事故を防ぐため、ジョブ単位で書き込み先を tenants/<テナントID>/ に限りたいと考えています。テナントは 400 あり、BatchRole のポリシーは他のシステムと共有しているため変更できません。テナントごとのロールの作成も避けます。最も適切な方法を選択してください。",
+  "o": [
+   "ジョブが BatchRole を引き受けるときに、テナント ID をセッションタグで渡し、BatchRole のポリシーで ${aws:PrincipalTag/tenant} を使ってプレフィックスを限定します。",
+   "ジョブの開始時に、自テナントのプレフィックスだけに書き込みを許すインラインポリシーを BatchRole に追加し、ジョブの終了時に削除するよう処理に組み込みます。",
+   "ジョブが BatchRole を引き受けるときに、自テナントのプレフィックスだけに s3:PutObject を許可するセッションポリシーを AssumeRole の Policy パラメータで渡します。",
+   "ジョブが BatchRole を引き受けるときに、他テナントを含むバケット全体の s3:PutObject を許可するセッションポリシーを渡して、BatchRole の権限を補います。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) ジョブごとに書き込み先を自テナントのプレフィックスに限る、(2) BatchRole のポリシーは変えない、(3) テナントごとのロールは作らない、です。AssumeRole では Policy や PolicyArns パラメータでセッションポリシーを渡せます。発行される一時的な認証情報の有効な権限は、ロールのアイデンティティベースのポリシーとセッションポリシーの共通部分になるため、ロールが全テナントへの書き込みを許していても、セッションポリシーで tenants/<テナントID>/* だけを許せばそのセッションでは他テナントに書き込めません。ロール自体は変更しないので、同じロールを使う他のシステムや他のジョブには影響しません。問題文の「ポリシーは変更できない」が、ロールのポリシーに PrincipalTag の条件を書く必要があるセッションタグ方式と、インラインポリシーの付け外しを落とします。セッションポリシーはロールの権限を超えて付与できない点も押さえます。反実仮想として、BatchRole のポリシーを変更できるなら、セッションタグと ${aws:PrincipalTag/tenant} を使う ABAC でも同じ制御を実現できます。",
+  "why": {
+   "0": {
+    "why": "セッションタグを使うには BatchRole のポリシーにタグを参照する条件を書く必要があり、ロールのポリシーを変えない制約に反します。",
+    "mark": [
+     "BatchRole のポリシーで ${aws:PrincipalTag/tenant} を使って"
+    ]
+   },
+   "1": {
+    "why": "共有ロールのポリシーを書き換えるため制約に反し、並行して動く他テナントのジョブにも同じ権限が付いてしまいます。",
+    "mark": [
+     "インラインポリシーを BatchRole に追加し"
+    ]
+   },
+   "3": {
+    "why": "セッションポリシーはロールの権限との共通部分だけを有効にするため権限を補えず、他テナントへの書き込みを防ぐ目的にも反します。",
+    "mark": [
+     "バケット全体の s3:PutObject を許可するセッションポリシーを渡して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies.html",
+   "https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html"
+  ],
+  "x": {
+   "axis": "ロールを変えずにセッション単位で権限を絞るには",
+   "reqs": [
+    "自テナントに限定",
+    "ロールは不変",
+    "ロールを増やさない"
+   ],
+   "choices": [
+    {
+     "label": "セッションタグ",
+     "cells": [
+      "タグで限定",
+      "ポリシー変更",
+      "ロールは 1 つ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "job",
+       "svc": "batch",
+       "label": "テナントのジョブ"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "BatchRole"
+      },
+      {
+       "id": "own",
+       "svc": "s3",
+       "label": "自テナント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job",
+       "to": "sts",
+       "label": "タグを渡す",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "own",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "ポリシーの変更が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インラインを付け外し",
+     "cells": [
+      "並行ジョブに波及",
+      "ポリシー変更",
+      "ロールは 1 つ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "job",
+       "svc": "batch",
+       "label": "テナントのジョブ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "BatchRole"
+      },
+      {
+       "id": "own",
+       "svc": "s3",
+       "label": "自テナント"
+      },
+      {
+       "id": "oth",
+       "svc": "s3",
+       "label": "他テナント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job",
+       "to": "role",
+       "label": "ポリシー追加",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "own",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "oth",
+       "label": "並行ジョブ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "共有ロールを変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セッションポリシー",
+     "cells": [
+      "共通部分で限定",
+      "変更しない",
+      "ロールは 1 つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "job",
+       "svc": "batch",
+       "label": "テナントのジョブ"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "BatchRole"
+      },
+      {
+       "id": "own",
+       "svc": "s3",
+       "label": "自テナント"
+      },
+      {
+       "id": "oth",
+       "svc": "s3",
+       "label": "他テナント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job",
+       "to": "sts",
+       "label": "Policy を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "own",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "oth",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sts",
+       "tone": "ok",
+       "text": "共通部分だけ有効"
+      }
+     ],
+     "cross": [
+      "role>oth"
+     ]
+    },
+    {
+     "label": "全体を許すセッション",
+     "cells": [
+      "他テナントも可",
+      "変更しない",
+      "ロールは 1 つ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "job",
+       "svc": "batch",
+       "label": "テナントのジョブ"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "STS"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "BatchRole"
+      },
+      {
+       "id": "own",
+       "svc": "s3",
+       "label": "自テナント"
+      },
+      {
+       "id": "oth",
+       "svc": "s3",
+       "label": "他テナント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "job",
+       "to": "sts",
+       "label": "全体を許可",
+       "style": "solid"
+      },
+      {
+       "from": "sts",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "own",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "oth",
+       "label": "書き込める",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "oth",
+       "tone": "ng",
+       "text": "他テナントに書ける"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "一時的な認証情報の有効な権限は、何と何の共通部分になりますか?",
+    "セッションタグを使うには、どこにタグを参照する条件を書く必要がありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "テナント ID をセッションタグで渡し、BatchRole のポリシーで ${aws:PrincipalTag/tenant} を使って書き込み先を限定する構成です。",
+     "セッションタグと PrincipalTag の組み合わせは、ロールのポリシーを変更できるときに、1 つのロールで属性ごとの制御を行いたい場合に使います。",
+     "要件の「BatchRole のポリシーは変更しない」を満たせません。セッションタグを使うには、BatchRole のポリシーにタグを参照する条件を書く必要があります。",
+     "セッションポリシーは、AssumeRole の Policy パラメータで渡すだけでロールの権限との共通部分に絞るため、BatchRole のポリシーを変えずに済みます。"
+    ],
+    "1": [
+     "ジョブの開始時に自テナントのプレフィックスだけを許すインラインポリシーを BatchRole に追加し、終了時に削除する構成です。",
+     "ロールへのインラインポリシーの追加は、そのロールを使うすべての利用者に同じ権限を与えたい場合に使います。",
+     "要件の「BatchRole のポリシーは変更しない」を満たせません。共有ロールのポリシーを書き換えるうえ、並行して動く他テナントのジョブにも同じ権限が付いてしまいます。",
+     "セッションポリシーは、ジョブごとのセッションにだけ適用されるため、ロール自体を変えず、同じロールを使う他のジョブにも影響しません。"
+    ],
+    "3": [
+     "他テナントを含むバケット全体への s3:PutObject を許可するセッションポリシーを渡し、BatchRole の権限を補おうとする構成です。",
+     "セッションポリシーは、ロールの権限の範囲内で、そのセッションだけの権限をさらに絞りたい場合に使います。",
+     "要件の「書き込み先を自テナントのプレフィックスに限る」を満たせません。セッションポリシーはロールの権限を補えず、バケット全体を許せば他テナントへの書き込みも残ります。",
+     "セッションポリシーで自テナントの tenants/<テナントID>/* だけを許せば、ロールが全テナントを許していても、そのセッションでは他テナントに書き込めません。"
+    ]
+   }
+  }
+ }
+}

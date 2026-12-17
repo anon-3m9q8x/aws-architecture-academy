@@ -1,0 +1,4915 @@
+{
+ "SOA-C03-A156": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "EC2 の InstanceType 変更：停止と起動を伴う中断ありの更新",
+  "q": "ある企業の運用チームは、AWS CloudFormation スタックで EBS をルートデバイスとする Amazon EC2 インスタンス 1 台を管理し、Elastic IP アドレスを関連付けています。処理量の増加に合わせて、テンプレートの InstanceType を m6i.large から m6i.xlarge に変更する予定です。監視ツールがインスタンス ID で登録されているため、更新後もインスタンス ID と Elastic IP アドレスの関連付けは維持する必要があります。利用者に事前に影響を通知するため、更新中に何が起きるかを把握したいと考えています。この更新でのインスタンスの扱いとして正しいものはどれですか。",
+  "o": [
+   "CloudFormation は中断なしの更新として扱い、インスタンスを稼働させたまま新しいインスタンスタイプを適用するため、利用者への通知は不要になります。",
+   "CloudFormation は置換として扱い、新しいインスタンス ID のインスタンスを作成してから旧インスタンスを削除し、Elastic IP アドレスを付け替えます。",
+   "CloudFormation は一時的な中断を伴う更新として扱い、同じインスタンスを停止して新しいタイプで起動するため、インスタンス ID は変わりません。",
+   "CloudFormation は InstanceType の変更を受け付けないため、スタックからインスタンスを外したうえで、新しいタイプのインスタンスを作成し直します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) InstanceType を変える、(2) インスタンス ID を維持する、(3) Elastic IP アドレスの関連付けを維持する、(4) 更新中の影響を事前に把握する、です。CloudFormation のリソースプロパティには更新動作が決まっており、EBS をルートデバイスとする AWS::EC2::Instance の InstanceType は「一時的な中断あり(Some interruptions)」で、m6i.large から m6i.xlarge のように互換性のあるタイプへの変更では置換になりません。CloudFormation はインスタンスを停止し、タイプを変えて起動し直します。同じインスタンスなのでインスタンス ID は変わらず、VPC の Elastic IP アドレスも停止と起動の間、関連付けが保たれます。ただし停止中はサービスが止まるため、メンテナンス時間帯に実行し、事前に変更セットで対象と影響を確認するのが運用上の定石です。問題文の「EBS をルートデバイスとする」という記述が、停止と起動でタイプを変えられる前提を示し、置換や作り直しの可能性を消しています。中断なしの更新と考えると通知を省いてしまい、停止による影響を見落とします。置換が起きるのは ImageId や AvailabilityZone のように、別インスタンスでなければ実現できないプロパティを変えた場合です。反実仮想として、ImageId も同時に変えるなら変更全体の影響は置換になり、インスタンス ID は新しくなります。",
+  "why": {
+   "0": {
+    "why": "EBS をルートデバイスとするインスタンスの InstanceType 変更は停止と起動を伴う更新で、稼働させたままでは適用されません。",
+    "mark": [
+     "中断なしの更新として扱い"
+    ]
+   },
+   "1": {
+    "why": "置換になるのは ImageId や AvailabilityZone などの変更で、InstanceType の変更では同じインスタンスが停止と起動で更新されます。",
+    "mark": [
+     "置換として扱い"
+    ]
+   },
+   "3": {
+    "why": "InstanceType はテンプレートの更新で変更でき、スタックから外して作り直す必要はありません。",
+    "mark": [
+     "InstanceType の変更を受け付けない"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-update-behaviors.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ec2-instance.html"
+  ],
+  "x": {
+   "axis": "InstanceType の変更で何が起きるか",
+   "reqs": [
+    "ID 維持",
+    "EIP 維持",
+    "影響の把握"
+   ],
+   "choices": [
+    {
+     "label": "中断なしの更新",
+     "cells": [
+      "変わらない",
+      "維持",
+      "停止を見落とす"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "Elastic IP"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "タイプ変更",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "ec2",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ec2",
+       "label": "利用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "実際は停止が起きる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "置換で新しい ID",
+     "cells": [
+      "新しい ID",
+      "付け替え",
+      "置換と誤認"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ec2n",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "Elastic IP"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ec2n",
+       "label": "新規作成",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "削除",
+       "style": "dashed"
+      },
+      {
+       "from": "eip",
+       "to": "ec2n",
+       "label": "付け替え",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "ec2n",
+       "label": "利用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2n",
+       "tone": "ng",
+       "text": "ID が変わると誤認"
+      }
+     ],
+     "cross": [
+      "ec2"
+     ]
+    },
+    {
+     "label": "停止→起動で更新",
+     "cells": [
+      "変わらない",
+      "維持",
+      "停止を通知"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "Elastic IP"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "停止・起動",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "ec2",
+       "label": "関連付け維持",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ec2",
+       "label": "一時停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ok",
+       "text": "同じ ID で起動し直す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "変更不可で作り直し",
+     "cells": [
+      "新しい ID",
+      "付け替え",
+      "不要な作業"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ec2n",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "eip",
+       "svc": null,
+       "label": "Elastic IP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "管理外へ",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2n",
+       "label": "作り直し",
+       "style": "solid"
+      },
+      {
+       "from": "eip",
+       "to": "ec2n",
+       "label": "付け替え",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "更新で変更できる"
+      }
+     ],
+     "cross": [
+      "cfn>ec2"
+     ]
+    }
+   ],
+   "review": [
+    "InstanceType の更新動作はどの区分ですか?",
+    "置換が起きるのはどのプロパティを変えたときですか?",
+    "ルートデバイスの種類は更新の動作に関係しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "InstanceType の変更を中断なしの更新とみなし、稼働させたまま新しいタイプを適用できると考える解釈です。",
+     "中断なしの更新は、インスタンスを止めずに反映できるプロパティを変えた場合の動作で、利用者への影響はありません。",
+     "要件の「更新中に何が起きるかを把握」を満たせません。EBS をルートデバイスとするインスタンスのタイプ変更は停止と起動を伴うため、停止による影響を見落として通知を省いてしまいます。",
+     "停止→起動で更新は、同じインスタンスを停止して新しいタイプで起動する動作を前提にするため、停止の影響を事前に通知でき、インスタンス ID も維持されます。"
+    ],
+    "1": [
+     "InstanceType の変更で新しいインスタンスが作られ、旧インスタンスの削除後に Elastic IP アドレスを付け替えると考える解釈です。",
+     "置換は、ImageId や AvailabilityZone のように、別のインスタンスでなければ実現できないプロパティを変えた場合の動作です。",
+     "要件の「インスタンス ID を維持」の判断を誤ります。InstanceType の変更は置換ではなく同じインスタンスの停止と起動で行われるため、ID が変わる前提で準備する必要はありません。",
+     "停止→起動で更新は、同じインスタンスのタイプを変えて起動し直すため、インスタンス ID と Elastic IP アドレスの関連付けがそのまま保たれます。"
+    ],
+    "3": [
+     "CloudFormation では InstanceType を変えられないとみなし、スタックから外して新しいインスタンスを作り直す手順です。",
+     "スタックから外して作り直す手順は、テンプレートの更新では実現できない変更を、別のリソースとして作り直す場合に使います。",
+     "要件の「インスタンス ID を維持」を満たせません。作り直すと新しいインスタンス ID になり、監視ツールの登録もやり直しになります。InstanceType はテンプレートの更新で変更できます。",
+     "停止→起動で更新は、テンプレートの InstanceType を変えるだけで同じインスタンスが停止と起動で更新されるため、作り直しは不要で ID も変わりません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A157": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "変更セットの Replacement が Conditional の意味",
+  "q": "ある企業の運用チームは、AWS CloudFormation の変更セットを作成し、内容を確認してから本番スタックを更新しています。今回の変更セットでは、あるリソースの Replacement が Conditional と表示され、そのプロパティは同じ更新で値が変わる別リソースの属性を Fn::GetAtt で参照していました。本番の更新は業務時間中に実行する計画ですが、リソースが置き換わると数分の停止が発生します。変更セットの表示から影響を正しく判断して、実行の可否を決める必要があります。この表示の解釈として正しいものはどれですか。",
+  "o": [
+   "参照先の新しい値は更新を実行するまで確定しないため、実行時に置換が起きる可能性があるとみなし、停止を許容できる時間帯に実行を移します。",
+   "Conditional は置換が起きないことを示す表示のため、参照先の値が変わっても対象リソースは更新されず、業務時間中にそのまま実行します。",
+   "Conditional は CloudFormation が置換の要否を判定できなかったことを示すため、変更セットを削除して同じ内容で作り直し、表示を確定させます。",
+   "Conditional はスタックポリシーで置換が拒否されていることを示すため、ポリシーを一時的に上書きしてから、業務時間中にそのまま実行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 変更セットの表示から置換の可能性を判断する、(2) 置換による数分の停止を業務時間中に起こさない、(3) 実行の可否を決める、です。変更セットの Replacement は True、False、Conditional のいずれかで、Modify の変更に対して置換が起きるかを示します。対象プロパティの RequiresRecreation が Always で、評価(Evaluation)が Static なら True、Dynamic なら Conditional です。Dynamic は、新しい値が別リソースの更新結果に依存するなど、実行するまで確定しない場合を指します。問題文の「同じ更新で値が変わる別リソースの属性を Fn::GetAtt で参照」がまさにこの状況で、実行時の値次第で置換が起きます。したがって停止が起きうる前提で、許容できる時間帯に実行するのが正しい判断です。変更セットを作り直しても、参照先の値が実行前に確定しないことは変わりません。スタックポリシーで拒否された変更は、変更セットの表示ではなく実行時のエラーとして現れます。複数の変更がある場合、Replacement は最も影響の大きい変更で決まります。反実仮想として、参照をやめて固定値をテンプレートに書けば評価は Static になり、表示は True か False に確定します。",
+  "why": {
+   "1": {
+    "why": "Conditional は置換が起きないことではなく、実行時の値次第で置換が起きうることを示します。",
+    "mark": [
+     "置換が起きないことを示す表示"
+    ]
+   },
+   "2": {
+    "why": "参照先の値は更新を実行するまで確定しないため、作り直しても表示は Conditional のままです。",
+    "mark": [
+     "変更セットを削除して同じ内容で作り直し"
+    ]
+   },
+   "3": {
+    "why": "スタックポリシーによる拒否は変更セットの Replacement 表示には現れず、実行時に更新の失敗として現れます。",
+    "mark": [
+     "スタックポリシーで置換が拒否されていることを示す"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ResourceChange.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html"
+  ],
+  "x": {
+   "axis": "Replacement の Conditional は何を示すか",
+   "reqs": [
+    "置換の可能性",
+    "業務への影響"
+   ],
+   "choices": [
+    {
+     "label": "置換の可能性あり",
+     "cells": [
+      "実行時に決まる",
+      "時間帯を移す"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cs",
+       "svc": "cfn",
+       "label": "変更セット"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "対象リソース"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "参照先リソース"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "ra",
+       "label": "GetAtt 参照",
+       "style": "solid"
+      },
+      {
+       "from": "cs",
+       "to": "ra",
+       "label": "条件付き置換",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cs",
+       "label": "時間帯を移す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ok",
+       "text": "置換が起きうる前提"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "置換は起きない",
+     "cells": [
+      "起きないと誤認",
+      "業務時間に停止"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cs",
+       "svc": "cfn",
+       "label": "変更セット"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "対象リソース"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "参照先リソース"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "ra",
+       "label": "GetAtt 参照",
+       "style": "solid"
+      },
+      {
+       "from": "cs",
+       "to": "ra",
+       "label": "条件付き置換",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cs",
+       "label": "そのまま実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ng",
+       "text": "実行時に置換されうる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "作り直して確定",
+     "cells": [
+      "表示は変わらない",
+      "判断できない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cs",
+       "svc": "cfn",
+       "label": "変更セット"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "対象リソース"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "参照先リソース"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "ra",
+       "label": "GetAtt 参照",
+       "style": "solid"
+      },
+      {
+       "from": "cs",
+       "to": "ra",
+       "label": "条件付き置換",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cs",
+       "label": "作り直し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cs",
+       "tone": "ng",
+       "text": "作り直しても未確定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ポリシーの拒否",
+     "cells": [
+      "誤った解釈",
+      "業務時間に停止"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cs",
+       "svc": "cfn",
+       "label": "変更セット"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "対象リソース"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "参照先リソース"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "スタックポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "ra",
+       "label": "GetAtt 参照",
+       "style": "solid"
+      },
+      {
+       "from": "cs",
+       "to": "ra",
+       "label": "条件付き置換",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "cs",
+       "label": "一時上書き",
+       "style": "dashed"
+      },
+      {
+       "from": "ops",
+       "to": "cs",
+       "label": "そのまま実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "拒否は実行時に失敗"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "参照先の新しい値はいつ確定しますか?",
+    "Evaluation が Static と Dynamic で表示はどう変わりますか?",
+    "スタックポリシーの拒否はどの時点で現れますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Replacement の Conditional を置換が起きない表示と解釈し、業務時間中にそのまま更新を実行する判断です。",
+     "置換が起きないと判断できるのは、Replacement が False と表示され、リソースの変更だけで済む場合です。",
+     "要件の「置換による停止を業務時間中に起こさない」を満たせません。Conditional は実行時の値次第で置換が起きうることを示し、置換が起きれば業務時間中に数分の停止が発生します。",
+     "置換の可能性ありは、参照先の値が実行まで確定しないことを前提に、停止を許容できる時間帯へ実行を移すため、業務時間中の停止を避けられます。"
+    ],
+    "2": [
+     "Conditional を判定できなかった一時的な状態とみなし、変更セットを作り直して表示を確定させようとする手順です。",
+     "変更セットの作り直しは、テンプレートやパラメータを修正し、新しい内容で影響を確認し直したい場合に使います。",
+     "要件の「変更セットの表示から影響を判断」を満たせません。参照先の新しい値は更新を実行するまで確定しないため、同じ内容で作り直しても表示は Conditional のままです。",
+     "置換の可能性ありは、表示が実行時の値に依存する評価であることを理解し、置換が起きうる前提で実行時間帯を決めるため、作り直しを待たずに判断できます。"
+    ],
+    "3": [
+     "Conditional をスタックポリシーによる置換の拒否と解釈し、ポリシーを一時的に上書きして業務時間中に実行する手順です。",
+     "スタックポリシーの一時的な上書きは、保護しているリソースを意図して更新する必要があるときに使います。",
+     "要件の「置換による停止を業務時間中に起こさない」を満たせません。スタックポリシーの拒否は変更セットの表示ではなく実行時の失敗として現れ、上書きして実行すれば置換による停止が起こりえます。",
+     "置換の可能性ありは、表示を置換が起きうるという意味で正しく読み取り、停止を許容できる時間帯に実行するため、業務時間中の停止を避けられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A158": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "名前を指定したリソースは置換を伴う更新ができない",
+  "q": "ある企業の運用チームは、AWS CloudFormation で Application Load Balancer とターゲットグループを管理しており、ターゲットグループには Name プロパティで web-tg という名前を指定しています。アプリケーションの待ち受けポートを 8080 から 8443 に変えるため、ターゲットグループの Port を変更してスタックを更新したところ、更新が失敗してロールバックしました。イベントには、名前を指定したリソースは置換できないという趣旨のメッセージが出ています。手作業でのリソース削除は避け、CloudFormation の更新だけで変更を完了させる必要があります。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "ターゲットグループに DeletionPolicy として Retain を指定してから同じ変更を再実行し、旧ターゲットグループを残したまま新しいポートを適用します。",
+   "ターゲットグループの Name プロパティを削除するか別の名前に変え、Port の変更と同じ更新で新しいターゲットグループを作成できるようにします。",
+   "スタックポリシーで対象のターゲットグループに Update:Replace を許可する記述を追加し、名前を指定したままで置換による更新を実行させます。",
+   "コンソールで旧ターゲットグループを手動で削除してから同じテンプレートでスタックを更新し、同じ名前で新しいポートのターゲットグループを作成します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ターゲットグループのポートを変える、(2) 手作業でのリソース削除を避ける、(3) CloudFormation の更新だけで完了させる、です。ターゲットグループの Port は置換が必要なプロパティです。CloudFormation の置換は、新しいリソースを先に作り、参照を切り替えてから古いリソースを削除する順序で進みます。名前を指定していると、新旧が同時に同じ名前を使うことになるため、CloudFormation は名前付きリソースの置換を行えず、更新は失敗します。Name を外して自動生成名にするか、別の名前に変えれば、新しいターゲットグループを先に作成でき、リスナーの参照も同じ更新で切り替わります。問題文のメッセージが失敗の原因を名前の重複に絞っており、権限や保護設定の問題ではないことを示しています。DeletionPolicy はスタックからリソースを外すときの扱いで、名前の重複は解消しません。スタックポリシーは許可を広げても名前の重複は解決せず、手動削除は制約に反するうえドリフトを生みます。反実仮想として、変更するのが置換不要なヘルスチェックの設定だけなら、名前を指定したままでも更新は成功します。",
+  "why": {
+   "0": {
+    "why": "DeletionPolicy はリソースを外すときの扱いを決めるだけで、新旧のリソースが同じ名前を使えない問題は解消しません。",
+    "mark": [
+     "DeletionPolicy として Retain を指定してから"
+    ]
+   },
+   "2": {
+    "why": "失敗の原因は名前の重複で、スタックポリシーで置換を許可しても同じ名前の新しいリソースは作成できません。",
+    "mark": [
+     "Update:Replace を許可する記述を追加し"
+    ]
+   },
+   "3": {
+    "why": "手作業での削除は制約に反し、スタックが認識するリソースとの不整合も生じます。",
+    "mark": [
+     "コンソールで旧ターゲットグループを手動で削除してから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-update-behaviors.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-elasticloadbalancingv2-targetgroup.html"
+  ],
+  "x": {
+   "axis": "名前付きリソースの置換をどう通すか",
+   "reqs": [
+    "置換を完了",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "Retain を指定",
+     "cells": [
+      "名前が重複",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgo",
+       "svc": null,
+       "label": "旧TG 8080"
+      },
+      {
+       "id": "tgn",
+       "svc": null,
+       "label": "新TG 8443"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tgo",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "tgn",
+       "label": "作成失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgn",
+       "tone": "ng",
+       "text": "名前の重複は残る"
+      }
+     ],
+     "cross": [
+      "cfn>tgn"
+     ]
+    },
+    {
+     "label": "Name を外す",
+     "cells": [
+      "新TGを先に作成",
+      "更新だけで完了"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgo",
+       "svc": null,
+       "label": "旧TG 8080"
+      },
+      {
+       "id": "tgn",
+       "svc": null,
+       "label": "新TG 8443"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "tgn",
+       "label": "先に作成",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgn",
+       "label": "参照切替",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "tgo",
+       "label": "削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgn",
+       "tone": "ok",
+       "text": "自動生成名で作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ポリシーで置換許可",
+     "cells": [
+      "名前が重複",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgo",
+       "svc": null,
+       "label": "旧TG 8080"
+      },
+      {
+       "id": "tgn",
+       "svc": null,
+       "label": "新TG 8443"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "スタックポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "cfn",
+       "label": "置換を許可",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgo",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "tgn",
+       "label": "作成失敗",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgn",
+       "tone": "ng",
+       "text": "許可しても名前重複"
+      }
+     ],
+     "cross": [
+      "cfn>tgn"
+     ]
+    },
+    {
+     "label": "手動で削除",
+     "cells": [
+      "作成はできる",
+      "手作業が必要"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgo",
+       "svc": null,
+       "label": "旧TG 8080"
+      },
+      {
+       "id": "tgn",
+       "svc": null,
+       "label": "新TG 8443"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "tgo",
+       "label": "手動削除",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "tgn",
+       "label": "同名で作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgo",
+       "tone": "ng",
+       "text": "手作業とドリフト"
+      }
+     ],
+     "cross": [
+      "tgo"
+     ]
+    }
+   ],
+   "review": [
+    "置換では新旧どちらのリソースを先に作りますか?",
+    "名前を指定すると置換の何が妨げられますか?",
+    "失敗のメッセージは原因をどこに絞っていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ターゲットグループに DeletionPolicy の Retain を指定し、旧ターゲットグループを残したまま同じ変更を再実行する手順です。",
+     "DeletionPolicy の Retain は、スタックからリソースを外したり削除したりするときに、実体を残したい場合に使います。",
+     "要件の「CloudFormation の更新だけで変更を完了」を満たせません。Retain は外すときの扱いを決めるだけで、新旧のターゲットグループが同じ名前を使えない問題は解消せず、更新は再び失敗します。",
+     "Name を外すは、新しいターゲットグループを自動生成名で先に作成できるようにするため、名前の重複が起きず、同じ更新でリスナーの参照も切り替わります。"
+    ],
+    "2": [
+     "スタックポリシーでターゲットグループの Update:Replace を許可し、名前を指定したまま置換させようとする手順です。",
+     "スタックポリシーの許可は、保護しているリソースのうち、置換を認めてよいものを明示したい場合に使います。",
+     "要件の「CloudFormation の更新だけで変更を完了」を満たせません。失敗の原因は保護設定ではなく名前の重複で、置換を許可しても同じ名前の新しいターゲットグループは作成できません。",
+     "Name を外すは、失敗の原因である名前の重複そのものをなくすため、新しいターゲットグループを先に作成して置換を最後まで進められます。"
+    ],
+    "3": [
+     "コンソールで旧ターゲットグループを手動で削除し、同じテンプレートで同じ名前のターゲットグループを作り直す手順です。",
+     "手動での削除は、スタックで管理していないリソースや、不要になった検証用のリソースを片付ける場合に使います。",
+     "要件の「手作業でのリソース削除を避ける」を満たせません。手動で削除するとスタックが認識するリソースと実際の状態がずれ、ドリフトの原因にもなります。",
+     "Name を外すは、テンプレートの変更だけで新しいターゲットグループの作成と旧ターゲットグループの削除を CloudFormation に任せるため、手作業が要りません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A159": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "スタックポリシーで RDS の置換だけを拒否する",
+  "q": "ある企業の運用チームは、AWS CloudFormation スタックで Amazon RDS for MySQL の DB インスタンス 2 つと、Auto Scaling グループやセキュリティグループを管理しています。過去に、テンプレートの誤った変更で DB インスタンスが置き換わりかけたことがありました。今後も DB インスタンスのパラメータグループやバックアップ保持期間の変更はスタック更新で行う必要があります。テンプレートを編集する担当者が今後追加する DB インスタンスにも、同じ保護を自動で適用したいと考えています。これらの要件を満たすスタックポリシーを選択してください。",
+  "o": [
+   "すべてのリソースに Update:* を許可し、Condition の ResourceType に AWS::RDS::DBInstance を指定した Update:* の Deny を加えて、DB への更新を防ぎます。",
+   "スタックを更新する IAM ユーザーのポリシーで cloudformation:UpdateStack を拒否し、DB インスタンスの置換を伴う更新が実行されないようにします。",
+   "DB インスタンスの論理 ID ごとに Update:Replace の Deny を列挙し、すべてのリソースに Update:* を許可する記述と組み合わせて設定します。",
+   "すべてのリソースに Update:* を許可し、Condition の ResourceType に AWS::RDS::DBInstance を指定した Update:Replace の Deny を加えて設定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) DB インスタンスの置換を防ぐ、(2) パラメータグループなど置換を伴わない変更はスタック更新で続ける、(3) 今後追加する DB インスタンスにも自動で適用する、です。スタックポリシーは、スタック更新で各リソースに許す操作を Update:Modify、Update:Replace、Update:Delete、Update:* で指定します。Update:Replace だけを Deny にすれば、置換を伴う変更は拒否され、Modify にあたる変更は通ります。対象を論理 ID ではなく Condition の ResourceType で指定すると、同じタイプのリソースが後から追加されても自動的に対象になります。問題文の「今後追加する DB インスタンスにも」が論理 ID の列挙を、「パラメータグループやバックアップ保持期間の変更はスタック更新で行う」が Update:* の拒否を消します。IAM で UpdateStack を拒否すると、スタック全体の更新ができなくなります。スタックポリシーはスタック更新だけに効き、コンソールからの直接変更は防がない点にも注意します。反実仮想として、DB への変更を当面すべて止めたいなら、ResourceType 条件付きの Update:* の Deny が適します。",
+  "why": {
+   "0": {
+    "why": "Update:* を拒否するとパラメータグループやバックアップ保持期間の変更までスタック更新で行えなくなります。",
+    "mark": [
+     "Update:* の Deny を加えて、DB への更新を防ぎます"
+    ]
+   },
+   "1": {
+    "why": "UpdateStack を拒否するとスタック全体の更新ができなくなり、必要な変更も行えません。",
+    "mark": [
+     "cloudformation:UpdateStack を拒否し"
+    ]
+   },
+   "2": {
+    "why": "論理 ID を列挙すると、今後追加される DB インスタンスはポリシーを書き直すまで保護されません。",
+    "mark": [
+     "DB インスタンスの論理 ID ごとに Update:Replace の Deny を列挙し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html"
+  ],
+  "x": {
+   "axis": "置換だけを拒否し追加 DB にも効かせるには",
+   "reqs": [
+    "置換を拒否",
+    "変更は許可",
+    "追加分も保護"
+   ],
+   "choices": [
+    {
+     "label": "タイプ条件で Update:*",
+     "cells": [
+      "拒否",
+      "拒否される",
+      "対象になる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "スタックポリシー"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "rdsa",
+       "svc": "rds",
+       "label": "DB A"
+      },
+      {
+       "id": "rdsn",
+       "svc": "rds",
+       "label": "追加の DB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "cfn",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "rdsa",
+       "label": "変更も拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "rdsn",
+       "label": "変更も拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rdsa",
+       "tone": "ng",
+       "text": "パラメータ変更も不可"
+      }
+     ],
+     "cross": [
+      "cfn>rdsa"
+     ]
+    },
+    {
+     "label": "IAM で更新を拒否",
+     "cells": [
+      "更新自体を拒否",
+      "すべて不可",
+      "更新できない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "rdsa",
+       "svc": "rds",
+       "label": "DB A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "ops",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cfn",
+       "label": "スタック更新",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "スタック全体が更新不可"
+      }
+     ],
+     "cross": [
+      "ops>cfn"
+     ]
+    },
+    {
+     "label": "論理 ID を列挙",
+     "cells": [
+      "拒否",
+      "許可",
+      "保護されない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "スタックポリシー"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "rdsa",
+       "svc": "rds",
+       "label": "DB A"
+      },
+      {
+       "id": "rdsn",
+       "svc": "rds",
+       "label": "追加の DB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "cfn",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "rdsa",
+       "label": "置換を拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "rdsn",
+       "label": "置換される",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rdsn",
+       "tone": "ng",
+       "text": "列挙外は保護なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タイプ条件で Replace",
+     "cells": [
+      "拒否",
+      "許可",
+      "自動で対象"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "スタックポリシー"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "rdsa",
+       "svc": "rds",
+       "label": "DB A"
+      },
+      {
+       "id": "rdsn",
+       "svc": "rds",
+       "label": "追加の DB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "cfn",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "rdsa",
+       "label": "変更のみ",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "rdsn",
+       "label": "変更のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "タイプ条件で置換拒否"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Update:Replace と Update:* は何が違いますか?",
+    "論理 ID と ResourceType の指定は追加分にどう効きますか?",
+    "IAM での拒否はどこまで止めますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ResourceType が DB インスタンスのリソースに Update:* の Deny を設定し、DB への更新をすべて拒否するスタックポリシーです。",
+     "ResourceType 条件付きの Update:* の Deny は、DB への変更を当面すべて止めたい場合に向きます。",
+     "要件の「パラメータグループやバックアップ保持期間の変更はスタック更新で行う」を満たせません。Update:* は置換だけでなく変更も拒否するため、必要な設定変更まで行えなくなります。",
+     "タイプ条件で Replace は、拒否を Update:Replace に絞るため、置換を伴う変更だけが止まり、パラメータグループなどの変更はスタック更新で続けられます。"
+    ],
+    "1": [
+     "スタックを更新する IAM ユーザーのポリシーで cloudformation:UpdateStack を拒否し、更新そのものを実行させない設定です。",
+     "IAM での拒否は、特定の担当者にスタックの変更操作そのものを許さないようにしたい場合に使います。",
+     "要件の「パラメータグループやバックアップ保持期間の変更はスタック更新で行う」を満たせません。UpdateStack を拒否するとスタック全体の更新ができなくなり、必要な変更も行えません。",
+     "タイプ条件で Replace は、スタック更新は許したまま DB インスタンスの置換だけを拒否するため、必要な変更を続けながら置換を防げます。"
+    ],
+    "2": [
+     "DB インスタンスの論理 ID ごとに Update:Replace の Deny を書き、すべてのリソースへの Update:* の許可と組み合わせる設定です。",
+     "論理 ID での指定は、保護したいリソースが決まっていて、後から増えることがない場合に向きます。",
+     "要件の「今後追加する DB インスタンスにも自動で適用」を満たせません。論理 ID を列挙する方式では、新しく追加された DB インスタンスはポリシーを書き直すまで保護されません。",
+     "タイプ条件で Replace は、Condition の ResourceType で対象を指定するため、同じタイプの DB インスタンスが後から追加されても自動的に保護の対象になります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A160": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "DeletionPolicy RetainExceptOnCreate：作成失敗時だけ削除",
+  "q": "ある企業の運用チームは、AWS CloudFormation で Amazon S3 バケットと Amazon DynamoDB テーブルを含むスタックを環境ごとに作成しており、データ保護のため両方に DeletionPolicy として Retain を指定しています。最近、初回作成の途中で別リソースの作成が失敗してロールバックすると、空のバケットとテーブルが残り、再作成が名前の重複で失敗するようになりました。一度作成に成功したリソースは、スタック削除後もデータごと残す必要があります。失敗の後に担当者が残骸を手作業で消す運用は避けたいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "バケットとテーブルの DeletionPolicy を RetainExceptOnCreate に変え、作成時のロールバックでは削除し、それ以外の操作では保持させます。",
+   "バケットとテーブルの DeletionPolicy を Delete に変えてスタックの終了保護を有効にし、スタックが削除されないようにしてデータを守ります。",
+   "バケットとテーブルの DeletionPolicy を Snapshot に変え、作成時のロールバックやスタック削除の際にスナップショットを残してから削除させます。",
+   "スタック作成時にロールバックを無効にするオプションを指定し、作成が失敗した時点のリソースを残したまま原因を調べてから再作成します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 作成に成功したリソースはスタック削除後もデータごと残す、(2) 初回作成が失敗してロールバックしたときは残骸を残さない、(3) 手作業での後片付けを避ける、です。DeletionPolicy の RetainExceptOnCreate は、リソースを作成したスタック操作がロールバックした場合だけリソースを削除し、スタック削除を含むそれ以外の操作では Retain と同じく保持します。新しく作られて使われていない空のリソースは消え、使用中のリソースとデータは残るため、名前の重複による再作成の失敗がなくなります。問題文の「一度作成に成功したリソースは、スタック削除後もデータごと残す」が Delete を消します。終了保護はスタック削除を止めるだけで、意図して削除したときにはデータが消えます。Snapshot は EBS ボリュームや RDS など一部のリソースタイプだけが対応し、S3 バケットと DynamoDB テーブルには使えません。ロールバックを無効にすると、失敗したリソースが残るため後片付けが手作業になります。反実仮想として、作成失敗時の残骸も調査のために残したいなら、Retain のままにして手順で削除するほうが合います。",
+  "why": {
+   "1": {
+    "why": "Delete にすると、終了保護を外して意図的にスタックを削除したときにデータが消え、保持の要件を満たしません。",
+    "mark": [
+     "DeletionPolicy を Delete に変えてスタックの終了保護を有効にし"
+    ]
+   },
+   "2": {
+    "why": "Snapshot は EBS ボリュームや RDS など一部のリソースタイプだけが対応し、S3 バケットと DynamoDB テーブルには指定できません。",
+    "mark": [
+     "DeletionPolicy を Snapshot に変え"
+    ]
+   },
+   "3": {
+    "why": "ロールバックを無効にすると失敗時のリソースがそのまま残り、手作業の後片付けが必要になります。",
+    "mark": [
+     "ロールバックを無効にするオプションを指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-deletionpolicy.html"
+  ],
+  "x": {
+   "axis": "作成失敗時だけ消し他では残すには",
+   "reqs": [
+    "成功分を保持",
+    "残骸を消す",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "RetainExceptOnCreate",
+     "cells": [
+      "削除後も保持",
+      "ロールバックで削除",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3 バケット"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "失敗時は削除",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ddb",
+       "label": "失敗時は削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ok",
+       "text": "作成失敗時だけ削除"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Delete と終了保護",
+     "cells": [
+      "削除で消える",
+      "消える",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3 バケット"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "データ消去",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ddb",
+       "label": "データ消去",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "削除時にデータ喪失"
+      }
+     ],
+     "cross": [
+      "s3",
+      "ddb"
+     ]
+    },
+    {
+     "label": "Snapshot を指定",
+     "cells": [
+      "S3 は対象外",
+      "対象外",
+      "設定できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3 バケット"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "Snapshot",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "ddb",
+       "label": "Snapshot",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "Snapshot 非対応"
+      }
+     ],
+     "cross": [
+      "cfn>s3",
+      "cfn>ddb"
+     ]
+    },
+    {
+     "label": "ロールバック無効",
+     "cells": [
+      "保持できる",
+      "残骸が残る",
+      "手作業が必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3 バケット"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "DynamoDB"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "失敗後も残す",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "s3",
+       "label": "手作業で削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "失敗時の残骸が残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "初回作成のロールバックとスタック削除は区別されますか?",
+    "Snapshot を指定できるリソースタイプはどれですか?",
+    "終了保護は意図した削除のときにデータを守りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "DeletionPolicy を Delete に変え、スタックの終了保護でスタック自体が削除されないようにしてデータを守る方法です。",
+     "終了保護は、誤操作によるスタックの削除を防ぎたい場合に使い、意図した削除の前には解除します。",
+     "要件の「一度作成に成功したリソースは、スタック削除後もデータごと残す」を満たせません。終了保護を解除して意図的にスタックを削除すると、Delete のためバケットとテーブルがデータごと消えます。",
+     "RetainExceptOnCreate は、作成時のロールバック以外ではスタック削除も含めて Retain と同じく保持するため、意図した削除のあともデータが残ります。"
+    ],
+    "2": [
+     "DeletionPolicy を Snapshot に変え、ロールバックやスタック削除のときにスナップショットを残してからリソースを削除させる方法です。",
+     "Snapshot は、EBS ボリュームや RDS など対応するリソースで、削除前に復元用のスナップショットを残したい場合に使います。",
+     "要件の「スタック削除後もデータごと残す」を満たせません。Snapshot に対応するのは EBS ボリュームや RDS など一部のリソースタイプだけで、S3 バケットと DynamoDB テーブルには指定できません。",
+     "RetainExceptOnCreate は、作成時のロールバックで生まれた残骸だけを削除し、それ以外の操作ではバケットとテーブルをデータごと保持します。"
+    ],
+    "3": [
+     "スタック作成時にロールバックを無効にし、失敗した時点のリソースを残したまま原因を調べてから再作成する方法です。",
+     "ロールバックの無効化は、作成失敗の原因を調べるために、失敗時点のリソースの状態をそのまま確認したい場合に使います。",
+     "要件の「残骸を手作業で消す運用は避ける」を満たせません。ロールバックしないと失敗時のリソースがそのまま残り、再作成の前に担当者が削除する必要があります。",
+     "RetainExceptOnCreate は、作成時のロールバックで新しく作られた空のリソースを CloudFormation が自動で削除するため、手作業の後片付けが要りません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A161": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "DeletionPolicy Snapshot の対象リソースと S3 の Retain",
+  "q": "ある企業の運用チームは、終了した検証プロジェクトの AWS CloudFormation スタックを削除する予定です。スタックには Amazon EBS ボリューム、Amazon ElastiCache (Redis OSS) のレプリケーショングループ、ログを保存する Amazon S3 バケットが含まれています。EBS ボリュームとレプリケーショングループは課金を止めるために削除し、復元できるようにスナップショットを残す必要があります。S3 バケットはオブジェクトごと残します。削除後の手作業は最小限にしたいと考えています。これらの要件を満たすテンプレートの変更を選択してください。(2 つ選択してください。)",
+  "o": [
+   "S3 バケットに DeletionPolicy として Snapshot を指定し、スタック削除時にバケットのオブジェクトをスナップショットとして残してから削除させます。",
+   "EBS ボリュームとレプリケーショングループに DeletionPolicy として Snapshot を指定し、スタック削除時にスナップショットを作成してから削除させます。",
+   "EBS ボリュームとレプリケーショングループに UpdateReplacePolicy として Snapshot を指定し、スタック削除時にスナップショットを作成させます。",
+   "スタックの終了保護を有効にしてから削除を実行し、EBS ボリュームとレプリケーショングループのスナップショットを自動で作成させます。",
+   "S3 バケットに DeletionPolicy として Retain を指定し、スタックを削除してもバケットとオブジェクトを残したまま、スタックの管理から外します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) EBS ボリュームとレプリケーショングループは削除して課金を止める、(2) その 2 つはスナップショットを残す、(3) S3 バケットはオブジェクトごと残す、(4) 削除後の手作業を最小にする、です。DeletionPolicy の Snapshot は、スタック削除時にスナップショットを作成してからリソースを削除します。対応するのは AWS::EC2::Volume、AWS::ElastiCache::CacheCluster と ReplicationGroup、AWS::RDS::DBInstance と DBCluster、AWS::Redshift::Cluster、Neptune や DocumentDB のクラスターなどに限られます。EBS ボリュームとレプリケーショングループはこれに含まれるため、Snapshot の指定で要件 (1)(2) を満たします。S3 バケットは Snapshot に対応しないため、Retain を指定してスタックの管理から外し、バケットとオブジェクトを残します。UpdateReplacePolicy は更新で置換されるときの旧リソースの扱いで、スタック削除には効きません。終了保護はスタックの削除自体を止める設定で、スナップショットは作りません。問題文の「課金を止めるために削除し」が、レプリケーショングループを Retain で残して手動でスナップショットを取る方法も消します。反実仮想として、バケットを削除してよいなら、オブジェクトを空にしてから DeletionPolicy を Delete のままにします。",
+  "why": {
+   "0": {
+    "why": "S3 バケットは DeletionPolicy の Snapshot に対応しておらず、オブジェクトのスナップショットという仕組みもありません。",
+    "mark": [
+     "S3 バケットに DeletionPolicy として Snapshot を指定し"
+    ]
+   },
+   "2": {
+    "why": "UpdateReplacePolicy は更新による置換時の旧リソースの扱いで、スタック削除時の動作は決めません。",
+    "mark": [
+     "UpdateReplacePolicy として Snapshot を指定し"
+    ]
+   },
+   "3": {
+    "why": "終了保護はスタックの削除を拒否する設定で、スナップショットの作成は行いません。",
+    "mark": [
+     "スタックの終了保護を有効にしてから削除を実行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-deletionpolicy.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-updatereplacepolicy.html"
+  ],
+  "x": {
+   "axis": "削除時にスナップショットを残せる対象はどれか",
+   "reqs": [
+    "EBS等を削除",
+    "スナップ保持",
+    "S3 を保持"
+   ],
+   "choices": [
+    {
+     "label": "S3 に Snapshot",
+     "cells": [
+      "扱わない",
+      "扱わない",
+      "指定できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "snap",
+       "svc": null,
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "Snapshot",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "snap",
+       "label": "作成不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "S3 は Snapshot 非対応"
+      }
+     ],
+     "cross": [
+      "s3>snap"
+     ]
+    },
+    {
+     "label": "EBS等に Snapshot",
+     "cells": [
+      "削除する",
+      "作成する",
+      "扱わない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS ボリューム"
+      },
+      {
+       "id": "ec",
+       "svc": "elasticache",
+       "label": "Redis OSS"
+      },
+      {
+       "id": "snap",
+       "svc": null,
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ebs",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "snap",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "ec",
+       "to": "snap",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "snap",
+       "tone": "ok",
+       "text": "削除前に作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "UpdateReplacePolicy",
+     "cells": [
+      "削除はされる",
+      "作成されない",
+      "扱わない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS ボリューム"
+      },
+      {
+       "id": "ec",
+       "svc": "elasticache",
+       "label": "Redis OSS"
+      },
+      {
+       "id": "snap",
+       "svc": null,
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ebs",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "snap",
+       "label": "取得なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebs",
+       "tone": "ng",
+       "text": "置換時だけに効く"
+      }
+     ],
+     "cross": [
+      "ebs>snap"
+     ]
+    },
+    {
+     "label": "終了保護を有効化",
+     "cells": [
+      "削除できない",
+      "作成されない",
+      "扱わない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS ボリューム"
+      },
+      {
+       "id": "ec",
+       "svc": "elasticache",
+       "label": "Redis OSS"
+      },
+      {
+       "id": "snap",
+       "svc": null,
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "ebs",
+       "label": "削除を拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "cfn",
+       "to": "ec",
+       "label": "削除を拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "削除自体を止める"
+      }
+     ],
+     "cross": [
+      "cfn>ebs",
+      "cfn>ec"
+     ]
+    },
+    {
+     "label": "S3 に Retain",
+     "cells": [
+      "扱わない",
+      "扱わない",
+      "残す"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "管理から外す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "オブジェクトごと残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Snapshot に対応するリソースタイプはどれですか?",
+    "UpdateReplacePolicy はどの操作で働きますか?",
+    "課金を止めつつ復元手段を残すにはどうしますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "S3 バケットに DeletionPolicy の Snapshot を指定し、オブジェクトをスナップショットとして残してから削除させる設定です。",
+     "Snapshot は、EBS ボリュームや ElastiCache、RDS など対応するリソースで、削除前に復元用のスナップショットを残す場合に使います。",
+     "要件の「S3 バケットはオブジェクトごと残す」を満たせません。S3 バケットは Snapshot に対応しておらず、オブジェクトのスナップショットという仕組みもありません。",
+     "S3 に Retain は、スタックを削除してもバケットをスタックの管理から外して残すため、オブジェクトもそのまま保持されます。"
+    ],
+    "2": [
+     "EBS ボリュームとレプリケーショングループに UpdateReplacePolicy の Snapshot を指定し、スナップショットを作らせようとする設定です。",
+     "UpdateReplacePolicy は、スタック更新でリソースが置換されるときに、旧リソースをどう扱うかを決めたい場合に使います。",
+     "要件の「スタック削除時にスナップショットを残す」を満たせません。UpdateReplacePolicy は更新による置換時にだけ働き、スタック削除時の動作は決めないため、スナップショットは作られません。",
+     "EBS等に Snapshot は、DeletionPolicy として指定するため、スタック削除時にスナップショットを作成してから EBS ボリュームとレプリケーショングループを削除します。"
+    ],
+    "3": [
+     "スタックの終了保護を有効にしてから削除を実行し、スナップショットを自動で作らせようとする手順です。",
+     "終了保護は、重要なスタックが誤って削除されないように、削除の操作そのものを拒否したい場合に使います。",
+     "要件の「課金を止めるために削除し、スナップショットを残す」を満たせません。終了保護はスタックの削除を拒否する設定で、スナップショットは作らず、リソースも削除されません。",
+     "EBS等に Snapshot は、スタック削除を止めずに、削除の直前にスナップショットを作成するため、課金を止めながら復元手段を残せます。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では S3 バケットをオブジェクトごと残す指定が不足し、「S3 に Retain」がスタックの管理から外して残す役割を補います。",
+    "4": "この選択肢単独では EBS ボリュームとレプリケーショングループのスナップショットが不足し、「EBS等に Snapshot」が削除前の取得を補います。"
+   },
+   "role": {
+    "head": "担当",
+    "cells": [
+     "該当なし",
+     "EBS等の保護",
+     "該当なし",
+     "該当なし",
+     "S3 の保持"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A162": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "リソースを別スタックへ移す：Retain で外してインポート",
+  "q": "ある企業の運用チームは、1 つの大きな AWS CloudFormation スタックでアプリケーションとデータ層をまとめて管理しています。運用の分担を見直し、本番データが入った Amazon DynamoDB テーブル 1 つを、新しく作るデータ層専用のスタックへ移すことになりました。テーブルを作り直したりデータを移し替えたりせず、移動中もアプリケーションからの読み書きを止めない必要があります。移動後は新しいスタックだけがテーブルを管理するようにします。これらの要件を満たす手順を選択してください。",
+  "o": [
+   "元のスタックからテーブルの定義を削除して更新した後、新しいスタックに同じ名前のテーブル定義を追加して作成し、データを再投入して管理を移します。",
+   "テーブルの完全なバックアップを取得して新しいスタックで復元先のテーブルを作成し、アプリケーションの接続先を切り替えてから元のテーブルを削除します。",
+   "元のスタックでテーブルに DeletionPolicy の Retain を設定して更新し、定義を削除して管理から外した後、新しいスタックへインポートします。",
+   "元のスタックでテーブル名を Export して新しいスタックから Fn::ImportValue で参照し、新しいスタックの出力としてテーブルを管理させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) テーブルを作り直さずデータを移さない、(2) 移動中も読み書きを止めない、(3) 移動後は新しいスタックだけが管理する、です。手順は 3 段階です。まず元のスタックでテーブルに DeletionPolicy の Retain を指定して更新します。次にテンプレートからテーブルの定義を削除して更新すると、テーブルは削除されずにスタックの管理から外れます。最後に新しいスタックで、テーブルの定義と DeletionPolicy を含むテンプレートを用意し、インポートの変更セットでテーブル名を識別子として指定して取り込みます。テーブルそのものは一度も削除されないため、アプリケーションは移動中も通常どおり読み書きできます。Retain を付けずに定義を削除すると、テーブルとデータが削除されます。バックアップから復元する方法は新しいテーブルを作るため、要件 (1) に反し、切り替え時の差分も生じます。Export と Fn::ImportValue は値を参照するだけで、管理するスタックは変わりません。反実仮想として、移したいのが空の新規テーブルなら、元のスタックで削除して新しいスタックで作成するだけで足ります。",
+  "why": {
+   "0": {
+    "why": "Retain を付けずに定義を削除するとテーブルとデータが削除され、作り直しと再投入が必要になります。",
+    "mark": [
+     "データを再投入して管理を移します"
+    ]
+   },
+   "1": {
+    "why": "復元は新しいテーブルを作るため、作り直しやデータ移行を避ける要件に反し、切り替え時の差分も生じます。",
+    "mark": [
+     "完全なバックアップを取得して新しいスタックで復元先のテーブルを作成し"
+    ]
+   },
+   "3": {
+    "why": "Export と Fn::ImportValue は値を参照する仕組みで、テーブルを管理するスタックは元のままです。",
+    "mark": [
+     "Fn::ImportValue で参照し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/import-resources.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-deletionpolicy.html"
+  ],
+  "x": {
+   "axis": "作り直さず別スタックへ移すには",
+   "reqs": [
+    "作り直さない",
+    "読み書き継続",
+    "新スタック管理"
+   ],
+   "choices": [
+    {
+     "label": "削除して再作成",
+     "cells": [
+      "作り直す",
+      "止まる",
+      "管理は移る"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "cfn",
+       "label": "元のスタック"
+      },
+      {
+       "id": "new",
+       "svc": "cfn",
+       "label": "新スタック"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "本番テーブル"
+      },
+      {
+       "id": "ddbn",
+       "svc": "dynamodb",
+       "label": "新テーブル"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "old",
+       "to": "ddb",
+       "label": "削除",
+       "style": "dashed"
+      },
+      {
+       "from": "new",
+       "to": "ddbn",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ddbn",
+       "label": "再投入",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddb",
+       "tone": "ng",
+       "text": "データごと削除"
+      }
+     ],
+     "cross": [
+      "ddb"
+     ]
+    },
+    {
+     "label": "バックアップから復元",
+     "cells": [
+      "新テーブル",
+      "切替で差分",
+      "管理は移る"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "cfn",
+       "label": "元のスタック"
+      },
+      {
+       "id": "new",
+       "svc": "cfn",
+       "label": "新スタック"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "本番テーブル"
+      },
+      {
+       "id": "ddbn",
+       "svc": "dynamodb",
+       "label": "新テーブル"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ"
+      },
+      {
+       "id": "bk",
+       "svc": "backup",
+       "label": "バックアップ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "bk",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "bk",
+       "to": "ddbn",
+       "label": "復元",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "ddbn",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ddbn",
+       "label": "接続切替",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddbn",
+       "tone": "ng",
+       "text": "新しいテーブルになる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Retain で外しインポート",
+     "cells": [
+      "同じテーブル",
+      "止めない",
+      "新スタックだけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "cfn",
+       "label": "元のスタック"
+      },
+      {
+       "id": "new",
+       "svc": "cfn",
+       "label": "新スタック"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "本番テーブル"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "old",
+       "to": "ddb",
+       "label": "管理を外す",
+       "style": "dashed"
+      },
+      {
+       "from": "new",
+       "to": "ddb",
+       "label": "インポート",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ddb",
+       "label": "読み書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddb",
+       "tone": "ok",
+       "text": "一度も削除されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Export で参照",
+     "cells": [
+      "作り直さない",
+      "止めない",
+      "元のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "cfn",
+       "label": "元のスタック"
+      },
+      {
+       "id": "new",
+       "svc": "cfn",
+       "label": "新スタック"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "本番テーブル"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "old",
+       "to": "ddb",
+       "label": "管理を継続",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "old",
+       "label": "値を参照",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ddb",
+       "label": "読み書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "値を参照するだけ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Retain を付けずに定義を消すとテーブルはどうなりますか?",
+    "インポートで識別子に使う値は何ですか?",
+    "値の参照と管理の移動はどう違いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "元のスタックからテーブルの定義を削除し、新しいスタックで同じ名前のテーブルを作成してデータを再投入する手順です。",
+     "削除して作り直す手順は、移したいテーブルが空の新規テーブルで、データを持っていない場合に向きます。",
+     "要件の「テーブルを作り直さずデータを移さない」を満たせません。Retain を付けずに定義を削除するとテーブルとデータが削除され、作り直しと再投入が必要になります。",
+     "Retain で外しインポートは、テーブルを一度も削除せずに管理するスタックだけを入れ替えるため、データの再投入が要らず読み書きも続けられます。"
+    ],
+    "1": [
+     "テーブルの完全なバックアップを取り、新しいスタックで復元先のテーブルを作成してから接続先を切り替える手順です。",
+     "バックアップからの復元は、誤操作で失われたデータを戻すときや、検証用に複製を作りたい場合に使います。",
+     "要件の「テーブルを作り直さずデータを移さない」を満たせません。復元は新しいテーブルを作るため作り直しにあたり、切り替えの際にバックアップ以降の差分も生じます。",
+     "Retain で外しインポートは、既存のテーブルをそのまま新しいスタックへ取り込むため、新しいテーブルを作らず、差分も生じません。"
+    ],
+    "3": [
+     "元のスタックでテーブル名を Export し、新しいスタックから Fn::ImportValue で参照して値を使う構成です。",
+     "Export と Fn::ImportValue は、あるスタックで作ったリソースの名前や ARN を、別のスタックから参照したい場合に使います。",
+     "要件の「移動後は新しいスタックだけが管理する」を満たせません。Fn::ImportValue は値を参照するだけで、テーブルを管理するスタックは元のスタックのままです。",
+     "Retain で外しインポートは、元のスタックの管理から外したテーブルを新しいスタックへインポートするため、管理するスタックそのものが入れ替わります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A163": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Config マネージドルールで定期的にスタックのドリフトを検出",
+  "q": "ある企業の運用チームは、1 つのアカウントで約 60 の AWS CloudFormation スタックを運用しています。障害対応時にコンソールから直接設定を変えたまま戻し忘れることがあり、次のスタック更新で予期しない変更が起きました。今後は、スタックが定期的にドリフトしていないか確認され、ドリフトしたスタックが一覧で分かり、通知も受け取れるようにする必要があります。スタックごとに検出を手作業で実行したり、検出用のコードを自作したりするのは避けたいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "AWS CloudTrail の証跡で UpdateStack の呼び出しを検出する CloudWatch アラームを作成し、スタックが更新されたときに担当者へ通知します。",
+   "AWS Config のマネージドルール cloudformation-stack-drift-detection-check を定期実行で有効にし、非準拠を通知します。",
+   "各スタックの通知先に Amazon SNS トピックを設定し、スタックのイベントが発生するたびに担当者へ通知して、ドリフトの有無を担当者に確認させます。",
+   "Amazon EventBridge のスケジュールで各スタックの変更セットを毎日作成し、変更セットに差分が表示されたスタックを担当者へ通知します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 定期的にドリフトを確認する、(2) ドリフトしたスタックを一覧で把握する、(3) 通知を受け取る、(4) 手作業の検出や自作コードを避ける、です。AWS Config のマネージドルール cloudformation-stack-drift-detection-check は、ルールの評価時にスタックのドリフト検出を実行し、ドリフトしたスタックを非準拠として記録します。パラメータにはドリフト検出の実行に使う IAM ロールを指定します。準拠状況は Config のコンソールで一覧でき、非準拠への変化は EventBridge や Config の通知で SNS へ送れます。問題文の原因は「コンソールから直接設定を変えた」ことで、CloudFormation を経由しない変更です。そのため、CloudTrail で UpdateStack を見ても、スタックのイベントを通知しても、直接の変更は捉えられません。通常の変更セットは前回のテンプレートと新しいテンプレートを比べるもので、テンプレートが同じなら実際の設定とのずれは表示されません。反実仮想として、特定のスタックで今すぐ差分を確認したいだけなら、コンソールや DetectStackDrift で個別にドリフト検出を実行すれば足ります。",
+  "why": {
+   "0": {
+    "why": "コンソールからの直接変更は UpdateStack を呼ばないため、スタック更新の検出ではドリフトを捉えられません。",
+    "mark": [
+     "UpdateStack の呼び出しを検出する CloudWatch アラーム"
+    ]
+   },
+   "2": {
+    "why": "スタックのイベントは CloudFormation による操作で発生し、直接変更されたことは通知されません。",
+    "mark": [
+     "スタックのイベントが発生するたびに担当者へ通知"
+    ]
+   },
+   "3": {
+    "why": "通常の変更セットはテンプレート同士を比べるため、テンプレートが同じなら実際の設定とのずれは表示されません。",
+    "mark": [
+     "各スタックの変更セットを毎日作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/cloudformation-stack-drift-detection-check.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html"
+  ],
+  "x": {
+   "axis": "直接変更によるドリフトを定期的に捉えるには",
+   "reqs": [
+    "定期確認",
+    "一覧と通知",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "UpdateStack を検出",
+     "cells": [
+      "検出しない",
+      "更新時だけ",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "res",
+       "svc": null,
+       "label": "リソース"
+      },
+      {
+       "id": "stka",
+       "svc": "cfn",
+       "label": "スタックA"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "res",
+       "label": "直接変更",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "cw",
+       "label": "更新を検出",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "res",
+       "tone": "ng",
+       "text": "UpdateStack を呼ばない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config マネージドルール",
+     "cells": [
+      "定期実行",
+      "非準拠で一覧",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "res",
+       "svc": null,
+       "label": "リソース"
+      },
+      {
+       "id": "stka",
+       "svc": "cfn",
+       "label": "スタックA"
+      },
+      {
+       "id": "stkb",
+       "svc": "cfn",
+       "label": "スタックB"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "AWS Config"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "res",
+       "label": "直接変更",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "stka",
+       "label": "ドリフト検出",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "stkb",
+       "label": "ドリフト検出",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "sns",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "非準拠として記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "スタックイベント通知",
+     "cells": [
+      "されない",
+      "届かない",
+      "人が確認"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "res",
+       "svc": null,
+       "label": "リソース"
+      },
+      {
+       "id": "stka",
+       "svc": "cfn",
+       "label": "スタックA"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "res",
+       "label": "直接変更",
+       "style": "solid"
+      },
+      {
+       "from": "stka",
+       "to": "sns",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "res",
+       "tone": "ng",
+       "text": "イベントが出ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "変更セットを毎日作成",
+     "cells": [
+      "毎日実行",
+      "差分が出ない",
+      "仕組みを自作"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "res",
+       "svc": null,
+       "label": "リソース"
+      },
+      {
+       "id": "stka",
+       "svc": "cfn",
+       "label": "スタックA"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "スケジュール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "res",
+       "label": "直接変更",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "stka",
+       "label": "変更セット",
+       "style": "solid"
+      },
+      {
+       "from": "stka",
+       "to": "ops",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "stka",
+       "tone": "ng",
+       "text": "実設定とは比べない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "問題のずれは CloudFormation を経由した変更ですか?",
+    "通常の変更セットは何と何を比べますか?",
+    "ドリフト検出を全スタックで定期実行する仕組みは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CloudTrail の証跡で UpdateStack の呼び出しを捉える CloudWatch アラームを作り、スタック更新を担当者へ通知する構成です。",
+     "API 呼び出しの監視は、誰がいつスタックを更新したかを把握し、想定外の更新操作に気付きたい場合に使います。",
+     "要件の「スタックが定期的にドリフトしていないか確認」を満たせません。原因はコンソールからの直接変更で UpdateStack を呼ばないため、スタック更新の検出ではドリフトを捉えられません。",
+     "Config マネージドルールは、評価のたびに各スタックでドリフト検出を実行するため、CloudFormation を経由しない直接変更によるずれも非準拠として捉えます。"
+    ],
+    "2": [
+     "各スタックの通知先に SNS トピックを設定し、スタックのイベントが起きるたびに担当者へ知らせて確認させる構成です。",
+     "スタックの通知は、作成や更新の進み具合、失敗やロールバックをすぐに知りたい場合に使います。",
+     "要件の「定期的に確認」と「手作業の検出を避ける」を満たせません。スタックのイベントは CloudFormation による操作で発生するため、直接変更は通知されず、確認も担当者任せになります。",
+     "Config マネージドルールは、ルールの評価でドリフト検出を自動で実行し、ドリフトしたスタックを非準拠として記録するため、一覧と通知に使えます。"
+    ],
+    "3": [
+     "EventBridge のスケジュールで各スタックの変更セットを毎日作成し、差分が出たスタックを担当者へ通知する構成です。",
+     "変更セットは、新しいテンプレートを適用する前に、どのリソースがどう変わるかを確認したい場合に使います。",
+     "要件の「ドリフトしたスタックを一覧で把握」を満たせません。通常の変更セットはテンプレート同士を比べるため、テンプレートが同じなら実際の設定とのずれは表示されません。",
+     "Config マネージドルールは、テンプレートの比較ではなくドリフト検出を実行するため、コンソールからの直接変更による実際の設定のずれを捉えられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A164": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ローリング更新の MaxBatchSize と MinInstancesInService",
+  "q": "ある企業の運用チームは、AWS CloudFormation で希望容量 8 台の EC2 Auto Scaling グループを管理し、起動テンプレートの AMI を月に 1 回更新しています。更新中も処理能力を保つため、常に 6 台以上を稼働させたまま、一度に 2 台ずつ入れ替える必要があります。新しいインスタンスは cfn-signal でアプリケーションの起動完了を通知しており、その通知を待ってから次の 2 台に進みます。Auto Scaling グループそのものは作り直さないことにしています。これらの要件を満たす UpdatePolicy の設定を選択してください。",
+  "o": [
+   "AutoScalingRollingUpdate の MaxBatchSize を 6、MinInstancesInService を 2、WaitOnResourceSignals を true に、PauseTime を PT15M に設定します。",
+   "AutoScalingRollingUpdate の MaxBatchSize を 2、MinInstancesInService を 6、WaitOnResourceSignals を false に、PauseTime を PT15M に設定します。",
+   "AutoScalingReplacingUpdate の WillReplace を true にし、CreationPolicy の ResourceSignal で Count を 8、Timeout を PT15M に設定します。",
+   "AutoScalingRollingUpdate の MaxBatchSize を 2、MinInstancesInService を 6、WaitOnResourceSignals を true に、PauseTime を PT15M に設定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 常に 6 台以上を稼働させる、(2) 一度に 2 台ずつ入れ替える、(3) cfn-signal の通知を待ってから次に進む、(4) Auto Scaling グループを作り直さない、です。AutoScalingRollingUpdate は既存のグループの中でインスタンスをバッチごとに入れ替えます。MaxBatchSize は一度に入れ替える最大台数、MinInstancesInService は更新中に稼働させておく最小台数です。希望容量 8 台で 6 台以上を保ち 2 台ずつ進めるので、MaxBatchSize が 2、MinInstancesInService が 6 です。WaitOnResourceSignals を true にすると、CloudFormation は新しいインスタンスからの成功シグナルを PauseTime の間待ち、届かなければ更新を失敗させてロールバックします。false では PauseTime の経過だけで次に進み、起動完了を確認しません。2 つの値を逆にすると 6 台ずつ入れ替わり、稼働台数が 2 台まで減ります。AutoScalingReplacingUpdate は新しいグループを作って置き換えるため、作り直さないという要件に反します。反実仮想として、失敗時に旧グループへすばやく戻したいことが最優先なら、作り直しを許して AutoScalingReplacingUpdate を選ぶ判断もあります。",
+  "why": {
+   "0": {
+    "why": "値が逆で、一度に 6 台を入れ替え、稼働を保つのは 2 台だけになるため、6 台以上の稼働を維持できません。",
+    "mark": [
+     "MaxBatchSize を 6、MinInstancesInService を 2"
+    ]
+   },
+   "1": {
+    "why": "WaitOnResourceSignals が false では PauseTime の経過だけで次に進み、cfn-signal の起動完了を待ちません。",
+    "mark": [
+     "WaitOnResourceSignals を false に"
+    ]
+   },
+   "2": {
+    "why": "AutoScalingReplacingUpdate は新しい Auto Scaling グループを作成して置き換えるため、作り直さない要件に反します。",
+    "mark": [
+     "AutoScalingReplacingUpdate の WillReplace を true にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-updatepolicy.html"
+  ],
+  "x": {
+   "axis": "入れ替え台数と最小稼働台数の指定",
+   "reqs": [
+    "6台以上稼働",
+    "2台ずつ",
+    "シグナル待ち",
+    "作り直さない"
+   ],
+   "choices": [
+    {
+     "label": "6台ずつ入れ替え",
+     "cells": [
+      "2台まで減る",
+      "6台ずつ",
+      "待つ",
+      "維持"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG(8台)"
+      },
+      {
+       "id": "olda",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "newa",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "asg",
+       "label": "6台ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "olda",
+       "label": "終了",
+       "style": "dashed"
+      },
+      {
+       "from": "asg",
+       "to": "newa",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "newa",
+       "to": "cfn",
+       "label": "cfn-signal",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "稼働が2台まで減る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "シグナルを待たない",
+     "cells": [
+      "6台を維持",
+      "2台ずつ",
+      "待たない",
+      "維持"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG(8台)"
+      },
+      {
+       "id": "olda",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "newa",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "asg",
+       "label": "2台ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "newa",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "newa",
+       "to": "cfn",
+       "label": "cfn-signal",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "newa",
+       "tone": "ng",
+       "text": "時間経過だけで進む"
+      }
+     ],
+     "cross": [
+      "newa>cfn"
+     ]
+    },
+    {
+     "label": "ReplacingUpdate",
+     "cells": [
+      "旧グループで稼働",
+      "一括で置換",
+      "待つ",
+      "作り直す"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG(8台)"
+      },
+      {
+       "id": "asgn",
+       "svc": "asg",
+       "label": "新しい ASG"
+      },
+      {
+       "id": "newa",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "asgn",
+       "label": "新規作成",
+       "style": "solid"
+      },
+      {
+       "from": "asgn",
+       "to": "newa",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "asg",
+       "label": "削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asgn",
+       "tone": "ng",
+       "text": "グループを作り直す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "2台ずつ+6台維持",
+     "cells": [
+      "6台を維持",
+      "2台ずつ",
+      "シグナル待ち",
+      "維持"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG(8台)"
+      },
+      {
+       "id": "olda",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "newa",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "asg",
+       "label": "2台ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "olda",
+       "label": "順次終了",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "newa",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "newa",
+       "to": "cfn",
+       "label": "cfn-signal",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ok",
+       "text": "6台稼働のまま更新"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "希望容量から最小稼働台数を引くと何台ですか?",
+    "WaitOnResourceSignals が false だと何で次に進みますか?",
+    "ReplacingUpdate はグループをどう扱いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AutoScalingRollingUpdate で MaxBatchSize を 6、MinInstancesInService を 2 にし、シグナルを待って入れ替える設定です。",
+     "大きな MaxBatchSize は、稼働台数が大きく減ってもよく、短時間で更新を終えたい場合に向きます。",
+     "要件の「常に 6 台以上を稼働させたまま、一度に 2 台ずつ入れ替える」を満たせません。値が逆のため一度に 6 台が入れ替わり、稼働を保つのは 2 台だけになります。",
+     "2台ずつ+6台維持は、MaxBatchSize を 2、MinInstancesInService を 6 にするため、希望容量 8 台のうち 6 台を稼働させたまま 2 台ずつ入れ替えます。"
+    ],
+    "1": [
+     "MaxBatchSize を 2、MinInstancesInService を 6 にしつつ、WaitOnResourceSignals を false にして PauseTime で進める設定です。",
+     "WaitOnResourceSignals を false にする設定は、起動完了を通知しないインスタンスで、一定時間ごとに次のバッチへ進めたい場合に使います。",
+     "要件の「cfn-signal の通知を待ってから次の 2 台に進む」を満たせません。false では PauseTime の経過だけで次に進み、アプリケーションの起動完了を確認しません。",
+     "2台ずつ+6台維持は、WaitOnResourceSignals を true にするため、新しいインスタンスからの成功シグナルを PauseTime の間待ってから次のバッチへ進みます。"
+    ],
+    "2": [
+     "AutoScalingReplacingUpdate の WillReplace を true にし、新しい Auto Scaling グループを作ってシグナルを待つ設定です。",
+     "AutoScalingReplacingUpdate は、失敗時に旧グループへすばやく戻したいことを最優先し、作り直しを許せる場合に向きます。",
+     "要件の「Auto Scaling グループそのものは作り直さない」を満たせません。AutoScalingReplacingUpdate は新しいグループを作成して置き換えるため、グループが作り直されます。",
+     "2台ずつ+6台維持は、AutoScalingRollingUpdate で既存のグループの中のインスタンスをバッチごとに入れ替えるため、グループは作り直されません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A165": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "WaitCondition で AWS 外部の処理完了を待つ",
+  "q": "データ分析基盤を担当する運用チームは、Amazon S3 バケットと、そのデータを読む AWS Glue のジョブなどを 1 つの AWS CloudFormation スタックで作成しています。バケットの作成後、オンプレミスのバッチサーバーが初期データを数十分かけてアップロードし、その完了後に Glue のジョブなど後続のリソースを作成する必要があります。バッチサーバーは HTTPS で外部へリクエストを送れますが、AWS の認証情報は持たせない方針です。2 時間以内に完了しなければスタック作成を失敗させます。これらの要件を満たす手順を選択してください。(2 つ選択してください。)",
+  "o": [
+   "WaitConditionHandle と、Count が 1 で Timeout が 7200 の WaitCondition を追加し、後続のリソースに DependsOn を設定します。",
+   "S3 バケットに CreationPolicy の ResourceSignal を設定して Count を 1 とし、バッチサーバーからのシグナルが届くまでバケットの作成完了を保留させます。",
+   "バッチサーバーに cfn-hup をインストールしてスタックのメタデータを定期的に監視させ、アップロードの完了をスタックへ自動で通知させます。",
+   "アップロードの完了後に、バッチサーバーから WaitConditionHandle の署名付き URL へ、Status が SUCCESS の JSON を PUT で送信させます。",
+   "後続のリソースに S3 バケットへの DependsOn だけを設定し、バケットの作成が完了した時点でアップロードも完了したとみなして作成を進めます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) 外部の処理が終わるまで後続リソースの作成を待つ、(2) バッチサーバーに AWS の認証情報を持たせない、(3) 2 時間で失敗させる、です。AWS::CloudFormation::WaitConditionHandle は署名付き URL を発行し、AWS::CloudFormation::WaitCondition はその URL に指定数のシグナルが届くまで、Timeout(秒)の間待ちます。Timeout は最大 43200 秒(12 時間)で、7200 秒が 2 時間です。後続のリソースに WaitCondition への DependsOn を付ければ、シグナルが届くまで作成が始まりません。バッチサーバーは署名付き URL に Status、UniqueId、Data などを含む JSON を HTTPS の PUT で送るだけなので、AWS の認証情報は不要です。期限内に届かないか FAILURE が届けば、スタック作成は失敗してロールバックします。CreationPolicy は EC2 インスタンス、Auto Scaling グループ、WaitCondition などで使う属性で、S3 バケットには使えません。cfn-hup は EC2 上でメタデータの変更を検知して処理を実行するデーモンで、完了の通知には使いません。反実仮想として、待つ相手がスタック内の EC2 インスタンスなら、WaitCondition より CreationPolicy と cfn-signal を使うのが推奨です。",
+  "why": {
+   "1": {
+    "why": "CreationPolicy は EC2 インスタンスや Auto Scaling グループなどで使う属性で、S3 バケットには設定できません。",
+    "mark": [
+     "S3 バケットに CreationPolicy の ResourceSignal を設定して"
+    ]
+   },
+   "2": {
+    "why": "cfn-hup はメタデータの変更を検知して処理を実行するデーモンで、外部の処理完了をスタックへ通知する仕組みではありません。",
+    "mark": [
+     "cfn-hup をインストールしてスタックのメタデータを定期的に監視させ"
+    ]
+   },
+   "4": {
+    "why": "バケットの作成完了は初期データのアップロード完了を意味せず、後続のリソースが早く作られてしまいます。",
+    "mark": [
+     "バケットの作成が完了した時点でアップロードも完了したとみなして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-waitcondition.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-attribute-creationpolicy.html"
+  ],
+  "x": {
+   "axis": "外部の処理完了を認証情報なしで待つには",
+   "reqs": [
+    "完了まで待つ",
+    "認証情報なし",
+    "2時間で失敗"
+   ],
+   "choices": [
+    {
+     "label": "WaitCondition 追加",
+     "cells": [
+      "後続が待つ",
+      "扱わない",
+      "7200 秒"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "wc",
+       "svc": null,
+       "label": "待機条件"
+      },
+      {
+       "id": "glue",
+       "svc": "glue",
+       "label": "Glue ジョブ"
+      },
+      {
+       "id": "url",
+       "svc": null,
+       "label": "署名付き URL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "wc",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "url",
+       "to": "wc",
+       "label": "シグナル",
+       "style": "solid"
+      },
+      {
+       "from": "wc",
+       "to": "glue",
+       "label": "DependsOn",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wc",
+       "tone": "ok",
+       "text": "Timeout 7200 秒"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 に CreationPolicy",
+     "cells": [
+      "設定できない",
+      "扱わない",
+      "扱わない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3 バケット"
+      },
+      {
+       "id": "batch",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "glue",
+       "svc": "glue",
+       "label": "Glue ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "s3",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "batch",
+       "to": "s3",
+       "label": "シグナル",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "S3 には使えない"
+      }
+     ],
+     "cross": [
+      "batch>s3"
+     ]
+    },
+    {
+     "label": "cfn-hup で通知",
+     "cells": [
+      "通知できない",
+      "扱わない",
+      "扱わない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "batch",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "glue",
+       "svc": "glue",
+       "label": "Glue ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "cfn",
+       "label": "メタデータ監視",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "batch",
+       "tone": "ng",
+       "text": "変更検知のデーモン"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "署名付き URL へ PUT",
+     "cells": [
+      "完了を通知",
+      "不要",
+      "扱わない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "url",
+       "svc": null,
+       "label": "署名付き URL"
+      },
+      {
+       "id": "wc",
+       "svc": null,
+       "label": "待機条件"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "url",
+       "label": "PUT で通知",
+       "style": "solid"
+      },
+      {
+       "from": "url",
+       "to": "wc",
+       "label": "シグナル",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "batch",
+       "tone": "ok",
+       "text": "HTTPS だけで通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 への DependsOn",
+     "cells": [
+      "待たない",
+      "扱わない",
+      "扱わない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3 バケット"
+      },
+      {
+       "id": "batch",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "glue",
+       "svc": "glue",
+       "label": "Glue ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "s3",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "glue",
+       "label": "DependsOn",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "glue",
+       "tone": "ng",
+       "text": "アップロード前に作成"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CreationPolicy を設定できるリソースはどれですか?",
+    "バッチサーバーは何を使って完了を知らせますか?",
+    "Timeout の 7200 秒は何時間ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "S3 バケットに CreationPolicy の ResourceSignal を設定し、バッチサーバーからのシグナルまで作成完了を保留させる方法です。",
+     "CreationPolicy は、EC2 インスタンスや Auto Scaling グループなどで、起動後の構成が終わるまで作成完了を待たせたい場合に使います。",
+     "要件の「外部の処理が終わるまで後続リソースの作成を待つ」を満たせません。CreationPolicy は EC2 インスタンスや Auto Scaling グループなどで使う属性で、S3 バケットには設定できません。",
+     "WaitCondition 追加は、署名付き URL へのシグナルを Timeout の間待つリソースを用意し、後続に DependsOn を付けるため、外部の処理完了まで作成を止められます。"
+    ],
+    "2": [
+     "バッチサーバーに cfn-hup を入れてスタックのメタデータを監視させ、アップロードの完了をスタックへ通知させる方法です。",
+     "cfn-hup は、EC2 インスタンス上でメタデータの変更を検知し、設定の再適用などの処理を実行したい場合に使うデーモンです。",
+     "要件の「外部の処理完了を待って後続を作成」を満たせません。cfn-hup はメタデータの変更を検知して処理を実行する仕組みで、外部の処理完了をスタックへ通知する機能ではありません。",
+     "署名付き URL へ PUT は、バッチサーバーが HTTPS で SUCCESS の JSON を送るだけで完了を通知できるため、AWS の認証情報も不要です。"
+    ],
+    "4": [
+     "後続のリソースに S3 バケットへの DependsOn だけを設定し、バケットの作成完了をアップロード完了とみなす方法です。",
+     "DependsOn は、あるリソースの作成が終わってから別のリソースを作成するように、スタック内の作成順序を決めたい場合に使います。",
+     "要件の「初期データのアップロード完了後に後続のリソースを作成」を満たせません。バケットの作成完了はアップロードの完了を意味しないため、後続のリソースが早く作られてしまいます。",
+     "WaitCondition 追加は、バッチサーバーからのシグナルが届くまで完了しないため、DependsOn を付けた後続のリソースはアップロード完了後に作られます。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独ではバッチサーバーから完了を知らせる手段が不足し、「署名付き URL へ PUT」が SUCCESS のシグナル送信を補います。",
+    "3": "この選択肢単独ではシグナルを受けて後続の作成を待たせる仕組みが不足し、「WaitCondition 追加」が待機と 2 時間の期限を補います。"
+   },
+   "role": {
+    "head": "担当",
+    "cells": [
+     "待機と期限",
+     "該当なし",
+     "該当なし",
+     "完了の通知",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A166": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "カスタムリソース：Delete にも応答し ServiceTimeout を短縮",
+  "q": "ある企業の運用チームは、AWS Lambda 関数をバックエンドとする AWS CloudFormation のカスタムリソースで、外部の DNS サービスにレコードを登録しています。検証用スタックを削除したところ、DELETE_IN_PROGRESS のまま 1 時間止まった後に削除が失敗しました。ログを見ると、関数は Delete の要求を受けても何もせずに終了しており、応答を返していませんでした。スタック削除時には外部のレコードも消す必要があり、関数が失敗した場合は 5 分以内にスタックの操作を失敗させたいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "Lambda 関数のタイムアウトを 15 分に延ばし、Delete の要求でも処理が終わるまで十分な時間を確保して、スタックの削除を最後まで完了させます。",
+   "カスタムリソースに DeletionPolicy の Retain を指定し、スタック削除時に関数を呼び出さずに、リソースをスタックの管理から外して削除を完了させます。",
+   "関数が Delete を含むすべての要求で応答 URL へ SUCCESS か FAILED を送るよう直し、カスタムリソースの ServiceTimeout を 300 に設定します。",
+   "スタックの TimeoutInMinutes を 5 に設定し、カスタムリソースが応答を返さない場合でも 5 分でスタックの削除が失敗するように変更します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) スタック削除時に外部のレコードも消す、(2) 削除を完了させる、(3) 関数が失敗したら 5 分以内にスタックの操作を失敗させる、です。カスタムリソースは、CloudFormation が Create、Update、Delete の要求を送り、関数が署名付きの応答 URL に SUCCESS か FAILED を返すことで操作が進みます。応答が返らないと、CloudFormation はタイムアウトまで待ち続けます。そこで関数を、Delete を含むすべての要求で、例外時も含めて必ず応答するよう直します。待ち時間は AWS::CloudFormation::CustomResource の ServiceTimeout で 1〜3600 秒の範囲で指定でき、既定は 3600 秒(1 時間)です。300 秒にすれば、応答がない場合も 5 分で操作が失敗します。問題文の「1 時間止まった」は既定のタイムアウトに達したことを、「応答を返していません」は原因が処理時間ではないことを示します。Lambda のタイムアウトを延ばしても応答しない限り待ちは続きます。Retain にすると Delete が送られず、外部のレコードが残ります。TimeoutInMinutes はスタック作成時の上限で、削除には効きません。反実仮想として、外部のレコードを残してよいなら、Retain でスタックの削除だけを先に完了させる判断もあります。",
+  "why": {
+   "0": {
+    "why": "関数が応答を返さない限り CloudFormation は待ち続けるため、Lambda のタイムアウトを延ばしても解決しません。",
+    "mark": [
+     "Lambda 関数のタイムアウトを 15 分に延ばし"
+    ]
+   },
+   "1": {
+    "why": "Retain にすると Delete の要求が送られず、外部の DNS レコードが削除されないまま残ります。",
+    "mark": [
+     "DeletionPolicy の Retain を指定し"
+    ]
+   },
+   "3": {
+    "why": "TimeoutInMinutes はスタック作成の上限時間で、スタック削除中のカスタムリソースの待ち時間には効きません。",
+    "mark": [
+     "スタックの TimeoutInMinutes を 5 に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-custom-resources.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-cloudformation-customresource.html"
+  ],
+  "x": {
+   "axis": "応答しないカスタムリソースを早く失敗させる",
+   "reqs": [
+    "レコード削除",
+    "削除を完了",
+    "5分で失敗"
+   ],
+   "choices": [
+    {
+     "label": "Lambda を 15 分に",
+     "cells": [
+      "処理しない",
+      "応答なし",
+      "1時間待つ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック削除"
+      },
+      {
+       "id": "cr",
+       "svc": null,
+       "label": "カスタムリソース"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "url",
+       "svc": null,
+       "label": "応答 URL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "cr",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "cr",
+       "to": "fn",
+       "label": "Delete 要求",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "url",
+       "label": "応答なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cr",
+       "tone": "ng",
+       "text": "応答まで待ち続ける"
+      }
+     ],
+     "cross": [
+      "fn>url"
+     ]
+    },
+    {
+     "label": "Retain を指定",
+     "cells": [
+      "残る",
+      "完了する",
+      "扱わない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック削除"
+      },
+      {
+       "id": "cr",
+       "svc": null,
+       "label": "カスタムリソース"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "dns",
+       "svc": null,
+       "label": "外部 DNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "cr",
+       "label": "管理を外す",
+       "style": "solid"
+      },
+      {
+       "from": "cr",
+       "to": "fn",
+       "label": "呼ばない",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "dns",
+       "label": "削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dns",
+       "tone": "ng",
+       "text": "レコードが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "必ず応答・300秒",
+     "cells": [
+      "Delete で削除",
+      "応答で完了",
+      "300 秒で失敗"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック削除"
+      },
+      {
+       "id": "cr",
+       "svc": null,
+       "label": "カスタムリソース"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "dns",
+       "svc": null,
+       "label": "外部 DNS"
+      },
+      {
+       "id": "url",
+       "svc": null,
+       "label": "応答 URL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "cr",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "cr",
+       "to": "fn",
+       "label": "Delete 要求",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "dns",
+       "label": "レコード削除",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "url",
+       "label": "結果を応答",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cr",
+       "tone": "ok",
+       "text": "ServiceTimeout 300"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TimeoutInMinutes 5",
+     "cells": [
+      "処理しない",
+      "応答なし",
+      "削除に効かない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック削除"
+      },
+      {
+       "id": "cr",
+       "svc": null,
+       "label": "カスタムリソース"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "url",
+       "svc": null,
+       "label": "応答 URL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "cr",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "cr",
+       "to": "fn",
+       "label": "Delete 要求",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "url",
+       "label": "応答なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "作成時だけの上限"
+      }
+     ],
+     "cross": [
+      "fn>url"
+     ]
+    }
+   ],
+   "review": [
+    "1 時間で止まったのは何の既定値ですか?",
+    "Delete の要求に応答しないと何が起きますか?",
+    "Retain を指定すると Delete は送られますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数のタイムアウトを 15 分に延ばし、Delete の要求でも処理を終える時間を確保しようとする方法です。",
+     "Lambda のタイムアウトの延長は、処理そのものに時間がかかり、途中で関数が打ち切られている場合に使います。",
+     "要件の「関数が失敗したら 5 分以内に失敗させる」を満たせません。原因は処理時間ではなく応答を返していないことで、応答がない限り CloudFormation はタイムアウトまで待ち続けます。",
+     "必ず応答・300秒は、Delete を含むすべての要求で応答 URL へ結果を返すよう直し、ServiceTimeout を 300 秒にするため、応答がない場合も 5 分で失敗します。"
+    ],
+    "1": [
+     "カスタムリソースに DeletionPolicy の Retain を指定し、関数を呼び出さずにスタックの管理から外して削除を完了させる方法です。",
+     "Retain は、外部のレコードを残してよく、スタックの削除だけを先に完了させたい場合に向きます。",
+     "要件の「スタック削除時には外部のレコードも消す」を満たせません。Retain にすると CloudFormation は Delete の要求を送らないため、外部の DNS レコードが削除されずに残ります。",
+     "必ず応答・300秒は、Delete の要求を受けた関数が外部のレコードを消してから応答を返すため、レコードの削除とスタックの削除を両立できます。"
+    ],
+    "3": [
+     "スタックの TimeoutInMinutes を 5 に設定し、カスタムリソースが応答しない場合も 5 分で削除を失敗させようとする方法です。",
+     "TimeoutInMinutes は、スタックの作成が想定より長引いたときに、作成を失敗させる上限時間を決めたい場合に使います。",
+     "要件の「関数が失敗したら 5 分以内に失敗させる」を満たせません。TimeoutInMinutes はスタック作成の上限時間で、スタック削除中のカスタムリソースの待ち時間には効きません。",
+     "必ず応答・300秒は、カスタムリソースの ServiceTimeout で待ち時間そのものを 300 秒にするため、削除中に応答がなくても 5 分で失敗します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A167": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ssm 動的参照でパラメータのバージョンを固定する",
+  "q": "ある企業の運用チームは、EC2 Image Builder が毎週更新する Parameter Store の /app/prod/base-ami を、AWS CloudFormation テンプレートで {{resolve:ssm:/app/prod/base-ami}} として参照しています。タグの追加など無関係な更新でも、そのときの最新の AMI ID が使われて EC2 インスタンスが置き換わる事態が起きました。AMI の切り替えはレビューで承認したときだけに行う必要があります。AMI ID はテンプレートに直接書かず、Parameter Store を引き続き正とします。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "テンプレートのパラメータの型を AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> に変え、Parameter Store のパラメータ名を既定値として指定します。",
+   "動的参照を {{resolve:ssm-secure:/app/prod/base-ami}} に変え、パラメータを SecureString として保存して、更新時の値の取得を抑えます。",
+   "Parameter Store のパラメータに有効期限のポリシーを設定し、承認するまでの期間は古い AMI ID が取得されるようにパラメータの更新を保留します。",
+   "動的参照を {{resolve:ssm:/app/prod/base-ami:12}} のようにバージョン付きで書き、承認した AMI に切り替えるときだけ番号を変えて更新します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 無関係な更新で AMI を切り替えない、(2) 切り替えはレビューで承認したときだけにする、(3) AMI ID をテンプレートに直書きせず Parameter Store を正とする、です。ssm の動的参照は {{resolve:ssm:パラメータ名:バージョン}} の形でバージョンを指定できます。省略すると、スタックの作成や更新のたびにその時点の最新バージョンが解決されるため、無関係な更新でも新しい AMI ID が使われ、置換が起きました。バージョンを固定すれば、Image Builder がパラメータを更新しても参照する値は変わらず、番号を変える変更がレビュー対象としてテンプレートに残ります。値そのものは Parameter Store にあるため、要件 (3) も満たします。SSM パラメータ型のテンプレートパラメータも、更新のたびに最新値を取得するため、固定にはなりません。ssm-secure は SecureString を参照するための形式で、AMI ID の固定とは無関係です。パラメータポリシーの有効期限は値の期限を通知・削除するもので、更新を保留しません。反実仮想として、常に最新の AMI を使ってよいなら、バージョンなしの参照のまま定期的にスタックを更新するのが簡単です。",
+  "why": {
+   "0": {
+    "why": "SSM パラメータ型もスタックの作成や更新のたびに最新の値を取得するため、AMI ID は固定されません。",
+    "mark": [
+     "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> に変え"
+    ]
+   },
+   "1": {
+    "why": "ssm-secure は SecureString の値を参照する形式で、バージョンを固定する仕組みではありません。",
+    "mark": [
+     "{{resolve:ssm-secure:/app/prod/base-ami}} に変え"
+    ]
+   },
+   "2": {
+    "why": "パラメータポリシーの有効期限は値の期限切れを通知・削除するもので、更新を保留する機能はありません。",
+    "mark": [
+     "有効期限のポリシーを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-ssm.html"
+  ],
+  "x": {
+   "axis": "動的参照の値を承認時だけ切り替えるには",
+   "reqs": [
+    "値を固定",
+    "承認で切替",
+    "PS を正とする"
+   ],
+   "choices": [
+    {
+     "label": "SSM パラメータ型",
+     "cells": [
+      "最新を取得",
+      "できない",
+      "正のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "ps",
+       "label": "毎週更新",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "cfn",
+       "label": "最新値",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "置換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "更新のたびに最新値"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ssm-secure に変更",
+     "cells": [
+      "固定されない",
+      "できない",
+      "正のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "ps",
+       "label": "毎週更新",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "cfn",
+       "label": "最新値",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "置換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "SecureString 用の形式"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "有効期限ポリシー",
+     "cells": [
+      "固定されない",
+      "できない",
+      "正のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "ps",
+       "label": "毎週更新",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "cfn",
+       "label": "最新値",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "置換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "更新を保留しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バージョンを固定",
+     "cells": [
+      "固定される",
+      "番号で切替",
+      "正のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック更新"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "rev",
+       "svc": "user",
+       "label": "レビュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "ps",
+       "label": "毎週更新",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "cfn",
+       "label": "指定版の値",
+       "style": "solid"
+      },
+      {
+       "from": "rev",
+       "to": "cfn",
+       "label": "番号を変更",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "維持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ok",
+       "text": "指定版だけを解決"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "バージョンを省くと動的参照はいつの値を使いますか?",
+    "SSM パラメータ型は更新時に何を取得しますか?",
+    "承認した切り替えの記録はどこに残りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "テンプレートのパラメータを SSM パラメータ型に変え、Parameter Store のパラメータ名を既定値として指定する方法です。",
+     "SSM パラメータ型は、スタックの作成や更新のたびに Parameter Store の最新の値を使いたい場合に向きます。",
+     "要件の「AMI の切り替えはレビューで承認したときだけ」を満たせません。SSM パラメータ型も更新のたびに最新の値を取得するため、無関係な更新でも新しい AMI ID が使われます。",
+     "バージョンを固定は、動的参照にバージョン番号を書くため、Image Builder がパラメータを更新しても参照する値は変わらず、番号の変更がレビュー対象になります。"
+    ],
+    "1": [
+     "動的参照を ssm-secure に変え、パラメータを SecureString として保存して、更新時の値の取得を抑えようとする方法です。",
+     "ssm-secure は、パスワードなど SecureString として保存した機密の値をテンプレートから参照したい場合に使います。",
+     "要件の「無関係な更新で AMI を切り替えない」を満たせません。ssm-secure は SecureString を参照するための形式で、バージョンを固定する仕組みではありません。",
+     "バージョンを固定は、パラメータ名の後ろにバージョン番号を付けて参照する値を決めるため、無関係な更新では同じ AMI ID が使われ続けます。"
+    ],
+    "2": [
+     "Parameter Store のパラメータに有効期限のポリシーを設定し、承認までは古い AMI ID を取得させようとする方法です。",
+     "有効期限のポリシーは、パラメータの値に期限を設け、期限切れの通知や削除を行いたい場合に使います。",
+     "要件の「切り替えはレビューで承認したときだけ」を満たせません。有効期限は値の期限切れを通知・削除するもので、パラメータの更新を保留する機能はありません。",
+     "バージョンを固定は、パラメータ自体は毎週更新させたまま、テンプレートが参照するバージョンだけを承認時に変えるため、切り替えのタイミングを制御できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A168": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "セルフマネージド StackSets の管理ロールと実行ロール",
+  "q": "ある企業の運用チームは、AWS Organizations に属していない 5 つの AWS アカウントを、それぞれ別の契約で運用しています。管理用のアカウントから AWS CloudFormation StackSets を使い、5 つのアカウントへ共通の CloudWatch アラームと SNS トピックを展開したいと考えています。各アカウントに長期のアクセスキーを作って渡すことは、セキュリティ方針で禁止されています。StackSets が各アカウントでスタックを操作できるように、権限を準備する必要があります。必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "管理用のアカウントに AWSCloudFormationStackSetAdministrationRole を作成し、展開先の実行ロールを引き受けられるようにします。",
+   "StackSets のアクセス許可をサービスマネージドにし、AWS Organizations との信頼されたアクセスを有効にして、各アカウントのロールを自動で作成させます。",
+   "展開先の 5 つのアカウントに、管理用のアカウントを信頼する AWSCloudFormationStackSetExecutionRole を作成し、必要な権限を与えます。",
+   "展開先の各アカウントに IAM ユーザーを作成してアクセスキーを発行し、管理用のアカウントの StackSets にその認証情報を登録して操作させます。",
+   "スタックセットの自動デプロイを有効にし、展開先のアカウントで必要なロールが見つからない場合に、StackSets がロールを自動で作成してから展開させます。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "要件は、(1) Organizations に属さないアカウントへ StackSets で展開する、(2) 長期のアクセスキーを使わない、(3) 各アカウントでスタックを操作できる権限を用意する、です。Organizations を使わない場合、StackSets のアクセス許可はセルフマネージドになり、2 種類の IAM ロールを自分で作ります。管理者アカウントの AWSCloudFormationStackSetAdministrationRole は、CloudFormation サービスが引き受け、展開先の実行ロールを引き受ける権限を持ちます。展開先アカウントの AWSCloudFormationStackSetExecutionRole は、管理者アカウントを信頼し、テンプレートのリソースを作る権限を持ちます。ロールの引き受けで一時的な認証情報が使われるため、アクセスキーは不要です。問題文の「AWS Organizations に属していない」が、サービスマネージドのアクセス許可と、組織単位へ新規アカウントを追うための自動デプロイを消します。IAM ユーザーのアクセスキーは方針で禁止されており、StackSets にも登録する仕組みはありません。反実仮想として、5 つのアカウントが同じ組織に属しているなら、サービスマネージドにすれば必要なロールは StackSets が用意します。",
+  "why": {
+   "1": {
+    "why": "サービスマネージドのアクセス許可は AWS Organizations が前提で、組織に属さないアカウントには使えません。",
+    "mark": [
+     "StackSets のアクセス許可をサービスマネージドにし"
+    ]
+   },
+   "3": {
+    "why": "長期のアクセスキーは方針で禁止されており、StackSets はアクセスキーではなくロールの引き受けで操作します。",
+    "mark": [
+     "IAM ユーザーを作成してアクセスキーを発行し"
+    ]
+   },
+   "4": {
+    "why": "自動デプロイはサービスマネージドで組織単位に追加されたアカウントへ展開する機能で、ロールを作成する機能でもありません。",
+    "mark": [
+     "スタックセットの自動デプロイを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-prereqs-self-managed.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html"
+  ],
+  "x": {
+   "axis": "組織外アカウントへ StackSets で展開する権限",
+   "reqs": [
+    "組織なしで可",
+    "キー不要",
+    "操作の権限"
+   ],
+   "choices": [
+    {
+     "label": "管理ロールを作成",
+     "cells": [
+      "組織なしで可",
+      "不要",
+      "実行側が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "arole",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "erolea",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "eroleb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "arole",
+       "label": "サービスが使う",
+       "style": "solid"
+      },
+      {
+       "from": "arole",
+       "to": "erolea",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "arole",
+       "to": "eroleb",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "arole",
+       "tone": "ok",
+       "text": "実行ロールを引き受け"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サービスマネージド",
+     "cells": [
+      "組織が前提",
+      "不要",
+      "使えない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "orgs",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "展開先A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "展開先B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "orgs",
+       "label": "信頼アクセス",
+       "style": "dashed"
+      },
+      {
+       "from": "orgs",
+       "to": "acca",
+       "label": "ロール作成",
+       "style": "dashed"
+      },
+      {
+       "from": "orgs",
+       "to": "accb",
+       "label": "ロール作成",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orgs",
+       "tone": "ng",
+       "text": "組織に属していない"
+      }
+     ],
+     "cross": [
+      "admin>orgs"
+     ]
+    },
+    {
+     "label": "実行ロールを作成",
+     "cells": [
+      "組織なしで可",
+      "不要",
+      "管理側が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "erolea",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "eroleb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "展開先A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "展開先B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "erolea",
+       "label": "信頼",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "eroleb",
+       "label": "信頼",
+       "style": "solid"
+      },
+      {
+       "from": "erolea",
+       "to": "acca",
+       "label": "リソース作成",
+       "style": "solid"
+      },
+      {
+       "from": "eroleb",
+       "to": "accb",
+       "label": "リソース作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "erolea",
+       "tone": "ok",
+       "text": "管理アカウントを信頼"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセスキーを発行",
+     "cells": [
+      "使える",
+      "方針に違反",
+      "登録できない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "usera",
+       "svc": "iam",
+       "label": "IAM ユーザーA"
+      },
+      {
+       "id": "userb",
+       "svc": "iam",
+       "label": "IAM ユーザーB"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "展開先A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "展開先B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "usera",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "userb",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "usera",
+       "to": "admin",
+       "label": "アクセスキー",
+       "style": "dashed"
+      },
+      {
+       "from": "userb",
+       "to": "admin",
+       "label": "アクセスキー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ng",
+       "text": "キーは登録できない"
+      }
+     ],
+     "cross": [
+      "usera>admin",
+      "userb>admin"
+     ]
+    },
+    {
+     "label": "自動デプロイ",
+     "cells": [
+      "組織が前提",
+      "不要",
+      "ロールは作らない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "展開先A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "展開先B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "acca",
+       "label": "自動展開",
+       "style": "dashed"
+      },
+      {
+       "from": "admin",
+       "to": "accb",
+       "label": "自動展開",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ng",
+       "text": "ロールは作成しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "組織に属さないとアクセス許可はどちらになりますか?",
+    "2 つのロールはそれぞれどのアカウントに作りますか?",
+    "アクセスキーの代わりに何で一時的な認証情報を得ますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "StackSets のアクセス許可をサービスマネージドにし、Organizations との信頼されたアクセスで各アカウントのロールを自動で作る方法です。",
+     "サービスマネージドのアクセス許可は、展開先のアカウントが同じ組織に属し、必要なロールを StackSets に用意させたい場合に向きます。",
+     "要件の「AWS Organizations に属していない 5 つのアカウントへ展開」を満たせません。サービスマネージドのアクセス許可は Organizations が前提で、組織に属さないアカウントには使えません。",
+     "管理ロールを作成と実行ロールを作成は、セルフマネージドのアクセス許可で必要な 2 種類のロールを自分で用意するため、組織に属さないアカウントにも展開できます。"
+    ],
+    "3": [
+     "展開先の各アカウントに IAM ユーザーとアクセスキーを作り、その認証情報を管理用のアカウントの StackSets に登録する方法です。",
+     "IAM ユーザーのアクセスキーは、ロールを引き受けられない環境から長期の認証情報で API を呼ぶ場合に使われます。",
+     "要件の「長期のアクセスキーを使わない」を満たせません。アクセスキーは方針で禁止されており、StackSets にはアクセスキーを登録する仕組みもなく、ロールの引き受けで操作します。",
+     "管理ロールを作成と実行ロールを作成は、ロールの引き受けで一時的な認証情報を使うため、長期のアクセスキーを作らずに各アカウントを操作できます。"
+    ],
+    "4": [
+     "スタックセットの自動デプロイを有効にし、展開先で必要なロールが無ければ StackSets にロールを作らせて展開する方法です。",
+     "自動デプロイは、サービスマネージドのアクセス許可で、組織単位に新しく追加されたアカウントへ自動で展開したい場合に使います。",
+     "要件の「各アカウントでスタックを操作できる権限を準備」を満たせません。自動デプロイは組織単位を前提とする機能で、組織に属さないアカウントには使えず、ロールを作成する機能もありません。",
+     "管理ロールを作成と実行ロールを作成は、StackSets が引き受けるロールを管理アカウントと展開先に自分で作るため、組織がなくても操作の権限がそろいます。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では展開先でリソースを作る権限が不足し、「実行ロールを作成」が管理アカウントを信頼する実行ロールを補います。",
+    "2": "この選択肢単独では実行ロールを引き受ける管理側の権限が不足し、「管理ロールを作成」が管理アカウントのロールを補います。"
+   },
+   "role": {
+    "head": "担当",
+    "cells": [
+     "管理側のロール",
+     "該当なし",
+     "展開先のロール",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A169": {
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "StackSets で特定アカウントのパラメータ値を上書き",
+  "q": "ある企業の運用チームは、AWS CloudFormation StackSets で 30 のアカウントへ、Amazon EC2 の CPU 使用率のアラームを展開しています。アラームのしきい値はパラメータで 80% としていますが、バッチ処理を行う 3 つのアカウントだけは 95% にする必要があります。スタックセットは 1 つのまま、テンプレートにアカウント ID を書き込まずに対応したいと考えています。次回のスタックセットの更新で値が 80% に戻らないことも求められます。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "3 つのアカウントのスタックインスタンスについて、しきい値のパラメータを 95% で上書きする設定を行い、スタックセットの共通値は 80% のまま維持します。",
+   "しきい値ごとに 2 つのスタックセットを作成し、80% のスタックセットに 27 のアカウントを、95% のスタックセットに 3 つのアカウントを割り当てて展開します。",
+   "テンプレートの Conditions で AWS::AccountId と 3 つのアカウント ID を比較し、一致する場合はしきい値を 95% にする条件分岐をテンプレートに追加します。",
+   "3 つのアカウントにサインインし、StackSets が作成したスタックをコンソールから直接更新して、しきい値のパラメータを 95% に変更しておきます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 3 つのアカウントだけしきい値を 95% にする、(2) スタックセットは 1 つのまま、(3) テンプレートにアカウント ID を書かない、(4) 次回の更新で値が戻らない、です。StackSets では、スタックインスタンスごとにパラメータの値を上書きできます。対象のアカウントとリージョンを指定してスタックインスタンスを更新し、パラメータの上書きを設定すると、その値はスタックインスタンスに保存されます。以後スタックセットを更新しても、上書きした値はそのまま使われ、ほかのアカウントには共通の 80% が適用されます。問題文の「スタックセットは 1 つのまま」が 2 つに分ける方法を、「アカウント ID を書き込まずに」が Conditions での分岐を消します。展開先のスタックを直接更新すると、StackSets が管理する値とずれ、次回のスタックセットの操作で 80% に戻されるおそれがあります。上書きを外したいときは、スタックインスタンスの上書きを削除すれば共通値に戻ります。反実仮想として、サービスマネージドのアクセス許可で組織単位へ展開していて、しきい値が組織単位ごとに異なるなら、組織単位を指定して上書きをまとめて設定できます。",
+  "why": {
+   "1": {
+    "why": "スタックセットを 2 つに分けると、1 つのまま運用するという要件に反し、テンプレートの変更も二重に管理することになります。",
+    "mark": [
+     "しきい値ごとに 2 つのスタックセットを作成し"
+    ]
+   },
+   "2": {
+    "why": "Conditions でアカウント ID を比べると、テンプレートにアカウント ID を書き込むことになり要件に反します。",
+    "mark": [
+     "AWS::AccountId と 3 つのアカウント ID を比較し"
+    ]
+   },
+   "3": {
+    "why": "展開先のスタックを直接変えると StackSets の管理する値とずれ、次回のスタックセットの更新で 80% に戻されるおそれがあります。",
+    "mark": [
+     "コンソールから直接更新して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stackinstances-override.html"
+  ],
+  "x": {
+   "axis": "特定アカウントだけ値を変えて保つには",
+   "reqs": [
+    "3つだけ95%",
+    "1つのまま",
+    "ID を書かない",
+    "更新で戻らない"
+   ],
+   "choices": [
+    {
+     "label": "インスタンスで上書き",
+     "cells": [
+      "95% を適用",
+      "1つのまま",
+      "書かない",
+      "上書きを保持"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "スタックセット"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "通常の27"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "バッチ用A"
+      },
+      {
+       "id": "accc",
+       "svc": "aws-account",
+       "label": "バッチ用B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "acca",
+       "label": "80%",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "accb",
+       "label": "上書き 95%",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "accc",
+       "label": "上書き 95%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ss",
+       "tone": "ok",
+       "text": "上書き値は更新後も保持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "2つのスタックセット",
+     "cells": [
+      "95% を適用",
+      "2つになる",
+      "書かない",
+      "戻らない"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "スタックセット"
+      },
+      {
+       "id": "ss2",
+       "svc": "cfn",
+       "label": "95% 用セット"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "通常の27"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "バッチ用A"
+      },
+      {
+       "id": "accc",
+       "svc": "aws-account",
+       "label": "バッチ用B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "acca",
+       "label": "80%",
+       "style": "solid"
+      },
+      {
+       "from": "ss2",
+       "to": "accb",
+       "label": "95%",
+       "style": "solid"
+      },
+      {
+       "from": "ss2",
+       "to": "accc",
+       "label": "95%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ss2",
+       "tone": "ng",
+       "text": "管理が二重になる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Conditions で分岐",
+     "cells": [
+      "95% を適用",
+      "1つのまま",
+      "ID を書く",
+      "戻らない"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "スタックセット"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "通常の27"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "バッチ用A"
+      },
+      {
+       "id": "accc",
+       "svc": "aws-account",
+       "label": "バッチ用B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "acca",
+       "label": "80%",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "accb",
+       "label": "条件で 95%",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "accc",
+       "label": "条件で 95%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ss",
+       "tone": "ng",
+       "text": "テンプレートに ID"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "スタックを直接更新",
+     "cells": [
+      "95% を適用",
+      "1つのまま",
+      "書かない",
+      "80% に戻る"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "スタックセット"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "通常の27"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "バッチ用A"
+      },
+      {
+       "id": "accc",
+       "svc": "aws-account",
+       "label": "バッチ用B"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "accb",
+       "label": "直接更新",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "accc",
+       "label": "直接更新",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "accb",
+       "label": "次回更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "accb",
+       "tone": "ng",
+       "text": "次回更新で戻るおそれ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "スタックインスタンスごとに変えられる値は何ですか?",
+    "上書きした値はスタックセットの更新でどうなりますか?",
+    "テンプレートに書けない情報は何でしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "しきい値ごとに 2 つのスタックセットを作り、80% と 95% のスタックセットにアカウントを分けて展開する方法です。",
+     "スタックセットを分ける方法は、展開するテンプレートやリソースの構成そのものがアカウントのグループごとに異なる場合に向きます。",
+     "要件の「スタックセットは 1 つのまま」を満たせません。スタックセットを 2 つに分けると、テンプレートの変更も二重に管理することになります。",
+     "インスタンスで上書きは、1 つのスタックセットのまま、3 つのアカウントのスタックインスタンスだけパラメータを 95% にするため、管理は 1 つで済みます。"
+    ],
+    "2": [
+     "テンプレートの Conditions で AWS::AccountId と 3 つのアカウント ID を比べ、一致すればしきい値を 95% にする方法です。",
+     "Conditions は、環境の種類など、テンプレートに渡す値によって作るリソースや設定を切り替えたい場合に使います。",
+     "要件の「テンプレートにアカウント ID を書き込まない」を満たせません。Conditions でアカウント ID を比べるには、3 つのアカウント ID をテンプレートに書き込む必要があります。",
+     "インスタンスで上書きは、パラメータの値をスタックインスタンス側に保存するため、テンプレートを変えずにアカウントごとのしきい値を設定できます。"
+    ],
+    "3": [
+     "3 つのアカウントにサインインし、StackSets が作成したスタックをコンソールから直接更新してしきい値を 95% にする方法です。",
+     "展開先のスタックを直接操作するのは、StackSets で管理していない、そのアカウント独自のスタックを変更する場合です。",
+     "要件の「次回のスタックセットの更新で値が 80% に戻らない」を満たせません。直接変えた値は StackSets が管理する値とずれ、次回のスタックセットの操作で 80% に戻されるおそれがあります。",
+     "インスタンスで上書きは、上書きした値をスタックインスタンスに保存し、スタックセットを更新してもその値をそのまま使うため、80% に戻りません。"
+    ]
+   }
+  }
+ }
+}

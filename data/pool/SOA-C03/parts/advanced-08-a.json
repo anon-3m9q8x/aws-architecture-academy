@@ -1,0 +1,4683 @@
+{
+ "SOA-C03-A183": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "複数アカウントの Automation：実行ロールの信頼関係",
+  "q": "ある企業は、AWS Organizations の 12 個のメンバーアカウントで EC2 インスタンスを運用しています。運用アカウントに AWS-SystemsManager-AutomationAdministrationRole を作成し、各メンバーアカウントには AWS-SystemsManager-AutomationExecutionRole という名前のロールを作成しました。運用アカウントから TargetLocations を指定して Automation を実行したところ、すべてのターゲットアカウントでロールを引き受けられないエラーになりました。メンバーアカウント側のロールの信頼ポリシーには ssm.amazonaws.com だけが登録されています。ロール名と管理ロールの設定は変えずに解決する方法を選択してください。",
+  "o": [
+   "各メンバーアカウントの AWS-SystemsManager-AutomationExecutionRole の信頼ポリシーに、運用アカウントを信頼するプリンシパルとして追加します。",
+   "運用アカウントの AWS-SystemsManager-AutomationAdministrationRole の信頼ポリシーに、各メンバーアカウントを信頼するプリンシパルとして追加します。",
+   "各メンバーアカウントの AWS-SystemsManager-AutomationExecutionRole に AmazonSSMAutomationRole ポリシーを追加でアタッチして再実行します。",
+   "TargetLocations の ExecutionRoleName を省略して再実行し、各メンバーアカウントの Automation 用サービスリンクロールを使用させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 運用アカウントから複数アカウントへ Automation を実行する、(2) ロールを引き受けられないエラーを解消する、(3) ロール名と管理ロールの設定は変えない、です。複数アカウント・複数リージョンの Automation では、運用アカウントの管理ロール(AWS-SystemsManager-AutomationAdministrationRole)が、各ターゲットアカウントの実行ロール(既定名 AWS-SystemsManager-AutomationExecutionRole)を sts:AssumeRole で引き受け、そのアカウントとリージョンで処理を実行します。したがって実行ロールの信頼ポリシーには、ssm.amazonaws.com に加えて運用アカウントをプリンシパルとして登録する必要があります。問題文には、ロール名は正しく、信頼ポリシーに ssm.amazonaws.com だけがあると書かれており、原因は「ターゲット側が運用アカウントを信頼していない」ことに絞られます。管理ロールの信頼ポリシーを変えても、引き受けられる側の設定は変わりません。実行ロールに権限ポリシーを足しても、信頼関係がなければ引き受け自体が失敗します。Automation 用のサービスリンクロールで複数アカウント実行を代替する仕組みはありません。反実仮想として、ターゲット側のロールを別名で作っていたなら、ExecutionRoleName にその名前を指定し、管理ロールの権限ポリシーもその名前を引き受けられるようにします。",
+  "why": {
+   "1": {
+    "why": "管理ロールは引き受ける側です。引き受けられる側である実行ロールの信頼ポリシーが運用アカウントを許可しない限り、エラーは解消しません。",
+    "mark": [
+     "AWS-SystemsManager-AutomationAdministrationRole の信頼ポリシーに"
+    ]
+   },
+   "2": {
+    "why": "権限ポリシーを足しても信頼関係は変わらないため、AssumeRole の段階で失敗し続けます。",
+    "mark": [
+     "AmazonSSMAutomationRole ポリシーを追加でアタッチ"
+    ]
+   },
+   "3": {
+    "why": "複数アカウントの Automation は各アカウントの実行ロールを引き受けて動き、サービスリンクロールで代替する仕組みはありません。",
+    "mark": [
+     "Automation 用サービスリンクロールを使用させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html"
+  ],
+  "x": {
+   "axis": "ロールを引き受けられるかは何で決まるか",
+   "reqs": [
+    "引き受け成功",
+    "ロール名維持",
+    "管理ロール維持"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールの信頼に追加",
+     "cells": [
+      "運用アカウントを信頼",
+      "変えない",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "auto",
+       "to": "adm",
+       "label": "管理ロール",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "AssumeRole",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exb",
+       "label": "AssumeRole",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "exa",
+       "tone": "ok",
+       "text": "運用アカウントを信頼"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理ロールの信頼に追加",
+     "cells": [
+      "拒否のまま",
+      "変えない",
+      "変更する"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "auto",
+       "to": "adm",
+       "label": "管理ロール",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "adm",
+       "to": "exb",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "adm",
+       "tone": "ng",
+       "text": "引き受ける側を変更"
+      }
+     ],
+     "cross": [
+      "adm>exa",
+      "adm>exb"
+     ]
+    },
+    {
+     "label": "実行ロールに権限追加",
+     "cells": [
+      "拒否のまま",
+      "変えない",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "auto",
+       "to": "adm",
+       "label": "管理ロール",
+       "style": "solid"
+      },
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "adm",
+       "to": "exb",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "exa",
+       "tone": "ng",
+       "text": "信頼関係は未変更"
+      }
+     ],
+     "cross": [
+      "adm>exa"
+     ]
+    },
+    {
+     "label": "サービスリンクロール",
+     "cells": [
+      "代替できない",
+      "変えない",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "実行ロールA"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "実行ロールB"
+      },
+      {
+       "id": "slr",
+       "svc": "iam-role",
+       "label": "SLR"
+      }
+     ],
+     "edges": [
+      {
+       "from": "auto",
+       "to": "adm",
+       "label": "管理ロール",
+       "style": "solid"
+      },
+      {
+       "from": "auto",
+       "to": "slr",
+       "label": "代替不可",
+       "style": "dashed"
+      },
+      {
+       "from": "adm",
+       "to": "exa",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "slr",
+       "tone": "ng",
+       "text": "代替する仕組みなし"
+      }
+     ],
+     "cross": [
+      "auto>slr"
+     ]
+    }
+   ],
+   "review": [
+    "引き受けられる側の許可はどのポリシーに書きますか?",
+    "権限ポリシーと信頼ポリシーはそれぞれ何を決めますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "運用アカウントの管理ロールの信頼ポリシーに、各メンバーアカウントをプリンシパルとして追加する設定です。",
+     "管理ロールの信頼ポリシーは、運用アカウントの中でそのロールを誰が使えるかを決めたいときに編集します。",
+     "「ロールを引き受けられないエラーの解消」を満たせません。引き受けを許すかどうかは引き受けられる側である実行ロールの信頼ポリシーで決まり、管理ロール側を変えてもターゲットの判断は変わりません。",
+     "実行ロールの信頼に追加は、ターゲット側の実行ロールが運用アカウントを信頼するため、管理ロールからの AssumeRole が成功します。"
+    ],
+    "2": [
+     "各メンバーアカウントの実行ロールに AmazonSSMAutomationRole ポリシーを追加でアタッチして再実行する設定です。",
+     "権限ポリシーの追加は、ロールを引き受けた後に実行できる操作が足りない場合に使います。",
+     "「ロールを引き受けられないエラーの解消」を満たせません。権限ポリシーは引き受けた後の操作を決めるもので、信頼関係がないため AssumeRole の段階で失敗し続けます。",
+     "実行ロールの信頼に追加は、失敗している引き受けの段階そのものを直し、運用アカウントからの AssumeRole を許可します。"
+    ],
+    "3": [
+     "TargetLocations の ExecutionRoleName を省略し、各アカウントの Automation 用サービスリンクロールに処理を任せる設定です。",
+     "ExecutionRoleName は、ターゲット側の実行ロールを既定名以外で作った場合に、その名前を指定するために使います。",
+     "「ロールを引き受けられないエラーの解消」を満たせません。複数アカウントの Automation は各アカウントの実行ロールを引き受けて動き、サービスリンクロールで代替する仕組みはありません。",
+     "実行ロールの信頼に追加は、既定名の実行ロールをそのまま使い、信頼ポリシーに運用アカウントを加えて引き受けを成功させます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A184": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Run Command のレート制御：同時実行数とエラーしきい値",
+  "q": "ある企業の運用チームは、タグ Role=web が付いた 300 台の EC2 インスタンスに Run Command で AWS-RunShellScript を送り、設定ファイルを書き換える予定です。過去にスクリプトの誤りで全台が同時に停止したため、同時に処理する台数は 15 台までに抑えます。一方で作業時間の枠に収めるため、同時に処理する台数を 15 台より少なくはしないことにしました。また、4 台目の失敗が返った時点で、まだ送っていないインスタンスへの送信を止める必要があります。コマンドは 1 回の送信で全台を対象にし、送信を手作業で分割しないことにします。これらの要件を満たすレート制御の設定を選択してください。",
+  "o": [
+   "Run Command の同時実行数を 15 に、エラーのしきい値を 4 に設定し、タグ Role=web を対象にして 1 回で送信します。",
+   "Run Command の同時実行数を 5 に、エラーのしきい値を 3 に設定し、タグ Role=web を対象にして 1 回で送信します。",
+   "Run Command の同時実行数を 15 に、エラーのしきい値を 3 に設定し、タグ Role=web を対象にして 1 回で送信します。",
+   "Run Command の同時実行数を 15% に、エラーのしきい値を 3 に設定し、タグ Role=web を対象にして 1 回で送信します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 同時に処理するのは 15 台で、それより多くも少なくもしない、(2) 4 台目の失敗で未送信の対象への送信を止める、(3) 1 回の送信で全台を対象にする、です。Run Command のレート制御では、同時実行数(MaxConcurrency)に台数か割合を、エラーのしきい値(MaxErrors)に件数か割合を指定します。MaxErrors は「失敗せずに許容するエラー数」で、その値を 1 件超えた時点、つまり MaxErrors を 3 にすると 4 件目のエラーで、追加の対象への送信を停止します。したがって同時実行数 15、エラーのしきい値 3 が答えです。300 台に対する割合で書くなら 5% が 15 台にあたります。しきい値 4 では 5 件目まで送信が続きます。同時実行数 5 は台数として解釈され 5 台ずつになり、15% は 300 台の 15% で 45 台になるため、どちらも (1) と一致しません。5 台ずつでは作業時間の枠に収まりません。なお、停止時点ですでに実行中の対象は最後まで処理されるため、最終的な失敗数がしきい値を上回ることはあります。反実仮想として、失敗を厳密に 4 件未満に抑えたいなら、同時実行数を 1 にして 1 台ずつ処理する必要があり、そのぶん全体の所要時間は長くなります。",
+  "why": {
+   "0": {
+    "why": "エラーのしきい値 4 は 4 件までを許容する意味で、5 件目の失敗まで送信が続きます。",
+    "mark": [
+     "エラーのしきい値を 4 に設定"
+    ]
+   },
+   "1": {
+    "why": "同時実行数 5 は 5 台の意味で、15 台より少なくしないという要件に反し、作業時間の枠に収まりません。",
+    "mark": [
+     "同時実行数を 5 に"
+    ]
+   },
+   "3": {
+    "why": "15% は 300 台の 15% で 45 台を同時に処理するため、15 台までという要件を超えます。",
+    "mark": [
+     "同時実行数を 15% に"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-multiple.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_SendCommand.html"
+  ],
+  "x": {
+   "axis": "同時実行数とエラーのしきい値の意味は何か",
+   "reqs": [
+    "同時に15台",
+    "4件目で停止"
+   ],
+   "choices": [
+    {
+     "label": "15台・しきい値4",
+     "cells": [
+      "15台ずつ",
+      "5件目で停止"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "処理中の15台"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "未送信の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "同時に送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "送信継続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ng",
+       "text": "5件目まで送信継続"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "5台・しきい値3",
+     "cells": [
+      "5台ずつ",
+      "4件目で停止"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "処理中の5台"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "未送信の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "同時に送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "送信停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "15台に届かず遅い"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "15台・しきい値3",
+     "cells": [
+      "15台ずつ",
+      "4件目で停止"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "処理中の15台"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "未送信の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "同時に送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "送信停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ok",
+       "text": "4件目の失敗で停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "15%・しきい値3",
+     "cells": [
+      "45台ずつ",
+      "4件目で停止"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "処理中の45台"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "未送信の台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "同時に送信",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "送信停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "300台の15%で45台"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "MaxErrors の値と送信が止まる失敗の件数はどう対応しますか?",
+    "割合で指定した同時実行数は 300 台で何台になりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "同時実行数を 15 台、エラーのしきい値を 4 にして、タグ Role=web の全台へ 1 回で送信する設定です。",
+     "しきい値 4 は、4 件までの失敗を許容し、5 件目の失敗で送信を止めたい場合に使います。",
+     "「4 台目の失敗が返った時点で送信を止める」を満たせません。MaxErrors は許容するエラー数で、その値を 1 件超えた時点で止まるため、4 では 5 件目まで送信が続きます。",
+     "15台・しきい値3は、3 件まで許容して 4 件目の失敗で追加の送信を止め、同時に 15 台ずつ処理します。"
+    ],
+    "1": [
+     "同時実行数を 5 台、エラーのしきい値を 3 にして、タグ Role=web の全台へ 1 回で送信する設定です。",
+     "小さな同時実行数は、時間がかかっても影響の範囲を絞り、少しずつ展開したい場合に使います。",
+     "「15 台より少なくしない」を満たせません。同時実行数 5 は 5 台の意味で、同時に処理する台数が 15 台を下回り、作業時間の枠に収まりません。",
+     "15台・しきい値3は、同時実行数を 15 台にして要件どおりの台数で処理し、4 件目の失敗で送信を止めます。"
+    ],
+    "3": [
+     "同時実行数を 15%、エラーのしきい値を 3 にして、タグ Role=web の全台へ 1 回で送信する設定です。",
+     "割合の指定は、対象の台数が変わっても全体に対する比率で同時実行数を決めたい場合に使います。",
+     "「同時に処理する台数は 15 台まで」を満たせません。15% は 300 台の 15% で 45 台を同時に処理するため、上限の 15 台を超えます。",
+     "15台・しきい値3は、台数で 15 を指定するため同時に処理するのは 15 台で、割合で書くなら 5% にあたります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A185": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "State Manager：作成直後に実行させない設定",
+  "q": "ある企業は、Systems Manager State Manager の関連付けで、毎週日曜日 3 時にアプリケーションのサービスを再起動しています。新しい環境向けに cron 式で同じ関連付けを平日の日中に作成したところ、作成した直後に再起動が走り、利用者に影響が出ました。今後も関連付けは State Manager のまま運用し、メンテナンスウィンドウへは移行しないことにします。次に作成する関連付けは、スケジュールの時刻にだけ実行される必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "関連付けのスケジュールを cron 式から rate(7 days) に変更し、作成直後の実行が 7 日後に回るようにします。",
+   "関連付けの作成時に ApplyOnlyAtCronInterval を有効にし、cron 式の時刻になるまで実行させないようにします。",
+   "関連付けの同時実行数を 1 に、エラーのしきい値を 0 に設定し、作成直後に実行されたときの影響を 1 台だけに抑えます。",
+   "関連付けのコンプライアンスの同期を MANUAL に設定し、作成直後に実行された結果を準拠状況として記録しないようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) State Manager の関連付けのまま運用する、(2) 作成直後には実行せず、スケジュールの時刻にだけ実行する、です。State Manager の関連付けは、既定では作成した直後に 1 回実行され、その後スケジュールに従って実行されます。ApplyOnlyAtCronInterval(コンソールでは「次の指定された cron 間隔まで関連付けを適用しない」)を有効にすると、作成直後の実行をせず、cron 式の時刻にだけ実行します。この設定は rate 式のスケジュールでは使えないため、問題文のように cron 式で作る関連付けが前提です。rate 式に変えても作成直後の実行は止まらず、しかもこの設定を使えなくなります。同時実行数とエラーのしきい値は影響の広がりを抑えるだけで、作成直後の実行自体は起きます。コンプライアンスの同期を MANUAL にしても、記録の方法が変わるだけで実行は止まりません。問題文の「メンテナンスウィンドウへは移行しない」という制約により、解決策は関連付け自体の設定の中から選ぶことになります。反実仮想として、作成直後に一度適用して現状をそろえたい構成管理の関連付けなら、既定の動作のまま作成するのが適切です。",
+  "why": {
+   "0": {
+    "why": "rate 式でも作成直後の実行は行われ、ApplyOnlyAtCronInterval も rate 式では使えません。",
+    "mark": [
+     "rate(7 days) に変更し"
+    ]
+   },
+   "2": {
+    "why": "レート制御は同時に処理する範囲を絞るだけで、作成直後の実行そのものは止まりません。",
+    "mark": [
+     "同時実行数を 1 に、エラーのしきい値を 0 に設定"
+    ]
+   },
+   "3": {
+    "why": "コンプライアンスの同期は結果の記録方法の設定で、関連付けの実行タイミングには影響しません。",
+    "mark": [
+     "コンプライアンスの同期を MANUAL に設定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_CreateAssociation.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-associations-creating.html"
+  ],
+  "x": {
+   "axis": "作成直後の実行を止められる設定はどれか",
+   "reqs": [
+    "作成直後に実行せず",
+    "関連付けのまま"
+   ],
+   "choices": [
+    {
+     "label": "rate(7 days)に変更",
+     "cells": [
+      "作成直後も実行",
+      "関連付けのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Web サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ec2a",
+       "label": "日中の利用",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "直後に再起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "rate 式も直後に実行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ApplyOnlyAtCron",
+     "cells": [
+      "cron時刻だけ実行",
+      "関連付けのまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Web サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ec2a",
+       "label": "日中の利用",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "cron 時刻に実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "作成直後は実行しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "レート制御で抑制",
+     "cells": [
+      "影響を絞るだけ",
+      "関連付けのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Web サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ec2a",
+       "label": "日中の利用",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "直後に再起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "1 台ずつでも再起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同期をMANUAL",
+     "cells": [
+      "記録が変わるだけ",
+      "関連付けのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Web サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ec2a",
+       "label": "日中の利用",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "直後に再起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "実行は止まらない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "関連付けは既定でいつ最初に実行されますか?",
+    "作成直後の実行を止める設定が使えるスケジュール式はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関連付けのスケジュールを cron 式から rate(7 days) に変え、作成直後の実行を 7 日後に回そうとする設定です。",
+     "rate 式は、曜日や時刻にこだわらず一定の間隔で関連付けを繰り返したい場合に使います。",
+     "「作成直後には実行しない」を満たせません。rate 式でも関連付けは作成直後に実行され、さらに ApplyOnlyAtCronInterval は rate 式では使えないため、直後の実行を止める手段もなくなります。",
+     "ApplyOnlyAtCron は、cron 式のまま作成直後の実行をせず、スケジュールの時刻にだけ再起動を実行させます。"
+    ],
+    "2": [
+     "関連付けの同時実行数を 1、エラーのしきい値を 0 にして、作成直後の実行の影響を 1 台に抑えようとする設定です。",
+     "レート制御は、関連付けを多数のインスタンスへ順に適用し、失敗時に影響の広がりを止めたい場合に使います。",
+     "「作成直後には実行しない」を満たせません。レート制御は同時に処理する範囲を絞るだけで、作成直後の実行そのものは起き、日中に再起動が走ります。",
+     "ApplyOnlyAtCron は、作成直後の実行自体をなくし、cron 式で指定した時刻になるまで再起動を行いません。"
+    ],
+    "3": [
+     "関連付けのコンプライアンスの同期を MANUAL にし、作成直後の実行結果を準拠状況に記録しない設定です。",
+     "コンプライアンスの同期は、関連付けの結果を準拠状況としてどのように記録するかを決めたい場合に使います。",
+     "「作成直後には実行しない」を満たせません。同期の設定は結果の記録方法を変えるだけで、関連付けの実行タイミングには影響せず、再起動は作成直後に走ります。",
+     "ApplyOnlyAtCron は、記録ではなく実行のタイミングそのものを変え、cron 式の時刻にだけ実行させます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A186": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "関連付けのスケジュールオフセット：第 2 火曜の 2 日後",
+  "q": "ある企業は、State Manager の関連付けで Windows Server のパッチ適用前の準備スクリプトを実行しています。ベンダーの更新は毎月第 2 火曜日に公開され、社内検証に 2 日かかるため、準備スクリプトは毎月「第 2 火曜日の 2 日後」の 22 時に実行する必要があります。月によっては第 2 木曜日が第 2 火曜日より前に来ることを、運用チームは確認しています。また、新しい関連付けは作成した直後には実行しないことにします。これらの要件を満たす関連付けの設定を選択してください。",
+  "o": [
+   "cron(0 22 ? * THU#2 *) を指定し、ApplyOnlyAtCronInterval を有効にして毎月第 2 木曜日の 22 時に実行します。",
+   "cron(0 22 ? * TUE#2 *) と ScheduleOffset 2 を指定し、ApplyOnlyAtCronInterval は無効のままにして実行します。",
+   "rate(14 days) を指定し、最初の関連付けを第 2 火曜日の 2 日後の 22 時に手作業で作成して実行します。",
+   "cron(0 22 ? * TUE#2 *) と ScheduleOffset 2 を指定し、ApplyOnlyAtCronInterval を有効にして実行します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 毎月「第 2 火曜日の 2 日後」の 22 時に実行する、(2) 第 2 木曜日とは一致しない月がある、(3) 作成直後には実行しない、です。State Manager の関連付けでは、cron 式の基準日から 1〜6 日後に実行をずらす ScheduleOffset を指定できます。第 2 火曜日を cron(0 22 ? * TUE#2 *) で表し、ScheduleOffset を 2 にすれば、毎月必ず第 2 火曜日の 2 日後に実行されます。ScheduleOffset は ApplyOnlyAtCronInterval が有効であることが前提で、この設定は (3) の作成直後に実行しない要件も同時に満たします。第 2 木曜日の cron 式は、月が水曜日か木曜日から始まると第 2 火曜日より前の木曜日を指すため、問題文が示すとおり要件とずれます。ApplyOnlyAtCronInterval を無効のままではオフセットを使えず、作成直後の実行も起きます。rate(14 days) は暦の第 2 火曜日に追従せず、月ごとに実行日がずれていきます。反実仮想として、毎月「第 2 木曜日」そのものに実行すればよい要件なら、THU#2 の cron 式だけで足り、オフセットは不要です。",
+  "why": {
+   "0": {
+    "why": "第 2 木曜日は月の曜日の並びによって第 2 火曜日より前になり、「2 日後」と一致しない月があります。",
+    "mark": [
+     "cron(0 22 ? * THU#2 *) を指定し"
+    ]
+   },
+   "1": {
+    "why": "ScheduleOffset は ApplyOnlyAtCronInterval の有効化が前提で、無効では作成直後の実行も防げません。",
+    "mark": [
+     "ApplyOnlyAtCronInterval は無効のまま"
+    ]
+   },
+   "2": {
+    "why": "14 日ごとの rate 式は暦の第 2 火曜日に追従せず、月を追うごとに実行日がずれます。",
+    "mark": [
+     "rate(14 days) を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_CreateAssociation.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/reference-cron-and-rate-expressions.html"
+  ],
+  "x": {
+   "axis": "第 2 火曜日の 2 日後をどう指定するか",
+   "reqs": [
+    "第2火曜の2日後",
+    "作成直後に実行せず"
+   ],
+   "choices": [
+    {
+     "label": "THU#2 の cron 式",
+     "cells": [
+      "前に来る月あり",
+      "直後は実行せず"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cal",
+       "svc": null,
+       "label": "暦の第2火曜"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cal",
+       "to": "sm",
+       "label": "基準日",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "準備スクリプト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "第2火曜より前の月あり"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TUE#2+オフセット・無効",
+     "cells": [
+      "オフセット不可",
+      "直後に実行"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cal",
+       "svc": null,
+       "label": "暦の第2火曜"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cal",
+       "to": "sm",
+       "label": "基準日",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "直後に実行",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "オフセットに有効化が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "rate(14 days)",
+     "cells": [
+      "月ごとにずれる",
+      "作成時に実行"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cal",
+       "svc": null,
+       "label": "暦の第2火曜"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cal",
+       "to": "sm",
+       "label": "追従せず",
+       "style": "dashed"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "14 日ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cal",
+       "tone": "ng",
+       "text": "暦に追従しない"
+      }
+     ],
+     "cross": [
+      "cal>sm"
+     ]
+    },
+    {
+     "label": "TUE#2+オフセット・有効",
+     "cells": [
+      "毎月2日後に実行",
+      "直後は実行せず"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cal",
+       "svc": null,
+       "label": "暦の第2火曜"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cal",
+       "to": "sm",
+       "label": "基準日",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "2 日後に実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "火曜+2日で毎月一致"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "第 2 木曜日が第 2 火曜日より前になるのはどんな月ですか?",
+    "ScheduleOffset を使う前提となる設定は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "cron(0 22 ? * THU#2 *) と ApplyOnlyAtCronInterval で、毎月第 2 木曜日の 22 時に実行する設定です。",
+     "THU#2 の cron 式は、毎月「第 2 木曜日」そのものに実行すればよい場合に使います。",
+     "「第 2 火曜日の 2 日後」を満たせません。月が水曜日か木曜日から始まると第 2 木曜日は第 2 火曜日より前になり、検証が終わる前に準備スクリプトが走ります。",
+     "TUE#2+オフセット・有効は、第 2 火曜日を基準に ScheduleOffset で 2 日ずらすため、どの月でも 2 日後に実行されます。"
+    ],
+    "1": [
+     "cron(0 22 ? * TUE#2 *) と ScheduleOffset 2 を指定し、ApplyOnlyAtCronInterval を無効のままにする設定です。",
+     "ScheduleOffset は、cron 式の基準日から 1〜6 日後に実行をずらしたい場合に使います。",
+     "「作成直後には実行しない」を満たせず、オフセットも使えません。ScheduleOffset は ApplyOnlyAtCronInterval の有効化が前提で、無効のままでは作成直後の実行も起きます。",
+     "TUE#2+オフセット・有効は、ApplyOnlyAtCronInterval を有効にするため、オフセットが使え、作成直後の実行も防げます。"
+    ],
+    "2": [
+     "rate(14 days) を指定し、最初の関連付けを第 2 火曜日の 2 日後の 22 時に手作業で作成する設定です。",
+     "rate 式は、暦に関係なく一定の日数おきに処理を繰り返したい場合に使います。",
+     "「毎月第 2 火曜日の 2 日後」を満たせません。14 日ごとの rate 式は暦の第 2 火曜日に追従せず、月を追うごとに実行日がずれていきます。",
+     "TUE#2+オフセット・有効は、毎月の第 2 火曜日を cron 式で指定するため、暦に合わせて実行日が決まります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A187": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "関連付けの非準拠を Config マネージドルールで検出",
+  "q": "ある企業は、State Manager の関連付けで 400 台の EC2 インスタンスに CloudWatch エージェントの設定を維持しています。監査部門は、関連付けが失敗して非準拠になったインスタンスを AWS Config のダッシュボードで他のルールと同じように確認し、準拠状況の履歴も残したいと考えています。関連付けの実行結果は、現在は Systems Manager のコンプライアンスの画面でしか確認していません。AWS Config はすべてのリソースタイプを記録しています。独自のコードは作らないことにします。この要件を満たす方法を選択してください。",
+  "o": [
+   "AWS Config マネージドルール ec2-instance-managed-by-systems-manager を有効にし、マネージドノードでないインスタンスを非準拠として評価します。",
+   "Lambda 関数で ListAssociations の結果を読み取るカスタムルールを作成し、失敗した関連付けを持つインスタンスを評価します。",
+   "AWS Config マネージドルール ec2-managedinstance-association-compliance-status-check を有効にし、関連付けの準拠状況を評価します。",
+   "Systems Manager Inventory の収集間隔を 30 分に短縮し、関連付けの失敗をインベントリの変更として Config に記録させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) State Manager の関連付けが失敗したインスタンスを AWS Config で非準拠として表示する、(2) 準拠状況の履歴を残す、(3) 独自のコードを作らない、です。AWS Config のマネージドルール ec2-managedinstance-association-compliance-status-check は、Systems Manager の関連付けの準拠状況を参照し、関連付けの実行が失敗したインスタンスを NON_COMPLIANT と評価します。評価結果は Config のダッシュボードやアグリゲーターに他のルールと同じ形で表示され、評価の履歴も残ります。ec2-instance-managed-by-systems-manager は、インスタンスが Systems Manager のマネージドノードかどうかを確認するルールで、関連付けが成功したかどうかは見ません。Lambda のカスタムルールでも実現できますが、(3) の制約に反します。インベントリは OS やアプリケーションの情報を集める機能で、収集間隔を変えても関連付けの成否を評価する仕組みにはなりません。問題文の「Config はすべてのリソースタイプを記録している」という記述が、記録の不足を原因とする可能性を消しています。反実仮想として、確認したいのが関連付けではなくパッチの準拠状況なら、ec2-managedinstance-patch-compliance-status-check を使います。",
+  "why": {
+   "0": {
+    "why": "このルールはマネージドノードかどうかを確認するもので、関連付けの実行の成否は評価しません。",
+    "mark": [
+     "ec2-instance-managed-by-systems-manager"
+    ]
+   },
+   "1": {
+    "why": "Lambda のカスタムルールは独自のコードの作成と保守が必要で、コードを作らない制約に反します。",
+    "mark": [
+     "Lambda 関数で ListAssociations の結果を読み取る"
+    ]
+   },
+   "3": {
+    "why": "インベントリはソフトウェアなどの情報を集める機能で、関連付けの成否を準拠状況として評価しません。",
+    "mark": [
+     "Inventory の収集間隔を 30 分に短縮"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/ec2-managedinstance-association-compliance-status-check.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/compliance-about.html"
+  ],
+  "x": {
+   "axis": "関連付けの成否を Config で評価できるのはどれか",
+   "reqs": [
+    "関連付けの成否",
+    "Configで表示",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "managed-by-ssmルール",
+     "cells": [
+      "見ない",
+      "表示される",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "AWS Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2b",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "cfg",
+       "label": "管理対象か",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "管理対象かだけ評価"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda カスタムルール",
+     "cells": [
+      "評価できる",
+      "表示される",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "AWS Config"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "評価関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2b",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "fn",
+       "label": "一覧を取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "cfg",
+       "label": "評価結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "独自コードが必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関連付け準拠ルール",
+     "cells": [
+      "失敗を非準拠",
+      "表示される",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "AWS Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2b",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "cfg",
+       "label": "準拠状況",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "失敗をNON_COMPLIANT"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Inventory 間隔短縮",
+     "cells": [
+      "評価しない",
+      "ルールなし",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "StateManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "AWS Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ec2a",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ec2b",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "cfg",
+       "label": "インベントリ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "成否を評価しない"
+      }
+     ],
+     "cross": [
+      "sm>cfg"
+     ]
+    }
+   ],
+   "review": [
+    "関連付けの成否とマネージドノードかどうかは同じ確認ですか?",
+    "「独自のコードを作らない」という制約は何を除外しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Config マネージドルール ec2-instance-managed-by-systems-manager を有効にし、マネージドノードでないインスタンスを非準拠とする設定です。",
+     "このルールは、EC2 インスタンスが Systems Manager のマネージドノードとして管理されているかを確かめたい場合に使います。",
+     "「関連付けが失敗したインスタンスを非準拠として表示する」を満たせません。このルールはマネージドノードかどうかを見るだけで、関連付けの実行の成否は評価しません。",
+     "関連付け準拠ルール は、関連付けの準拠状況を参照し、実行が失敗したインスタンスを NON_COMPLIANT と評価します。"
+    ],
+    "1": [
+     "Lambda 関数で ListAssociations の結果を読み取る Config のカスタムルールを作り、失敗した関連付けのインスタンスを評価する設定です。",
+     "カスタムルールは、マネージドルールにない独自の条件でリソースを評価したい場合に使います。",
+     "「独自のコードを作らない」を満たせません。Lambda 関数の作成と保守が必要になり、同じ評価をするマネージドルールがあるのに自作のコードを抱えることになります。",
+     "関連付け準拠ルール はマネージドルールのため、有効にするだけでコードを作らずに関連付けの成否を評価できます。"
+    ],
+    "3": [
+     "Systems Manager Inventory の収集間隔を 30 分に短縮し、関連付けの失敗をインベントリの変更として記録させる設定です。",
+     "Inventory は、インスタンスの OS やアプリケーションなどの情報を集めて把握したい場合に使います。",
+     "「関連付けの失敗を非準拠として表示する」を満たせません。インベントリは情報を集める機能で、収集間隔を変えても関連付けの成否を準拠状況として評価する仕組みにはなりません。",
+     "関連付け準拠ルール は、関連付けの準拠状況そのものを評価し、結果を他のルールと同じ形で Config に表示します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A188": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "DHMC とインスタンスプロファイルの優先順位",
+  "q": "ある企業は、Systems Manager の権限をインスタンスごとに付ける運用をやめるため、Default Host Management Configuration(DHMC)を有効にしました。しかし既存の 80 台は、CloudTrail を見ると今もインスタンスプロファイルのロールで Systems Manager を呼び出しています。そのロールには AmazonSSMManagedInstanceCore と、アプリケーションが使う S3 の読み取り権限がアタッチされています。インスタンスは停止できず、アプリケーションの S3 アクセスは維持する必要があります。既存インスタンスに DHMC のロールを使わせる方法を選択してください。",
+  "o": [
+   "インスタンスプロファイルのロールから AmazonSSMManagedInstanceCore を外し、S3 の読み取り権限だけを残して SSM Agent に DHMC のロールを使わせます。",
+   "インスタンスプロファイルをインスタンスから取り外し、S3 の読み取り権限を DHMC のロール AWSSystemsManagerDefaultEC2InstanceManagementRole に追加します。",
+   "インスタンスプロファイルに AWSSystemsManagerDefaultEC2InstanceManagementRole を 2 つ目のロールとして追加し、両方のロールを使わせます。",
+   "全インスタンスで IMDSv2 を必須に変更し、SSM Agent がインスタンスプロファイルより DHMC の認証情報を優先して使うようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 既存インスタンスに DHMC のロールを使わせる、(2) インスタンスは停止しない、(3) アプリケーションの S3 アクセスを維持する、です。SSM Agent は、DHMC の認証情報よりもインスタンスプロファイルの権限を先に試します。インスタンスプロファイルのロールが ssm:UpdateInstanceInformation を許可している限り、DHMC の権限は使われません。そこで AmazonSSMManagedInstanceCore をロールから外せば、Agent は DHMC のロール(既定は AWSSystemsManagerDefaultEC2InstanceManagementRole)の認証情報で Systems Manager に接続し、S3 の読み取り権限はアプリケーション用にそのまま残ります。ロールの変更は停止なしで反映されます。インスタンスプロファイルを外すと、アプリケーションが S3 を読めなくなります。DHMC のロールは SSM Agent だけが使う認証情報で、アプリケーションの AWS 呼び出しには使われないため、そこへ S3 権限を足しても解決しません。インスタンスプロファイルに入れられるロールは 1 つだけです。IMDSv2 は DHMC の前提条件ですが、インスタンスプロファイルとの優先順位は変えません。反実仮想として、インスタンスプロファイルを持たない新規インスタンスなら、DHMC を有効にするだけでマネージドノードになります。",
+  "why": {
+   "1": {
+    "why": "DHMC のロールは SSM Agent 専用の認証情報で、アプリケーションの S3 アクセスには使われないため S3 を読めなくなります。",
+    "mark": [
+     "インスタンスプロファイルをインスタンスから取り外し"
+    ]
+   },
+   "2": {
+    "why": "インスタンスプロファイルに含められるロールは 1 つだけで、2 つ目のロールを追加することはできません。",
+    "mark": [
+     "2 つ目のロールとして追加し"
+    ]
+   },
+   "3": {
+    "why": "IMDSv2 は DHMC の前提条件ですが、インスタンスプロファイルが優先される順序は変わりません。",
+    "mark": [
+     "IMDSv2 を必須に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html"
+  ],
+  "x": {
+   "axis": "SSM Agent はどの認証情報を先に使うか",
+   "reqs": [
+    "DHMCを使用",
+    "停止しない",
+    "S3アクセス維持"
+   ],
+   "choices": [
+    {
+     "label": "Core ポリシーを外す",
+     "cells": [
+      "DHMCで接続",
+      "停止不要",
+      "S3権限は残る"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "ssm",
+       "label": "SSM Agent"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "DHMC ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "dhmc",
+       "label": "認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "Core 外しで DHMC へ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロファイルを外す",
+     "cells": [
+      "DHMCで接続",
+      "停止不要",
+      "S3を読めない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "ssm",
+       "label": "SSM Agent"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "DHMC ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "dhmc",
+       "label": "認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "外される",
+       "style": "dashed"
+      },
+      {
+       "from": "dhmc",
+       "to": "s3",
+       "label": "使われない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "アプリが読めない"
+      }
+     ],
+     "cross": [
+      "prof"
+     ]
+    },
+    {
+     "label": "2 つ目のロール追加",
+     "cells": [
+      "追加できない",
+      "停止不要",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "ssm",
+       "label": "SSM Agent"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "DHMC ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "prof",
+       "label": "先に使用",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ng",
+       "text": "ロールは 1 つだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IMDSv2 を必須に",
+     "cells": [
+      "順序は変わらず",
+      "停止不要",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "ssm",
+       "label": "SSM Agent"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "prof",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      },
+      {
+       "id": "dhmc",
+       "svc": "iam-role",
+       "label": "DHMC ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "prof",
+       "label": "先に使用",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "dhmc",
+       "label": "使われない",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "プロファイルが優先"
+      }
+     ],
+     "cross": [
+      "agent>dhmc"
+     ]
+    }
+   ],
+   "review": [
+    "SSM Agent はどちらの認証情報を先に試しますか?",
+    "DHMC のロールの認証情報は誰が使いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "インスタンスプロファイルを取り外し、S3 の読み取り権限を DHMC のロール AWSSystemsManagerDefaultEC2InstanceManagementRole に追加する設定です。",
+     "インスタンスプロファイルを外す方法は、インスタンス上のアプリケーションが AWS を呼び出さない場合に使えます。",
+     "「アプリケーションの S3 アクセスを維持する」を満たせません。DHMC のロールは SSM Agent だけが使う認証情報で、アプリケーションの AWS 呼び出しには使われないため、S3 を読めなくなります。",
+     "Core ポリシーを外すは、インスタンスプロファイルを残して S3 の読み取り権限を保ち、SSM Agent だけを DHMC のロールへ切り替えます。"
+    ],
+    "2": [
+     "インスタンスプロファイルに DHMC のロールを 2 つ目のロールとして追加し、両方のロールを使わせようとする設定です。",
+     "インスタンスプロファイルへのロールの指定は、インスタンス上のアプリケーションに 1 つのロールの権限を渡したい場合に使います。",
+     "「既存インスタンスに DHMC のロールを使わせる」を満たせません。インスタンスプロファイルに含められるロールは 1 つだけで、2 つ目のロールを追加することはできません。",
+     "Core ポリシーを外すは、ロールの数を変えずに Systems Manager の権限だけを外し、Agent が DHMC の認証情報へ移るようにします。"
+    ],
+    "3": [
+     "全インスタンスで IMDSv2 を必須にし、SSM Agent がインスタンスプロファイルより DHMC の認証情報を優先するようにする設定です。",
+     "IMDSv2 の必須化は、DHMC を使うための前提条件をインスタンス側でそろえたい場合に使います。",
+     "「既存インスタンスに DHMC のロールを使わせる」を満たせません。IMDSv2 は前提条件にすぎず、インスタンスプロファイルの権限が先に試される順序は変わらないため、プロファイルのロールが使われ続けます。",
+     "Core ポリシーを外すは、プロファイルから Systems Manager の権限をなくすため、Agent は次に DHMC の認証情報を使います。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A189": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "SSM 用インターフェイスエンドポイントの SG で 443",
+  "q": "ある企業は、インターネットへの経路がないプライベートサブネットに EC2 インスタンスを配置しています。ssm、ssmmessages、ec2messages のインターフェイス VPC エンドポイントをプライベート DNS 有効で作成しましたが、インスタンスがフリートマネージャーに表示されません。インスタンスの中から ssm.ap-northeast-1.amazonaws.com を名前解決すると VPC 内のプライベート IP が返り、HTTPS の接続はタイムアウトします。エンドポイントのセキュリティグループは、VPC の CIDR からの TCP 22 だけを許可しています。インターネットへの経路は追加しないことにして、原因を解消する方法を選択してください。",
+  "o": [
+   "プライベートサブネットのルートテーブルに NAT ゲートウェイへの経路を追加し、Systems Manager のパブリックエンドポイントにも到達できるようにします。",
+   "S3 のゲートウェイ VPC エンドポイントを作成してプライベートサブネットのルートテーブルに関連付け、SSM Agent の通信経路を追加します。",
+   "インスタンスのセキュリティグループに、エンドポイントのサブネットからの TCP 443 のインバウンドを許可するルールを追加します。",
+   "エンドポイントのセキュリティグループに、インスタンスのサブネットからの TCP 443 のインバウンドを許可するルールを追加します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) インターネットへの経路を追加しない、(2) インスタンスをマネージドノードとして登録させる、です。SSM Agent は ssm、ssmmessages、ec2messages の各エンドポイントへ HTTPS(TCP 443)で接続します。インターフェイスエンドポイントの ENI に付けたセキュリティグループは、インスタンスのサブネットからの TCP 443 のインバウンドを許可する必要があります。問題文では、名前解決はプライベート IP を返しており、プライベート DNS とエンドポイントの作成は正常です。接続だけがタイムアウトし、セキュリティグループが TCP 22 しか許可していないことから、原因は 443 の不許可に絞られます。NAT ゲートウェイは (1) の制約に反します。S3 のゲートウェイエンドポイントは Agent の更新やパッチ取得には使いますが、ssm への接続のタイムアウトは解消しません。インスタンス側のセキュリティグループはステートフルで、インスタンスから始まる通信の戻りは自動で許可されるため、インバウンドの追加は不要です。反実仮想として、名前解決でパブリック IP が返っていたなら、エンドポイントのプライベート DNS の有効化や VPC の DNS 属性を確認します。",
+  "why": {
+   "0": {
+    "why": "NAT ゲートウェイはインターネットへの経路を追加するもので、制約に反するうえ、エンドポイントへの 443 の拒否も残ります。",
+    "mark": [
+     "NAT ゲートウェイへの経路を追加し"
+    ]
+   },
+   "1": {
+    "why": "S3 のゲートウェイエンドポイントは S3 への経路で、ssm エンドポイントへの接続のタイムアウトは解消しません。",
+    "mark": [
+     "S3 のゲートウェイ VPC エンドポイントを作成して"
+    ]
+   },
+   "2": {
+    "why": "セキュリティグループはステートフルで、インスタンスから始めた通信の戻りは許可されるため、インスタンス側の変更は不要です。",
+    "mark": [
+     "インスタンスのセキュリティグループに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html"
+  ],
+  "x": {
+   "axis": "タイムアウトの原因はどの SG か",
+   "reqs": [
+    "443を許可",
+    "経路追加なし"
+   ],
+   "choices": [
+    {
+     "label": "NAT ゲートウェイ追加",
+     "cells": [
+      "443は拒否のまま",
+      "経路を追加"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm EP"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "経路を追加",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "タイムアウト",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "インターネット経路"
+      }
+     ],
+     "cross": [
+      "ec2>vpce"
+     ]
+    },
+    {
+     "label": "S3 ゲートウェイ EP",
+     "cells": [
+      "443は拒否のまま",
+      "経路追加なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm EP"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      },
+      {
+       "id": "s3gw",
+       "svc": "vpce",
+       "label": "S3 GW EP"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "s3gw",
+       "label": "S3 への経路",
+       "style": "solid"
+      },
+      {
+       "from": "s3gw",
+       "to": "s3",
+       "label": "S3",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "タイムアウト",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "443 拒否が残る"
+      }
+     ],
+     "cross": [
+      "ec2>vpce"
+     ]
+    },
+    {
+     "label": "インスタンス SG に 443",
+     "cells": [
+      "EP側は拒否のまま",
+      "経路追加なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm EP"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "タイムアウト",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "EP 側の 443 が拒否のまま"
+      }
+     ],
+     "cross": [
+      "ec2>vpce"
+     ]
+    },
+    {
+     "label": "エンドポイント SG に 443",
+     "cells": [
+      "EP側で443許可",
+      "経路追加なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm EP"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "HTTPS 443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "SG で TCP 443 を許可"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "名前解決の結果から正常と分かる部分はどこですか?",
+    "SG がステートフルであることは戻りの通信に何を意味しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "プライベートサブネットのルートテーブルに NAT ゲートウェイへの経路を追加し、パブリックエンドポイントへ到達させる設定です。",
+     "NAT ゲートウェイは、プライベートサブネットからインターネット上のエンドポイントへ到達させたい場合に使います。",
+     "「インターネットへの経路は追加しない」を満たせません。名前はエンドポイントのプライベート IP に解決されるため、経路を足してもエンドポイントへの 443 の拒否は残ります。",
+     "エンドポイント SG に 443 は、経路を足さずに、エンドポイントの ENI が TCP 443 を受け入れるようにして接続を通します。"
+    ],
+    "1": [
+     "S3 のゲートウェイ VPC エンドポイントを作成してルートテーブルに関連付け、SSM Agent の通信経路を足す設定です。",
+     "S3 のゲートウェイエンドポイントは、SSM Agent の更新やパッチの取得で S3 に閉域からアクセスしたい場合に使います。",
+     "「ssm への HTTPS 接続のタイムアウト解消」を満たせません。S3 への経路を足しても、ssm エンドポイントのセキュリティグループが 443 を拒否している状態は変わりません。",
+     "エンドポイント SG に 443 は、タイムアウトの原因であるエンドポイント側のセキュリティグループに TCP 443 を許可します。"
+    ],
+    "2": [
+     "インスタンスのセキュリティグループに、エンドポイントのサブネットからの TCP 443 のインバウンドを許可する設定です。",
+     "インスタンス側のインバウンドの許可は、外部からインスタンスへ接続を始める通信を受け入れたい場合に使います。",
+     "「HTTPS 接続のタイムアウト解消」を満たせません。接続を始めるのはインスタンスで、SG はステートフルなので戻りは許可済みです。拒否しているのはエンドポイント側の SG で、TCP 22 しか許可していません。",
+     "エンドポイント SG に 443 は、通信を受ける側であるエンドポイントの ENI に、インスタンスのサブネットからの 443 を許可します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A190": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "閉域でのセッションログと KMS 暗号化に要る VPC エンドポイント",
+  "q": "ある企業は、インターネットへの経路がないプライベートサブネットの EC2 インスタンスに、ssm、ssmmessages、ec2messages のインターフェイス VPC エンドポイント経由で Session Manager で接続しています。新しい方針により、セッションのログを CloudWatch Logs に送り、セッションのデータを AWS KMS のカスタマーマネージドキーで暗号化することになりました。インスタンスプロファイルと設定は正しく更新済みですが、両方の設定を有効にするとセッションを開始できません。NAT ゲートウェイは使わない方針です。追加で必要な作業を選択してください。(2 つ選択してください。)",
+  "o": [
+   "S3 のゲートウェイ VPC エンドポイントを作成してルートテーブルに関連付け、セッションのログの送信経路を用意します。",
+   "com.amazonaws.ap-northeast-1.logs のインターフェイス VPC エンドポイントを、プライベート DNS を有効にして作成します。",
+   "com.amazonaws.ap-northeast-1.ec2 のインターフェイス VPC エンドポイントを、プライベート DNS を有効にして作成します。",
+   "com.amazonaws.ap-northeast-1.kms のインターフェイス VPC エンドポイントを、プライベート DNS を有効にして作成します。",
+   "パブリックサブネットに NAT インスタンスを配置し、プライベートサブネットからの HTTPS の通信だけを中継させます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) セッションのログを CloudWatch Logs に送る、(2) セッションのデータを KMS キーで暗号化する、(3) NAT を使わずに閉域で動かす、です。Session Manager のログを CloudWatch Logs に送る場合、SSM Agent が CloudWatch Logs の API を呼び出すため、インターネットへの経路がない環境では logs のインターフェイスエンドポイントが必要です。KMS キーでセッションを暗号化する場合も、インスタンス側で KMS の API を呼び出すため、kms のインターフェイスエンドポイントが必要です。問題文では、ssm、ssmmessages、ec2messages のエンドポイントは稼働しており、権限と設定も更新済みと書かれているため、不足は新しく使い始めた 2 つの API への経路に絞られます。S3 のゲートウェイエンドポイントは、ログの送信先が S3 の場合に必要なもので、CloudWatch Logs への送信には使いません。ec2 のエンドポイントは VSS スナップショットなど別の機能で使います。NAT インスタンスは方針に反します。反実仮想として、ログの送信先を S3 バケットにするなら、logs の代わりに S3 のゲートウェイエンドポイントが必要になります。",
+  "why": {
+   "0": {
+    "why": "S3 のゲートウェイエンドポイントはログの送信先が S3 の場合に必要で、CloudWatch Logs への送信経路にはなりません。",
+    "mark": [
+     "S3 のゲートウェイ VPC エンドポイントを作成して"
+    ]
+   },
+   "2": {
+    "why": "ec2 のエンドポイントは VSS スナップショットなど別の機能が使うもので、セッションのログや暗号化には関係しません。",
+    "mark": [
+     "com.amazonaws.ap-northeast-1.ec2"
+    ]
+   },
+   "4": {
+    "why": "NAT インスタンスもインターネットへの経路で、NAT を使わない方針に反します。",
+    "mark": [
+     "NAT インスタンスを配置し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging.html"
+  ],
+  "x": {
+   "axis": "新しく使う API への閉域の経路は何か",
+   "reqs": [
+    "ログ送信",
+    "KMS暗号化",
+    "NATなし"
+   ],
+   "choices": [
+    {
+     "label": "S3 ゲートウェイ EP",
+     "cells": [
+      "S3用で使わない",
+      "不足",
+      "NATなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ssmep",
+       "svc": "vpce",
+       "label": "ssm 系 EP"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS"
+      },
+      {
+       "id": "s3gw",
+       "svc": "vpce",
+       "label": "S3 GW EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ssmep",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3gw",
+       "label": "S3 への経路",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "logs",
+       "label": "経路なし",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2",
+       "to": "kms",
+       "label": "経路なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3gw",
+       "tone": "ng",
+       "text": "S3 送信用で使わない"
+      }
+     ],
+     "cross": [
+      "ec2>logs"
+     ]
+    },
+    {
+     "label": "logs EP",
+     "cells": [
+      "logs へ到達",
+      "単独では不足",
+      "NATなし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ssmep",
+       "svc": "vpce",
+       "label": "ssm 系 EP"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS"
+      },
+      {
+       "id": "logsep",
+       "svc": "vpce",
+       "label": "logs EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ssmep",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "logsep",
+       "label": "ログ送信",
+       "style": "solid"
+      },
+      {
+       "from": "logsep",
+       "to": "logs",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logsep",
+       "tone": "ok",
+       "text": "ログの送信経路"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ec2 EP",
+     "cells": [
+      "関係しない",
+      "関係しない",
+      "NATなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ssmep",
+       "svc": "vpce",
+       "label": "ssm 系 EP"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS"
+      },
+      {
+       "id": "ec2ep",
+       "svc": "vpce",
+       "label": "ec2 EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ssmep",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "ec2ep",
+       "label": "ec2 API",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "logs",
+       "label": "経路なし",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2",
+       "to": "kms",
+       "label": "経路なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2ep",
+       "tone": "ng",
+       "text": "ログ・暗号化に無関係"
+      }
+     ],
+     "cross": [
+      "ec2>kms"
+     ]
+    },
+    {
+     "label": "kms EP",
+     "cells": [
+      "単独では不足",
+      "kms へ到達",
+      "NATなし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ssmep",
+       "svc": "vpce",
+       "label": "ssm 系 EP"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS"
+      },
+      {
+       "id": "kmsep",
+       "svc": "vpce",
+       "label": "kms EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ssmep",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "kmsep",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "kmsep",
+       "to": "kms",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kmsep",
+       "tone": "ok",
+       "text": "KMS API の経路"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NAT インスタンス",
+     "cells": [
+      "経路はできる",
+      "経路はできる",
+      "NATを使う"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ssmep",
+       "svc": "vpce",
+       "label": "ssm 系 EP"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS"
+      },
+      {
+       "id": "nat",
+       "svc": "ec2",
+       "label": "NAT インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ssmep",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "HTTPS 中継",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "logs",
+       "label": "外部経由",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "NAT を使わない方針"
+      }
+     ],
+     "cross": [
+      "ec2>nat"
+     ]
+    }
+   ],
+   "review": [
+    "新しく有効にした 2 つの設定はそれぞれどの API を呼び出しますか?",
+    "ログの送信先が S3 ならどのエンドポイントが要りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "S3 のゲートウェイ VPC エンドポイントを作ってルートテーブルに関連付け、ログの送信経路にしようとする設定です。",
+     "S3 のゲートウェイエンドポイントは、Session Manager のログの送信先を S3 バケットにする場合に使います。",
+     "「セッションのログを CloudWatch Logs に送る」を満たせません。CloudWatch Logs への送信には S3 の経路は使われず、KMS の API への経路も用意されないため、セッションは開始できないままです。",
+     "logs EP と kms EP は、新しく使い始めた CloudWatch Logs と KMS の API へ、NAT を使わずに閉域で届く経路を用意します。"
+    ],
+    "2": [
+     "com.amazonaws.ap-northeast-1.ec2 のインターフェイス VPC エンドポイントを、プライベート DNS を有効にして作る設定です。",
+     "ec2 のエンドポイントは、Systems Manager で VSS 対応のスナップショットを作成するなど、別の機能で使います。",
+     "「ログの送信と KMS による暗号化」のどちらも満たせません。ec2 の API はセッションのログや暗号化には関係せず、CloudWatch Logs と KMS への経路は不足したままです。",
+     "logs EP と kms EP は、セッションのログ送信と暗号化でインスタンスが呼び出す 2 つの API へ、それぞれ閉域の経路を用意します。"
+    ],
+    "4": [
+     "パブリックサブネットに NAT インスタンスを置き、プライベートサブネットからの HTTPS の通信だけを中継させる設定です。",
+     "NAT インスタンスは、プライベートサブネットからインターネット上のエンドポイントへ通信させたい場合に使います。",
+     "「NAT を使わずに閉域で動かす」を満たせません。HTTPS だけに絞っても NAT インスタンスはインターネットへの経路で、NAT を使わない方針に反します。",
+     "logs EP と kms EP は、インターフェイスエンドポイントで AWS の API へ閉域のまま届くため、NAT を置かずに済みます。"
+    ]
+   },
+   "alone": {
+    "1": "logs EP だけではログは送れても KMS の API へ届かずセッションを暗号化できず、「kms EP」が暗号化の経路を補います。",
+    "3": "kms EP だけでは暗号化はできても CloudWatch Logs へログを送れず、「logs EP」がログの送信経路を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "該当なし",
+     "ログ送信の経路",
+     "該当なし",
+     "KMS 呼出しの経路",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A191": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Session Manager の KMS 暗号化とインスタンスの権限",
+  "q": "ある企業は、Session Manager の設定でセッションのデータを AWS KMS の対称カスタマーマネージドキーで暗号化するように変更しました。変更後、すべての運用担当者がどのインスタンスにもセッションを開始できなくなりました。運用担当者の IAM ロールにはそのキーに対する kms:GenerateDataKey が許可されており、キーポリシーはアカウントの IAM ポリシーによる許可を有効にしています。インスタンスプロファイルには AmazonSSMManagedInstanceCore だけがアタッチされています。セッションを開始できるようにする方法を選択してください。",
+  "o": [
+   "運用担当者の IAM ロールに、同じキーに対する kms:Decrypt を追加で許可し、セッションの復号をクライアント側で行えるようにします。",
+   "インスタンスプロファイルのロールに、そのキーに対する kms:Decrypt を許可するポリシーを追加し、インスタンス側で復号できるようにします。",
+   "KMS キーを非対称キーで作り直して Session Manager の設定に指定し、運用担当者のロールで暗号化と復号を行えるようにします。",
+   "Session Manager の設定で S3 への暗号化済みログの送信を有効にし、セッションのデータを S3 のサーバー側暗号化で保護します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) KMS キーによるセッションの暗号化を有効のまま、(2) 運用担当者がセッションを開始できるようにする、です。Session Manager の KMS 暗号化では、セッションを開始する利用者と、接続先のインスタンスの両方がキーを使える必要があります。利用者側にはデータキーを作る kms:GenerateDataKey、インスタンスプロファイル側にはそのキーでデータを復号する kms:Decrypt が必要です。問題文では、運用担当者のロールに kms:GenerateDataKey があり、キーポリシーも IAM ポリシーでの許可を有効にしているため、不足はインスタンスプロファイルの権限に絞られます。AmazonSSMManagedInstanceCore には、お客様のキーに対する KMS の権限は含まれません。利用者に kms:Decrypt を足しても、インスタンス側の復号はできません。Session Manager の暗号化に使えるのは対称キーで、非対称キーは使えません。S3 へのログの暗号化はログの保護で、セッションのデータの暗号化とは別の設定です。反実仮想として、インスタンスがプライベートサブネットにあり KMS への経路がない場合は、権限に加えて kms のインターフェイス VPC エンドポイントも必要です。",
+  "why": {
+   "0": {
+    "why": "復号はインスタンス側でも行われるため、利用者だけに kms:Decrypt を足してもインスタンスプロファイルの不足は残ります。",
+    "mark": [
+     "運用担当者の IAM ロールに、同じキーに対する kms:Decrypt"
+    ]
+   },
+   "2": {
+    "why": "Session Manager のセッションの暗号化には対称キーを使う必要があり、非対称キーは指定できません。",
+    "mark": [
+     "非対称キーで作り直して"
+    ]
+   },
+   "3": {
+    "why": "S3 へのログの暗号化はログの保護で、セッションのデータの暗号化に必要なインスタンスの権限は満たしません。",
+    "mark": [
+     "S3 への暗号化済みログの送信を有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-enable-encryption.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-quickstart.html"
+  ],
+  "x": {
+   "axis": "KMS キーを使う権限が足りないのはどちらか",
+   "reqs": [
+    "暗号化を維持",
+    "インスタンス復号"
+   ],
+   "choices": [
+    {
+     "label": "利用者に Decrypt",
+     "cells": [
+      "維持",
+      "権限不足のまま"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション開始",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "kms",
+       "label": "データキー作成",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "kms",
+       "label": "復号できず",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "インスタンス側が不足"
+      }
+     ],
+     "cross": [
+      "ec2>kms"
+     ]
+    },
+    {
+     "label": "インスタンスに Decrypt",
+     "cells": [
+      "維持",
+      "Decryptで復号"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション開始",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "kms",
+       "label": "データキー作成",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "kms",
+       "label": "復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ok",
+       "text": "プロファイルに Decrypt"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "非対称キーに変更",
+     "cells": [
+      "指定できない",
+      "権限不足のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション開始",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "kms",
+       "label": "非対称キー",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2",
+       "to": "kms",
+       "label": "復号できず",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "非対称キーは不可"
+      }
+     ],
+     "cross": [
+      "op>kms"
+     ]
+    },
+    {
+     "label": "S3 ログ暗号化",
+     "cells": [
+      "別の設定",
+      "権限不足のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション開始",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "s3",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "kms",
+       "label": "復号できず",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "復号の権限は不足"
+      }
+     ],
+     "cross": [
+      "ec2>kms"
+     ]
+    }
+   ],
+   "review": [
+    "セッションの暗号化でキーを使うのは誰と誰ですか?",
+    "問題文で権限がそろっていると分かるのはどちら側ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "運用担当者の IAM ロールに、同じキーに対する kms:Decrypt を追加で許可し、クライアント側で復号させる設定です。",
+     "利用者への KMS 権限の付与は、セッションを開始する側がキーを使えるように許可を与える場合に使います。",
+     "「インスタンス側で復号できるようにする」を満たせません。復号はインスタンス側でも行われ、インスタンスプロファイルには AmazonSSMManagedInstanceCore しかないため、権限の不足が残ります。",
+     "インスタンスに Decrypt は、不足しているインスタンスプロファイル側に kms:Decrypt を許可し、接続先で復号できるようにします。"
+    ],
+    "2": [
+     "KMS キーを非対称キーで作り直して Session Manager の設定に指定し、運用担当者のロールで暗号化と復号を行う設定です。",
+     "キーの作り直しは、現在のキーの種類や設定が用途に合わない場合に使います。",
+     "「KMS キーによる暗号化を維持する」を満たせません。Session Manager の暗号化に使えるのは対称キーで、非対称キーは指定できず、インスタンス側の権限不足も解消しません。",
+     "インスタンスに Decrypt は、今の対称キーをそのまま使い、インスタンスプロファイルに kms:Decrypt を足して復号できるようにします。"
+    ],
+    "3": [
+     "Session Manager の設定で S3 への暗号化済みログの送信を有効にし、セッションのデータを S3 のサーバー側暗号化で保護する設定です。",
+     "S3 へのログの暗号化は、保存したセッションのログを保護したい場合に使います。",
+     "「セッションを開始できるようにする」を満たせません。ログの暗号化はセッションのデータの暗号化とは別の設定で、インスタンスプロファイルに kms:Decrypt がない状態は変わりません。",
+     "インスタンスに Decrypt は、セッションのデータの暗号化に必要なインスタンス側の権限を補い、セッションを開始できるようにします。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A192": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Automation の待機アクションで AMI の作成完了を待つ",
+  "q": "ある企業は、Systems Manager Automation のカスタムランブックで、aws:executeAwsApi により CreateImage を呼び出して AMI を作成し、次のステップでその AMI を別リージョンへコピーしています。2 つのステップの間には aws:sleep で 10 分の待機を入れていますが、ボリュームが大きいインスタンスでは AMI が available になる前にコピーが始まり、失敗します。待ち時間を一律に延ばすと、小さなインスタンスでは無駄な待機が増えます。Lambda 関数などの外部コードは使わないことにします。この問題を解消するランブックの変更を選択してください。",
+  "o": [
+   "aws:sleep を aws:assertAwsResourceProperty に置き換え、DescribeImages の State が available であることを確認してから次に進めます。",
+   "aws:sleep の待機時間を 60 分に延ばし、どの大きさのインスタンスでも AMI の作成が終わるまで次のコピーのステップを待たせます。",
+   "aws:sleep を aws:waitForAwsResourceProperty に置き換え、DescribeImages の State が available になるまで待機させます。",
+   "aws:sleep を aws:branch に置き換え、DescribeImages の State が available の場合だけコピーのステップへ分岐させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) AMI が available になってからコピーを始める、(2) 小さなインスタンスで無駄に待たない、(3) 外部コードを使わない、です。Automation の aws:waitForAwsResourceProperty は、指定した API(ここでは DescribeImages)を繰り返し呼び出し、PropertySelector で指定した値(Images の State)が DesiredValues(available)になるまで待機します。条件を満たした時点で次のステップに進むため、AMI の作成時間に合わせて待ち時間が伸び縮みし、(1) と (2) を同時に満たします。ランブックのアクションだけで完結するため (3) にも合います。aws:assertAwsResourceProperty は、その時点の値を 1 回確認し、一致しなければステップを失敗させるだけで、待機はしません。待機時間を 60 分に延ばす方法は、問題文が避けたいとしている無駄な待機を増やし、さらに大きな AMI では足りなくなる可能性も残ります。aws:branch は値による分岐で、available でなければコピーを飛ばすだけになり、完了を待つことはできません。反実仮想として、AMI の作成が一定時間を超えたら失敗扱いにしたい場合は、このステップに timeoutSeconds を設定して上限を決めます。",
+  "why": {
+   "0": {
+    "why": "aws:assertAwsResourceProperty は値を 1 回確認するだけで、一致しなければステップが失敗し、完了まで待機しません。",
+    "mark": [
+     "aws:assertAwsResourceProperty に置き換え"
+    ]
+   },
+   "1": {
+    "why": "一律の待機は小さなインスタンスで無駄な待ちを増やし、作成時間が 60 分を超える AMI では失敗が残ります。",
+    "mark": [
+     "待機時間を 60 分に延ばし"
+    ]
+   },
+   "3": {
+    "why": "aws:branch は値に応じて分岐するだけで、available になるまで待つ動作はしません。",
+    "mark": [
+     "aws:branch に置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-action-waitForAwsResourceProperty.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-actions.html"
+  ],
+  "x": {
+   "axis": "AMI の完了まで待てるアクションはどれか",
+   "reqs": [
+    "完了まで待つ",
+    "無駄に待たない",
+    "外部コードなし"
+   ],
+   "choices": [
+    {
+     "label": "assert で確認",
+     "cells": [
+      "待たずに失敗",
+      "待たない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "元インスタンス"
+      },
+      {
+       "id": "ami",
+       "svc": null,
+       "label": "AMI"
+      },
+      {
+       "id": "copy",
+       "svc": null,
+       "label": "コピー先AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ami",
+       "label": "AMI 作成",
+       "style": "solid"
+      },
+      {
+       "from": "auto",
+       "to": "ami",
+       "label": "1 回確認",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "copy",
+       "label": "コピー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auto",
+       "tone": "ng",
+       "text": "1 回確認して失敗"
+      }
+     ],
+     "cross": [
+      "ami>copy"
+     ]
+    },
+    {
+     "label": "sleep を 60 分",
+     "cells": [
+      "60分超は失敗",
+      "小さくても60分",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "元インスタンス"
+      },
+      {
+       "id": "ami",
+       "svc": null,
+       "label": "AMI"
+      },
+      {
+       "id": "copy",
+       "svc": null,
+       "label": "コピー先AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ami",
+       "label": "AMI 作成",
+       "style": "solid"
+      },
+      {
+       "from": "auto",
+       "to": "ami",
+       "label": "60 分待機",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "copy",
+       "label": "コピー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auto",
+       "tone": "ng",
+       "text": "一律に 60 分待つ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "waitFor で待機",
+     "cells": [
+      "availableまで待機",
+      "完了で次へ",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "元インスタンス"
+      },
+      {
+       "id": "ami",
+       "svc": null,
+       "label": "AMI"
+      },
+      {
+       "id": "copy",
+       "svc": null,
+       "label": "コピー先AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ami",
+       "label": "AMI 作成",
+       "style": "solid"
+      },
+      {
+       "from": "auto",
+       "to": "ami",
+       "label": "状態を確認",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "copy",
+       "label": "コピー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auto",
+       "tone": "ok",
+       "text": "available まで待機"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "branch で分岐",
+     "cells": [
+      "コピーを飛ばす",
+      "待たない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "元インスタンス"
+      },
+      {
+       "id": "ami",
+       "svc": null,
+       "label": "AMI"
+      },
+      {
+       "id": "copy",
+       "svc": null,
+       "label": "コピー先AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ami",
+       "label": "AMI 作成",
+       "style": "solid"
+      },
+      {
+       "from": "auto",
+       "to": "ami",
+       "label": "値で分岐",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "copy",
+       "label": "飛ばされる",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auto",
+       "tone": "ng",
+       "text": "未完了ならコピーを飛ばす"
+      }
+     ],
+     "cross": [
+      "ami>copy"
+     ]
+    }
+   ],
+   "review": [
+    "その時点の値を確かめるアクションと待機するアクションの違いは何ですか?",
+    "待ち時間を一律にすると小さなインスタンスで何が起きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "aws:sleep を aws:assertAwsResourceProperty に置き換え、DescribeImages の State が available かを確かめてから進める設定です。",
+     "aws:assertAwsResourceProperty は、ある時点のリソースの状態を確認し、想定と違えばステップを失敗させたい場合に使います。",
+     "「AMI が available になってからコピーを始める」を満たせません。値を 1 回確認するだけで待機しないため、作成中ならステップが失敗し、大きなインスタンスではランブックが止まります。",
+     "waitFor で待機は、DescribeImages を繰り返し呼び出し、State が available になった時点で次のコピーのステップへ進みます。"
+    ],
+    "1": [
+     "aws:sleep の待機時間を 60 分に延ばし、どの大きさのインスタンスでも AMI の作成が終わるまで待たせる設定です。",
+     "一律の待機は、処理の完了までの時間がほぼ一定で、状態を確認する手段がない場合に使います。",
+     "「小さなインスタンスで無駄に待たない」を満たせません。どのインスタンスでも 60 分待つことになり、作成が 60 分を超える AMI ではコピーの失敗も残ります。",
+     "waitFor で待機は、AMI の作成時間に合わせて待ち時間が伸び縮みし、完了した時点ですぐに次へ進みます。"
+    ],
+    "3": [
+     "aws:sleep を aws:branch に置き換え、DescribeImages の State が available の場合だけコピーへ分岐させる設定です。",
+     "aws:branch は、値に応じてランブックの次のステップを切り替えたい場合に使います。",
+     "「AMI が available になってからコピーを始める」を満たせません。分岐は値を見て進む先を変えるだけで、available でなければコピーを飛ばすことになり、完了を待てません。",
+     "waitFor で待機は、available になるまでそのステップで待ち続けるため、コピーを飛ばさずに実行できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A193": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Session Manager のアイドルタイムアウトと最大セッション時間",
+  "q": "ある企業は、Windows Server と Linux の EC2 インスタンス 90 台に Session Manager で接続しています。監査で、作業を終えた運用担当者がセッションを開いたまま離席し、数時間放置されている例が見つかりました。新しい方針では、入力のないセッションは 15 分で切断し、入力が続いていても 1 つのセッションは 8 時間で終了させる必要があります。OS ごとにシェルや画面の設定を変える作業は避けることにします。必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "Session Manager の設定でアイドルセッションのタイムアウトを 15 分に設定し、入力のないセッションを自動で終了させます。",
+   "Linux のシェルのプロファイルで TMOUT を 900 秒に設定し、Windows では画面のロックまでの時間を 15 分に設定します。",
+   "運用担当者の IAM ロールの最大セッション時間を 8 時間に設定し、ロールの認証情報の期限でセッションを終了させます。",
+   "Session Manager の設定で最大セッション時間を 8 に設定し、入力が続いていても 8 時間でセッションを終了させます。",
+   "Session Manager の設定で最大セッション時間を 480 分に設定し、入力が続いていてもその時間でセッションを終了させます。"
+  ],
+  "a": [
+   0,
+   4
+  ],
+  "e": "要件は、(1) 入力のないセッションを 15 分で切断する、(2) 入力が続いていても 8 時間でセッションを終了する、(3) OS ごとのシェルや画面の設定を変えない、です。Session Manager の設定には、アイドルセッションのタイムアウト(1〜60 分、既定は 20 分)と、最大セッション時間(1〜1,440 分)があります。前者を 15 分にすると、入力のないセッションが 15 分で終了し、後者を 480 分にすると、入力の有無にかかわらず 8 時間でセッションが終了します。どちらもアカウントとリージョンの Session Manager の設定で一括して効き、Windows と Linux の両方に同じように適用されるため (3) を満たします。最大セッション時間の単位は分で、8 と指定すると 8 分で終了します。シェルの TMOUT や画面のロックは OS ごとの設定で (3) に反し、画面のロックではセッション自体も切断されません。IAM ロールの最大セッション時間は、ロールを引き受けて得る認証情報の有効期間で、開始済みの Session Manager のセッションを終了させる設定ではありません。反実仮想として、特定のチームだけ別の時間にしたい場合は、そのチーム用のセッションドキュメントを作り、IAM ポリシーでそのドキュメントの利用を許可します。",
+  "why": {
+   "1": {
+    "why": "OS ごとにシェルや画面の設定を変える作業になり、画面のロックではセッション自体も切断されません。",
+    "mark": [
+     "Linux のシェルのプロファイルで TMOUT を 900 秒に設定し"
+    ]
+   },
+   "2": {
+    "why": "IAM ロールの最大セッション時間は認証情報の有効期間で、開始済みのセッションを終了させる設定ではありません。",
+    "mark": [
+     "IAM ロールの最大セッション時間を 8 時間に設定し"
+    ]
+   },
+   "3": {
+    "why": "最大セッション時間の単位は分で、8 と指定すると 8 分でセッションが終了してしまいます。",
+    "mark": [
+     "最大セッション時間を 8 に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-timeout.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-max-timeout.html"
+  ],
+  "x": {
+   "axis": "セッションを終わらせる 2 つの設定は何か",
+   "reqs": [
+    "15分で切断",
+    "8時間で終了",
+    "OS設定なし"
+   ],
+   "choices": [
+    {
+     "label": "アイドル15分",
+     "cells": [
+      "15分で切断",
+      "単独では不足",
+      "OS設定なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "lin",
+       "svc": "ec2",
+       "label": "Linux"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "lin",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "入力なし 15 分で終了"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TMOUT と画面ロック",
+     "cells": [
+      "OSごとに設定",
+      "対応しない",
+      "OS設定が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "lin",
+       "svc": "ec2",
+       "label": "Linux"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "lin",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "win",
+       "tone": "ng",
+       "text": "OS ごとの設定作業"
+      },
+      {
+       "at": "lin",
+       "tone": "ng",
+       "text": "OS ごとの設定作業"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM ロール 8 時間",
+     "cells": [
+      "対応しない",
+      "終了させない",
+      "OS設定なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "lin",
+       "svc": "ec2",
+       "label": "Linux"
+      },
+      {
+       "id": "iam",
+       "svc": "iam-role",
+       "label": "IAM ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "lin",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "iam",
+       "label": "認証情報",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "開始済みは終わらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大時間を 8",
+     "cells": [
+      "対応しない",
+      "8分で終了",
+      "OS設定なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "lin",
+       "svc": "ec2",
+       "label": "Linux"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "lin",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "単位は分で 8 分"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大時間を 480 分",
+     "cells": [
+      "単独では不足",
+      "8時間で終了",
+      "OS設定なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "SessionMgr"
+      },
+      {
+       "id": "win",
+       "svc": "ec2",
+       "label": "Windows"
+      },
+      {
+       "id": "lin",
+       "svc": "ec2",
+       "label": "Linux"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "win",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "lin",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "480 分で終了"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "最大セッション時間の単位は何ですか?",
+    "IAM ロールの最大セッション時間は何の有効期間ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Linux のシェルのプロファイルで TMOUT を 900 秒にし、Windows では画面のロックまでの時間を 15 分にする設定です。",
+     "シェルや画面の設定は、OS ごとに無操作のときの端末の動作を決めたい場合に使います。",
+     "「OS ごとのシェルや画面の設定を変えない」を満たせません。Windows と Linux で別々の作業が必要になり、画面のロックではセッション自体も切断されません。",
+     "アイドル15分と最大時間を 480 分は、Session Manager の設定で一括して効き、Windows と Linux の両方に同じように適用されます。"
+    ],
+    "2": [
+     "運用担当者の IAM ロールの最大セッション時間を 8 時間にし、ロールの認証情報の期限でセッションを終わらせる設定です。",
+     "IAM ロールの最大セッション時間は、ロールを引き受けて得る認証情報の有効期間を決めたい場合に使います。",
+     "「入力が続いていても 8 時間で終了する」を満たせません。認証情報の有効期間は、開始済みの Session Manager のセッションを終了させる設定ではありません。",
+     "最大時間を 480 分は、Session Manager の設定でセッションそのものの長さに上限を設け、入力の有無にかかわらず 8 時間で終了させます。"
+    ],
+    "3": [
+     "Session Manager の設定で最大セッション時間を 8 にし、入力が続いていても 8 時間で終わらせようとする設定です。",
+     "最大セッション時間は、入力の有無にかかわらず 1 つのセッションの長さに上限を設けたい場合に使います。",
+     "「8 時間で終了する」を満たせません。最大セッション時間の単位は分で、8 と指定するとセッションは 8 分で終了し、作業中のセッションも短時間で切れてしまいます。",
+     "最大時間を 480 分は、分単位で 8 時間にあたる 480 を指定するため、要件どおり 8 時間でセッションを終了させます。"
+    ]
+   },
+   "alone": {
+    "0": "アイドル15分だけでは入力が続くセッションを終わらせられず、「最大時間を 480 分」が 8 時間の上限を補います。",
+    "4": "最大時間を 480 分だけでは入力のないセッションが 8 時間まで残り、「アイドル15分」が無入力のときの切断を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "無入力を切断",
+     "該当なし",
+     "該当なし",
+     "該当なし",
+     "上限で終了"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A194": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "パラメータ階層の再帰的な取得と復号",
+  "q": "ある企業のバッチアプリケーションは、Parameter Store の /prod/payment/ 配下にある 35 個のパラメータを起動時に読み込みます。パラメータは /prod/payment/db/host や /prod/payment/api/v2/token のように複数の階層に分かれ、一部は SecureString です。現在は階層ごとに Path を指定して読み込んでいるため、階層が増えるたびにコードを変更しています。パラメータ名や階層をコードに書かないことにし、API の呼び出し回数も抑えたいと考えています。読み込みに使う呼び出しを選択してください。",
+  "o": [
+   "GetParametersByPath で Path に /prod/payment を、Recursive と WithDecryption に true を指定し、NextToken をたどって読み込みます。",
+   "GetParametersByPath で Path に /prod/payment を、WithDecryption に true を指定し、Recursive は既定のまま NextToken をたどって読み込みます。",
+   "GetParameters の Names に 35 個のパラメータ名を並べて指定し、WithDecryption に true を付けて 1 回の呼び出しで読み込みます。",
+   "DescribeParameters の ParameterFilters に Path を /prod/payment として指定し、返された一覧からパラメータの値を読み込みます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) /prod/payment/ 配下のすべての階層のパラメータを読み込む、(2) パラメータ名や階層をコードに書かない、(3) SecureString を復号する、(4) 呼び出し回数を抑える、です。GetParametersByPath は、指定したパスの下にあるパラメータをまとめて返します。Recursive を true にすると、直下だけでなくさらに下の階層もすべて対象になり、WithDecryption を true にすれば SecureString も復号済みの値で返ります。1 回の応答に入る件数には上限があるため、NextToken をたどって残りを取得します。Recursive を既定のままにすると、/prod/payment の直下の階層しか返らず、/prod/payment/db/host のような下位の階層を読めません。GetParameters は名前を指定する API で、1 回に指定できる名前は 10 個までのうえ、名前をコードに書く必要があります。DescribeParameters はパラメータの名前や型などのメタデータを返し、値は返しません。反実仮想として、取得する権限を階層ごとに分けたい場合は、IAM ポリシーでパラメータの ARN をパス単位に指定して許可します。",
+  "why": {
+   "1": {
+    "why": "Recursive が既定の false では指定したパスの直下だけが返り、下位の階層のパラメータを読み込めません。",
+    "mark": [
+     "Recursive は既定のまま"
+    ]
+   },
+   "2": {
+    "why": "GetParameters は 1 回に 10 個までしか名前を指定できず、名前をコードに書かない要件にも反します。",
+    "mark": [
+     "35 個のパラメータ名を並べて指定し"
+    ]
+   },
+   "3": {
+    "why": "DescribeParameters はメタデータだけを返す API で、パラメータの値は取得できません。",
+    "mark": [
+     "DescribeParameters の ParameterFilters に"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParametersByPath.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-hierarchies.html"
+  ],
+  "x": {
+   "axis": "階層をまとめて値を取得できる呼び出しは何か",
+   "reqs": [
+    "全階層を取得",
+    "名前を書かない",
+    "復号して取得"
+   ],
+   "choices": [
+    {
+     "label": "ByPath+Recursive",
+     "cells": [
+      "下位の階層も取得",
+      "パスだけ指定",
+      "復号済みで取得"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "バッチアプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "p1",
+       "svc": null,
+       "label": "db/host"
+      },
+      {
+       "id": "p2",
+       "svc": null,
+       "label": "api/v2/token"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "p1",
+       "label": "返す",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "p2",
+       "label": "返す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "下位の階層も復号して返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ByPath(Recursive既定)",
+     "cells": [
+      "直下だけ",
+      "パスだけ指定",
+      "復号済みで取得"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "バッチアプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "p1",
+       "svc": null,
+       "label": "db/host"
+      },
+      {
+       "id": "p2",
+       "svc": null,
+       "label": "api/v2/token"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "p1",
+       "label": "返らない",
+       "style": "dashed"
+      },
+      {
+       "from": "ps",
+       "to": "p2",
+       "label": "返らない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "直下の階層だけ返る"
+      }
+     ],
+     "cross": [
+      "ps>p1",
+      "ps>p2"
+     ]
+    },
+    {
+     "label": "GetParameters",
+     "cells": [
+      "10個まで",
+      "名前を列挙",
+      "復号済みで取得"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "バッチアプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "p1",
+       "svc": null,
+       "label": "db/host"
+      },
+      {
+       "id": "p2",
+       "svc": null,
+       "label": "api/v2/token"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "名前を指定",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "p1",
+       "label": "返す",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "p2",
+       "label": "返す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "名前をコードに列挙"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DescribeParameters",
+     "cells": [
+      "値を返さない",
+      "パスだけ指定",
+      "値を返さない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "バッチアプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "p1",
+       "svc": null,
+       "label": "db/host"
+      },
+      {
+       "id": "p2",
+       "svc": null,
+       "label": "api/v2/token"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "p1",
+       "label": "メタデータ",
+       "style": "dashed"
+      },
+      {
+       "from": "ps",
+       "to": "p2",
+       "label": "メタデータ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "メタデータだけ返す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Recursive の既定値ではどこまでの階層が返りますか?",
+    "値を返す API とメタデータを返す API はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "GetParametersByPath で Path に /prod/payment を指定し、Recursive を既定のまま、WithDecryption だけを true にする設定です。",
+     "Recursive を既定のままにするのは、指定したパスの直下にあるパラメータだけを読み込みたい場合です。",
+     "「/prod/payment/ 配下のすべての階層を読み込む」を満たせません。Recursive が既定の false では直下だけが返り、/prod/payment/db/host のような下位の階層を読めません。",
+     "ByPath+Recursive は、Recursive を true にすることで、さらに下の階層のパラメータもすべて対象にして返します。"
+    ],
+    "2": [
+     "GetParameters の Names に 35 個のパラメータ名を並べ、WithDecryption を付けて 1 回で読み込もうとする設定です。",
+     "GetParameters は、読み込むパラメータの名前があらかじめ決まっている場合に使います。",
+     "「パラメータ名をコードに書かない」を満たせません。名前の列挙が必要なうえ、1 回に指定できる名前は 10 個までのため、35 個を 1 回で読み込むこともできません。",
+     "ByPath+Recursive は、パスだけを指定して配下のパラメータをまとめて返すため、名前や階層をコードに書く必要がありません。"
+    ],
+    "3": [
+     "DescribeParameters の ParameterFilters に Path を /prod/payment として指定し、返された一覧から値を読み込む設定です。",
+     "DescribeParameters は、パラメータの名前や型などのメタデータを一覧で確かめたい場合に使います。",
+     "「パラメータの値を読み込む」を満たせません。DescribeParameters が返すのはメタデータだけで値は含まれず、SecureString を復号した値も得られません。",
+     "ByPath+Recursive は、WithDecryption を true にすることで、SecureString も含めて復号済みの値を返します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A195": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Intelligent-Tiering で 4 KB 超だけ高度なパラメータに",
+  "q": "ある企業は、Parameter Store の標準パラメータに 2,000 個のアプリケーション設定を保存しています。設定の 1 つである JSON が 6 KB に増えたため、PutParameter が値の大きさの検証エラーで失敗するようになりました。今後も一部の設定が 4 KB を超える見込みですが、どのパラメータが超えるかを事前に管理する手間はかけたくありません。4 KB 以下に収まるパラメータには、高度なパラメータの料金をかけないことにします。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "アカウントの既定のパラメータ階層を高度に変更し、以後に作成や更新されるすべてのパラメータを高度なパラメータとして保存します。",
+   "6 KB の値を SecureString 型で保存し直し、KMS による暗号化で 1 つのパラメータに保存できる値の上限を 8 KB に広げます。",
+   "値を gzip で圧縮してから Base64 でエンコードし、標準パラメータの 4 KB 以内に収めてアプリケーション側で展開します。",
+   "アカウントの既定のパラメータ階層を Intelligent-Tiering に変更し、4 KB を超える値のときだけ高度なパラメータとして保存させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 6 KB の値を保存できるようにする、(2) どのパラメータが 4 KB を超えるかを事前に管理しない、(3) 4 KB 以下のパラメータには高度なパラメータの料金をかけない、です。標準パラメータの値は 4 KB まで、高度なパラメータは 8 KB までです。既定のパラメータ階層を Intelligent-Tiering にすると、PutParameter のたびに Parameter Store が内容を見て階層を選び、値が 4 KB を超える場合やパラメータポリシーを付ける場合などに高度なパラメータとして保存し、それ以外は標準のままにします。これで (2) と (3) を同時に満たします。既定を高度にすると、小さなパラメータにも料金がかかります。SecureString にしても値の上限は階層で決まり、標準のままでは 4 KB を超えられません。圧縮と Base64 はアプリケーションの変更が必要なうえ、Base64 で値が膨らむため 4 KB に収まる保証もありません。なお、一度高度になったパラメータは標準に戻せないため、値を小さくしても高度のまま課金されます。反実仮想として、全パラメータにパラメータポリシーで有効期限を付ける方針なら、結局すべて高度になるため、既定を高度にしても料金は変わりません。",
+  "why": {
+   "0": {
+    "why": "すべてのパラメータが高度になり、4 KB 以下の設定にも料金がかかるため要件に反します。",
+    "mark": [
+     "既定のパラメータ階層を高度に変更し"
+    ]
+   },
+   "1": {
+    "why": "値の上限はパラメータの型ではなく階層で決まり、SecureString にしても標準のままでは 4 KB を超えられません。",
+    "mark": [
+     "KMS による暗号化で 1 つのパラメータに保存できる値の上限を 8 KB に広げます"
+    ]
+   },
+   "2": {
+    "why": "アプリケーション側の変更が必要なうえ、Base64 で値が膨らむため 4 KB に収まる保証がありません。",
+    "mark": [
+     "gzip で圧縮してから Base64 でエンコードし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html"
+  ],
+  "x": {
+   "axis": "大きな値だけを高度にする階層の設定は何か",
+   "reqs": [
+    "6KBを保存",
+    "事前管理なし",
+    "4KB以下は標準"
+   ],
+   "choices": [
+    {
+     "label": "既定を高度に",
+     "cells": [
+      "保存できる",
+      "管理不要",
+      "すべて高度"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ設定"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "big",
+       "svc": null,
+       "label": "6 KB の JSON"
+      },
+      {
+       "id": "small",
+       "svc": null,
+       "label": "4 KB 以下の設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "保存要求",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "big",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "small",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "small",
+       "tone": "ng",
+       "text": "小さい設定も高度"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SecureString 化",
+     "cells": [
+      "4KBを超えない",
+      "管理不要",
+      "標準のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ設定"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "big",
+       "svc": null,
+       "label": "6 KB の JSON"
+      },
+      {
+       "id": "small",
+       "svc": null,
+       "label": "4 KB 以下の設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "保存要求",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "big",
+       "label": "検証エラー",
+       "style": "dashed"
+      },
+      {
+       "from": "ps",
+       "to": "small",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "big",
+       "tone": "ng",
+       "text": "標準は 4 KB まで"
+      }
+     ],
+     "cross": [
+      "ps>big"
+     ]
+    },
+    {
+     "label": "圧縮と Base64",
+     "cells": [
+      "収まる保証なし",
+      "アプリ変更が必要",
+      "標準のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ設定"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "big",
+       "svc": null,
+       "label": "6 KB の JSON"
+      },
+      {
+       "id": "small",
+       "svc": null,
+       "label": "4 KB 以下の設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "圧縮して保存",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "big",
+       "label": "保存",
+       "style": "dashed"
+      },
+      {
+       "from": "ps",
+       "to": "small",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "big",
+       "tone": "ng",
+       "text": "4KBに収まる保証なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Intelligent-Tiering",
+     "cells": [
+      "超えたら高度",
+      "自動で選ぶ",
+      "標準のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ設定"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "big",
+       "svc": null,
+       "label": "6 KB の JSON"
+      },
+      {
+       "id": "small",
+       "svc": null,
+       "label": "4 KB 以下の設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "保存要求",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "big",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "small",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "超えたときだけ高度"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "値の上限は型と階層のどちらで決まりますか?",
+    "一度高度になったパラメータは標準に戻せますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "アカウントの既定のパラメータ階層を高度に変え、以後に作成や更新されるすべてのパラメータを高度として保存する設定です。",
+     "既定を高度にするのは、ほぼすべてのパラメータで大きな値などの高度の機能が必要な場合です。",
+     "「4 KB 以下のパラメータには高度の料金をかけない」を満たせません。以後に作成や更新される小さな設定もすべて高度なパラメータになり、料金がかかります。",
+     "Intelligent-Tiering は、値が 4 KB を超えるときだけ高度にし、それ以外は標準のままにするため料金を抑えられます。"
+    ],
+    "1": [
+     "6 KB の値を SecureString 型で保存し直し、KMS の暗号化で値の上限を 8 KB に広げようとする設定です。",
+     "SecureString は、設定の値を KMS で暗号化して保存したい場合に使います。",
+     "「6 KB の値を保存する」を満たせません。値の上限は型ではなく階層で決まり、標準パラメータのままでは SecureString にしても 4 KB を超えられません。",
+     "Intelligent-Tiering は、6 KB の値を受け取ると高度なパラメータとして保存し、8 KB までの値を扱えるようにします。"
+    ],
+    "2": [
+     "値を gzip で圧縮してから Base64 でエンコードし、標準パラメータの 4 KB 以内に収めようとする設定です。",
+     "値の圧縮は、パラメータの階層を変えずに、上限をわずかに超えた値を保存したい場合の工夫です。",
+     "「6 KB の値を保存できるようにする」を満たせません。アプリケーション側の展開処理が必要なうえ、Base64 で値が膨らむため、4 KB に収まる保証もありません。",
+     "Intelligent-Tiering は、値をそのまま保存でき、4 KB を超えたときだけ高度にするためアプリケーションの変更も要りません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A196": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Parameter Store のスロットリングとスループット設定",
+  "q": "ある企業は、Amazon ECS のタスクが起動時に Parameter Store から設定を GetParameter で読み込むアプリケーションを運用しています。毎朝のスケールアウトで 300 タスクがほぼ同時に起動すると ThrottlingException が発生し、タスクの起動が数分遅れます。パラメータはすべて標準パラメータで、値の大きさには問題がありません。アプリケーションのコードは変更できず、毎朝のスケールアウトの時刻も今のままとします。この問題を解消する方法を選択してください。",
+  "o": [
+   "読み込むパラメータを高度なパラメータ階層に変更し、高度なパラメータに割り当てられる大きなスループットで読み込ませます。",
+   "Parameter Store の設定でスループットの上限を引き上げる設定を有効にし、追加料金を受け入れて GetParameter の上限を上げます。",
+   "アプリケーションに取得結果のキャッシュを実装し、同じパラメータの読み込みを各タスクで 1 回だけに減らして呼び出しを抑えます。",
+   "Service Quotas で GetParameter の上限緩和を申請し、承認されるまでは起動するタスクの数を運用担当者が手作業で絞ります。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 同時起動時の ThrottlingException を解消する、(2) アプリケーションのコードは変えない、です。Parameter Store のスループットはアカウントとリージョンごとに決まり、既定では GetParameter、GetParameters、GetParametersByPath の合計で 1 秒あたり 40 件です。Parameter Store の設定で高スループットを有効にすると(サービス設定 /ssm/parameter-store/high-throughput-enabled)、これらの API の上限が大きく引き上げられます。追加料金は API の呼び出し件数に応じてかかりますが、コードの変更は不要で、設定は即座に反映されます。スループットはパラメータの階層とは無関係で、高度なパラメータにしても上限は変わりません。キャッシュの実装は呼び出しを減らす有効な方法ですが、(2) の制約に反します。上限は Service Quotas への申請ではなく、このサービス設定で引き上げます。問題文の「値の大きさには問題がない」という記述が、階層の変更を原因と結びつける可能性を消しています。反実仮想として、呼び出し元が Lambda 関数でコードの変更も許されるなら、AWS Parameters and Secrets Lambda Extension でキャッシュする方法も選べます。",
+  "why": {
+   "0": {
+    "why": "スループットは階層と無関係で、高度なパラメータにしても GetParameter の上限は変わりません。",
+    "mark": [
+     "高度なパラメータに割り当てられる大きなスループット"
+    ]
+   },
+   "2": {
+    "why": "キャッシュの実装はアプリケーションのコードの変更にあたり、コードを変えない制約に反します。",
+    "mark": [
+     "アプリケーションに取得結果のキャッシュを実装し"
+    ]
+   },
+   "3": {
+    "why": "Parameter Store の上限はサービス設定で引き上げるもので、手作業で起動数を絞る運用も負荷が大きくなります。",
+    "mark": [
+     "Service Quotas で GetParameter の上限緩和を申請し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-throughput.html"
+  ],
+  "x": {
+   "axis": "スループットの上限は何で引き上げるか",
+   "reqs": [
+    "スロットル解消",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "高度なパラメータへ",
+     "cells": [
+      "上限は変わらない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "taska",
+       "svc": "ecs",
+       "label": "タスク A"
+      },
+      {
+       "id": "taskb",
+       "svc": "ecs",
+       "label": "タスク B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      }
+     ],
+     "edges": [
+      {
+       "from": "taska",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      },
+      {
+       "from": "taskb",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "階層では上限不変"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "高スループット有効化",
+     "cells": [
+      "上限を引き上げ",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "taska",
+       "svc": "ecs",
+       "label": "タスク A"
+      },
+      {
+       "id": "taskb",
+       "svc": "ecs",
+       "label": "タスク B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      }
+     ],
+     "edges": [
+      {
+       "from": "taska",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      },
+      {
+       "from": "taskb",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "高スループットで上限増"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "キャッシュを実装",
+     "cells": [
+      "呼び出しを削減",
+      "コード変更が必要"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "taska",
+       "svc": "ecs",
+       "label": "タスク A"
+      },
+      {
+       "id": "taskb",
+       "svc": "ecs",
+       "label": "タスク B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      }
+     ],
+     "edges": [
+      {
+       "from": "taska",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      },
+      {
+       "from": "taskb",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "taska",
+       "tone": "ng",
+       "text": "コードの変更が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Service Quotas 申請",
+     "cells": [
+      "申請では上がらない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "taska",
+       "svc": "ecs",
+       "label": "タスク A"
+      },
+      {
+       "id": "taskb",
+       "svc": "ecs",
+       "label": "タスク B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "ParamStore"
+      },
+      {
+       "id": "sq",
+       "svc": "servicequotas",
+       "label": "クォータ申請"
+      }
+     ],
+     "edges": [
+      {
+       "from": "taska",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      },
+      {
+       "from": "taskb",
+       "to": "ps",
+       "label": "設定を取得",
+       "style": "solid"
+      },
+      {
+       "from": "sq",
+       "to": "ps",
+       "label": "申請",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sq",
+       "tone": "ng",
+       "text": "設定で上げるもの"
+      }
+     ],
+     "cross": [
+      "sq>ps"
+     ]
+    }
+   ],
+   "review": [
+    "スループットの上限はパラメータの階層で変わりますか?",
+    "コードを変えずに上限を上げる手段はどこにありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "読み込むパラメータを高度なパラメータ階層に変え、高度に割り当てられる大きなスループットで読ませようとする設定です。",
+     "高度なパラメータは、標準パラメータでは足りない値の大きさなどの条件がある場合に使います。",
+     "「ThrottlingException を解消する」を満たせません。スループットはアカウントとリージョンごとに決まり、パラメータの階層とは無関係なため、高度にしても GetParameter の上限は変わりません。",
+     "高スループット有効化は、Parameter Store のサービス設定で GetParameter などの上限そのものを大きく引き上げます。"
+    ],
+    "2": [
+     "アプリケーションに取得結果のキャッシュを実装し、同じパラメータの読み込みを各タスクで 1 回に減らす設定です。",
+     "キャッシュは、同じパラメータを何度も読み込むアプリケーションで呼び出しの回数を減らしたい場合に使います。",
+     "「アプリケーションのコードは変更しない」を満たせません。キャッシュの実装はコードの変更にあたり、呼び出しを減らす効果があっても制約に反します。",
+     "高スループット有効化は、コードに手を入れずに設定だけで上限を引き上げ、追加料金は呼び出し件数に応じてかかります。"
+    ],
+    "3": [
+     "Service Quotas で GetParameter の上限緩和を申請し、承認までは起動するタスクの数を手作業で絞る設定です。",
+     "Service Quotas の申請は、サービスのクォータの引き上げを AWS に依頼したい場合に使います。",
+     "「同時起動時のスロットリングを解消する」を満たせません。Parameter Store の上限は申請ではなくサービス設定で引き上げるもので、手作業で起動数を絞る運用は負荷も大きくなります。",
+     "高スループット有効化は、申請を待たずにサービス設定を変えるだけで、即座に上限が引き上がります。"
+    ]
+   }
+  }
+ }
+}
