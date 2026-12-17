@@ -1,0 +1,3531 @@
+{
+ "SOA-C03-X109": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Audit Manager のコントロール選択とリソースの追跡の有効化",
+  "q": "ある企業は、AWS Backup のバックアッププランで東京リージョンの Amazon EBS と Amazon EFS を保護し、大阪リージョン(ap-northeast-3)のボールトへコピーしています。監査担当者から、AWS Backup Audit Manager で次の 3 点を毎日自動で評価し、結果を Amazon S3 のレポートで受け取りたいと依頼されました。(1) すべてのバックアッププランに、1 日 1 回以上の頻度で 35 日以上保持するルールがあること、(2) 保護対象のリソースに大阪リージョンへのコピーが設定されていること、(3) 評価の前提となる設定がそろっていること、の 3 点です。このアカウントでは、まだ AWS Backup のリソースの追跡を有効にしておらず、AWS Config も記録していません。これらを満たすために必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "AWS Backup の設定でリソースの追跡を有効にし、AWS Config が AWS Backup のリソースを記録できるようにしてから、フレームワークを作成します。",
+   "フレームワークに Backup plan minimum frequency and minimum retention を追加し、頻度を 1 日、保持期間を 35 日に設定します。",
+   "フレームワークに Minimum retention established for recovery point を追加し、保持期間を 35 日にして頻度の評価も兼ねさせます。",
+   "フレームワークに Cross-Region backup copy is scheduled を追加し、コピーがあるべきリージョンとして ap-northeast-3 を指定します。",
+   "フレームワークに Cross-account backup copy is scheduled を追加し、コピーがあるべき場所として大阪リージョンのボールトを指定します。",
+   "AWS CloudTrail で AWS Backup のデータイベントを記録する証跡を作成し、フレームワークの評価に使う履歴を S3 に保存しておきます。"
+  ],
+  "a": [
+   0,
+   1,
+   3
+  ],
+  "e": "AWS Backup Audit Manager でフレームワークを作る前に、リソースの追跡を有効にして AWS Config が AWS Backup のリソースを記録できるようにする必要があります。これが (3) の前提です。(1) はバックアッププランの設定を評価するコントロール Backup plan minimum frequency and minimum retention で、頻度(時間は 24 まで、日は 31 まで)と保持期間をパラメータに取り、少なくとも 1 つのルールが両方を満たすかを確かめます。Minimum retention established for recovery point は復旧ポイントごとの保持期間だけを見るコントロールで、頻度は評価しません。(2) は Cross-Region backup copy is scheduled で、コピーがあるべきリージョンを任意で指定できます。Cross-account backup copy is scheduled は別アカウント(同じ組織の最大 5 つのアカウント ID)へのコピーを評価するもので、リージョンの指定には使えません。CloudTrail の証跡は操作の記録で、フレームワークの評価の前提ではありません。評価結果のレポートは 24 時間ごとに作られ S3 に配信されます。",
+  "why": {
+   "2": {
+    "why": "このコントロールは復旧ポイントの保持期間だけを見るため、プランのルールの頻度は評価されません。",
+    "mark": [
+     "頻度の評価も兼ねさせます"
+    ]
+   },
+   "4": {
+    "why": "このコントロールは別アカウントへのコピーを評価し、パラメータはアカウント ID です。リージョンへのコピーは評価できません。",
+    "mark": [
+     "Cross-account backup copy is scheduled"
+    ]
+   },
+   "5": {
+    "why": "フレームワークの評価の前提はリソースの追跡(AWS Config の記録)で、CloudTrail の証跡ではありません。",
+    "mark": [
+     "AWS Backup のデータイベントを記録する証跡を作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/controls-and-remediation.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/aws-backup-audit-manager.html"
+  ],
+  "x": {
+   "axis": "3 つの評価にそれぞれ何が要るか",
+   "reqs": [
+    "頻度と保持",
+    "大阪へのコピー",
+    "評価の前提"
+   ],
+   "choices": [
+    {
+     "label": "リソースの追跡",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "Configで記録"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "バックアッププラン"
+      },
+      {
+       "id": "fw",
+       "svc": "backup",
+       "label": "フレームワーク"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "rep",
+       "svc": "s3",
+       "label": "レポート用S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "fw",
+       "label": "記録を提供",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "plan",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "rep",
+       "label": "毎日配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "評価の前提がそろう"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "頻度と保持の control",
+     "cells": [
+      "1日・35日を評価",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "バックアッププラン"
+      },
+      {
+       "id": "fw",
+       "svc": "backup",
+       "label": "フレームワーク"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "rep",
+       "svc": "s3",
+       "label": "レポート用S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "fw",
+       "label": "記録を提供",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "plan",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "rep",
+       "label": "毎日配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fw",
+       "tone": "ok",
+       "text": "プランの頻度と保持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "復旧ポイントの保持",
+     "cells": [
+      "頻度は見ない",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "バックアッププラン"
+      },
+      {
+       "id": "fw",
+       "svc": "backup",
+       "label": "フレームワーク"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "rep",
+       "svc": "s3",
+       "label": "レポート用S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "fw",
+       "label": "記録を提供",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "plan",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "rep",
+       "label": "毎日配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fw",
+       "tone": "ng",
+       "text": "頻度を評価できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クロスリージョン",
+     "cells": [
+      "別の設定",
+      "大阪を指定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "バックアッププラン"
+      },
+      {
+       "id": "fw",
+       "svc": "backup",
+       "label": "フレームワーク"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "rep",
+       "svc": "s3",
+       "label": "レポート用S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "fw",
+       "label": "記録を提供",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "plan",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "rep",
+       "label": "毎日配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fw",
+       "tone": "ok",
+       "text": "大阪へのコピーを評価"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クロスアカウント",
+     "cells": [
+      "別の設定",
+      "アカウント単位",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "バックアッププラン"
+      },
+      {
+       "id": "fw",
+       "svc": "backup",
+       "label": "フレームワーク"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "rep",
+       "svc": "s3",
+       "label": "レポート用S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "fw",
+       "label": "記録を提供",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "plan",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "rep",
+       "label": "毎日配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fw",
+       "tone": "ng",
+       "text": "リージョンは指定不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail の証跡",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "前提ではない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "バックアッププラン"
+      },
+      {
+       "id": "fw",
+       "svc": "backup",
+       "label": "フレームワーク"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "rep",
+       "svc": "s3",
+       "label": "レポート用S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "fw",
+       "label": "使われない",
+       "style": "dashed"
+      },
+      {
+       "from": "fw",
+       "to": "plan",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "fw",
+       "to": "rep",
+       "label": "毎日配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "評価の前提にならない"
+      }
+     ],
+     "cross": [
+      "ct>fw"
+     ]
+    }
+   ],
+   "review": [
+    "プランのルールの頻度を評価できるコントロールはどれですか?",
+    "コピー先をリージョンで指定するか、アカウントで指定するかの違いは何ですか?",
+    "フレームワークを作る前に有効にしておく設定は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "Minimum retention established for recovery point を追加し、保持期間 35 日で頻度の評価も兼ねさせる構成です。",
+     "このコントロールは、作成済みの復旧ポイントが所定の期間以上保持されているかを確かめたい場合に使います。",
+     "要件の (1) は、プランのルールが 1 日 1 回以上の頻度であることも評価する必要があります。このコントロールは復旧ポイントの保持期間だけを見るため、頻度は評価されません。",
+     "「頻度と保持の control」はプランごとに、頻度と保持期間の両方を満たすルールが少なくとも 1 つあるかを評価します。"
+    ],
+    "4": [
+     "Cross-account backup copy is scheduled を追加し、コピーがあるべき場所として大阪リージョンのボールトを指定する構成です。",
+     "このコントロールは、同じ組織の別アカウントへのコピーが設定されているかを、最大 5 つのアカウント ID で確かめる場合に使います。",
+     "要件の (2) は大阪リージョンへのコピーの評価です。このコントロールのパラメータはアカウント ID で、同じアカウント内の別リージョンへのコピーは評価できません。",
+     "「クロスリージョン」は Cross-Region backup copy is scheduled で、コピーがあるべきリージョンとして ap-northeast-3 を指定できます。"
+    ],
+    "5": [
+     "AWS CloudTrail で AWS Backup のデータイベントを記録する証跡を作り、評価に使う履歴を S3 に保存しておく構成です。",
+     "CloudTrail の証跡は、誰がいつバックアップの設定を変えたかなど、API の操作を後から調べたい場合に使います。",
+     "要件の (3) は評価の前提をそろえることです。AWS Backup Audit Manager の前提はリソースの追跡で、AWS Config の記録がないままでは証跡があっても評価が始まりません。",
+     "「リソースの追跡」は AWS Config が AWS Backup のリソースを記録できるようにし、フレームワークの評価を可能にします。"
+    ]
+   },
+   "alone": {
+    "0": "リソースの追跡だけでは評価の基準がなく、「頻度と保持の control」と「クロスリージョン」が評価の中身を補います。",
+    "1": "頻度と保持のコントロールだけではコピーは評価されず、追跡もないため、「クロスリージョン」と「リソースの追跡」が補います。",
+    "3": "クロスリージョンのコントロールだけではプランの頻度と保持は評価されず、「頻度と保持の control」と「リソースの追跡」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "評価の前提",
+     "頻度と保持",
+     "該当なし",
+     "大阪へのコピー",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X110": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "論理的エアギャップボールト：保持の範囲・ID 単位の共有・CMK",
+  "q": "ある企業は、本番アカウントの管理者権限が奪われた場合に備え、Amazon EBS のバックアップを AWS Backup の論理的エアギャップボールトへコピーする計画を立てています。要件は、(1) コピーした復旧ポイントは本番アカウントの管理者でも保持期間中に削除できない、(2) 別の組織にある復旧用アカウント 1 つから復旧ポイントを参照して復元できる、(3) コピールールの保持期間は 30 日とする、(4) コピージョブが暗号化キーの問題で失敗しない、の 4 つです。対象の EBS ボリュームは現在、AWS マネージドキー(aws/ebs)で暗号化されており、バックアッププランのコピールールはまだ作っていません。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "最小保持 7 日・最大保持 90 日の論理的エアギャップボールトを作成して AWS RAM で復旧用アカウントが属する OU と共有し、EBS はカスタマーマネージドキーで暗号化したボリュームに移します。",
+   "最小保持 7 日・最大保持 90 日の論理的エアギャップボールトを作成して AWS RAM で復旧用アカウントの ID と共有し、EBS は aws/ebs で暗号化したままコピーします。",
+   "最小保持 7 日・最大保持 90 日の論理的エアギャップボールトを作成して AWS RAM で復旧用アカウントの ID と共有し、EBS はカスタマーマネージドキーで暗号化したボリュームに移します。",
+   "最小保持 45 日・最大保持 90 日の論理的エアギャップボールトを作成して AWS RAM で復旧用アカウントの ID と共有し、EBS はカスタマーマネージドキーで暗号化したボリュームに移します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "論理的エアギャップボールトには最初からコンプライアンスモードのボールトロックが付いており、保持期間中は管理者でも復旧ポイントを削除できないため (1) を満たします。作成時に最小保持期間(7 日以上)と最大保持期間を指定し、その範囲外の保持期間を持つバックアップはこのボールトへコピーできません。保持 30 日のコピーには、最小 7 日・最大 90 日なら範囲内ですが、最小 45 日では範囲外になり (3) を満たせません。(2) の共有は AWS RAM で行い、組織をまたいで共有できますが、共有先に指定できるのは個々のアカウント ID だけで、組織全体や OU とは共有できません。(4) について、EBS のように AWS Backup が完全には管理しないリソースは、論理的エアギャップボールトへのバックアップやコピーの際、ソースがカスタマーマネージドキーで暗号化されている必要があります。aws/ebs のままではコピーが失敗します。共有を受けた復旧用アカウントは復旧ポイントの参照と復元ができ、コピーはできません。",
+  "why": {
+   "0": {
+    "why": "論理的エアギャップボールトは個々のアカウント ID とだけ共有でき、OU や組織全体とは共有できません。",
+    "mark": [
+     "復旧用アカウントが属する OU と共有し"
+    ]
+   },
+   "1": {
+    "why": "完全には管理されないリソースは、ソースがカスタマーマネージドキーで暗号化されていないとコピーできません。",
+    "mark": [
+     "aws/ebs で暗号化したままコピーします"
+    ]
+   },
+   "3": {
+    "why": "最小保持 45 日のボールトには、保持期間 30 日のバックアップをコピーできません。",
+    "mark": [
+     "最小保持 45 日"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/encryption.html"
+  ],
+  "x": {
+   "axis": "保持の範囲・共有先・暗号化の 3 点が合う構成はどれか",
+   "reqs": [
+    "削除できない",
+    "別組織で復元",
+    "30日を保存",
+    "キーで失敗しない"
+   ],
+   "choices": [
+    {
+     "label": "OU と共有",
+     "cells": [
+      "ロック付き",
+      "OUは指定不可",
+      "7〜90日に収まる",
+      "CMKに移す"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "エアギャップ"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM"
+      },
+      {
+       "id": "rec",
+       "svc": null,
+       "label": "復旧用アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "lag",
+       "label": "30日でコピー",
+       "style": "solid"
+      },
+      {
+       "from": "lag",
+       "to": "ram",
+       "label": "共有",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "rec",
+       "label": "OUで共有",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ram",
+       "tone": "ng",
+       "text": "OUとは共有できない"
+      }
+     ],
+     "cross": [
+      "ram>rec"
+     ]
+    },
+    {
+     "label": "aws/ebs のまま",
+     "cells": [
+      "ロック付き",
+      "IDで共有",
+      "7〜90日に収まる",
+      "コピーが失敗"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "aws/ebs"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "エアギャップ"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM"
+      },
+      {
+       "id": "rec",
+       "svc": null,
+       "label": "復旧用アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "lag",
+       "label": "30日でコピー",
+       "style": "dashed"
+      },
+      {
+       "from": "lag",
+       "to": "ram",
+       "label": "共有",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "rec",
+       "label": "IDで共有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "CMKでないと失敗"
+      }
+     ],
+     "cross": [
+      "vault>lag"
+     ]
+    },
+    {
+     "label": "7〜90 日・ID 共有",
+     "cells": [
+      "ロック付き",
+      "IDで共有",
+      "7〜90日に収まる",
+      "CMKに移す"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "エアギャップ"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM"
+      },
+      {
+       "id": "rec",
+       "svc": null,
+       "label": "復旧用アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "lag",
+       "label": "30日でコピー",
+       "style": "solid"
+      },
+      {
+       "from": "lag",
+       "to": "ram",
+       "label": "共有",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "rec",
+       "label": "IDで共有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lag",
+       "tone": "ok",
+       "text": "保持中は削除不可"
+      },
+      {
+       "at": "ram",
+       "tone": "ok",
+       "text": "復旧用IDと共有"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最小保持 45 日",
+     "cells": [
+      "ロック付き",
+      "IDで共有",
+      "45日未満は不可",
+      "CMKに移す"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "エアギャップ"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM"
+      },
+      {
+       "id": "rec",
+       "svc": null,
+       "label": "復旧用アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "lag",
+       "label": "30日でコピー",
+       "style": "dashed"
+      },
+      {
+       "from": "lag",
+       "to": "ram",
+       "label": "共有",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "rec",
+       "label": "IDで共有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lag",
+       "tone": "ng",
+       "text": "30日の保持は範囲外"
+      }
+     ],
+     "cross": [
+      "vault>lag"
+     ]
+    }
+   ],
+   "review": [
+    "論理的エアギャップボールトを共有できる単位は何ですか?",
+    "コピーされる保持期間と、ボールトの最小・最大保持期間はどう関係しますか?",
+    "EBS のソースの暗号化キーに何が求められますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "保持の範囲とキーは正しく設定し、論理的エアギャップボールトを AWS RAM で復旧用アカウントが属する OU と共有する構成です。",
+     "OU との共有は、AWS RAM で共有できる多くのリソースで、組織の部門ごとにまとめてアクセスを渡したい場合に使います。",
+     "要件の (2) の「別の組織にある復旧用アカウントから復元できる」を満たせません。論理的エアギャップボールトは個々のアカウント ID とだけ共有でき、OU や組織全体とは共有できません。",
+     "「7〜90 日・ID 共有」は復旧用アカウントの ID を指定して共有するため、組織をまたいでも参照と復元ができます。"
+    ],
+    "1": [
+     "保持の範囲と ID 単位の共有は正しく設定し、EBS を AWS マネージドキー aws/ebs で暗号化したままコピーする構成です。",
+     "aws/ebs のままでよいのは、同じアカウント内の通常のボールトにバックアップを保存するだけの場合です。",
+     "要件の (4) を満たせません。EBS は AWS Backup が完全には管理しないリソースで、論理的エアギャップボールトへのコピーにはソースがカスタマーマネージドキーで暗号化されている必要があるため、コピーが失敗します。",
+     "「7〜90 日・ID 共有」は EBS をカスタマーマネージドキーで暗号化したボリュームに移すため、コピーが暗号化の条件を満たします。"
+    ],
+    "3": [
+     "ID 単位の共有とキーは正しく設定し、論理的エアギャップボールトの最小保持期間を 45 日にする構成です。",
+     "長い最小保持期間は、規程で一定日数より短い保持のバックアップを受け入れたくない場合に使います。",
+     "要件の (3) の「コピールールの保持期間は 30 日」を満たせません。最小保持期間より短い保持期間を持つバックアップはこのボールトへコピーできず、30 日のコピーは範囲外になります。",
+     "「7〜90 日・ID 共有」は最小 7 日・最大 90 日の範囲に 30 日の保持が収まるため、コピーを受け入れます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X111": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "バックアップポリシーの展開：ボールトとロールの事前作成とコピー先の ID",
+  "q": "ある企業は、AWS Organizations の本番 OU に付けたバックアップポリシーで、東京と大阪の両リージョンの Amazon EBS を毎日バックアップしています。ポリシーのルールは target_backup_vault_name に prod-vault を、選択の iam_role_arn に arn:aws:iam::$account:role/BackupRole を指定しています。先月本番 OU に追加した 5 つのアカウントでは、有効なポリシーは表示されるもののバックアップが実行されていません。また、中央のバックアップ用アカウント 111122223333 の大阪のボールトへコピーする copy_actions は ARN のアカウント部分が $account で、コピーが中央アカウントに届いていません。クロスアカウントバックアップの有効化とコピー先ボールトのアクセスポリシーは設定済みです。これらを解消するために必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "AWS CloudFormation StackSets を使い、本番 OU の各アカウントの東京と大阪に prod-vault という名前のバックアップボールトを作成します。",
+   "AWS CloudFormation StackSets を使い、本番 OU の各アカウントに BackupRole という IAM ロールを作成し、バックアップに必要な権限を付けます。",
+   "選択の iam_role_arn を管理アカウントの BackupRole の ARN に実際のアカウント ID で書き換え、全アカウントで同じロールを使わせます。",
+   "copy_actions のキーと target_backup_vault_arn のアカウント部分を、中央アカウントの実際の ID である 111122223333 に書き換えます。",
+   "copy_actions のキーと target_backup_vault_arn のアカウント部分は $account のまま残し、リージョン部分だけを $region に書き換えます。",
+   "追加した 5 つのアカウントにそれぞれサインインし、Organizations のバックアップポリシーのポリシータイプを個別に有効化します。"
+  ],
+  "a": [
+   0,
+   1,
+   3
+  ],
+  "e": "バックアップポリシーはバックアッププランを配布しますが、ボールトや IAM ロールは作りません。ボールトは、ポリシーで指定した各リージョンと、有効なポリシーを受け取る各アカウントに事前に存在している必要があります。iam_role_arn の $account は各アカウントの ID に置き換わるため、BackupRole も各アカウントに必要で、タグで選んだリソースへのアクセスとバックアップの権限を持たせます。公式ドキュメントは、これらを CloudFormation StackSets で各メンバーアカウントに作成する方法を勧めています。copy_actions の target_backup_vault_arn は、同じアカウント内のコピーなら $account、クロスアカウントのコピーなら実際のアカウント ID を書きます。$account のままでは各アカウント自身のボールトを指してしまいます。ポリシータイプの有効化は管理アカウントが組織のルートで行うもので、有効なポリシーが表示されていることから済んでいると分かります。",
+  "why": {
+   "2": {
+    "why": "$account で各アカウントのロールを指す前提の設定で、管理アカウントのロールを全アカウントの選択に使う方法は示されていません。",
+    "mark": [
+     "管理アカウントの BackupRole の ARN に実際のアカウント ID で書き換え"
+    ]
+   },
+   "4": {
+    "why": "$account は各アカウント自身の ID に置き換わるため、コピー先が中央アカウントになりません。",
+    "mark": [
+     "アカウント部分は $account のまま残し"
+    ]
+   },
+   "5": {
+    "why": "ポリシータイプは管理アカウントが組織のルートで有効化するもので、有効なポリシーが表示されている時点で済んでいます。",
+    "mark": [
+     "ポリシータイプを個別に有効化します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_backup_syntax.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/create-cross-account-backup.html"
+  ],
+  "x": {
+   "axis": "ポリシーが作らないものと、コピー先の書き方",
+   "reqs": [
+    "ボールトの用意",
+    "ロールの用意",
+    "中央へのコピー"
+   ],
+   "choices": [
+    {
+     "label": "ボールトを事前作成",
+     "cells": [
+      "各アカウントに",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "BackupRole"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央のボールト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "vault",
+       "label": "保存先を指定",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "cen",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "vault",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vault",
+       "tone": "ok",
+       "text": "両リージョンに用意"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロールを事前作成",
+     "cells": [
+      "別の設定",
+      "各アカウントに",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "BackupRole"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央のボールト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "vault",
+       "label": "保存先を指定",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "cen",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "role",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "$accountの先に用意"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理アカウントのロール",
+     "cells": [
+      "別の設定",
+      "各アカウントにない",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "BackupRole"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央のボールト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "vault",
+       "label": "保存先を指定",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "cen",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "role",
+       "label": "管理側を指定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "各アカウントのロールでない"
+      }
+     ],
+     "cross": [
+      "pol>role"
+     ]
+    },
+    {
+     "label": "中央の ID を記載",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "中央に届く"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "BackupRole"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央のボールト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "vault",
+       "label": "保存先を指定",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "cen",
+       "label": "コピー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cen",
+       "tone": "ok",
+       "text": "実際のIDで指定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "$account のまま",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "自分を指す"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "BackupRole"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央のボールト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "vault",
+       "label": "保存先を指定",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "cen",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cen",
+       "tone": "ng",
+       "text": "自アカウントを指す"
+      }
+     ],
+     "cross": [
+      "vault>cen"
+     ]
+    },
+    {
+     "label": "各アカウントで有効化",
+     "cells": [
+      "作られない",
+      "作られない",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "BackupRole"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央のボールト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "vault",
+       "label": "保存先を指定",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "pol",
+       "label": "関係しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "ルートで有効化済み"
+      }
+     ],
+     "cross": [
+      "ss>pol"
+     ]
+    }
+   ],
+   "review": [
+    "バックアップポリシーを付けても自動では作られないものは何ですか?",
+    "$account はどのアカウントの ID に置き換わりますか?",
+    "有効なポリシーが表示されていることから何が分かりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "選択の iam_role_arn を管理アカウントの BackupRole の実際の ARN に書き換え、全アカウントで 1 つのロールを使わせる構成です。",
+     "1 つのロールに権限を集めるのは、同じアカウントの中で複数のバックアッププランが同じロールを使う場合の考え方です。",
+     "要件は、追加したアカウントでバックアップを実行させることです。選択の iam_role_arn は $account で各アカウント自身のロールを指す前提の設定で、管理アカウントのロールを全アカウントで使う方法は示されていません。",
+     "「ロールを事前作成」は StackSets で各アカウントに BackupRole を作るため、$account が置き換わった先のロールが存在するようになります。"
+    ],
+    "4": [
+     "copy_actions の ARN のアカウント部分を $account のまま残し、リージョン部分だけを $region に書き換える構成です。",
+     "$account は、各アカウントの中で別リージョンのボールトへコピーする、同じアカウント内のコピーに使います。",
+     "要件は中央アカウント 111122223333 へコピーを届けることです。$account は各アカウント自身の ID に置き換わるため、リージョン部分を変えてもコピー先は自分のアカウントのままです。",
+     "「中央の ID を記載」はクロスアカウントのコピー先に実際のアカウント ID を書くため、コピーが中央のボールトに届きます。"
+    ],
+    "5": [
+     "追加した 5 つのアカウントにそれぞれサインインし、バックアップポリシーのポリシータイプを個別に有効化する構成です。",
+     "ポリシータイプの有効化は、組織で初めてバックアップポリシーを使い始めるときに、管理アカウントが組織のルートで行う作業です。",
+     "要件は、ボールトとロールが無いためにバックアップが実行されない状態を直すことです。有効なポリシーが表示されている時点でポリシータイプは有効で、この作業ではボールトもロールも作られません。",
+     "「ボールトを事前作成」と「ロールを事前作成」は、ポリシーが作らない 2 つのものを各アカウントに用意します。"
+    ]
+   },
+   "alone": {
+    "0": "ボールトだけではバックアップを実行するロールがなく、コピー先も自アカウントのままなので、「ロールを事前作成」と「中央の ID を記載」が補います。",
+    "1": "ロールだけでは保存先のボールトがなく、コピーも中央に届かないので、「ボールトを事前作成」と「中央の ID を記載」が補います。",
+    "3": "コピー先の修正だけでは追加したアカウントでバックアップ自体が始まらず、「ボールトを事前作成」と「ロールを事前作成」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "保存先の用意",
+     "実行ロール",
+     "該当なし",
+     "コピー先の修正",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X112": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "復元テスト：ランダム選択の期間と検証結果の記録",
+  "q": "ある企業の運用チームは、AWS Backup の復元テストで Amazon RDS for PostgreSQL の復旧ポイントを毎週復元しています。現在は毎回もっとも新しい復旧ポイントだけが復元され、少し古い世代から戻せるかは確かめられていません。新しい要件は、(1) prod-vault にある直近 14 日の復旧ポイントから毎回ランダムに 1 つを選ぶ、(2) アプリケーションチームの AWS Lambda 関数が復元された DB のデータを確認し、その結果を AWS Backup の復元ジョブに記録する、(3) 確認のために復元した DB を 6 時間保持し、その後は自動で削除させる、の 3 つです。これらをすべて満たす設定を選択してください。",
+  "o": [
+   "Algorithm を LATEST_WITHIN_WINDOW、SelectionWindowDays を 14、保持を 6 時間にし、Restore Job State Change の COMPLETED で Lambda を起動して PutRestoreValidationResult を呼びます。",
+   "Algorithm を RANDOM_WITHIN_WINDOW、SelectionWindowDays を 14、保持を 6 時間にし、Restore Job State Change の COMPLETED で Lambda を起動して PutRestoreValidationResult を呼びます。",
+   "Algorithm を RANDOM_WITHIN_WINDOW、SelectionWindowDays を 14、保持を 6 時間にし、Backup Job State Change の COMPLETED で Lambda を起動して PutRestoreValidationResult を呼びます。",
+   "Algorithm を RANDOM_WITHIN_WINDOW、SelectionWindowDays を 7、保持を 6 時間にし、Restore Job State Change の COMPLETED で Lambda を起動して PutRestoreValidationResult を呼びます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "復元テストプランの RecoveryPointSelection では、IncludeVaults で対象のボールト(prod-vault)を、Algorithm で選び方を、SelectionWindowDays(1〜365 日)で候補にする期間を指定します。Algorithm は LATEST_WITHIN_WINDOW が期間内の最新、RANDOM_WITHIN_WINDOW が期間内からランダムに選ぶため、(1) には RANDOM_WITHIN_WINDOW と 14 日が必要です。7 日では 8〜14 日前の世代が候補になりません。(3) は選択の「クリーンアップまでの保持期間」で 1〜168 時間を指定でき、検証が終わるか期間が過ぎると復元したリソースは削除されます。(2) の検証はコンソールからは行えず、プログラムで行います。EventBridge で source が aws.backup、detail-type が Restore Job State Change、status が COMPLETED のイベントを受けて Lambda を起動し、PutRestoreValidationResult に RestoreJobId と ValidationStatus を渡すと、結果が復元ジョブに記録されます。Backup Job State Change はバックアップジョブのイベントで、復元の完了を知らせません。",
+  "why": {
+   "0": {
+    "why": "LATEST_WITHIN_WINDOW は期間内の最新の復旧ポイントを選ぶため、毎回ランダムに選ぶ要件を満たしません。",
+    "mark": [
+     "LATEST_WITHIN_WINDOW"
+    ]
+   },
+   "2": {
+    "why": "Backup Job State Change はバックアップジョブのイベントで、復元ジョブの完了では Lambda が起動しません。",
+    "mark": [
+     "Backup Job State Change の COMPLETED"
+    ]
+   },
+   "3": {
+    "why": "選択期間が 7 日では、8〜14 日前の復旧ポイントが候補に入りません。",
+    "mark": [
+     "SelectionWindowDays を 7"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/API_RestoreTestingRecoveryPointSelection.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html"
+  ],
+  "x": {
+   "axis": "選び方・期間・検証の起点がすべて合うのはどれか",
+   "reqs": [
+    "ランダムに選ぶ",
+    "直近14日",
+    "結果を記録",
+    "6時間で削除"
+   ],
+   "choices": [
+    {
+     "label": "LATEST",
+     "cells": [
+      "常に最新",
+      "14日",
+      "復元完了で起動",
+      "6時間保持"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "復元テスト"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "復元したDB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検証の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vault",
+       "to": "plan",
+       "label": "最新を選ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "db",
+       "label": "6時間保持",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "eb",
+       "label": "完了を通知",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "データを確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "plan",
+       "tone": "ng",
+       "text": "毎回最新だけを選ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RANDOM・14 日",
+     "cells": [
+      "ランダム",
+      "14日",
+      "復元完了で起動",
+      "6時間保持"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "復元テスト"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "復元したDB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検証の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vault",
+       "to": "plan",
+       "label": "ランダムに選ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "db",
+       "label": "6時間保持",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "eb",
+       "label": "完了を通知",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "データを確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "plan",
+       "tone": "ok",
+       "text": "14日からランダム"
+      },
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "結果を復元ジョブへ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Backup Job の event",
+     "cells": [
+      "ランダム",
+      "14日",
+      "起動しない",
+      "6時間保持"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "復元テスト"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "復元したDB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検証の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vault",
+       "to": "plan",
+       "label": "ランダムに選ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "db",
+       "label": "6時間保持",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "eb",
+       "label": "別のイベント",
+       "style": "dashed"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "データを確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "復元の完了を拾わない"
+      }
+     ],
+     "cross": [
+      "plan>eb"
+     ]
+    },
+    {
+     "label": "選択期間 7 日",
+     "cells": [
+      "ランダム",
+      "7日だけ",
+      "復元完了で起動",
+      "6時間保持"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "復元テスト"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "復元したDB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検証の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vault",
+       "to": "plan",
+       "label": "7日から選ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "db",
+       "label": "6時間保持",
+       "style": "solid"
+      },
+      {
+       "from": "plan",
+       "to": "eb",
+       "label": "完了を通知",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "データを確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vault",
+       "tone": "ng",
+       "text": "8〜14日前が対象外"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "期間内の最新を選ぶ値と、ランダムに選ぶ値はどれですか?",
+    "検証の関数はどのイベントで起動すべきですか?",
+    "復元したリソースはいつ削除されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "選択期間 14 日・保持 6 時間・正しいイベントで検証するが、Algorithm を LATEST_WITHIN_WINDOW にする構成です。",
+     "LATEST_WITHIN_WINDOW は、もっとも新しいバックアップから確実に戻せるかを定期的に確かめたい場合に使います。",
+     "要件の (1) の「毎回ランダムに 1 つを選ぶ」を満たせません。期間内の最新の復旧ポイントが毎回選ばれるため、少し古い世代から戻せるかは確かめられません。",
+     "「RANDOM・14 日」は RANDOM_WITHIN_WINDOW で直近 14 日の候補からランダムに選ぶため、古い世代も復元の対象になります。"
+    ],
+    "2": [
+     "選び方・期間・保持は正しいが、Backup Job State Change の COMPLETED で検証の Lambda を起動する構成です。",
+     "Backup Job State Change は、バックアップジョブの成功や失敗を通知や集計に使いたい場合に拾うイベントです。",
+     "要件の (2) の「復元された DB のデータを確認し、結果を記録する」を満たせません。このイベントはバックアップジョブのもので、復元テストの復元ジョブが完了しても Lambda は起動しません。",
+     "「RANDOM・14 日」は Restore Job State Change の COMPLETED で起動し、PutRestoreValidationResult で復元ジョブに結果を記録します。"
+    ],
+    "3": [
+     "RANDOM_WITHIN_WINDOW と正しいイベントを使うが、SelectionWindowDays を 7 にする構成です。",
+     "短い選択期間は、直近の数日分の世代だけを確かめれば足りる、変更の多いデータベースで使います。",
+     "要件の (1) の「直近 14 日の復旧ポイントから選ぶ」を満たせません。期間はジョブの実行時から数えるため、7 日では 8〜14 日前の世代が候補に入りません。",
+     "「RANDOM・14 日」は SelectionWindowDays を 14 にするため、直近 14 日のすべての世代がランダムに選ばれる候補になります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X113": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "ボールトのキーは変更不可：新しいボールトへ切り替え旧キーを残す",
+  "q": "ある企業は、AWS Backup のボールト vault-a に Amazon EFS と Amazon S3 のバックアップを保存しており、vault-a はカスタマーマネージドキー key-a で暗号化されています。セキュリティ部門の方針変更により、今後作成するバックアップは新しいカスタマーマネージドキー key-b で暗号化することになりました。vault-a にある既存の復旧ポイントは、保持期間の 35 日が過ぎるまで復元できる状態を保つ必要があります。EFS ファイルシステムと S3 バケット自体の暗号化設定は変えない方針で、作業はバックアップの設定の中で完結させたいと考えています。これらの要件を最も少ない作業で満たす手順を選択してください。",
+  "o": [
+   "vault-a の暗号化キーを key-b に変更して既存の復旧ポイントと今後のバックアップを key-b で管理し、バックアッププランの保存先は vault-a のまま変えずに運用します。",
+   "key-b で暗号化した新しいボールト vault-b を作成してバックアッププランの保存先を vault-b に変え、key-a は不要になるので直ちに削除をスケジュールします。",
+   "key-b で暗号化した新しいボールト vault-b を作成してバックアッププランの保存先を vault-b に変え、key-a は既存の復旧ポイントが期限切れになるまで有効なまま残します。",
+   "EFS ファイルシステムを key-b で暗号化した新しいファイルシステムへ移し、バックアッププランと vault-a はそのままにして今後のバックアップを key-b で暗号化させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "EFS や S3 のように AWS Backup が完全に管理するリソースのバックアップは、ソースの暗号化とは独立に、保存先のボールトの AWS KMS キーで暗号化されます。ボールトのキーはボールトの作成後に変更できず、キーを変えるには新しいボールトを作る必要があります。そこで key-b で暗号化した vault-b を作り、プランのルールの保存先を vault-b に変えれば、今後のバックアップは key-b で暗号化されます。vault-a の既存の復旧ポイントは key-a で暗号化されたままなので、35 日の保持期間が過ぎて期限切れになるまで key-a を有効なまま残す必要があります。key-a を削除すると、そのキーで暗号化された復旧ポイントは復号できず、復元できなくなります。EFS ファイルシステムのキーを変えても、バックアップはボールトのキーで暗号化されるため結果は変わらず、方針にも反し、S3 も対象外のままです。",
+  "why": {
+   "0": {
+    "why": "ボールトの暗号化キーは作成後に変更できず、キーを変えるには新しいボールトが必要です。",
+    "mark": [
+     "vault-a の暗号化キーを key-b に変更して"
+    ]
+   },
+   "1": {
+    "why": "key-a を削除すると、vault-a に残る既存の復旧ポイントを復号できず、期限まで復元できる要件を満たしません。",
+    "mark": [
+     "直ちに削除をスケジュールします"
+    ]
+   },
+   "3": {
+    "why": "EFS のバックアップはボールトのキーで暗号化されるため、ファイルシステムのキーを変えても key-b にはなりません。",
+    "mark": [
+     "今後のバックアップを key-b で暗号化させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/encryption.html"
+  ],
+  "x": {
+   "axis": "変えられないボールトのキーをどう切り替えるか",
+   "reqs": [
+    "新しいキー",
+    "既存を復元",
+    "ソースを変えない"
+   ],
+   "choices": [
+    {
+     "label": "ボールトのキー変更",
+     "cells": [
+      "変更できない",
+      "key-aのまま",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "プラン"
+      },
+      {
+       "id": "va",
+       "svc": "backup",
+       "label": "vault-a"
+      },
+      {
+       "id": "vb",
+       "svc": "backup",
+       "label": "vault-b"
+      },
+      {
+       "id": "ka",
+       "svc": "kms",
+       "label": "key-a"
+      },
+      {
+       "id": "kb",
+       "svc": "kms",
+       "label": "key-b"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plan",
+       "to": "va",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "va",
+       "to": "ka",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "va",
+       "to": "kb",
+       "label": "変更不可",
+       "style": "dashed"
+      },
+      {
+       "from": "efs",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "va",
+       "tone": "ng",
+       "text": "作成後は変更できない"
+      }
+     ],
+     "cross": [
+      "va>kb"
+     ]
+    },
+    {
+     "label": "key-a を直ちに削除",
+     "cells": [
+      "vault-bで",
+      "復号できない",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "プラン"
+      },
+      {
+       "id": "va",
+       "svc": "backup",
+       "label": "vault-a"
+      },
+      {
+       "id": "vb",
+       "svc": "backup",
+       "label": "vault-b"
+      },
+      {
+       "id": "ka",
+       "svc": "kms",
+       "label": "key-a"
+      },
+      {
+       "id": "kb",
+       "svc": "kms",
+       "label": "key-b"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plan",
+       "to": "vb",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vb",
+       "to": "kb",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "va",
+       "to": "ka",
+       "label": "復号不可",
+       "style": "dashed"
+      },
+      {
+       "from": "efs",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ka",
+       "tone": "ng",
+       "text": "既存が戻せなくなる"
+      }
+     ],
+     "cross": [
+      "ka"
+     ]
+    },
+    {
+     "label": "vault-b・key-a を残す",
+     "cells": [
+      "vault-bで",
+      "key-aで戻せる",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "プラン"
+      },
+      {
+       "id": "va",
+       "svc": "backup",
+       "label": "vault-a"
+      },
+      {
+       "id": "vb",
+       "svc": "backup",
+       "label": "vault-b"
+      },
+      {
+       "id": "ka",
+       "svc": "kms",
+       "label": "key-a"
+      },
+      {
+       "id": "kb",
+       "svc": "kms",
+       "label": "key-b"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plan",
+       "to": "vb",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "vb",
+       "to": "kb",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "va",
+       "to": "ka",
+       "label": "期限まで",
+       "style": "solid"
+      },
+      {
+       "from": "efs",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vb",
+       "tone": "ok",
+       "text": "今後はkey-bで暗号化"
+      },
+      {
+       "at": "ka",
+       "tone": "ok",
+       "text": "期限まで復元できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EFS のキーを変更",
+     "cells": [
+      "key-aのまま",
+      "key-aで戻せる",
+      "EFSを変える"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "plan",
+       "svc": "backup",
+       "label": "プラン"
+      },
+      {
+       "id": "va",
+       "svc": "backup",
+       "label": "vault-a"
+      },
+      {
+       "id": "vb",
+       "svc": "backup",
+       "label": "vault-b"
+      },
+      {
+       "id": "ka",
+       "svc": "kms",
+       "label": "key-a"
+      },
+      {
+       "id": "kb",
+       "svc": "kms",
+       "label": "key-b"
+      }
+     ],
+     "edges": [
+      {
+       "from": "plan",
+       "to": "va",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "va",
+       "to": "ka",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "efs",
+       "to": "kb",
+       "label": "EFSだけ",
+       "style": "dashed"
+      },
+      {
+       "from": "efs",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "plan",
+       "label": "対象",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "va",
+       "tone": "ng",
+       "text": "ボールトのキーで暗号化"
+      }
+     ],
+     "cross": [
+      "efs>kb"
+     ]
+    }
+   ],
+   "review": [
+    "EFS や S3 のバックアップは、どこのキーで暗号化されますか?",
+    "ボールトの暗号化キーは作成後に変えられますか?",
+    "古いキーはいつまで残す必要がありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "既存のボールト vault-a の暗号化キーを key-b に変更し、プランの保存先は vault-a のまま運用する構成です。",
+     "ボールトのキーは、ボールトを新しく作るときに、保存するバックアップの暗号化方針に合わせて選ぶものです。",
+     "要件の「今後作成するバックアップは key-b で暗号化する」を、この手順では実現できません。ボールトのキーは作成後に変更できないため、vault-a のキーを key-b に変える操作はできません。",
+     "「vault-b・key-a を残す」は key-b の新しいボールトを作って保存先を切り替えるため、今後のバックアップが key-b で暗号化されます。"
+    ],
+    "1": [
+     "key-b の新しいボールトへ保存先を切り替え、旧キー key-a は不要とみなして直ちに削除をスケジュールする構成です。",
+     "キーの削除は、そのキーで暗号化されたデータがすべて期限切れや削除で残っていないと確かめた後に行う作業です。",
+     "要件の「既存の復旧ポイントは 35 日が過ぎるまで復元できる」を満たせません。vault-a の復旧ポイントは key-a で暗号化されており、key-a が削除されると復号できず復元できなくなります。",
+     "「vault-b・key-a を残す」は key-a を期限切れまで有効なまま残すため、vault-a の既存の復旧ポイントも復元できます。"
+    ],
+    "3": [
+     "EFS ファイルシステムを key-b で暗号化した新しいものへ移し、プランと vault-a はそのままにする構成です。",
+     "ファイルシステムのキーの変更は、保存されているデータそのものの暗号化を新しい方針に合わせたい場合に行います。",
+     "要件の「今後のバックアップを key-b で暗号化する」を満たせず、ソースを変えない方針にも反します。EFS のバックアップはボールトのキーで暗号化されるため、vault-a の key-a のままで、S3 も変わりません。",
+     "「vault-b・key-a を残す」は保存先のボールトのキーを key-b にするため、EFS と S3 のバックアップがどちらも key-b で暗号化されます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X114": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "クロスアカウントコピー：Default ボールト不可とコールド階層非対応",
+  "q": "ある企業は、本番アカウントの AWS Backup のバックアッププランで Amazon EFS を毎日バックアップし、同じ組織のバックアップ用アカウントへクロスアカウントでコピーしています。管理アカウントでクロスアカウントバックアップは有効で、コピー先にはバックアップ用アカウントの Default ボールトを指定し、そのアクセスポリシーで本番アカウントに backup:CopyIntoBackupVault を許可しています。コピールールのライフサイクルは、30 日後にコールドストレージへ移行し 365 日後に削除する設定です。コピージョブが成功しないため、コピー先で 365 日保持する要件を保ったまま設定を見直します。必要な変更を選択してください。(2 つ選択してください。)",
+  "o": [
+   "バックアップ用アカウントに Default 以外の名前のボールトを新しく作成し、同じアクセスポリシーを設定してコピー先をそのボールトに変えます。",
+   "コピー先ボールトのアクセスポリシーに backup:CopyFromBackupVault の許可も追加し、本番アカウントからの読み取りも許可します。",
+   "コピールールのライフサイクルからコールドストレージへの移行を外し、ウォームストレージに置いたまま 365 日後に削除する設定にします。",
+   "コピールールのライフサイクルを 30 日後にコールドストレージへ移行し 90 日後に削除する設定に変え、保管のコストを低く抑えます。",
+   "本番アカウントの AWS Backup の設定でもクロスアカウントバックアップを有効にし、メンバーアカウント側からのコピーを許可します。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "クロスアカウントコピーには、組織が同じであること、管理アカウントでクロスアカウントバックアップを有効にすること、コピー先ボールトのアクセスポリシーで backup:CopyIntoBackupVault を許可することが必要で、本問ではそろっています。そのうえで、クロスアカウントのコピー先には Default ボールトを指定できないため、名前を付けた別のボールトを作り、同じアクセスポリシーを設定してコピー先を変えます。また、AWS Backup はクロスアカウントのコピーをコールド階層で保管することに対応していないため、コピールールのライフサイクルからコールドストレージへの移行を外し、ウォームストレージのまま 365 日保持します。アクセスポリシーで許可できるクロスアカウントの操作は backup:CopyIntoBackupVault だけで、それ以外は拒否されます。クロスアカウントバックアップの有効化は管理アカウントの認証情報でしか行えません。90 日で削除する設定は 365 日保持の要件を満たさず、コールドへの移行も残ります。",
+  "why": {
+   "1": {
+    "why": "クロスアカウントで許可できるのは backup:CopyIntoBackupVault だけで、それ以外の操作は拒否されます。",
+    "mark": [
+     "backup:CopyFromBackupVault の許可も追加し"
+    ]
+   },
+   "3": {
+    "why": "90 日で削除すると 365 日保持の要件を満たさず、コールドストレージへの移行も残ります。",
+    "mark": [
+     "90 日後に削除する設定に変え"
+    ]
+   },
+   "4": {
+    "why": "クロスアカウントバックアップの有効化は管理アカウントの認証情報でしか行えず、すでに有効です。",
+    "mark": [
+     "本番アカウントの AWS Backup の設定でも"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/create-cross-account-backup.html"
+  ],
+  "x": {
+   "axis": "設定済みの許可の外にある 2 つの制約は何か",
+   "reqs": [
+    "コピー先の指定",
+    "保管階層",
+    "365日保持"
+   ],
+   "choices": [
+    {
+     "label": "名前付きボールト",
+     "cells": [
+      "Default以外",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "src",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "dst",
+       "svc": "backup",
+       "label": "中央のボールト"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "efs",
+       "to": "src",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "dst",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "src",
+       "label": "許可済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dst",
+       "tone": "ok",
+       "text": "Default以外を指定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CopyFrom を追加",
+     "cells": [
+      "Defaultのまま",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "src",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "dst",
+       "svc": "backup",
+       "label": "Default"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "efs",
+       "to": "src",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "dst",
+       "label": "失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "mgmt",
+       "to": "src",
+       "label": "許可済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dst",
+       "tone": "ng",
+       "text": "CopyInto以外は拒否"
+      }
+     ],
+     "cross": [
+      "src>dst"
+     ]
+    },
+    {
+     "label": "コールド移行を外す",
+     "cells": [
+      "別の設定",
+      "ウォームのまま",
+      "365日で削除"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "src",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "dst",
+       "svc": "backup",
+       "label": "中央のボールト"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "efs",
+       "to": "src",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "dst",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "src",
+       "label": "許可済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dst",
+       "tone": "ok",
+       "text": "ウォームで365日保持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "90 日で削除",
+     "cells": [
+      "別の設定",
+      "コールドが残る",
+      "90日で消える"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "src",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "dst",
+       "svc": "backup",
+       "label": "中央のボールト"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "efs",
+       "to": "src",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "dst",
+       "label": "失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "mgmt",
+       "to": "src",
+       "label": "許可済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dst",
+       "tone": "ng",
+       "text": "コールドも期間も不可"
+      }
+     ],
+     "cross": [
+      "src>dst"
+     ]
+    },
+    {
+     "label": "本番側でも有効化",
+     "cells": [
+      "Defaultのまま",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "EFS"
+      },
+      {
+       "id": "src",
+       "svc": "backup",
+       "label": "本番ボールト"
+      },
+      {
+       "id": "dst",
+       "svc": "backup",
+       "label": "Default"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "efs",
+       "to": "src",
+       "label": "バックアップ",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "dst",
+       "label": "失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "mgmt",
+       "to": "src",
+       "label": "管理側のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "src",
+       "tone": "ng",
+       "text": "管理アカウントだけ"
+      }
+     ],
+     "cross": [
+      "src>dst"
+     ]
+    }
+   ],
+   "review": [
+    "クロスアカウントのコピー先に指定できないボールトはどれですか?",
+    "クロスアカウントのコピーはどの保管階層で持てますか?",
+    "アクセスポリシーで許可できるクロスアカウントの操作は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "コピー先ボールトのアクセスポリシーに、backup:CopyIntoBackupVault に加えて backup:CopyFromBackupVault も許可する構成です。",
+     "backup:CopyFromBackupVault は、コピーを実行するロールに、ソース側のボールトからコピーする権限として付けるアクションです。",
+     "要件はコピーを成功させることですが、クロスアカウントの操作は backup:CopyIntoBackupVault 以外が拒否されるため、許可を足しても効きません。Default ボールトとコールドへの移行という原因も残ります。",
+     "「名前付きボールト」は Default 以外のボールトをコピー先にし、「コールド移行を外す」はクロスアカウントで使えない階層をやめます。"
+    ],
+    "3": [
+     "コピールールのライフサイクルを、30 日後にコールドストレージへ移行し 90 日後に削除する設定に変える構成です。",
+     "保持を短くしてコストを抑えるのは、長期の保管が求められていないバックアップの見直しで使う考え方です。",
+     "要件の「コピー先で 365 日保持する」を満たせません。90 日で削除されるうえ、クロスアカウントのコピーで使えないコールドストレージへの移行も残ります。",
+     "「コールド移行を外す」はウォームストレージのまま 365 日後に削除するため、保持期間を保ったままクロスアカウントで保管できます。"
+    ],
+    "4": [
+     "本番アカウントの AWS Backup の設定でもクロスアカウントバックアップを有効にし、メンバー側からのコピーを許可する構成です。",
+     "クロスアカウントバックアップの有効化は、組織で初めてクロスアカウントのコピーを使うときに、管理アカウントで行う作業です。",
+     "要件はコピーを成功させることですが、この設定は管理アカウントの認証情報でしか変更できず、本問ではすでに有効です。Default ボールトとコールドへの移行という原因は残ります。",
+     "「名前付きボールト」と「コールド移行を外す」は、設定済みの許可の外にある 2 つの制約をそれぞれ取り除きます。"
+    ]
+   },
+   "alone": {
+    "0": "コピー先を変えるだけではコールドストレージへの移行が残ってクロスアカウントで保管できず、「コールド移行を外す」が補います。",
+    "2": "ライフサイクルを直すだけではコピー先が Default ボールトのままで、「名前付きボールト」がコピー先を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "コピー先",
+     "該当なし",
+     "保管階層",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X115": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "バックアップポリシーでエアギャップボールトへ直接保存する指定",
+  "q": "ある企業は、AWS Organizations のバックアップポリシーで、東京と大阪の両リージョンにある Amazon S3 と Amazon EBS を全メンバーアカウントで毎日バックアップしており、保存先は各アカウントの prod-vault です。今後はバックアップを論理的エアギャップボールト AirGapped にも直接保存し、本番アカウントが侵害されても削除されない状態にします。要件は、(1) 1 つのポリシーで全アカウントと両リージョンに同じ設定を配布する、(2) S3 のように AWS Backup が完全に管理するリソースは AirGapped に直接バックアップする、(3) 直接保存に対応しないリソースのバックアップは prod-vault に残す、(4) 初回の実行からジョブが失敗しない、の 4 つです。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "ルールの target_backup_vault_name を省き、target_logically_air_gapped_backup_vault_arn に arn:aws:backup:$region:$account:backup-vault:AirGapped を指定し、事前に各アカウントの両リージョンに AirGapped を作成します。",
+   "target_backup_vault_name に prod-vault を残し、target_logically_air_gapped_backup_vault_arn に arn:aws:backup:$region:$account:backup-vault:AirGapped を指定し、事前に各アカウントの両リージョンに両方のボールトを用意します。",
+   "target_backup_vault_name に prod-vault を残し、target_logically_air_gapped_backup_vault_arn に arn:aws:backup:ap-northeast-1:$account:backup-vault:AirGapped を指定し、事前に各アカウントの両リージョンに両方のボールトを用意します。",
+   "target_backup_vault_name に prod-vault を残し、target_logically_air_gapped_backup_vault_arn に arn:aws:backup:$region:$account:backup-vault:AirGapped を指定し、ボールトはポリシーの適用時に自動で作成させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "バックアップポリシーのルールに target_logically_air_gapped_backup_vault_arn を指定すると、対応する完全管理のリソース(S3 など)は論理的エアギャップボールトへ直接バックアップされます。その他の対応リソースは、いったん target_backup_vault_name のボールトに一時的な(課金される)スナップショットを作ってからコピーし、対応しないリソースは target_backup_vault_name のボールトにだけバックアップされます。そのため (3) には prod-vault を残す必要があります。この ARN は、全アカウント・全リージョンに 1 つのポリシーで配布するため、$region と $account のプレースホルダーを使う決まりで、ap-northeast-1 のようにリージョンを固定した書き方は使えません。また、ポリシーはボールトを作らず、指定した各リージョンと有効なポリシーを受け取る各アカウントにボールトが事前に存在している必要があります。StackSets などで両方のボールトを先に作れば (4) を満たします。",
+  "why": {
+   "0": {
+    "why": "保存先のボールトがないと、直接保存に対応しないリソースのバックアップと一時スナップショットの置き場がなくなります。",
+    "mark": [
+     "target_backup_vault_name を省き"
+    ]
+   },
+   "2": {
+    "why": "この ARN は $region と $account のプレースホルダーを使う決まりで、リージョンを固定すると大阪には合いません。",
+    "mark": [
+     "arn:aws:backup:ap-northeast-1:$account:backup-vault:AirGapped"
+    ]
+   },
+   "3": {
+    "why": "バックアップポリシーはボールトを作らず、各アカウント・各リージョンに事前に存在している必要があります。",
+    "mark": [
+     "ボールトはポリシーの適用時に自動で作成させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_backup_syntax.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html"
+  ],
+  "x": {
+   "axis": "直接保存の指定に何が欠かせないか",
+   "reqs": [
+    "全体に配布",
+    "S3を直接保存",
+    "非対応を残す",
+    "初回から成功"
+   ],
+   "choices": [
+    {
+     "label": "保存先の名前を省く",
+     "cells": [
+      "$regionで配布",
+      "直接保存",
+      "置き場がない",
+      "ボールトは事前"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "AirGapped"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "lag",
+       "label": "ARNを配布",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "lag",
+       "label": "直接保存",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "置き場なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vault",
+       "tone": "ng",
+       "text": "非対応の保存先がない"
+      }
+     ],
+     "cross": [
+      "ebs>vault"
+     ]
+    },
+    {
+     "label": "両方を指定・事前作成",
+     "cells": [
+      "$regionで配布",
+      "直接保存",
+      "prod-vaultに",
+      "ボールトは事前"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "AirGapped"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "lag",
+       "label": "ARNを配布",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "lag",
+       "label": "直接保存",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "一時スナップ",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "lag",
+       "label": "コピー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lag",
+       "tone": "ok",
+       "text": "S3は直接保存"
+      },
+      {
+       "at": "vault",
+       "tone": "ok",
+       "text": "非対応はここに残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リージョンを固定",
+     "cells": [
+      "大阪に合わない",
+      "東京だけ",
+      "prod-vaultに",
+      "ボールトは事前"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "AirGapped"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "lag",
+       "label": "東京で固定",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "lag",
+       "label": "直接保存",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "一時スナップ",
+       "style": "solid"
+      },
+      {
+       "from": "vault",
+       "to": "lag",
+       "label": "コピー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "$regionが必要"
+      }
+     ],
+     "cross": [
+      "pol>lag"
+     ]
+    },
+    {
+     "label": "ボールトを自動作成",
+     "cells": [
+      "$regionで配布",
+      "保存先がない",
+      "保存先がない",
+      "ジョブが失敗"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "orgs",
+       "label": "バックアップポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      },
+      {
+       "id": "vault",
+       "svc": "backup",
+       "label": "prod-vault"
+      },
+      {
+       "id": "lag",
+       "svc": "backup",
+       "label": "AirGapped"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "lag",
+       "label": "ARNを配布",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "lag",
+       "label": "保存先なし",
+       "style": "dashed"
+      },
+      {
+       "from": "ebs",
+       "to": "vault",
+       "label": "保存先なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lag",
+       "tone": "ng",
+       "text": "ボールトは作られない"
+      }
+     ],
+     "cross": [
+      "lag",
+      "vault"
+     ]
+    }
+   ],
+   "review": [
+    "エアギャップボールトの ARN に使うプレースホルダーは何ですか?",
+    "直接保存に対応しないリソースのバックアップはどこに作られますか?",
+    "バックアップポリシーを付けたとき、ボールトは誰が用意しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ルールから target_backup_vault_name を省き、エアギャップボールトの ARN だけを指定してボールトを事前に作る構成です。",
+     "エアギャップボールトだけを意識した指定は、対象がすべて直接保存に対応する完全管理のリソースだと考えた場合の発想です。",
+     "要件の (3) を満たせません。直接保存に対応しないリソースは target_backup_vault_name のボールトにだけバックアップされ、EBS の一時スナップショットもそこに作られるため、保存先がないと置き場がなくなります。",
+     "「両方を指定・事前作成」は prod-vault を残すため、非対応のリソースと一時スナップショットの保存先が確保されます。"
+    ],
+    "2": [
+     "prod-vault を残し、エアギャップボールトの ARN のリージョン部分を ap-northeast-1 に固定して指定する構成です。",
+     "リージョンを固定した ARN は、1 つのリージョンのボールトだけを指す、通常のコピー先の指定などで使う書き方です。",
+     "要件の (1) の「全アカウントと両リージョンに同じ設定を配布する」を満たせません。この ARN は $region と $account のプレースホルダーを使う決まりで、固定すると大阪のバックアップのボールトを指せません。",
+     "「両方を指定・事前作成」は $region と $account を使うため、各アカウント・各リージョンの AirGapped を指す ARN に置き換わります。"
+    ],
+    "3": [
+     "保存先と ARN の指定は正しいが、ボールトはポリシーの適用時に自動で作られると考えて事前に用意しない構成です。",
+     "自動での用意を前提にするのは、ポリシーがプランだけでなく周辺の資源まで作ってくれると考えた場合の発想です。",
+     "要件の (4) の「初回の実行からジョブが失敗しない」を満たせません。バックアップポリシーはボールトを作らず、各リージョンと各アカウントにボールトが事前に存在している必要があります。",
+     "「両方を指定・事前作成」は prod-vault と AirGapped を先に用意するため、ポリシーが配布された直後からジョブが動きます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X116": {
+  "d": 2,
+  "t": "バックアップと復元",
+  "lv": 4,
+  "tier": "expert",
+  "c": "侵害後の復旧：中央アカウントから元のアカウントへコピーして復元",
+  "q": "ある企業は、本番アカウントの Amazon EFS を AWS Backup で毎日バックアップし、同じ組織のバックアップ用アカウントのボールト central-vault へクロスアカウントでコピーしています。ある日、本番アカウントのボールトにあった復旧ポイントが、侵害された認証情報によってすべて削除されました。central-vault の復旧ポイントは残っており、本番アカウントで EFS を復元する必要があります。管理アカウントでクロスアカウントバックアップは有効で、侵害された認証情報はすでに無効化しており、EFS は AWS Backup が完全に管理するリソースとして扱われています。本番アカウントで復元するための手順を選択してください。(2 つ選択してください。)",
+  "o": [
+   "本番アカウントに Default 以外の新しいボールトを作成し、そのアクセスポリシーでバックアップ用アカウントに backup:CopyIntoBackupVault を許可します。",
+   "バックアップ用アカウントで復元ジョブを開始し、復元先として本番アカウントの VPC とファイルシステムの設定を指定して直接復元します。",
+   "バックアップ用アカウントから central-vault の復旧ポイントを本番アカウントの新しいボールトへコピーし、コピーされた復旧ポイントを本番アカウントで復元します。",
+   "central-vault を AWS RAM で本番アカウントと共有し、本番アカウントから共有された復旧ポイントを選んで復元ジョブを開始します。",
+   "本番アカウントの Default ボールトのアクセスポリシーで backup:CopyIntoBackupVault を許可し、そこへ central-vault の復旧ポイントをコピーします。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "AWS Backup は、あるアカウントの復旧ポイントから別のアカウントへリソースを直接復元することには対応していません。元のバックアップが削除された場合は、コピー先のアカウントから元のアカウントへ復旧ポイントをコピーし、そのアカウントで復元します。クロスアカウントのコピーでは、コピー先ボールトのアクセスポリシーで backup:CopyIntoBackupVault を許可する必要があり、コピー先には Default ボールトを指定できません。そこで本番アカウントに名前を付けた新しいボールトを作ってバックアップ用アカウントからのコピーを許可し、central-vault から復旧ポイントをコピーしたうえで本番アカウントで復元します。EFS は AWS Backup が完全に管理するリソースなので、コピーはコピー先ボールトのキーで暗号化されます。AWS RAM での共有は論理的エアギャップボールトの機能で、通常のボールトは共有できません。",
+  "why": {
+   "1": {
+    "why": "AWS Backup は別のアカウントへの直接の復元に対応しておらず、復元はコピーしたアカウントで行います。",
+    "mark": [
+     "復元先として本番アカウントの VPC とファイルシステムの設定を指定して直接復元します"
+    ]
+   },
+   "3": {
+    "why": "AWS RAM で共有して復元できるのは論理的エアギャップボールトで、通常のボールトは共有できません。",
+    "mark": [
+     "central-vault を AWS RAM で本番アカウントと共有し"
+    ]
+   },
+   "4": {
+    "why": "クロスアカウントのコピー先には Default ボールトを指定できません。",
+    "mark": [
+     "本番アカウントの Default ボールトの"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/create-cross-account-backup.html",
+   "https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html"
+  ],
+  "x": {
+   "axis": "別アカウントの復旧ポイントをどう戻すか",
+   "reqs": [
+    "受け皿の用意",
+    "本番に戻す",
+    "本番で復元"
+   ],
+   "choices": [
+    {
+     "label": "新しいボールトを用意",
+     "cells": [
+      "Default以外",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央ボールト"
+      },
+      {
+       "id": "pv",
+       "svc": "backup",
+       "label": "新しいボールト"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "復元したEFS"
+      },
+      {
+       "id": "prod",
+       "svc": null,
+       "label": "本番アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cen",
+       "to": "pv",
+       "label": "コピーを許可",
+       "style": "solid"
+      },
+      {
+       "from": "prod",
+       "to": "pv",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pv",
+       "tone": "ok",
+       "text": "CopyIntoを許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "中央から直接復元",
+     "cells": [
+      "使わない",
+      "戻さない",
+      "直接は不可"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央ボールト"
+      },
+      {
+       "id": "pv",
+       "svc": "backup",
+       "label": "新しいボールト"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "復元したEFS"
+      },
+      {
+       "id": "prod",
+       "svc": null,
+       "label": "本番アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cen",
+       "to": "efs",
+       "label": "直接復元",
+       "style": "dashed"
+      },
+      {
+       "from": "prod",
+       "to": "efs",
+       "label": "所有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cen",
+       "tone": "ng",
+       "text": "別アカウントへ戻せない"
+      }
+     ],
+     "cross": [
+      "cen>efs"
+     ]
+    },
+    {
+     "label": "コピーして復元",
+     "cells": [
+      "別の設定",
+      "本番へコピー",
+      "本番で実行"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央ボールト"
+      },
+      {
+       "id": "pv",
+       "svc": "backup",
+       "label": "新しいボールト"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "復元したEFS"
+      },
+      {
+       "id": "prod",
+       "svc": null,
+       "label": "本番アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cen",
+       "to": "pv",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "pv",
+       "to": "efs",
+       "label": "復元",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "efs",
+       "tone": "ok",
+       "text": "本番アカウントで復元"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RAM で共有",
+     "cells": [
+      "使わない",
+      "共有できない",
+      "実行できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央ボールト"
+      },
+      {
+       "id": "pv",
+       "svc": "backup",
+       "label": "新しいボールト"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "復元したEFS"
+      },
+      {
+       "id": "prod",
+       "svc": null,
+       "label": "本番アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cen",
+       "to": "prod",
+       "label": "共有不可",
+       "style": "dashed"
+      },
+      {
+       "from": "pv",
+       "to": "efs",
+       "label": "復元",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cen",
+       "tone": "ng",
+       "text": "通常のボールトは不可"
+      }
+     ],
+     "cross": [
+      "cen>prod"
+     ]
+    },
+    {
+     "label": "Default へコピー",
+     "cells": [
+      "Defaultは不可",
+      "コピー失敗",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cen",
+       "svc": "backup",
+       "label": "中央ボールト"
+      },
+      {
+       "id": "pv",
+       "svc": "backup",
+       "label": "Default"
+      },
+      {
+       "id": "efs",
+       "svc": "efs",
+       "label": "復元したEFS"
+      },
+      {
+       "id": "prod",
+       "svc": null,
+       "label": "本番アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cen",
+       "to": "pv",
+       "label": "コピー失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "pv",
+       "to": "efs",
+       "label": "復元",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pv",
+       "tone": "ng",
+       "text": "コピー先に指定不可"
+      }
+     ],
+     "cross": [
+      "cen>pv"
+     ]
+    }
+   ],
+   "review": [
+    "別のアカウントにある復旧ポイントから、直接復元できますか?",
+    "クロスアカウントのコピー先ボールトに必要な許可は何ですか?",
+    "AWS RAM で共有できるのはどの種類のボールトですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "バックアップ用アカウントで復元ジョブを開始し、本番アカウントの VPC などを指定して直接復元しようとする構成です。",
+     "バックアップ用アカウントでの復元は、そのアカウントの中で検証用の環境を作り、データを確かめたい場合に使えます。",
+     "要件の「本番アカウントで EFS を復元する」を満たせません。AWS Backup はあるアカウントの復旧ポイントから別のアカウントへの直接の復元に対応していません。",
+     "「コピーして復元」は復旧ポイントを本番アカウントへコピーしてから、本番アカウント自身で復元ジョブを実行します。"
+    ],
+    "3": [
+     "central-vault を AWS RAM で本番アカウントと共有し、本番アカウントから共有された復旧ポイントを復元する構成です。",
+     "AWS RAM での共有は、論理的エアギャップボールトを復旧用のアカウントと共有し、そこから参照や復元をさせたい場合に使います。",
+     "要件の「本番アカウントで EFS を復元する」を、この手順では実現できません。central-vault は通常のボールトで、AWS RAM で共有して別アカウントから復元させることはできません。",
+     "「コピーして復元」はクロスアカウントのコピーで本番アカウントに復旧ポイントを戻すため、通常のボールトでも復元できます。"
+    ],
+    "4": [
+     "本番アカウントの Default ボールトのアクセスポリシーでコピーを許可し、そこへ central-vault の復旧ポイントをコピーする構成です。",
+     "Default ボールトは、同じアカウントのバックアッププランでボールトを特に分けずにバックアップを保存する場合に使います。",
+     "要件の「本番アカウントで EFS を復元する」ためのコピーが成功しません。クロスアカウントのコピー先には Default ボールトを指定できないため、許可を付けてもコピーできません。",
+     "「新しいボールトを用意」は名前を付けた別のボールトを受け皿にするため、クロスアカウントのコピー先として使えます。"
+    ]
+   },
+   "alone": {
+    "0": "受け皿のボールトを用意するだけでは復旧ポイントが本番アカウントに届かず、「コピーして復元」が戻す操作と復元を補います。",
+    "2": "コピーと復元の手順だけではコピーを受け入れるボールトと許可がなく、「新しいボールトを用意」が受け皿を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "受け皿の用意",
+     "該当なし",
+     "戻して復元",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}

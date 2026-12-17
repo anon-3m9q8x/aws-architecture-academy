@@ -1,0 +1,2686 @@
+{
+ "SOA-C03-X087": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "異常検出アラーム：数式のエラー率・上側だけの判定・帯の幅",
+  "q": "ある EC サイトの運用チームは、ALB の HTTPCode_Target_5XX_Count と RequestCount を CloudWatch で監視しています。現在は 5XX の件数に固定しきい値のアラームを設定していますが、昼と夜でリクエスト数が 10 倍近く変わるため、夜は障害を見逃し、昼は誤報が出ています。チームは、件数ではなくリクエストに対するエラーの割合を、時間帯の傾向を学習した異常検出で監視したいと考えています。割合が下がる方向の変化では通知せず、上がる方向だけを通知します。試験運用では帯の幅を決める値を 2 にすると誤報が多かったため、それより広い帯にします。これらの要件を満たすアラームの設定はどれですか。",
+  "o": [
+   "m1 を RequestCount の Sum、m2 を 5XX の Sum とし、e1 を m2/m1*100 とします。ANOMALY_DETECTION_BAND(e1, 3) をしきい値にし、比較演算子を GreaterThanUpperThreshold にします。",
+   "m1 を RequestCount の Sum、m2 を 5XX の Sum とし、e1 を m2/m1*100 とします。ANOMALY_DETECTION_BAND(e1, 3) をしきい値にし、比較演算子を LessThanLowerOrGreaterThanUpperThreshold にします。",
+   "m1 を RequestCount の Sum、m2 を 5XX の Sum とし、割合の数式は作りません。ANOMALY_DETECTION_BAND(m2, 3) をしきい値にし、比較演算子を GreaterThanUpperThreshold にします。",
+   "m1 を RequestCount の Sum、m2 を 5XX の Sum とし、e1 を m2/m1*100 とします。ANOMALY_DETECTION_BAND(e1, 1) をしきい値にし、比較演算子を GreaterThanUpperThreshold にします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 件数ではなくエラーの割合を監視する、(2) 時間帯の傾向を学習した異常検出を使う、(3) 上がる方向だけを通知する、(4) 帯を 2 より広くする、の 4 つです。CloudWatch の異常検出アラームは単一のメトリクスだけでなくメトリクス数式の結果にも作れるため、e1 = m2/m1*100 の割合に ANOMALY_DETECTION_BAND を適用すれば (1) と (2) を満たします。比較演算子 GreaterThanUpperThreshold は帯の上側を超えたときだけ ALARM になるので (3) を満たします。ANOMALY_DETECTION_BAND の 2 つ目の引数は帯の幅を決める値で、大きいほど帯が太くなり小さな揺れを許容します。3 にすれば (4) を満たします。LessThanLowerOrGreaterThanUpperThreshold は帯の下側に外れたときも ALARM になり (3) を外れます。m2 に直接帯を作ると件数の監視のままで (1) を外れます。幅を 1 にすると帯が 2 より細くなり、誤報が増えて (4) を外れます。反実仮想として、エラーが減りすぎること(ログ出力の停止など)も検知したいなら、両側の演算子を選びます。",
+  "why": {
+   "1": {
+    "why": "帯の下側に外れたときも ALARM になり、割合が下がる変化でも通知されます。",
+    "mark": [
+     "LessThanLowerOrGreaterThanUpperThreshold"
+    ]
+   },
+   "2": {
+    "why": "5XX の件数そのものに帯を作るため、リクエストに対する割合の監視になりません。",
+    "mark": [
+     "ANOMALY_DETECTION_BAND(m2, 3)"
+    ]
+   },
+   "3": {
+    "why": "幅の値 1 は 2 より細い帯になり、誤報がさらに増えます。",
+    "mark": [
+     "ANOMALY_DETECTION_BAND(e1, 1)"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Anomaly_Detection_Alarm.html"
+  ],
+  "x": {
+   "axis": "割合の上振れだけを広い帯で検知する設定はどれか",
+   "reqs": [
+    "割合を監視",
+    "上側だけ",
+    "帯を広く"
+   ],
+   "choices": [
+    {
+     "label": "割合・上側・幅 3",
+     "cells": [
+      "e1 に帯",
+      "上側だけ",
+      "2 より広い"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "req",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "err",
+       "svc": "cloudwatch",
+       "label": "5XX の件数"
+      },
+      {
+       "id": "rate",
+       "svc": "cloudwatch",
+       "label": "エラー率 e1"
+      },
+      {
+       "id": "band",
+       "svc": "cloudwatch",
+       "label": "異常検出の帯"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "req",
+       "to": "rate",
+       "label": "m1",
+       "style": "solid"
+      },
+      {
+       "from": "err",
+       "to": "rate",
+       "label": "m2",
+       "style": "solid"
+      },
+      {
+       "from": "rate",
+       "to": "band",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "band",
+       "to": "sns",
+       "label": "上振れ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "band",
+       "tone": "ok",
+       "text": "上振れだけを通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "割合・両側・幅 3",
+     "cells": [
+      "e1 に帯",
+      "下振れも通知",
+      "2 より広い"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "req",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "err",
+       "svc": "cloudwatch",
+       "label": "5XX の件数"
+      },
+      {
+       "id": "rate",
+       "svc": "cloudwatch",
+       "label": "エラー率 e1"
+      },
+      {
+       "id": "band",
+       "svc": "cloudwatch",
+       "label": "異常検出の帯"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "req",
+       "to": "rate",
+       "label": "m1",
+       "style": "solid"
+      },
+      {
+       "from": "err",
+       "to": "rate",
+       "label": "m2",
+       "style": "solid"
+      },
+      {
+       "from": "rate",
+       "to": "band",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "band",
+       "to": "sns",
+       "label": "上下とも",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "band",
+       "tone": "ng",
+       "text": "下振れでも ALARM"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "件数・上側・幅 3",
+     "cells": [
+      "件数のまま",
+      "上側だけ",
+      "2 より広い"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "req",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "err",
+       "svc": "cloudwatch",
+       "label": "5XX の件数"
+      },
+      {
+       "id": "band",
+       "svc": "cloudwatch",
+       "label": "異常検出の帯"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "err",
+       "to": "band",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "band",
+       "to": "sns",
+       "label": "上振れ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "err",
+       "tone": "ng",
+       "text": "割合になっていない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "割合・上側・幅 1",
+     "cells": [
+      "e1 に帯",
+      "上側だけ",
+      "2 より細い"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "req",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "err",
+       "svc": "cloudwatch",
+       "label": "5XX の件数"
+      },
+      {
+       "id": "rate",
+       "svc": "cloudwatch",
+       "label": "エラー率 e1"
+      },
+      {
+       "id": "band",
+       "svc": "cloudwatch",
+       "label": "異常検出の帯"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "req",
+       "to": "rate",
+       "label": "m1",
+       "style": "solid"
+      },
+      {
+       "from": "err",
+       "to": "rate",
+       "label": "m2",
+       "style": "solid"
+      },
+      {
+       "from": "rate",
+       "to": "band",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "band",
+       "to": "sns",
+       "label": "上振れ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "band",
+       "tone": "ng",
+       "text": "帯が細く誤報が増える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "件数ではなく割合を異常検出にかけるには、何に帯を作るでしょうか?",
+    "下がる方向の変化を通知しない比較演算子はどれでしょうか?",
+    "帯の幅の値を大きくすると、誤報はどう変わるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "エラー率 e1 に幅 3 の帯を作り、帯の上側と下側のどちらに外れても ALARM にするアラームです。",
+     "両側の判定は、値が増えすぎても減りすぎても異常となるメトリクスで、どちらの変化も知りたいときに使います。",
+     "本問は「割合が下がる方向の変化では通知せず、上がる方向だけを通知」する必要があります。両側の演算子では、エラー率が普段より低い時間帯にも ALARM になり、不要な通知が出ます。",
+     "「割合・上側・幅 3」は GreaterThanUpperThreshold を使うため、帯の上側を超えたときだけ当番に通知します。"
+    ],
+    "2": [
+     "5XX の件数 m2 に直接、幅 3 の異常検出の帯を作り、上側を超えたときに通知するアラームです。",
+     "件数への異常検出は、件数そのものに意味があり、リクエスト数の増減と切り離して見たいメトリクスに使います。",
+     "本問は「件数ではなくリクエストに対するエラーの割合」を監視する必要があります。m2 に帯を作るとリクエスト数の変化がそのまま件数の変化に表れ、割合の監視になりません。",
+     "「割合・上側・幅 3」は数式 e1 = m2/m1*100 の結果に帯を作るため、リクエスト数の増減に左右されにくい割合を監視できます。"
+    ],
+    "3": [
+     "エラー率 e1 に幅の値 1 の帯を作り、上側を超えたときに通知するアラームです。",
+     "小さな幅の値は帯を細くし、わずかな変化でも早く知りたい重要なメトリクスに使います。",
+     "本問は、幅 2 で誤報が多かったため「それより広い帯」にする必要があります。幅の値 1 は 2 より細い帯になり、小さな揺れでも ALARM になって誤報がさらに増えます。",
+     "「割合・上側・幅 3」は幅の値を 3 にするため、2 より太い帯になり、小さな揺れを正常として扱えます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X088": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "アカウントレベルのサブスクリプションフィルターと再帰の除外",
+  "q": "あるメディア企業の 1 つの AWS アカウントには、CloudWatch Logs のロググループが 300 個以上あり、開発チームが毎週新しいロググループを作っています。運用チームは、ERROR を含むログイベントだけを Amazon Data Firehose 経由で S3 に集めたいと考えています。ロググループごとにサブスクリプションフィルターを作る運用は避け、アカウント全体に 1 つの設定で適用します。Firehose のエラーログは同じアカウントの /aws/kinesisfirehose/error-delivery ロググループに出力されるため、配信の失敗が再び配信されて取り込み料金が膨らむ無限の再帰は防ぐ必要があります。これらの要件を満たす設定はどれですか。",
+  "o": [
+   "put-account-policy で SUBSCRIPTION_FILTER_POLICY を作り、FilterPattern を ERROR、送信先を Firehose にして、選択条件で LogGroupName NOT IN にエラー配信用のロググループを指定します。",
+   "put-account-policy で SUBSCRIPTION_FILTER_POLICY を作り、FilterPattern を ERROR、送信先を Firehose にして、選択条件は付けずにアカウント内のすべてのロググループを対象にします。",
+   "put-account-policy で SUBSCRIPTION_FILTER_POLICY を作り、FilterPattern を ERROR、送信先を Firehose にして、選択条件で LogGroupName IN に注文と Web のロググループを列挙します。",
+   "既存の 300 個のロググループそれぞれに put-subscription-filter を実行するスクリプトを一度だけ実行し、FilterPattern を ERROR、送信先を Firehose に指定してフィルターを作ります。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) アカウント全体に 1 つの設定で適用する、(2) ERROR を含むログイベントだけを送る、(3) Firehose のエラーログが再び配信される無限の再帰を防ぐ、の 3 つです。put-account-policy で --policy-type SUBSCRIPTION_FILTER_POLICY を指定すると、アカウントレベルのサブスクリプションフィルターを作れ、FilterPattern で ERROR を含むイベントだけを Firehose に送れます。選択条件(selection-criteria)は省略できますが、配信の流れに関わるリソースのロググループを除外して再帰を防ぐために重要で、使える演算子は現在 NOT IN だけです。LogGroupName NOT IN でエラー配信用のロググループを除けば (3) を満たします。選択条件を付けないと Firehose のエラーログも対象になり、再帰で取り込み料金が膨らむおそれがあり (3) を外れます。IN は選択条件で使えない演算子です。一度だけのスクリプトはロググループごとの設定で、毎週作られる新しいロググループに適用されず (1) を外れます。反実仮想として、送信先が Lambda なら、その関数自身のロググループにはアカウントレベルのフィルターが適用されません。",
+  "why": {
+   "1": {
+    "why": "Firehose のエラーログも対象になり、配信の失敗が再び配信される再帰を防げません。",
+    "mark": [
+     "選択条件は付けずに"
+    ]
+   },
+   "2": {
+    "why": "選択条件で使える演算子は現在 NOT IN だけで、IN で対象を列挙する指定はできません。",
+    "mark": [
+     "LogGroupName IN"
+    ]
+   },
+   "3": {
+    "why": "ロググループごとの設定を一度作るだけで、毎週作られる新しいロググループには適用されません。",
+    "mark": [
+     "スクリプトを一度だけ実行"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters-AccountLevel.html"
+  ],
+  "x": {
+   "axis": "全ロググループへ再帰なく ERROR を送る設定はどれか",
+   "reqs": [
+    "1 つの設定",
+    "ERROR だけ",
+    "再帰の防止"
+   ],
+   "choices": [
+    {
+     "label": "NOT IN で除外",
+     "cells": [
+      "アカウント全体",
+      "ERROR だけ",
+      "エラーログ除外"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "lga",
+       "svc": "cwlogs",
+       "label": "ロググループ A"
+      },
+      {
+       "id": "lgb",
+       "svc": "cwlogs",
+       "label": "ロググループ B"
+      },
+      {
+       "id": "pol",
+       "svc": "cwlogs",
+       "label": "アカウントポリシー"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "fhlog",
+       "svc": "cwlogs",
+       "label": "Firehose のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lga",
+       "to": "pol",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "lgb",
+       "to": "pol",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "fh",
+       "label": "ERROR",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "fhlog",
+       "label": "失敗の記録",
+       "style": "solid"
+      },
+      {
+       "from": "fhlog",
+       "to": "pol",
+       "label": "除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "配信先のログを除外"
+      }
+     ],
+     "cross": [
+      "fhlog>pol"
+     ]
+    },
+    {
+     "label": "選択条件なし",
+     "cells": [
+      "アカウント全体",
+      "ERROR だけ",
+      "再帰のおそれ"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lga",
+       "svc": "cwlogs",
+       "label": "ロググループ A"
+      },
+      {
+       "id": "lgb",
+       "svc": "cwlogs",
+       "label": "ロググループ B"
+      },
+      {
+       "id": "pol",
+       "svc": "cwlogs",
+       "label": "アカウントポリシー"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "fhlog",
+       "svc": "cwlogs",
+       "label": "Firehose のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lga",
+       "to": "pol",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "lgb",
+       "to": "pol",
+       "label": "対象",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "fh",
+       "label": "ERROR",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "fhlog",
+       "label": "失敗の記録",
+       "style": "solid"
+      },
+      {
+       "from": "fhlog",
+       "to": "pol",
+       "label": "再び対象",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fhlog",
+       "tone": "ng",
+       "text": "失敗が再び配信される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IN で列挙",
+     "cells": [
+      "指定できない",
+      "ERROR だけ",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lga",
+       "svc": "cwlogs",
+       "label": "ロググループ A"
+      },
+      {
+       "id": "lgb",
+       "svc": "cwlogs",
+       "label": "ロググループ B"
+      },
+      {
+       "id": "pol",
+       "svc": "cwlogs",
+       "label": "アカウントポリシー"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "fhlog",
+       "svc": "cwlogs",
+       "label": "Firehose のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lga",
+       "to": "pol",
+       "label": "列挙",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "fh",
+       "label": "ERROR",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "IN は使えない"
+      }
+     ],
+     "cross": [
+      "pol"
+     ]
+    },
+    {
+     "label": "一度だけのスクリプト",
+     "cells": [
+      "グループごと",
+      "ERROR だけ",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lga",
+       "svc": "cwlogs",
+       "label": "既存のグループ"
+      },
+      {
+       "id": "lgb",
+       "svc": "cwlogs",
+       "label": "新しいグループ"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lga",
+       "to": "fh",
+       "label": "ERROR",
+       "style": "solid"
+      },
+      {
+       "from": "lgb",
+       "to": "fh",
+       "label": "未設定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lgb",
+       "tone": "ng",
+       "text": "新しいグループが漏れる"
+      }
+     ],
+     "cross": [
+      "lgb>fh"
+     ]
+    }
+   ],
+   "review": [
+    "配信の流れに関わるロググループを対象から外すには、どの設定を使うでしょうか?",
+    "選択条件で使える演算子は何でしょうか?",
+    "毎週増えるロググループに、追加の作業なしで適用するにはどうするでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "アカウントレベルのサブスクリプションフィルターで ERROR を Firehose に送り、選択条件を付けずに全ロググループを対象にする設定です。",
+     "選択条件なしの設定は、配信の流れに関わるリソースがログを出さない構成で、全ロググループを漏れなく送りたいときに使います。",
+     "本問は Firehose のエラーログが同じアカウントのロググループに出るため、無限の再帰を防ぐ必要があります。選択条件がないとそのロググループも対象になり、失敗の記録が再び配信されて取り込み料金が膨らみます。",
+     "「NOT IN で除外」は LogGroupName NOT IN でエラー配信用のロググループを対象から外し、再帰の経路を断ちます。"
+    ],
+    "2": [
+     "アカウントレベルのサブスクリプションフィルターの選択条件に、LogGroupName IN で対象のロググループを列挙する設定です。",
+     "対象を絞りたい場合は、アカウントレベルではなくロググループごとのサブスクリプションフィルターを個別に作る方法を使います。",
+     "本問はアカウント全体に 1 つの設定で適用し、再帰を防ぐ必要があります。選択条件で使える演算子は現在 NOT IN だけで、IN による列挙は指定できず、新しいロググループも自動では含まれません。",
+     "「NOT IN で除外」は全体を対象にしたうえで、エラー配信用のロググループだけを除外する指定で、使える演算子に合っています。"
+    ],
+    "3": [
+     "既存の 300 個のロググループそれぞれに、put-subscription-filter でサブスクリプションフィルターを作るスクリプトを一度実行する方法です。",
+     "ロググループごとのフィルターは、対象が少なく固定されていて、グループごとに送信先やパターンを変えたいときに使います。",
+     "本問は「ロググループごとにサブスクリプションフィルターを作る運用は避け」、毎週増えるロググループにも適用する必要があります。一度だけのスクリプトでは、後から作られたロググループに設定されません。",
+     "「NOT IN で除外」はアカウントレベルの 1 つのポリシーで全ロググループに適用するため、グループごとの作業がいりません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X089": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Synthetics のアラーム：SuccessPercent・手順別の指標・欠落データ",
+  "q": "ある旅行予約サイトの運用チームは、CloudWatch Synthetics のカナリア booking-flow を 1 分ごとに実行し、トップページの表示、ログイン、空室検索の 3 つの手順を確認しています。今後は、(1) カナリアの実行のうち確認に成功した割合が 3 回中 2 回の評価期間で 90% を下回ったら通知します。(2) ログインの手順だけが失敗している場合も、ほかの手順と分けて通知します。(3) 誤ってカナリアが停止され、メトリクスが届かなくなった場合も通知します。カナリアのスクリプトはすでに executeStep() で 3 つの手順を分けて記述しています。これらを満たすために必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "CloudWatchSynthetics 名前空間の SuccessPercent を CanaryName=booking-flow で Average 統計にし、90 未満が 3 回中 2 回でアラームにします。",
+   "CloudWatchSynthetics 名前空間の Failed を CanaryName=booking-flow で Sum 統計にし、1 以上が 3 回中 2 回で ALARM になるアラームにします。",
+   "SuccessPercent を CanaryName=booking-flow と StepName にログインの手順名を指定したディメンションで取り、100 未満でアラームにします。",
+   "カナリアで Browser のディメンションを有効にし、ブラウザごとに分かれた SuccessPercent でログインの手順の失敗を見分けるアラームにします。",
+   "SuccessPercent のアラームで欠落データの扱いを breaching にし、メトリクスが届かない期間を基準を超えた状態として評価させます。",
+   "SuccessPercent のアラームで欠落データの扱いを notBreaching にし、メトリクスが届かない期間を正常な状態として評価させます。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) 確認に成功した割合が 3 回中 2 回で 90% 未満なら通知する、(2) ログインの手順だけの失敗を分けて通知する、(3) カナリアが止まってメトリクスが届かない場合も通知する、の 3 つです。カナリアは CloudWatchSynthetics 名前空間に、成功して失敗が見つからなかった実行の割合 SuccessPercent(Average 統計)を CanaryName などのディメンションで発行します。これに 90 未満・3 回中 2 回のアラームを作れば (1) を満たします。executeStep() を使うカナリアは、手順ごとに CanaryName と StepName のディメンションを持つ SuccessPercent も発行するため、ログインの手順を指定したアラームで (2) を満たします。欠落データを breaching として扱えば、停止でデータが届かない期間が ALARM になり (3) を満たします。Failed はカナリア自体の実行の失敗を数える指標で、サイトの確認の失敗は表しません。Browser のディメンションはブラウザごとの内訳で、手順は分けられません。notBreaching は停止を正常とみなします。反実仮想として、カナリアの停止を別に検知したいなら、Synthetics の状態変化のイベントを EventBridge で受ける方法もあります。",
+  "why": {
+   "1": {
+    "why": "Failed はカナリア自体が実行に失敗した回数で、サイトの確認に失敗した割合を表しません。",
+    "mark": [
+     "名前空間の Failed を"
+    ]
+   },
+   "3": {
+    "why": "Browser のディメンションはブラウザごとの内訳で、手順ごとの成否は分けられません。",
+    "mark": [
+     "Browser のディメンションを有効にし"
+    ]
+   },
+   "5": {
+    "why": "届かない期間を正常として扱うため、カナリアが止まっても ALARM になりません。",
+    "mark": [
+     "欠落データの扱いを notBreaching にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_metrics.html"
+  ],
+  "x": {
+   "axis": "成功率・手順・停止の 3 つを検知する指標と設定はどれか",
+   "reqs": [
+    "成功率 90%",
+    "ログイン手順",
+    "停止の検知"
+   ],
+   "choices": [
+    {
+     "label": "SuccessPercent",
+     "cells": [
+      "90 未満で通知",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "can",
+       "svc": "cloudwatch",
+       "label": "カナリア"
+      },
+      {
+       "id": "met",
+       "svc": "cloudwatch",
+       "label": "成功率の指標"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "can",
+       "to": "met",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "met",
+       "to": "al",
+       "label": "Average",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "met",
+       "tone": "ok",
+       "text": "確認の成功率を表す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Failed の合計",
+     "cells": [
+      "実行の失敗だけ",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "can",
+       "svc": "cloudwatch",
+       "label": "カナリア"
+      },
+      {
+       "id": "met",
+       "svc": "cloudwatch",
+       "label": "Failed"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "can",
+       "to": "met",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "met",
+       "to": "al",
+       "label": "Sum",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "met",
+       "tone": "ng",
+       "text": "確認の失敗を数えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StepName の指標",
+     "cells": [
+      "別の設定",
+      "手順ごとに判定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "can",
+       "svc": "cloudwatch",
+       "label": "カナリア"
+      },
+      {
+       "id": "step",
+       "svc": "cloudwatch",
+       "label": "ログイン手順"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "can",
+       "to": "step",
+       "label": "StepName",
+       "style": "solid"
+      },
+      {
+       "from": "step",
+       "to": "al",
+       "label": "100 未満",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "step",
+       "tone": "ok",
+       "text": "手順ごとに発行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Browser の内訳",
+     "cells": [
+      "別の設定",
+      "手順を分けない",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "can",
+       "svc": "cloudwatch",
+       "label": "カナリア"
+      },
+      {
+       "id": "step",
+       "svc": "cloudwatch",
+       "label": "ブラウザ別"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "can",
+       "to": "step",
+       "label": "Browser",
+       "style": "solid"
+      },
+      {
+       "from": "step",
+       "to": "al",
+       "label": "手順は不明",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "step",
+       "tone": "ng",
+       "text": "手順を見分けられない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "breaching",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "停止で ALARM"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "can",
+       "svc": "cloudwatch",
+       "label": "カナリア"
+      },
+      {
+       "id": "met",
+       "svc": "cloudwatch",
+       "label": "成功率の指標"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "can",
+       "to": "met",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "met",
+       "to": "al",
+       "label": "欠落",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ok",
+       "text": "欠落を超過とみなす"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "notBreaching",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "停止を見逃す"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "can",
+       "svc": "cloudwatch",
+       "label": "カナリア"
+      },
+      {
+       "id": "met",
+       "svc": "cloudwatch",
+       "label": "成功率の指標"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "can",
+       "to": "met",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "met",
+       "to": "al",
+       "label": "欠落",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "通知なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "停止を正常とみなす"
+      }
+     ],
+     "cross": [
+      "al>sns"
+     ]
+    }
+   ],
+   "review": [
+    "サイトの確認に成功した割合を表すのは、どのメトリクスでしょうか?",
+    "手順ごとのメトリクスは、どのディメンションで分かれるでしょうか?",
+    "メトリクスが届かない期間を、アラームはどう評価すべきでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "CloudWatchSynthetics の Failed を Sum 統計で集計し、1 以上が 3 回中 2 回でアラームにする設定です。",
+     "Failed は、スクリプトの誤りなどでカナリア自体が実行に失敗した回数を数えたいときに使う指標です。",
+     "本問は「確認に成功した割合」が 90% を下回ったら通知する必要があります。Failed はカナリア自体の実行の失敗を数えるだけで、サイトの確認が失敗した実行の割合を表しません。",
+     "「SuccessPercent」は成功して失敗が見つからなかった実行の割合なので、90 未満の判定にそのまま使えます。"
+    ],
+    "3": [
+     "カナリアで Browser のディメンションを有効にし、ブラウザごとの SuccessPercent でアラームを作る設定です。",
+     "Browser のディメンションは、複数のブラウザで実行するカナリアで、特定のブラウザだけの失敗を見分けたいときに使います。",
+     "本問は「ログインの手順だけが失敗している場合」を分けて通知する必要があります。Browser のディメンションはブラウザごとの内訳で、どの手順が失敗したかは分かれません。",
+     "「StepName の指標」は executeStep() の手順ごとに発行される SuccessPercent を使うため、ログインの手順だけを判定できます。"
+    ],
+    "5": [
+     "SuccessPercent のアラームで欠落データを notBreaching とし、データが届かない期間を正常として評価する設定です。",
+     "notBreaching は、処理が発生したときだけ値が送られるメトリクスで、送られない期間を正常としたいときに使います。",
+     "本問は「カナリアが停止され、メトリクスが届かなくなった場合も通知」する必要があります。notBreaching ではデータが届かない期間が正常として扱われ、停止に気付けません。",
+     "「breaching」は欠落を基準を超えた状態として評価するため、カナリアが止まってデータが届かないと ALARM になります。"
+    ]
+   },
+   "alone": {
+    "0": "全体の成功率のアラームだけでは、ログインの手順の失敗も停止も分けて検知できず、「StepName の指標」と「breaching」が補います。",
+    "2": "手順のアラームだけでは全体の成功率の判定がなく、「SuccessPercent」が 90% 未満の通知を、「breaching」が停止の検知を補います。",
+    "4": "欠落データの扱いだけでは何を監視するかが決まらず、「SuccessPercent」のアラーム本体と「StepName の指標」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "全体の成功率",
+     "該当なし",
+     "手順ごとの判定",
+     "該当なし",
+     "停止の検知",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X090": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "X-Ray のサンプリングルール：特定パスの全量記録と再デプロイ不要の変更",
+  "q": "ある通販会社は、ECS 上の注文サービスを AWS X-Ray でトレースしており、トレースの記録はアプリケーションに同梱したローカルのサンプリングルールで決めています。タスクは X-Ray デーモンのサイドカーと一緒に動いており、X-Ray の API には接続できます。決済の不具合の調査のため、/api/checkout/ の配下のすべてのパスへのリクエストを当面はすべて記録します。それ以外のリクエストは、既定のルールどおり毎秒最初の 1 件と残りの 5% だけを記録し、トレースの料金を抑えます。調査が終わったら記録の割合を戻しますが、そのたびにアプリケーションを再デプロイしたくありません。これらを満たすために必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "X-Ray コンソールでサンプリングルールを作り、URL パスを /api/checkout/*、優先度を 10、リザーバを 1、レートを 100% にして、既定のルールより先に評価させます。",
+   "X-Ray コンソールでサンプリングルールを作り、URL パスを /api/checkout、優先度を 10、リザーバを 1、レートを 100% にして、既定のルールより先に評価させます。",
+   "アプリケーションをリモートサンプリングの設定に変え、X-Ray に定義したサンプリングルールを SDK が取得して使うようにし、変更を再デプロイなしで反映させます。",
+   "アプリケーションに同梱したローカルのサンプリングルールの JSON に /api/checkout/* のルールを足し、新しいイメージを作ってサービスを更新します。",
+   "X-Ray コンソールで既定のサンプリングルールを編集し、リザーバを 1、レートを 100% に変えて、すべてのパスへのリクエストを記録させます。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "要件は、(1) /api/checkout/ の配下のすべてのパスを全量記録する、(2) それ以外は既定の毎秒 1 件と 5% のままにする、(3) 割合の変更を再デプロイなしで行う、の 3 つです。X-Ray のサンプリングルールは優先度の小さい順に評価され、最初に一致したルールで記録するかが決まります。URL パスにはワイルドカード * を使えるので、/api/checkout/* に一致するルールをレート 100% で作れば (1) を満たし、一致しないリクエストは既定のルールのままなので (2) も満たします。ただし、コンソールで定義したルールを使うのは、X-Ray からルールを取得するリモートサンプリングの設定にしたサービスだけです。ローカルのルールを使う限りは、ルールを変えるたびに再デプロイが必要なので、リモートサンプリングに切り替えて (3) を満たします。ワイルドカードのない /api/checkout は配下のパスに一致しません。同梱した JSON の変更は再デプロイが必要です。既定のルールを 100% にするとすべてのパスが記録され (2) を外れます。反実仮想として、下流のサービスでは上流のサンプリングの判断が引き継がれるため、ルールは入口のサービスに合わせて作ります。",
+  "why": {
+   "1": {
+    "why": "ワイルドカードがないため /api/checkout/ の配下のパスに一致せず、全量記録されません。",
+    "mark": [
+     "URL パスを /api/checkout、"
+    ]
+   },
+   "3": {
+    "why": "ローカルのルールの変更は再デプロイが必要で、戻すときにもまたイメージの更新が必要です。",
+    "mark": [
+     "新しいイメージを作ってサービスを更新します"
+    ]
+   },
+   "4": {
+    "why": "既定のルールを変えるとすべてのパスが全量記録になり、それ以外は 5% という要件を外れます。",
+    "mark": [
+     "既定のサンプリングルールを編集し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/xray/latest/devguide/xray-console-sampling.html"
+  ],
+  "x": {
+   "axis": "特定パスだけを全量記録し再デプロイ不要にする設定はどれか",
+   "reqs": [
+    "配下を全量",
+    "他は既定",
+    "再デプロイ不要"
+   ],
+   "choices": [
+    {
+     "label": "/api/checkout/* の規則",
+     "cells": [
+      "配下に一致",
+      "既定のまま",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "xray",
+       "svc": "xray",
+       "label": "X-Ray"
+      },
+      {
+       "id": "rule",
+       "svc": "xray",
+       "label": "サンプリングルール"
+      },
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "注文サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "xray",
+       "label": "定義",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "xray",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ok",
+       "text": "優先度 10 で先に評価"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ワイルドカードなし",
+     "cells": [
+      "配下に不一致",
+      "既定のまま",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "xray",
+       "svc": "xray",
+       "label": "X-Ray"
+      },
+      {
+       "id": "rule",
+       "svc": "xray",
+       "label": "サンプリングルール"
+      },
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "注文サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "xray",
+       "label": "定義",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "xray",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ng",
+       "text": "配下のパスに一致しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リモートサンプリング",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "ルールを取得"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "xray",
+       "svc": "xray",
+       "label": "X-Ray"
+      },
+      {
+       "id": "rule",
+       "svc": "xray",
+       "label": "サンプリングルール"
+      },
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "注文サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "xray",
+       "label": "定義",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "xray",
+       "label": "ルール取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "再デプロイなしで反映"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同梱 JSON に追加",
+     "cells": [
+      "配下に一致",
+      "既定のまま",
+      "再デプロイ必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "img",
+       "svc": "ecr",
+       "label": "新イメージ"
+      },
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "注文サービス"
+      },
+      {
+       "id": "xray",
+       "svc": "xray",
+       "label": "X-Ray"
+      }
+     ],
+     "edges": [
+      {
+       "from": "img",
+       "to": "app",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "xray",
+       "label": "トレース",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "img",
+       "tone": "ng",
+       "text": "変更ごとに再デプロイ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定のルールを 100%",
+     "cells": [
+      "全パス記録",
+      "既定を変更",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "xray",
+       "svc": "xray",
+       "label": "X-Ray"
+      },
+      {
+       "id": "rule",
+       "svc": "xray",
+       "label": "サンプリングルール"
+      },
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "注文サービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "xray",
+       "label": "定義",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "xray",
+       "label": "全量送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ng",
+       "text": "他のパスも全量になる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "一致するルールが複数あるとき、どの順で評価されるでしょうか?",
+    "コンソールのルールをアプリケーションが使うには、何が必要でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "URL パスを /api/checkout とし、優先度 10、レート 100% で既定のルールより先に評価させるサンプリングルールです。",
+     "ワイルドカードのないパスは、/health のように 1 つのパスだけを正確に指定して記録の割合を変えたいときに使います。",
+     "本問は「/api/checkout/ の配下のすべてのパス」を全量記録する必要があります。ワイルドカードがないと /api/checkout/pay などの配下のパスに一致せず、既定のルールで 5% しか記録されません。",
+     "「/api/checkout/* の規則」は * が 0 文字以上に一致するため、配下のすべてのパスに同じルールを適用できます。"
+    ],
+    "3": [
+     "アプリケーションに同梱したローカルのサンプリングルールの JSON にルールを足し、新しいイメージでサービスを更新する方法です。",
+     "ローカルのルールは、X-Ray の API に接続できない環境や、ルールをコードと一緒に版管理したいときに使います。",
+     "本問は、記録の割合を戻すたびに「アプリケーションを再デプロイしたくありません」。ローカルのルールは変更のたびにイメージの作り直しと更新が必要で、この条件に反します。",
+     "「リモートサンプリング」にすれば、X-Ray に定義したルールを SDK が取得するため、コンソールでの変更が再デプロイなしで反映されます。"
+    ],
+    "4": [
+     "X-Ray の既定のサンプリングルールを編集し、リザーバを 1、レートを 100% にしてすべてのリクエストを記録する設定です。",
+     "既定のルールの変更は、サービス全体の記録の割合をまとめて上げ下げしたいときに使います。",
+     "本問は、/api/checkout/ 以外のリクエストを「毎秒最初の 1 件と残りの 5% だけ」記録して料金を抑える必要があります。既定のルールを 100% にすると、すべてのパスが全量記録されます。",
+     "「/api/checkout/* の規則」は配下のパスだけを 100% にし、一致しないリクエストは既定のルールのまま 5% で記録します。"
+    ]
+   },
+   "alone": {
+    "0": "ルールを作るだけでは、ローカルのルールを使うアプリケーションに反映されず、「リモートサンプリング」がルールの取得を補います。",
+    "2": "リモートサンプリングにするだけでは決済のパスを全量記録するルールがなく、「/api/checkout/* の規則」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "全量記録の規則",
+     "該当なし",
+     "ルールの取得",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X091": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "EventBridge ターゲットの再試行・DLQ・アーカイブからの再生",
+  "q": "ある小売企業は、カスタムのイベントバスで受けた注文イベントを、EventBridge のルールから API の宛先として在庫システムへ送っています。先週、在庫システムの障害中にイベントが既定の再試行を続け、復旧後に 20 時間前の古い注文が反映されて在庫が狂いました。今後は、(1) 発生から 1 時間を過ぎたイベントは再試行をやめます。(2) 届けられなかったイベントは捨てずに保管し、原因の調査に使います。(3) 在庫システムの不具合を修正した後、過去 7 日間に受け取った注文イベントを、配信に成功したものも含めて同じイベントバスのルールで再処理できるようにします。これらを満たすために必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "ルールのターゲットの再試行ポリシーで、MaximumEventAgeInSeconds を 3600 に設定し、1 時間を過ぎたイベントの再試行を打ち切らせます。",
+   "ルールのターゲットの再試行ポリシーは既定のまま残し、MaximumRetryAttempts の上限 185 回に達するまで再試行を続けさせます。",
+   "SQS の標準キューをターゲットの DLQ に指定し、キューのポリシーで events.amazonaws.com に sqs:SendMessage を、ルールの ARN を条件に許可します。",
+   "SQS の FIFO キューをターゲットの DLQ に指定し、キューのポリシーで events.amazonaws.com に sqs:SendMessage を、ルールの ARN を条件に許可します。",
+   "カスタムのイベントバスにアーカイブを作り、注文イベントのパターンと 7 日の保持期間を指定して、修正後に対象の期間をそのバスへ再生させます。",
+   "DLQ の SQS キューに届いたメッセージを、修正後に SQS のリドライブで元のルールへ戻し、過去 7 日間の注文イベントを再処理させます。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) 1 時間を過ぎたイベントの再試行をやめる、(2) 届けられなかったイベントを保管する、(3) 成功したものも含めて過去 7 日間の注文イベントを同じバスのルールで再処理する、の 3 つです。EventBridge は既定でターゲットへの送信を 24 時間、最大 185 回まで再試行するため、ターゲットの再試行ポリシーで MaximumEventAgeInSeconds を 3600 にすれば (1) を満たします。再試行を打ち切ったイベントは既定では捨てられるので、DLQ を指定して保管し (2) を満たします。DLQ に使えるのは SQS の標準キューだけで、FIFO キューは使えません。コンソール以外で指定するときは、キューのポリシーで EventBridge に送信を許可します。アーカイブはパターンで絞ったイベントを保持期間だけ保管し、元のイベントバスに再生できるので (3) を満たします。DLQ には届けられなかったイベントしか入らず、成功した注文は再処理できません。既定の再試行は 20 時間後の反映を繰り返します。反実仮想として、受信からアーカイブに届くまで遅れがあるため、再生の範囲の終わりは 10 分ほど前にします。",
+  "why": {
+   "1": {
+    "why": "既定では 24 時間まで再試行するため、1 時間を過ぎた古い注文がまた反映されます。",
+    "mark": [
+     "既定のまま残し"
+    ]
+   },
+   "3": {
+    "why": "EventBridge の DLQ に使えるのは SQS の標準キューだけで、FIFO キューは指定できません。",
+    "mark": [
+     "SQS の FIFO キュー"
+    ]
+   },
+   "5": {
+    "why": "DLQ には届けられなかったイベントしか入らず、成功した注文を含む 7 日分を再処理できません。",
+    "mark": [
+     "SQS のリドライブで元のルールへ戻し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html"
+  ],
+  "x": {
+   "axis": "打ち切り・保管・再処理を満たすイベントの扱いはどれか",
+   "reqs": [
+    "1 時間で打ち切り",
+    "失敗を保管",
+    "7 日分を再処理"
+   ],
+   "choices": [
+    {
+     "label": "イベント経過 3600 秒",
+     "cells": [
+      "1 時間で終了",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "注文イベントバス"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bus",
+       "to": "rule",
+       "label": "一致",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "api",
+       "label": "1 時間まで",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ok",
+       "text": "古い注文を送らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定の再試行",
+     "cells": [
+      "24 時間続く",
+      "別の設定",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "注文イベントバス"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bus",
+       "to": "rule",
+       "label": "一致",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "api",
+       "label": "24 時間まで",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "古い注文が反映される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "標準キューの DLQ",
+     "cells": [
+      "別の設定",
+      "失敗を保管",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "注文イベントバス"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "DLQ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bus",
+       "to": "rule",
+       "label": "一致",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "api",
+       "label": "失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "rule",
+       "to": "dlq",
+       "label": "保管",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ok",
+       "text": "送信を許可して保管"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FIFO キューの DLQ",
+     "cells": [
+      "別の設定",
+      "指定できない",
+      "別の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "注文イベントバス"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      },
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bus",
+       "to": "rule",
+       "label": "一致",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "api",
+       "label": "失敗",
+       "style": "dashed"
+      },
+      {
+       "from": "rule",
+       "to": "dlq",
+       "label": "保管",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ng",
+       "text": "FIFO は DLQ にできない"
+      }
+     ],
+     "cross": [
+      "rule>dlq"
+     ]
+    },
+    {
+     "label": "7 日保持のアーカイブ",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "全件を再生"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bus",
+       "svc": "eventbridge",
+       "label": "注文イベントバス"
+      },
+      {
+       "id": "arc",
+       "svc": "eventbridge",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bus",
+       "to": "arc",
+       "label": "保管",
+       "style": "solid"
+      },
+      {
+       "from": "arc",
+       "to": "bus",
+       "label": "再生",
+       "style": "solid"
+      },
+      {
+       "from": "bus",
+       "to": "rule",
+       "label": "一致",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "arc",
+       "tone": "ok",
+       "text": "成功分も 7 日保管"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DLQ をリドライブ",
+     "cells": [
+      "別の設定",
+      "別の設定",
+      "失敗分だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dlq",
+       "svc": "sqs",
+       "label": "DLQ"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dlq",
+       "to": "rule",
+       "label": "戻せない",
+       "style": "dashed"
+      },
+      {
+       "from": "rule",
+       "to": "api",
+       "label": "再処理",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlq",
+       "tone": "ng",
+       "text": "成功した注文がない"
+      }
+     ],
+     "cross": [
+      "dlq>rule"
+     ]
+    }
+   ],
+   "review": [
+    "既定の再試行は、どれだけの時間続くでしょうか?",
+    "DLQ に入るのは、どのイベントだけでしょうか?",
+    "配信に成功したイベントも後で再処理するには、何に保管するでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ターゲットの再試行ポリシーを既定のまま残し、上限の 185 回に達するまで再試行を続けさせる設定です。",
+     "既定の再試行は、遅れても届くことが大切で、古いイベントが後から処理されても困らないターゲットに使います。",
+     "本問は「発生から 1 時間を過ぎたイベントは再試行をやめ」る必要があります。既定では 24 時間まで再試行が続き、20 時間前の注文が反映された先週と同じことが起きます。",
+     "「イベント経過 3600 秒」は MaximumEventAgeInSeconds で再試行の期限を 1 時間に区切るため、古い注文を在庫システムへ送りません。"
+    ],
+    "3": [
+     "SQS の FIFO キューをターゲットの DLQ に指定し、キューのポリシーで EventBridge からの送信を許可する設定です。",
+     "FIFO キューは、順序と重複の排除が必要なメッセージを、アプリケーション間で受け渡したいときに使います。",
+     "本問は「届けられなかったイベントは捨てずに保管」する必要があります。EventBridge の DLQ に指定できるのは SQS の標準キューだけで、FIFO キューは使えず、失敗したイベントを保管できません。",
+     "「標準キューの DLQ」はキューのポリシーで送信を許可すれば、再試行を打ち切ったイベントを調査用に保管できます。"
+    ],
+    "5": [
+     "DLQ の SQS キューに届いたメッセージを、修正後に SQS のリドライブで元のルールへ戻して再処理しようとする方法です。",
+     "SQS のリドライブは、SQS のキューを受信元とする処理で、DLQ に移ったメッセージを元のキューへ戻したいときに使います。",
+     "本問は「配信に成功したものも含めて」過去 7 日間の注文イベントを再処理する必要があります。DLQ には届けられなかったイベントしか入らず、SQS のリドライブで EventBridge のルールへ戻すこともできません。",
+     "「7 日保持のアーカイブ」はパターンに合うイベントを成功・失敗にかかわらず保管し、元のイベントバスへ再生できます。"
+    ]
+   },
+   "alone": {
+    "0": "再試行の期限だけでは打ち切ったイベントが捨てられ、「標準キューの DLQ」が保管を、「7 日保持のアーカイブ」が再処理を補います。",
+    "2": "DLQ だけでは既定の 24 時間の再試行が続き、成功分も再処理できないため、「イベント経過 3600 秒」と「7 日保持のアーカイブ」が補います。",
+    "4": "アーカイブだけでは古いイベントの再試行が続き、失敗したイベントも捨てられるため、「イベント経過 3600 秒」と「標準キューの DLQ」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "再試行の期限",
+     "該当なし",
+     "失敗の保管",
+     "該当なし",
+     "全件の再処理",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X092": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "高度なイベントセレクター：特定プレフィックスの書き込みだけを記録",
+  "q": "ある法律事務所は、CloudTrail の証跡で管理イベントを記録しています。監査の指摘を受け、S3 バケット contracts-prod の signed/ プレフィックスにある契約書について、誰がアップロード・上書き・削除したかを記録することになりました。同じアカウントには毎日数百万回読み取られる公開用のバケットがあり、データイベントには追加の料金がかかるため、ほかのバケットや読み取りの GetObject は記録しません。既存の管理イベントの記録は変えず、証跡の高度なイベントセレクターを 1 つ追加します。ログは既存のログ用バケットに配信し、新しい証跡は作りません。追加するセレクターの条件の組み合わせとして正しいものはどれですか。",
+  "o": [
+   "eventCategory を Data、resources.type を AWS::S3::Object、resources.ARN を StartsWith で arn:aws:s3:::contracts-prod/signed/、readOnly を false にします。",
+   "eventCategory を Data、resources.type を AWS::S3::Object、resources.ARN を StartsWith で arn:aws:s3:::contracts-prod/signed/、readOnly を true にします。",
+   "eventCategory を Data、resources.type を AWS::S3::Object、resources.ARN の条件は付けずに、readOnly を false にしてアカウント内のバケットを対象にします。",
+   "eventCategory を Management、resources.ARN を StartsWith で arn:aws:s3:::contracts-prod/signed/、readOnly を false にして書き込みを記録させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) contracts-prod の signed/ プレフィックスのオブジェクトだけを対象にする、(2) アップロード・上書き・削除の書き込みだけを記録し GetObject は記録しない、(3) 既存の管理イベントの記録は変えない、の 3 つです。S3 のオブジェクトへの操作はデータイベントで、既定では記録されず、記録すると追加の料金がかかります。高度なイベントセレクターで eventCategory を Data、resources.type を AWS::S3::Object にし、resources.ARN を StartsWith で arn:aws:s3:::contracts-prod/signed/ に絞れば (1) を満たします。readOnly を false にすると PutObject や DeleteObject などの書き込みだけが残り (2) を満たします。セレクターを追加するだけなので、管理イベントのセレクターはそのまま (3) を満たします。readOnly を true にすると読み取りだけが記録されます。ARN の条件がないとアカウント内のすべてのバケットの書き込みが対象になり、料金が増えます。Management のカテゴリにはオブジェクトの操作が含まれません。反実仮想として、削除だけに絞りたいなら eventName で DeleteObject などを指定します。",
+  "why": {
+   "1": {
+    "why": "readOnly を true にすると読み取りの操作だけが記録され、アップロードや削除が残りません。",
+    "mark": [
+     "readOnly を true にします"
+    ]
+   },
+   "2": {
+    "why": "ARN の条件がないため、アカウント内のすべてのバケットへの書き込みが記録され料金が増えます。",
+    "mark": [
+     "resources.ARN の条件は付けずに"
+    ]
+   },
+   "3": {
+    "why": "オブジェクトへの操作はデータイベントで、管理イベントのカテゴリでは記録されません。",
+    "mark": [
+     "eventCategory を Management"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html"
+  ],
+  "x": {
+   "axis": "特定プレフィックスの書き込みだけを記録する条件はどれか",
+   "reqs": [
+    "対象の絞り込み",
+    "書き込みだけ",
+    "データイベント"
+   ],
+   "choices": [
+    {
+     "label": "Data・ARN・false",
+     "cells": [
+      "signed/ だけ",
+      "書き込みだけ",
+      "Data で記録"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "ct",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "logs",
+       "label": "記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ok",
+       "text": "対象と操作を絞る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "readOnly を true",
+     "cells": [
+      "signed/ だけ",
+      "読み取りだけ",
+      "Data で記録"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "ct",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "logs",
+       "label": "記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "書き込みが残らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ARN の条件なし",
+     "cells": [
+      "全バケット",
+      "書き込みだけ",
+      "Data で記録"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      },
+      {
+       "id": "pub",
+       "svc": "s3",
+       "label": "公開用バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "ct",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "pub",
+       "to": "ct",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "logs",
+       "label": "記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pub",
+       "tone": "ng",
+       "text": "他のバケットも課金"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Management を指定",
+     "cells": [
+      "signed/ だけ",
+      "書き込みだけ",
+      "対象外の分類"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "logs",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "ct",
+       "label": "記録されない",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "logs",
+       "label": "記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "オブジェクト操作を含まない"
+      }
+     ],
+     "cross": [
+      "s3>ct"
+     ]
+    }
+   ],
+   "review": [
+    "S3 のオブジェクトへの操作は、どのイベントの分類に入るでしょうか?",
+    "書き込みだけを残すには、readOnly をどちらにするでしょうか?",
+    "特定のプレフィックスに絞るには、どのフィールドを使うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "データイベントを contracts-prod の signed/ に絞り、readOnly を true にして読み取りの操作を記録する条件です。",
+     "readOnly を true にするのは、機密のファイルを誰が読んだかなど、読み取りの操作だけを記録したいときに使います。",
+     "本問は「誰がアップロード・上書き・削除したか」を記録し、GetObject は記録しない必要があります。readOnly が true だと GetObject などの読み取りだけが残り、PutObject や DeleteObject は記録されません。",
+     "「Data・ARN・false」は readOnly を false にするため、アップロードや削除などの書き込みの操作だけを記録します。"
+    ],
+    "2": [
+     "データイベントの S3 オブジェクトを、ARN の条件を付けずに readOnly を false にして記録する条件です。",
+     "ARN で絞らない指定は、アカウント内のすべてのバケットの書き込みを、まとめて監査したいときに使います。",
+     "本問は「ほかのバケット」を記録しない必要があります。ARN の条件がないと、毎日大量に使われる公開用のバケットへの書き込みも対象になり、データイベントの料金が増えます。",
+     "「Data・ARN・false」は resources.ARN を StartsWith で contracts-prod/signed/ に絞るため、ほかのバケットへの操作は記録しません。"
+    ],
+    "3": [
+     "eventCategory を Management とし、resources.ARN と readOnly で contracts-prod/signed/ の書き込みを絞ろうとする条件です。",
+     "Management のカテゴリは、バケットの作成やポリシーの変更など、リソースの設定を変える操作を記録したいときに使います。",
+     "本問は signed/ プレフィックスの契約書について、オブジェクトのアップロードや削除を記録する必要があります。オブジェクトへの操作はデータイベントで、管理イベントの分類では記録されません。",
+     "「Data・ARN・false」は eventCategory を Data、resources.type を AWS::S3::Object にするため、オブジェクトへの操作を記録できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X093": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Contributor Insights の MaxContributorValue アラーム",
+  "q": "ある決済代行会社は、API Gateway のアクセスログを JSON 形式で CloudWatch Logs のロググループに出力しており、各行に送信元の clientIp が含まれます。アクセスログの出力形式は変えずに、既存のロググループをそのまま使います。送信元の IP アドレスは 1 日に 5 万種類ほどあります。運用チームは、1 分ごとのリクエスト数が多い送信元の上位を一覧で確認できるようにし、1 つの送信元からのリクエストが 1 分間に 1,000 件を超えたら自動で当番に通知したいと考えています。集計のためのコードは書かず、担当者が画面を見張る運用も避けます。これらを満たすために必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "ロググループに Contributor Insights のルールを作り、LogFormat を JSON、Keys を $.clientIp にして、一致した行の件数で送信元ごとに集計させます。",
+   "INSIGHT_RULE_METRIC でルールの MaxContributorValue を期間 60 秒で取り、上位の送信元の件数が 1,000 を超えたら ALARM にするアラームを作ります。",
+   "INSIGHT_RULE_METRIC でルールの UniqueContributors を期間 60 秒で取り、その値が 1,000 を超えたら ALARM にするアラームを作ります。",
+   "INSIGHT_RULE_METRIC でルールの Sum を期間 60 秒で取り、すべての送信元を合わせた件数が 1,000 を超えたら ALARM にするアラームを作ります。",
+   "Logs Insights で clientIp ごとの件数を集計するクエリをダッシュボードに置き、担当者が 1 分ごとに上位の件数を確かめます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) 1 分ごとのリクエスト数が多い送信元の上位を一覧で確認する、(2) 1 つの送信元が 1 分間に 1,000 件を超えたら自動で通知する、(3) 集計のコードを書かず、画面の見張りも避ける、の 3 つです。Contributor Insights のルールは、ロググループの構造化ログからキーごとの寄与を集計し、上位の寄与者を表示します。Keys に $.clientIp を指定すれば (1) を満たします。ルールが生成するメトリクスは INSIGHT_RULE_METRIC 関数で取り出してアラームにでき、MaxContributorValue は各データポイントでの上位 1 位の寄与者の値なので、1,000 を超えたら ALARM にすれば (2) を満たします。どちらもコードを書かずに設定でき (3) も満たします。UniqueContributors は送信元の種類の数で、1 つの送信元の件数ではありません。Sum はすべての送信元を合わせた件数で、多数の送信元が少しずつ送っても 1,000 を超えます。ダッシュボードの目視は見張りの運用になります。反実仮想として、拒否の割合で通知したいなら、2 つのルールの Sum を数式で割ってアラームにします。",
+  "why": {
+   "2": {
+    "why": "UniqueContributors は送信元の種類の数で、1 つの送信元からの件数を表しません。",
+    "mark": [
+     "UniqueContributors"
+    ]
+   },
+   "3": {
+    "why": "Sum はすべての送信元を合わせた件数で、1 つの送信元の件数ではありません。",
+    "mark": [
+     "すべての送信元を合わせた件数"
+    ]
+   },
+   "4": {
+    "why": "担当者が画面を見張る運用になり、自動で通知する要件を外れます。",
+    "mark": [
+     "担当者が 1 分ごとに上位の件数を確かめます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights-GraphReportData.html"
+  ],
+  "x": {
+   "axis": "送信元ごとの上位と 1 件あたりの超過を検知する設定はどれか",
+   "reqs": [
+    "上位の一覧",
+    "1 送信元で判定",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "clientIp のルール",
+     "cells": [
+      "上位を表示",
+      "別の設定",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "ci",
+       "svc": "cloudwatch",
+       "label": "Insights ルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "apigw",
+       "to": "lg",
+       "label": "JSON",
+       "style": "solid"
+      },
+      {
+       "from": "lg",
+       "to": "ci",
+       "label": "$.clientIp",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ci",
+       "tone": "ok",
+       "text": "送信元ごとに集計"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "MaxContributorValue",
+     "cells": [
+      "別の設定",
+      "上位 1 位で判定",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "ci",
+       "svc": "cloudwatch",
+       "label": "Insights ルール"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "ci",
+       "label": "集計",
+       "style": "solid"
+      },
+      {
+       "from": "ci",
+       "to": "al",
+       "label": "最大寄与",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ok",
+       "text": "1 送信元の件数を判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "UniqueContributors",
+     "cells": [
+      "別の設定",
+      "種類の数",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "ci",
+       "svc": "cloudwatch",
+       "label": "Insights ルール"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "ci",
+       "label": "集計",
+       "style": "solid"
+      },
+      {
+       "from": "ci",
+       "to": "al",
+       "label": "種類の数",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "件数ではなく種類の数"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Sum の合計",
+     "cells": [
+      "別の設定",
+      "全体の合計",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "ci",
+       "svc": "cloudwatch",
+       "label": "Insights ルール"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "ci",
+       "label": "集計",
+       "style": "solid"
+      },
+      {
+       "from": "ci",
+       "to": "al",
+       "label": "合計",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "sns",
+       "label": "ALARM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "全送信元の合計で判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ダッシュボードを目視",
+     "cells": [
+      "上位を表示",
+      "人が判断",
+      "見張りが必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アクセスログ"
+      },
+      {
+       "id": "dash",
+       "svc": "cloudwatch",
+       "label": "ダッシュボード"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "dash",
+       "label": "クエリ",
+       "style": "solid"
+      },
+      {
+       "from": "dash",
+       "to": "user",
+       "label": "目視",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "自動で通知されない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "上位 1 位の送信元の値を取り出す指標はどれでしょうか?",
+    "送信元の種類の数と 1 つの送信元の件数は、どう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "Contributor Insights のルールの UniqueContributors を 60 秒ごとに取り、1,000 を超えたら ALARM にするアラームです。",
+     "UniqueContributors は、アクセスしてくる送信元の種類が急に増えたことなど、寄与者の数の変化を見たいときに使います。",
+     "本問は「1 つの送信元からのリクエストが 1 分間に 1,000 件を超えたら」通知する必要があります。UniqueContributors は送信元の種類の数なので、1 つの送信元が大量に送っても値は 1 しか増えません。",
+     "「MaxContributorValue」は各データポイントで上位 1 位の送信元の件数を表すため、1 つの送信元の超過を判定できます。"
+    ],
+    "3": [
+     "Contributor Insights のルールの Sum を 60 秒ごとに取り、全体の件数が 1,000 を超えたら ALARM にするアラームです。",
+     "Sum は、ルールに一致した全体の量を、拒否の割合などの数式の分子や分母に使いたいときに使います。",
+     "本問は「1 つの送信元」の件数で通知する必要があります。Sum はすべての送信元を合わせた件数なので、5 万種類の送信元が少しずつ送るだけで 1,000 を超え、誤報になります。",
+     "「MaxContributorValue」は送信元を合計せず、最も多い 1 つの送信元の件数だけで 1,000 との比較を行います。"
+    ],
+    "4": [
+     "Logs Insights で clientIp ごとの件数を集計するクエリをダッシュボードに置き、担当者が 1 分ごとに確かめる方法です。",
+     "Logs Insights のクエリは、障害の調査などで、その場で条件を変えながらログを集計したいときに使います。",
+     "本問は 1,000 件を超えたら「自動で当番に通知」し、「担当者が画面を見張る運用も避け」る必要があります。ダッシュボードの目視では、通知は担当者の判断と作業に頼ることになります。",
+     "「MaxContributorValue」のアラームは、ルールのメトリクスを CloudWatch が評価し、超えたら自動で ALARM になります。"
+    ]
+   },
+   "alone": {
+    "0": "ルールだけでは上位の一覧は見られても通知が出ず、「MaxContributorValue」のアラームが 1,000 件超えの自動通知を補います。",
+    "1": "アラームだけでは集計の元になるルールがなく、「clientIp のルール」が送信元ごとの集計と上位の一覧を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "送信元の集計",
+     "超過の通知",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}

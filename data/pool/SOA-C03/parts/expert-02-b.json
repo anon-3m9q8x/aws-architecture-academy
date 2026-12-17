@@ -1,0 +1,2979 @@
+{
+ "SOA-C03-X102": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "EBS の性能チェック指標で上限を特定し gp3 のまま引き上げる",
+  "q": "ある企業は、Nitro ベースの EC2 インスタンスに gp3 ボリューム(1,000 GiB、3,000 IOPS、125 MiB/s)を接続し、夜間のバッチで大きなファイルを順次読み書きしています。最近、バッチの時間帯に VolumeQueueLength が高止まりし、処理が予定より 2 時間遅れています。同じ時間帯の VolumeIOPSExceededCheck は 0、VolumeThroughputExceededCheck は 1、VolumeStalledIOCheck は 0 で、インスタンスの CPU には余裕があります。要件は、(1) 遅れの原因になっている上限だけを引き上げる、(2) インスタンスを停止せず、ボリュームも切り離さない、(3) ボリュームタイプは gp3 のまま変えない、の 3 つです。これらをすべて満たす対処を選択してください。",
+  "o": [
+   "VolumeThroughputExceededCheck が 1 なのでスループットの上限が原因と判断し、modify-volume でスループットを 125 MiB/s から 500 MiB/s に上げ、IOPS は 3,000 のままにします。",
+   "VolumeQueueLength が高いので IOPS の上限が原因と判断し、modify-volume で IOPS を 3,000 から 6,000 に上げ、スループットは 125 MiB/s のままにします。",
+   "VolumeThroughputExceededCheck が 1 なのでスループットの上限が原因と判断し、modify-volume でボリュームタイプを io2 に変え、IOPS を 6,000 に上げます。",
+   "VolumeThroughputExceededCheck が 1 なのでスループットの上限が原因と判断し、インスタンスを停止してスナップショットから 500 MiB/s の gp3 を作成し、付け替えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 原因の上限だけを引き上げる、(2) 停止も切り離しもしない、(3) gp3 のまま、の 3 つです。VolumeThroughputExceededCheck は、直前の 1 分間にアプリケーションがボリュームのプロビジョニングされたスループットを超えて読み書きしようとし続けたかを 0 か 1 で示し、VolumeIOPSExceededCheck は同じことを IOPS について示します。本問ではスループット側だけが 1 で、IOPS 側は 0、I/O の停止を示す VolumeStalledIOCheck も 0 なので、原因は 125 MiB/s というスループットの上限です。大きなファイルの順次読み書きは 1 回の I/O が大きく、IOPS より先にスループットの上限に達するという症状とも合います。VolumeQueueLength はどちらの上限でも高くなるため、それだけでは原因を決められません。gp3 は IOPS とスループットを別々に指定でき、Elastic Volumes の modify-volume でインスタンスを動かしたまま変更できるため、スループットだけを 500 MiB/s に上げれば 3 つの要件を満たします。io2 への変更はタイプを変え、スナップショットからの作り直しは停止と付け替えが必要です。反実仮想として、IOPS 側のチェックが 1 なら、同じ modify-volume で IOPS を引き上げます。",
+  "why": {
+   "1": {
+    "why": "IOPS の超過を示すチェックは 0 で、上限に達しているのはスループットのため、IOPS を上げても遅れは解消しません。",
+    "mark": [
+     "IOPS を 3,000 から 6,000 に上げ"
+    ]
+   },
+   "2": {
+    "why": "ボリュームタイプを io2 に変えるため、gp3 のまま変えないという要件に反します。",
+    "mark": [
+     "ボリュームタイプを io2 に変え"
+    ]
+   },
+   "3": {
+    "why": "インスタンスの停止とボリュームの付け替えが必要で、停止も切り離しもしないという要件に反します。",
+    "mark": [
+     "インスタンスを停止してスナップショットから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/ebs/latest/userguide/using_cloudwatch_ebs.html",
+   "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-modify-volume.html",
+   "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html"
+  ],
+  "x": {
+   "axis": "どの上限に達しているかをどの指標で見分けるか",
+   "reqs": [
+    "原因の上限",
+    "停止しない",
+    "gp3 のまま"
+   ],
+   "choices": [
+    {
+     "label": "スループットを上げる",
+     "cells": [
+      "スループット",
+      "稼働中に変更",
+      "gp3 のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "vol",
+       "svc": "ebs",
+       "label": "gp3 ボリューム"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "EBS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "vol",
+       "label": "順次 I/O",
+       "style": "solid"
+      },
+      {
+       "from": "vol",
+       "to": "cw",
+       "label": "超過チェック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "スループット側が 1"
+      },
+      {
+       "at": "vol",
+       "tone": "ok",
+       "text": "稼働中に 500 MiB/s"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IOPS を上げる",
+     "cells": [
+      "IOPS は未超過",
+      "稼働中に変更",
+      "gp3 のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "vol",
+       "svc": "ebs",
+       "label": "gp3 ボリューム"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "EBS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "vol",
+       "label": "順次 I/O",
+       "style": "solid"
+      },
+      {
+       "from": "vol",
+       "to": "cw",
+       "label": "超過チェック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vol",
+       "tone": "ng",
+       "text": "上限はスループット側"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "io2 に変える",
+     "cells": [
+      "スループット",
+      "稼働中に変更",
+      "io2 に変わる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "vol",
+       "svc": "ebs",
+       "label": "gp3 ボリューム"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "EBS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "vol",
+       "label": "順次 I/O",
+       "style": "solid"
+      },
+      {
+       "from": "vol",
+       "to": "cw",
+       "label": "超過チェック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vol",
+       "tone": "ng",
+       "text": "タイプが変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "停止して作り直す",
+     "cells": [
+      "スループット",
+      "停止が必要",
+      "gp3 のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "vol",
+       "svc": "ebs",
+       "label": "gp3 ボリューム"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "EBS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "vol",
+       "label": "付け替え",
+       "style": "dashed"
+      },
+      {
+       "from": "vol",
+       "to": "cw",
+       "label": "超過チェック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "停止と付け替えが必要"
+      }
+     ],
+     "cross": [
+      "app>vol"
+     ]
+    }
+   ],
+   "review": [
+    "IOPS とスループットのどちらの超過かは、どのメトリクスで分かりますか?",
+    "VolumeQueueLength だけで原因を決められないのはなぜですか?",
+    "gp3 の性能をインスタンスを動かしたまま変える方法は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "キューの長さを根拠に IOPS の上限が原因と判断し、gp3 の IOPS を 6,000 に上げてスループットは据え置く構成です。",
+     "IOPS の引き上げは、VolumeIOPSExceededCheck が 1 になり、小さな I/O の回数が上限に達している場合に使います。",
+     "要件の「遅れの原因になっている上限だけを引き上げる」を満たせません。IOPS の超過を示すチェックは 0 で、超えているのはスループットの側なので、IOPS を上げても 125 MiB/s の上限は残ります。",
+     "「スループットを上げる」は、1 になっている VolumeThroughputExceededCheck に合わせてスループットだけを 500 MiB/s に上げます。"
+    ],
+    "2": [
+     "スループットの上限が原因と正しく判断したうえで、ボリュームタイプを io2 に変えて IOPS を 6,000 に上げる構成です。",
+     "io2 への変更は、gp3 では届かない高い IOPS や耐久性が必要なデータベースなどの場合に使います。",
+     "要件の「ボリュームタイプは gp3 のまま変えない」を満たせません。modify-volume でタイプを io2 に変えるため、上限の引き上げはできても指定されたタイプが維持されません。",
+     "「スループットを上げる」は、gp3 のまま IOPS とは別にスループットだけを指定して引き上げます。"
+    ],
+    "3": [
+     "スループットの上限が原因と判断し、インスタンスを停止してスナップショットから 500 MiB/s の gp3 を作り、付け替える構成です。",
+     "スナップショットからの作り直しは、別の AZ へ移すときや、ボリュームを新しく用意し直す場合に使います。",
+     "要件の「インスタンスを停止せず、ボリュームも切り離さない」を満たせません。作り直したボリュームを使うには停止と付け替えが必要で、その間バッチは止まります。",
+     "「スループットを上げる」は、Elastic Volumes の modify-volume でインスタンスを動かしたまま性能を変更します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X103": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "PostgreSQL の空き容量の減少：使われないレプリケーションスロット",
+  "q": "ある企業は、Amazon RDS for PostgreSQL(割り当てストレージ 500 GiB、ストレージの自動スケーリングは無効)を運用しています。1 週間前に、このデータベースから論理レプリケーションで変更を受け取っていた AWS DMS のタスクを廃止しましたが、それ以降 FreeStorageSpace が 1 日に約 20 GiB ずつ減り続けています。テーブルとインデックスの合計サイズはほとんど変わっておらず、読み取りレプリカはありません。要件は、(1) 空き容量が減る原因をメトリクスで特定する、(2) ストレージを増やさずに空き容量を取り戻す、(3) 同じ原因の再発を早く検知する、の 3 つです。これらをすべて満たす手順を選択してください。",
+  "o": [
+   "OldestReplicationSlotLag と TransactionLogsDiskUsage の増加で WAL の滞留を確かめ、使われていないレプリケーションスロットを削除し、OldestReplicationSlotLag にアラームを設定します。",
+   "OldestReplicationSlotLag と TransactionLogsDiskUsage の増加で WAL の滞留を確かめ、割り当てストレージを 700 GiB に増やし、OldestReplicationSlotLag にアラームを設定します。",
+   "OldestReplicationSlotLag と TransactionLogsDiskUsage の増加で WAL の滞留を確かめ、使われていないレプリケーションスロットを削除し、ReplicaLag にアラームを設定します。",
+   "Performance Insights で負荷の高い SQL を確かめ、サイズの大きいテーブルに VACUUM FULL を実行して領域を解放し、OldestReplicationSlotLag にアラームを設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 原因をメトリクスで特定する、(2) ストレージを増やさずに取り戻す、(3) 再発を早く検知する、の 3 つです。テーブルとインデックスの大きさが変わらないのに空き容量が減り続け、DMS の廃止と時期が重なることから、DMS が使っていた論理レプリケーションスロットが残り、受け取り手のいないまま WAL(トランザクションログ)を保持し続けていると考えられます。RDS for PostgreSQL では、TransactionLogsDiskUsage がトランザクションログの使うディスク容量、OldestReplicationSlotLag が最も遅れているスロットの WAL の遅れの大きさを示すため、この 2 つが増え続けていれば原因を特定できます。pg_replication_slots で active が false のスロットを確かめ、pg_drop_replication_slot で削除すれば、保持されていた WAL が解放され、ストレージを増やさずに空きが戻ります。再発の検知には OldestReplicationSlotLag にアラームを設定します。ReplicaLag は読み取りレプリカの遅れを秒で示すメトリクスで、論理レプリケーションスロットの滞留は表しません。VACUUM FULL はテーブルの不要な領域を詰めるもので、WAL の滞留には効きません。反実仮想として、DMS のタスクを再開する予定があるなら、スロットは残してタスクを早く再開し、WAL を消費させます。",
+  "why": {
+   "1": {
+    "why": "割り当てストレージを増やすため、ストレージを増やさずに空き容量を取り戻すという要件に反し、WAL の滞留も続きます。",
+    "mark": [
+     "割り当てストレージを 700 GiB に増やし"
+    ]
+   },
+   "2": {
+    "why": "ReplicaLag は読み取りレプリカの遅れを示すメトリクスで、レプリカのない本問では論理レプリケーションスロットの滞留を検知できません。",
+    "mark": [
+     "ReplicaLag にアラームを設定します"
+    ]
+   },
+   "3": {
+    "why": "テーブルの大きさは変わっておらず、SQL の負荷や VACUUM FULL では原因の WAL の滞留を特定も解放もできません。",
+    "mark": [
+     "VACUUM FULL を実行して領域を解放し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html"
+  ],
+  "x": {
+   "axis": "空き容量を食っているのは何かをどの指標で見るか",
+   "reqs": [
+    "原因の特定",
+    "増やさない",
+    "再発の検知"
+   ],
+   "choices": [
+    {
+     "label": "スロット削除と監視",
+     "cells": [
+      "WAL の滞留",
+      "スロット削除",
+      "スロットの遅れ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "dms",
+       "svc": "dms",
+       "label": "廃止した DMS"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "RDS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "dms",
+       "label": "スロット残存",
+       "style": "dashed"
+      },
+      {
+       "from": "db",
+       "to": "cw",
+       "label": "WAL の量",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ok",
+       "text": "スロット削除で解放"
+      },
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "スロットの遅れを監視"
+      }
+     ],
+     "cross": [
+      "db>dms"
+     ]
+    },
+    {
+     "label": "ストレージを増やす",
+     "cells": [
+      "WAL の滞留",
+      "700 GiB に増加",
+      "スロットの遅れ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "dms",
+       "svc": "dms",
+       "label": "廃止した DMS"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "RDS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "dms",
+       "label": "スロット残存",
+       "style": "dashed"
+      },
+      {
+       "from": "db",
+       "to": "cw",
+       "label": "WAL の量",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "増やしても滞留は続く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ReplicaLag で監視",
+     "cells": [
+      "WAL の滞留",
+      "スロット削除",
+      "レプリカ用"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "dms",
+       "svc": "dms",
+       "label": "廃止した DMS"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "RDS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "dms",
+       "label": "スロット残存",
+       "style": "dashed"
+      },
+      {
+       "from": "db",
+       "to": "cw",
+       "label": "WAL の量",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "スロットを表さない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "VACUUM FULL",
+     "cells": [
+      "SQL の負荷",
+      "表の領域だけ",
+      "スロットの遅れ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      },
+      {
+       "id": "dms",
+       "svc": "dms",
+       "label": "廃止した DMS"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "RDS メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "dms",
+       "label": "スロット残存",
+       "style": "dashed"
+      },
+      {
+       "from": "db",
+       "to": "cw",
+       "label": "SQL の負荷",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "WAL は解放されない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "表の大きさが変わらないのに空き容量が減るとき、何が増えていますか?",
+    "DMS のタスクを廃止したあと、データベース側に何が残りますか?",
+    "ReplicaLag はどの構成の遅れを表すメトリクスですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "WAL の滞留を正しく確かめたうえで、スロットは残したまま割り当てストレージを 700 GiB に増やす構成です。",
+     "ストレージの拡張は、データそのものが増えて容量が足りなくなった場合に、空きを確保するために使います。",
+     "要件の「ストレージを増やさずに空き容量を取り戻す」を満たせません。容量を増やしても使われないスロットが WAL を保持し続けるため、1 日 20 GiB の減少は止まらず、時間を延ばすだけです。",
+     "「スロット削除と監視」は、受け取り手のいないスロットを削除して、保持されていた WAL を解放します。"
+    ],
+    "2": [
+     "WAL の滞留を確かめてスロットを削除するが、再発の検知に ReplicaLag のアラームを使う構成です。",
+     "ReplicaLag のアラームは、読み取りレプリカがソースからどれだけ遅れているかを秒で見張る場合に使います。",
+     "要件の「同じ原因の再発を早く検知する」を満たせません。本問には読み取りレプリカがなく、ReplicaLag は論理レプリケーションスロットに WAL がたまる状況を表しません。",
+     "「スロット削除と監視」は、最も遅れているスロットの WAL の大きさを示す OldestReplicationSlotLag を見張ります。"
+    ],
+    "3": [
+     "Performance Insights で負荷の高い SQL を調べ、大きなテーブルに VACUUM FULL を実行して領域を詰める構成です。",
+     "VACUUM FULL は、更新や削除の多いテーブルにたまった不要な領域を取り除いてサイズを縮めたい場合に使います。",
+     "要件の「空き容量が減る原因をメトリクスで特定する」を満たせません。テーブルの大きさは変わっておらず、SQL の負荷からは WAL の滞留は分からず、VACUUM FULL でも WAL は解放されません。",
+     "「スロット削除と監視」は、TransactionLogsDiskUsage と OldestReplicationSlotLag で WAL の滞留を特定します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X104": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "RDS イベントの 14 日の検索・長期保存・保留中のメンテナンス",
+  "q": "ある企業は、Amazon RDS for MySQL のマルチ AZ DB インスタンスで受注システムを運用しています。10 日前の深夜に約 2 分間データベースに接続できなくなりましたが、その時間に操作した担当者はおらず、原因はまだ分かっていません。アプリケーションのログには、その時間帯の接続のタイムアウトが記録されているだけです。運用チームは、(1) 10 日前の停止の原因を今から確認する、(2) 今後の RDS のイベントを 1 年以上検索できる形で残す、(3) 適用が予定されているメンテナンスを事前に確認する、の 3 つを求めています。追加の費用はできるだけ抑えたいと考えています。必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "aws rds describe-events に --source-type db-instance、識別子、10 日前を含む --start-time を指定し、フェイルオーバーや再起動のイベントを確認します。",
+   "CloudTrail のイベント履歴で 10 日前の時刻の RDS の API の呼び出しを検索し、記録された RebootDBInstance の呼び出し元から停止の原因を特定します。",
+   "RDS のイベントに一致する EventBridge のルールを作成し、ターゲットを保持期間 400 日の CloudWatch Logs のロググループにして、今後のイベントを記録します。",
+   "RDS コンソールのイベントの画面で表示期間の設定を 1 年に変更し、今後発生するイベントを 1 年分さかのぼって画面から検索できるようにします。",
+   "aws rds describe-pending-maintenance-actions で DB インスタンスの保留中のメンテナンスを確認し、適用される日付と内容を前もって把握します。",
+   "拡張モニタリングを 1 秒間隔で有効にし、RDSOSMetrics のロググループに記録される OS のメトリクスから停止の原因とメンテナンスの予定を確認します。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) 10 日前の原因を今から確認する、(2) 今後のイベントを 1 年以上残す、(3) 予定されたメンテナンスを事前に確認する、の 3 つです。(1) は RDS のイベントで、DescribeEvents は過去 14 日分のイベントを返します。既定では直近 1 時間だけなので、--start-time や --duration で範囲を広げ、--source-type db-instance と識別子で絞り込めば、10 日前のフェイルオーバーや再起動の理由を示すイベントを確認できます。(2) は 14 日を超えて残らないため、RDS がほぼリアルタイムで送る EventBridge のイベントをルールで受け、保持期間 400 日の CloudWatch Logs に記録すれば、1 年以上検索できます。(3) は describe-pending-maintenance-actions で、保留中のメンテナンスと、必須の更新なら自動で適用される日付を確認できます。CloudTrail は API の呼び出しを記録するため、誰も操作していない自動のフェイルオーバーの理由は分かりません。拡張モニタリングは OS のメトリクスで、イベントやメンテナンスの予定は記録しません。コンソールに表示期間を 1 年にする設定はありません。反実仮想として、通知だけが目的なら、イベントサブスクリプションで SNS に送ります。",
+  "why": {
+   "1": {
+    "why": "担当者の操作はなく、自動のフェイルオーバーは API の呼び出しとして記録されないため、CloudTrail では停止の理由が分かりません。",
+    "mark": [
+     "記録された RebootDBInstance の呼び出し元から"
+    ]
+   },
+   "3": {
+    "why": "RDS のイベントの保存期間をコンソールで 1 年に延ばす設定はなく、イベントは 14 日分しか検索できません。",
+    "mark": [
+     "表示期間の設定を 1 年に変更し"
+    ]
+   },
+   "5": {
+    "why": "拡張モニタリングは OS のメトリクスを記録するもので、停止の理由を示すイベントもメンテナンスの予定も含みません。",
+    "mark": [
+     "停止の原因とメンテナンスの予定を確認します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeEvents.html",
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/working-with-events.html",
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_UpgradeDBInstance.Maintenance.html"
+  ],
+  "x": {
+   "axis": "どの記録がどの期間・どの内容を残すか",
+   "reqs": [
+    "10日前の原因",
+    "1年以上残す",
+    "保守の予定"
+   ],
+   "choices": [
+    {
+     "label": "describe-events",
+     "cells": [
+      "14日分を検索",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "MySQL マルチAZ"
+      },
+      {
+       "id": "ev",
+       "svc": "eventbridge",
+       "label": "イベントルール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "op",
+       "label": "イベント検索",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "ev",
+       "label": "RDS イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "lg",
+       "label": "400 日保持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ok",
+       "text": "14 日以内なら検索可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail の履歴",
+     "cells": [
+      "API 呼び出しのみ",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "MySQL マルチAZ"
+      },
+      {
+       "id": "ev",
+       "svc": "eventbridge",
+       "label": "イベントルール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "op",
+       "label": "API 履歴",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "ev",
+       "label": "RDS イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "lg",
+       "label": "400 日保持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "自動の切替は残らない"
+      }
+     ],
+     "cross": [
+      "db>op"
+     ]
+    },
+    {
+     "label": "EventBridge で記録",
+     "cells": [
+      "対象外",
+      "400日保持",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "MySQL マルチAZ"
+      },
+      {
+       "id": "ev",
+       "svc": "eventbridge",
+       "label": "イベントルール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "op",
+       "label": "今後のみ",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "ev",
+       "label": "RDS イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "lg",
+       "label": "400 日保持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lg",
+       "tone": "ok",
+       "text": "1 年以上検索できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "表示期間を 1 年に",
+     "cells": [
+      "対象外",
+      "設定がない",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "MySQL マルチAZ"
+      },
+      {
+       "id": "ev",
+       "svc": "eventbridge",
+       "label": "イベントルール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "op",
+       "label": "画面表示",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "ev",
+       "label": "RDS イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "lg",
+       "label": "400 日保持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "そのような設定はない"
+      }
+     ],
+     "cross": [
+      "op"
+     ]
+    },
+    {
+     "label": "保留中のメンテナンス",
+     "cells": [
+      "対象外",
+      "対象外",
+      "日付を確認"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "MySQL マルチAZ"
+      },
+      {
+       "id": "ev",
+       "svc": "eventbridge",
+       "label": "イベントルール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "op",
+       "label": "保留を確認",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "ev",
+       "label": "RDS イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "lg",
+       "label": "400 日保持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ok",
+       "text": "適用日を前もって把握"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拡張モニタリング",
+     "cells": [
+      "OS の指標のみ",
+      "対象外",
+      "記録しない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "MySQL マルチAZ"
+      },
+      {
+       "id": "ev",
+       "svc": "eventbridge",
+       "label": "イベントルール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "db",
+       "to": "op",
+       "label": "OS 指標",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "ev",
+       "label": "RDS イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "lg",
+       "label": "400 日保持",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "イベントは含まない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "RDS のイベントは何日前までさかのぼって検索できますか?",
+    "操作した人がいない停止は、API の記録に残りますか?",
+    "これから行われる保守は、どのコマンドで確認しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "CloudTrail のイベント履歴で 10 日前の RDS の API の呼び出しを探し、再起動を実行した呼び出し元から原因を調べる構成です。",
+     "CloudTrail のイベント履歴は、誰がいつどの API を呼び出して設定を変えたかを調べる場合に使います。",
+     "要件の「10 日前の停止の原因を今から確認する」を満たせません。その時間に操作した担当者はおらず、自動のフェイルオーバーは API の呼び出しではないため、停止の理由は CloudTrail に残りません。",
+     "「describe-events」は、RDS 自身が記録したフェイルオーバーや再起動のイベントを過去 14 日分から探します。"
+    ],
+    "3": [
+     "RDS コンソールのイベントの画面で表示期間を 1 年に延ばし、今後のイベントを画面から検索しようとする構成です。",
+     "コンソールのイベントの画面は、直近の RDS のイベントを手早く見たい場合に使います。",
+     "要件の「今後の RDS のイベントを 1 年以上検索できる形で残す」を満たせません。イベントの保存期間を 1 年に延ばす設定は無く、14 日を過ぎたイベントは検索できなくなります。",
+     "「EventBridge で記録」は、イベントを保持期間 400 日のロググループに書き出して 1 年以上残します。"
+    ],
+    "5": [
+     "拡張モニタリングを 1 秒間隔で有効にし、RDSOSMetrics のロググループの OS のメトリクスから停止とメンテナンスを調べる構成です。",
+     "拡張モニタリングは、DB インスタンスの OS のプロセスやメモリ、CPU を細かい間隔で調べたい場合に使います。",
+     "要件の「停止の原因を確認する」と「メンテナンスを事前に確認する」を満たせません。記録されるのは OS のメトリクスで、フェイルオーバーの理由を示すイベントもメンテナンスの予定も含まれません。",
+     "停止の理由は「describe-events」で、予定は「保留中のメンテナンス」で確認します。"
+    ]
+   },
+   "alone": {
+    "0": "describe-events だけでは 10 日前の原因は分かりますが、今後のイベントは 14 日で消え、予定も分かりません。EventBridge での記録と保留中のメンテナンスの確認が補います。",
+    "2": "EventBridge での記録だけでは今後のイベントは残りますが、10 日前の停止と保守の予定は分かりません。describe-events と保留中のメンテナンスの確認が補います。",
+    "4": "保留中のメンテナンスの確認だけでは予定は分かりますが、10 日前の原因の確認と長期の保存ができません。describe-events と EventBridge での記録が補います。"
+   },
+   "role": {
+    "head": "担う要件",
+    "cells": [
+     "過去の原因",
+     "該当なし",
+     "長期の保存",
+     "該当なし",
+     "保守の予定",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X105": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Fargate の起動時タイムアウト：必要な VPC エンドポイント",
+  "q": "ある企業は、インターネットゲートウェイも NAT ゲートウェイもないプライベートサブネットで、Amazon ECS on AWS Fargate のサービスを運用しています。新しいタスク定義で、イメージを Amazon ECR のプライベートリポジトリから取得し、データベースのパスワードを Secrets Manager から環境変数に渡し、awslogs ログドライバーでログを送るように変えたところ、タスクが起動せずに停止します。停止したタスクの理由は ResourceInitializationError で、メッセージには context deadline exceeded とあり、AccessDenied は含まれていません。タスク実行ロールには必要な権限が付いています。要件は、インターネットへの経路を作らずに、イメージの取得、シークレットの取得、ログの送信をすべて成功させることです。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "ecr.api と ecr.dkr のインターフェイスエンドポイントと、イメージのレイヤーを取得するための Amazon S3 のゲートウェイエンドポイントを作成します。",
+   "パブリックサブネットに NAT ゲートウェイを作成し、タスクのサブネットのルートテーブルに 0.0.0.0/0 を NAT ゲートウェイへ向けるルートを追加します。",
+   "Secrets Manager のインターフェイスエンドポイントを作成し、そのセキュリティグループでタスクのセキュリティグループからの TCP 443 を許可します。",
+   "タスクロールに secretsmanager:GetSecretValue と kms:Decrypt を追加し、コンテナのアプリケーションがシークレットを取得できるようにします。",
+   "CloudWatch Logs のインターフェイスエンドポイントを作成し、awslogs ログドライバーがロググループへログを送れる経路を用意します。",
+   "ecs、ecs-agent、ecs-telemetry のインターフェイスエンドポイントを作成し、Fargate のタスクがコントロールプレーンと通信できるようにします。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、インターネットへの経路を作らずに、(1) イメージの取得、(2) シークレットの取得、(3) ログの送信を成功させることです。ResourceInitializationError は、タスクの起動時に ECR、Systems Manager、Secrets Manager などへ接続できないときに出るエラーで、context deadline exceeded のようなタイムアウトの文言はネットワークの問題を示します。AccessDenied が無く、実行ロールの権限も付いているので、権限ではなく経路が原因です。インターネットゲートウェイも NAT ゲートウェイもないサブネットでは、(1) に ECR の ecr.api と ecr.dkr のインターフェイスエンドポイントと、レイヤーを置く S3 のゲートウェイエンドポイントが、(2) に Secrets Manager のインターフェイスエンドポイントが、(3) に awslogs のための CloudWatch Logs のインターフェイスエンドポイントが要ります。エンドポイントのセキュリティグループでタスクからの 443 を許可する必要もあります。NAT ゲートウェイはインターネットへの経路を作るため要件に反します。シークレットを環境変数に渡すのはタスクロールではなくタスク実行ロールで、権限は原因ではありません。ecs などのエンドポイントは EC2 起動タイプで使うもので、Fargate では不要です。反実仮想として、メッセージに AccessDenied があれば、タスク実行ロールの権限を確かめます。",
+  "why": {
+   "1": {
+    "why": "NAT ゲートウェイ経由でインターネットへの経路ができるため、経路を作らないという要件に反します。",
+    "mark": [
+     "0.0.0.0/0 を NAT ゲートウェイへ向けるルートを追加します"
+    ]
+   },
+   "3": {
+    "why": "起動時にシークレットを取得するのはタスク実行ロールで、エラーもタイムアウトのため、タスクロールの権限は原因ではありません。",
+    "mark": [
+     "タスクロールに secretsmanager:GetSecretValue と kms:Decrypt を追加し"
+    ]
+   },
+   "5": {
+    "why": "ecs、ecs-agent、ecs-telemetry のエンドポイントは EC2 起動タイプで使うもので、Fargate のタスクには必要ありません。",
+    "mark": [
+     "ecs、ecs-agent、ecs-telemetry のインターフェイスエンドポイントを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/resource-initialization-error.html",
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/vpc-endpoints.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/vpc-endpoint-overview.html"
+  ],
+  "x": {
+   "axis": "タイムアウトの起動失敗を経路で直すにはどれが要るか",
+   "reqs": [
+    "経路を作らない",
+    "イメージ取得",
+    "シークレット",
+    "ログ送信"
+   ],
+   "choices": [
+    {
+     "label": "ECR と S3 の経路",
+     "cells": [
+      "閉じたまま",
+      "ECR と S3",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "シークレット",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "logs",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecr",
+       "tone": "ok",
+       "text": "イメージを取得できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NAT ゲートウェイ",
+     "cells": [
+      "外への経路",
+      "取得できる",
+      "取得できる",
+      "送信できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "label": "イメージ",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "シークレット",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "外への経路ができる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Secrets の経路",
+     "cells": [
+      "閉じたまま",
+      "対象外",
+      "取得できる",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "label": "イメージ",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "シークレット",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "logs",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ok",
+       "text": "シークレットを取得"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タスクロールの権限",
+     "cells": [
+      "閉じたまま",
+      "対象外",
+      "役割が違う",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "label": "イメージ",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "シークレット",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "logs",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ng",
+       "text": "原因は権限ではない"
+      }
+     ],
+     "cross": [
+      "vpce>sec"
+     ]
+    },
+    {
+     "label": "Logs の経路",
+     "cells": [
+      "閉じたまま",
+      "対象外",
+      "対象外",
+      "送信できる"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "label": "イメージ",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "シークレット",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ok",
+       "text": "ログを送信できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ecs 系の経路",
+     "cells": [
+      "閉じたまま",
+      "対象外",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "Fargate タスク"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ecr",
+       "label": "イメージ",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "シークレット",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "logs",
+       "label": "ログ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "Fargate には不要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "context deadline exceeded は権限とネットワークのどちらを示しますか?",
+    "起動時にシークレットを取得するのはどちらのロールですか?",
+    "ECR のイメージのレイヤーはどこから取得されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "パブリックサブネットに NAT ゲートウェイを置き、タスクのサブネットから外への既定のルートを NAT に向ける構成です。",
+     "NAT ゲートウェイは、プライベートサブネットからインターネット上の多くのサービスへ出ていく必要がある場合に使います。",
+     "要件の「インターネットへの経路を作らずに」を満たせません。取得と送信は成功しますが、0.0.0.0/0 のルートでタスクからインターネットへ出られるようになります。",
+     "「ECR と S3 の経路」などの VPC エンドポイントは、インターネットを通らずに AWS のサービスへ接続します。"
+    ],
+    "3": [
+     "タスクロールにシークレットの取得と復号の権限を足し、コンテナのアプリケーションに取得させようとする構成です。",
+     "タスクロールは、コンテナで動くアプリケーション自身が AWS の API を呼び出す権限を与える場合に使います。",
+     "要件の「シークレットの取得」を満たせません。環境変数に渡すシークレットは起動時にタスク実行ロールで取得され、エラーもタイムアウトなので、原因は権限ではなく経路です。",
+     "「Secrets の経路」は、Secrets Manager のエンドポイントで起動時の取得に必要な経路を用意します。"
+    ],
+    "5": [
+     "ecs、ecs-agent、ecs-telemetry のインターフェイスエンドポイントを作り、コントロールプレーンへの経路を用意する構成です。",
+     "これらのエンドポイントは、EC2 起動タイプのコンテナインスタンスでエージェントが ECS と通信する場合に使います。",
+     "要件の「イメージの取得、シークレットの取得、ログの送信」のどれも満たせません。Fargate のタスクにはこれらのエンドポイントは不要で、ECR、Secrets Manager、CloudWatch Logs への経路は無いままです。",
+     "「ECR と S3 の経路」「Secrets の経路」「Logs の経路」が、失敗している 3 つの接続先へ経路を用意します。"
+    ]
+   },
+   "alone": {
+    "0": "ECR と S3 の経路だけではイメージは取得できますが、シークレットの取得とログの送信がタイムアウトします。Secrets の経路と Logs の経路が補います。",
+    "2": "Secrets の経路だけではシークレットは取得できますが、イメージの取得とログの送信ができません。ECR と S3 の経路と Logs の経路が補います。",
+    "4": "Logs の経路だけではログは送れますが、イメージとシークレットの取得ができずタスクは起動しません。ECR と S3 の経路と Secrets の経路が補います。"
+   },
+   "role": {
+    "head": "担う接続",
+    "cells": [
+     "イメージ取得",
+     "該当なし",
+     "シークレット",
+     "該当なし",
+     "ログ送信",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X106": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "加重エイリアスのバージョン別エラー率：ExecutedVersion",
+  "q": "ある企業は、AWS Lambda 関数をエイリアス live 経由で呼び出しており、live はバージョン 7 に 90%、新しいバージョン 8 に 10% の呼び出しを振り分けています。振り分けを始めてから、関数全体の Errors が増えましたが、増えた分が新しいバージョンによるものかどうかは分かっていません。関数は API Gateway から同期で呼び出され、ログは関数のロググループに出力されています。要件は、(1) バージョンごとのエラー率を比べる、(2) 呼び出し数の違いでエラー率を見誤らない、(3) 調査のために振り分けの割合を変えない、(4) 失敗した呼び出しのログをバージョン 8 に絞って読む、の 4 つです。これらをすべて満たす調査の方法を選択してください。",
+  "o": [
+   "ディメンション FunctionName、Resource、ExecutedVersion で Errors を Invocations で割るメトリクス計算をバージョンごとに作り、ログはストリーム名に [8] を含むものに絞ります。",
+   "ディメンション FunctionName と Resource(関数名:live)で Errors を Invocations で割るメトリクス計算を作り、ログはストリーム名に [8] を含むものに絞ります。",
+   "ディメンション FunctionName、Resource、ExecutedVersion で Errors の合計をバージョンごとに並べて比べ、ログはストリーム名に [8] を含むものに絞ります。",
+   "live の振り分けを一時的にバージョン 8 に 100% にして、FunctionName の Errors を Invocations で割るメトリクス計算を作り、ロググループ全体を読みます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) バージョンごとに比べる、(2) 呼び出し数の違いで見誤らない、(3) 振り分けを変えない、(4) ログをバージョン 8 に絞る、の 4 つです。Lambda のメトリクスには、すべてのバージョンとエイリアスを合計する FunctionName、1 つのバージョンかエイリアスを表す Resource、エイリアスとバージョンの組み合わせを表す ExecutedVersion のディメンションがあります。ExecutedVersion は、加重エイリアスの対象になっている 2 つのバージョンのエラー率を比べるためのもので、(1) を満たします。バージョン 8 は呼び出しの 10% しか受けないため、Errors の件数をそのまま比べるとバージョン 7 のほうが多く見えます。Errors を Invocations で割るメトリクス計算でエラー率にすれば (2) を満たします。振り分けはそのままで測れるため (3) も満たします。関数のログストリームの名前には実行したバージョンが角かっこで入るため、[8] を含むストリームに絞れば (4) を満たします。Resource が live のメトリクスは 2 つのバージョンの合計です。反実仮想として、エラー率が一定を超えたら自動で戻したいなら、CodeDeploy の段階的なデプロイとアラームを組み合わせます。",
+  "why": {
+   "1": {
+    "why": "Resource が live のメトリクスはバージョン 7 と 8 の呼び出しの合計で、バージョンごとのエラー率を比べられません。",
+    "mark": [
+     "FunctionName と Resource(関数名:live)"
+    ]
+   },
+   "2": {
+    "why": "バージョン 8 は呼び出しの 10% しか受けず、Errors の合計を並べると呼び出し数の違いでエラー率を見誤ります。",
+    "mark": [
+     "Errors の合計をバージョンごとに並べて比べ"
+    ]
+   },
+   "3": {
+    "why": "振り分けを 100% に変えるため、調査のために割合を変えないという要件に反し、利用者全体にエラーが広がります。",
+    "mark": [
+     "一時的にバージョン 8 に 100% にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-view.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html"
+  ],
+  "x": {
+   "axis": "加重エイリアスの 2 つの版をどの指標で比べるか",
+   "reqs": [
+    "版ごとに比較",
+    "率で比べる",
+    "割合を保つ",
+    "版 8 のログ"
+   ],
+   "choices": [
+    {
+     "label": "ExecutedVersion の率",
+     "cells": [
+      "版ごと",
+      "Errors÷呼出数",
+      "90:10 のまま",
+      "[8] で絞る"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alias",
+       "svc": "lambda",
+       "label": "エイリアス live"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "v8",
+       "svc": "lambda",
+       "label": "バージョン 8"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Lambda メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alias",
+       "to": "v7",
+       "label": "90%",
+       "style": "solid"
+      },
+      {
+       "from": "alias",
+       "to": "v8",
+       "label": "10%",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "cw",
+       "label": "Errors",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "版ごとのエラー率"
+      },
+      {
+       "at": "logs",
+       "tone": "ok",
+       "text": "版 8 のログだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Resource が live",
+     "cells": [
+      "2 版の合計",
+      "Errors÷呼出数",
+      "90:10 のまま",
+      "[8] で絞る"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alias",
+       "svc": "lambda",
+       "label": "エイリアス live"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "v8",
+       "svc": "lambda",
+       "label": "バージョン 8"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Lambda メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alias",
+       "to": "v7",
+       "label": "90%",
+       "style": "solid"
+      },
+      {
+       "from": "alias",
+       "to": "v8",
+       "label": "10%",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "cw",
+       "label": "Errors",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "2 つの版が混ざる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Errors の合計",
+     "cells": [
+      "版ごと",
+      "件数のまま",
+      "90:10 のまま",
+      "[8] で絞る"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alias",
+       "svc": "lambda",
+       "label": "エイリアス live"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "v8",
+       "svc": "lambda",
+       "label": "バージョン 8"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Lambda メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alias",
+       "to": "v7",
+       "label": "90%",
+       "style": "solid"
+      },
+      {
+       "from": "alias",
+       "to": "v8",
+       "label": "10%",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "cw",
+       "label": "Errors",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "呼び出し数の差で誤る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "版 8 に 100%",
+     "cells": [
+      "版 8 だけ",
+      "Errors÷呼出数",
+      "割合を変える",
+      "全体を読む"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "alias",
+       "svc": "lambda",
+       "label": "エイリアス live"
+      },
+      {
+       "id": "v7",
+       "svc": "lambda",
+       "label": "バージョン 7"
+      },
+      {
+       "id": "v8",
+       "svc": "lambda",
+       "label": "バージョン 8"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Lambda メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alias",
+       "to": "v7",
+       "label": "0%",
+       "style": "solid"
+      },
+      {
+       "from": "alias",
+       "to": "v8",
+       "label": "100%",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "cw",
+       "label": "Errors",
+       "style": "solid"
+      },
+      {
+       "from": "v8",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alias",
+       "tone": "ng",
+       "text": "利用者全体に影響"
+      }
+     ],
+     "cross": [
+      "alias>v7"
+     ]
+    }
+   ],
+   "review": [
+    "加重エイリアスの 2 つの版を分けて見るディメンションは何ですか?",
+    "呼び出しの 10% しか受けない版の Errors を件数で比べると何が起きますか?",
+    "ログストリームの名前から実行した版をどう見分けますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Resource を live にしたメトリクスで Errors を Invocations で割り、ログはバージョン 8 のストリームに絞る構成です。",
+     "Resource が live のメトリクスは、エイリアス全体としての呼び出しとエラーの傾向を見たい場合に使います。",
+     "要件の「バージョンごとのエラー率を比べる」を満たせません。live を通った呼び出しはバージョン 7 と 8 の合計として数えられるため、どちらのバージョンでエラーが増えたかを分けられません。",
+     "「ExecutedVersion の率」は、エイリアスとバージョンの組み合わせごとにメトリクスを分けて比べます。"
+    ],
+    "2": [
+     "ExecutedVersion でバージョンを分けるが、Errors の件数の合計をそのまま並べて比べる構成です。",
+     "Errors の合計は、呼び出し数がほぼ同じ対象どうしで、失敗の件数そのものを知りたい場合に使います。",
+     "要件の「呼び出し数の違いでエラー率を見誤らない」を満たせません。バージョン 8 は呼び出しの 10% しか受けないため、エラー率が高くても件数ではバージョン 7 より少なく見えることがあります。",
+     "「ExecutedVersion の率」は、Errors を Invocations で割るメトリクス計算でバージョンごとのエラー率を出します。"
+    ],
+    "3": [
+     "調査のために live の振り分けを一時的にバージョン 8 に 100% 寄せ、関数全体のメトリクスとロググループ全体を見る構成です。",
+     "全量の切り替えは、新しいバージョンの動作を確かめ終えて、本番の呼び出しをすべて移す場合に使います。",
+     "要件の「調査のために振り分けの割合を変えない」を満たせません。エラーの疑いがあるバージョン 8 にすべての呼び出しが向かい、利用者全体に影響が広がります。",
+     "「ExecutedVersion の率」は、90% と 10% の振り分けを保ったまま、バージョンごとのエラー率を測ります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X107": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "StackSets の一部アカウントの失敗：理由の確認と失敗分の再実行",
+  "q": "ある企業は、セルフマネージドのアクセス許可を使う CloudFormation StackSets で、12 のメンバーアカウントの東京リージョンに監視用のリソースを展開しています。テンプレートを更新する操作を実行したところ、9 つのアカウントでは更新が成功しましたが、3 つのアカウントのスタックインスタンスが OUTDATED のままです。この 3 つは先月追加したアカウントで、追加の際に StackSets 用のロールを作る手順を省いた可能性があります。要件は、(1) 失敗したアカウントごとに理由を確認する、(2) 原因を直す、(3) 成功した 9 つのアカウントのスタックは更新し直さない、の 3 つです。必要な作業を選択してください。(2 つ選択してください。)",
+  "o": [
+   "aws cloudformation list-stack-set-operation-results に更新操作の ID を指定し、アカウントごとの Status と StatusReason を確認して失敗の理由を調べます。",
+   "3 つのアカウントに管理ロールを信頼する AWSCloudFormationStackSetExecutionRole を作成し、update-stack-set に --accounts でその 3 つと --regions を指定して再実行します。",
+   "管理アカウントで StackSet の名前を指定して describe-stack-events を実行し、3 つのアカウントで失敗したリソースとそれぞれの失敗の理由を一覧で確認します。",
+   "管理アカウントの AWSCloudFormationStackSetAdministrationRole の信頼ポリシーに 3 つのアカウントを追加し、update-stack-set を --accounts なしで再実行します。",
+   "3 つのアカウントに管理ロールを信頼する実行ロールを作成したうえで、update-stack-set を --accounts なしで再実行し、同時実行の最大数を 100% にして短時間で終えます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) アカウントごとに理由を確認する、(2) 原因を直す、(3) 成功した 9 つは更新し直さない、の 3 つです。(1) は ListStackSetOperationResults で、操作の ID を指定すると、アカウントとリージョンごとの結果の状態と理由が返ります。OUTDATED は、作成や更新の操作が失敗したか、失敗や停止で処理されなかったため、スタックが StackSet と一致していない状態です。セルフマネージドのアクセス許可では、管理アカウントの AWSCloudFormationStackSetAdministrationRole が各ターゲットアカウントの AWSCloudFormationStackSetExecutionRole を引き受けて操作するため、追加したアカウントに実行ロールが無いと、そのアカウントだけが失敗します。(2) は 3 つのアカウントに、管理ロールを信頼する実行ロールを作ることです。(3) は update-stack-set の --accounts と --regions で対象を 3 つのアカウントに絞って再実行すれば、成功済みの 9 つは更新されません。StackSet の名前に対して describe-stack-events を実行しても、各アカウントのスタックのイベントは得られません。反実仮想として、アカウントの追加が今後も続くなら、Organizations と連携するサービスマネージドのアクセス許可で自動デプロイを使う方法があります。",
+  "why": {
+   "2": {
+    "why": "各アカウントのスタックのイベントはそのアカウントのスタックにあり、管理アカウントで StackSet の名前を指定しても得られません。",
+    "mark": [
+     "StackSet の名前を指定して describe-stack-events を実行し"
+    ]
+   },
+   "3": {
+    "why": "不足しているのはターゲットアカウント側の実行ロールで、管理ロールの信頼ポリシーを変えても直らず、--accounts なしでは 12 すべてが更新されます。",
+    "mark": [
+     "AWSCloudFormationStackSetAdministrationRole の信頼ポリシーに 3 つのアカウントを追加し"
+    ]
+   },
+   "4": {
+    "why": "--accounts なしで再実行するため、成功した 9 つのアカウントのスタックも更新し直され、要件に反します。",
+    "mark": [
+     "update-stack-set を --accounts なしで再実行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-prereqs-self-managed.html"
+  ],
+  "x": {
+   "axis": "どこで理由を見て、どこを直し、どこだけ再実行するか",
+   "reqs": [
+    "理由の確認",
+    "原因を直す",
+    "9つは触れない"
+   ],
+   "choices": [
+    {
+     "label": "操作結果の一覧",
+     "cells": [
+      "アカウントごと",
+      "対象外",
+      "変更しない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "cfn",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ok1",
+       "svc": "cfn",
+       "label": "成功アカウント"
+      },
+      {
+       "id": "ng1",
+       "svc": "cfn",
+       "label": "失敗アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "ok1",
+       "label": "更新済み",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "ng1",
+       "label": "再実行",
+       "style": "dashed"
+      },
+      {
+       "from": "ng1",
+       "to": "role",
+       "label": "ロール",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ok",
+       "text": "理由をアカウントごとに"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "実行ロールと絞込み",
+     "cells": [
+      "対象外",
+      "実行ロール作成",
+      "3 つだけ再実行"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "cfn",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ok1",
+       "svc": "cfn",
+       "label": "成功アカウント"
+      },
+      {
+       "id": "ng1",
+       "svc": "cfn",
+       "label": "失敗アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "ok1",
+       "label": "更新済み",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "ng1",
+       "label": "再実行",
+       "style": "solid"
+      },
+      {
+       "from": "ng1",
+       "to": "role",
+       "label": "ロール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "管理ロールを信頼"
+      },
+      {
+       "at": "ng1",
+       "tone": "ok",
+       "text": "3 つだけ再実行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StackSet のイベント",
+     "cells": [
+      "得られない",
+      "対象外",
+      "変更しない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "cfn",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ok1",
+       "svc": "cfn",
+       "label": "成功アカウント"
+      },
+      {
+       "id": "ng1",
+       "svc": "cfn",
+       "label": "失敗アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "ok1",
+       "label": "更新済み",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "ng1",
+       "label": "再実行",
+       "style": "dashed"
+      },
+      {
+       "from": "ng1",
+       "to": "role",
+       "label": "ロール",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ng",
+       "text": "各スタックのイベントは別"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理ロールを変更",
+     "cells": [
+      "対象外",
+      "直らない",
+      "12 すべて更新"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "cfn",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ok1",
+       "svc": "cfn",
+       "label": "成功アカウント"
+      },
+      {
+       "id": "ng1",
+       "svc": "cfn",
+       "label": "失敗アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "ok1",
+       "label": "更新済み",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "ng1",
+       "label": "再実行",
+       "style": "solid"
+      },
+      {
+       "from": "ng1",
+       "to": "role",
+       "label": "ロール",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ng1",
+       "tone": "ng",
+       "text": "実行ロールが無いまま"
+      }
+     ],
+     "cross": [
+      "ng1>role"
+     ]
+    },
+    {
+     "label": "全アカウントに再実行",
+     "cells": [
+      "対象外",
+      "実行ロール作成",
+      "12 すべて更新"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "cfn",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ok1",
+       "svc": "cfn",
+       "label": "成功アカウント"
+      },
+      {
+       "id": "ng1",
+       "svc": "cfn",
+       "label": "失敗アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "ok1",
+       "label": "再更新",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "ng1",
+       "label": "再実行",
+       "style": "solid"
+      },
+      {
+       "from": "ng1",
+       "to": "role",
+       "label": "ロール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ok1",
+       "tone": "ng",
+       "text": "成功分も更新し直す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "スタックインスタンスごとの失敗の理由は、どの API で分かりますか?",
+    "セルフマネージドでは、どちらのアカウントにどのロールが要りますか?",
+    "再実行の対象を一部のアカウントに絞るには何を指定しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "管理アカウントで StackSet の名前に対して describe-stack-events を実行し、各アカウントの失敗を調べようとする構成です。",
+     "describe-stack-events は、1 つのスタックについて、リソースごとの作成や更新の経過と失敗の理由を調べる場合に使います。",
+     "要件の「失敗したアカウントごとに理由を確認する」を満たせません。スタックのイベントは各ターゲットアカウントのスタックにあり、管理アカウントで StackSet の名前を指定しても得られません。",
+     "「操作結果の一覧」は、操作の ID からアカウントとリージョンごとの状態と理由をまとめて返します。"
+    ],
+    "3": [
+     "管理アカウントの管理ロールの信頼ポリシーに 3 つのアカウントを加え、すべてのアカウントに対して再実行する構成です。",
+     "管理ロールの見直しは、管理アカウント側で StackSets がロールを引き受けられないときに使います。",
+     "要件の「原因を直す」と「成功した 9 つのアカウントのスタックは更新し直さない」を満たせません。不足しているのはターゲット側の実行ロールで、さらに --accounts なしでは 12 すべてが更新されます。",
+     "「実行ロールと絞込み」は、3 つのアカウントに実行ロールを作り、その 3 つだけを再実行します。"
+    ],
+    "4": [
+     "3 つのアカウントに実行ロールを作ったあと、--accounts を付けずにすべてのアカウントへ再実行して短時間で終える構成です。",
+     "全アカウントへの再実行は、テンプレートやパラメータを変えて、すべてのスタックを新しい内容にそろえたい場合に使います。",
+     "要件の「成功した 9 つのアカウントのスタックは更新し直さない」を満たせません。--accounts を指定しないため、すでに更新が終わった 9 つのアカウントのスタックも再び更新されます。",
+     "「実行ロールと絞込み」は、--accounts と --regions で失敗した 3 つのアカウントだけを対象にします。"
+    ]
+   },
+   "alone": {
+    "0": "操作結果の一覧だけでは失敗の理由は分かりますが、実行ロールが無いままで再実行もされません。実行ロールと絞込みが補います。",
+    "1": "実行ロールと絞込みだけでは原因を直して再実行できますが、アカウントごとの理由を確かめずに直すことになります。操作結果の一覧が補います。"
+   },
+   "role": {
+    "head": "担う要件",
+    "cells": [
+     "理由の確認",
+     "修正と再実行",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X108": {
+  "d": 1,
+  "t": "問題の特定と修復",
+  "lv": 4,
+  "tier": "expert",
+  "c": "権限境界による拒否の調査：Logs Insights とポリシーシミュレーター",
+  "q": "ある企業は、EC2 インスタンス上のアプリケーションに IAM ロールを付け、Secrets Manager から認証情報を取得しています。ロールのアイデンティティベースのポリシーは prod/ で始まるすべてのシークレットに secretsmanager:GetSecretValue を許可し、セキュリティチームが管理する権限境界も設定されています。先週追加した prod/api-key の取得だけが拒否され、以前からある prod/db-main の取得は成功しています。管理イベントは証跡から CloudWatch Logs のロググループにも送られています。要件は、(1) 過去 7 日間の拒否を呼び出し元ごとに数える、(2) 変更の前に拒否の原因となるポリシーを特定する、(3) アイデンティティベースのポリシーの許可を広げずに直す、の 3 つです。必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "証跡のロググループを Logs Insights で調べ、errorCode が AccessDenied を含む GetSecretValue の記録に絞り、userIdentity.arn ごとに件数を集計します。",
+   "CloudTrail のイベント履歴で検索の属性に errorCode を指定して AccessDenied に絞り込み、過去 7 日分の結果をダウンロードして呼び出し元ごとに数えます。",
+   "IAM ポリシーシミュレーターでロールを選び、secretsmanager:GetSecretValue と prod/api-key の ARN を指定して、どのポリシーで拒否されるかを確かめます。",
+   "IAM Access Analyzer の未使用のアクセスの検出結果をロールについて表示し、付与された権限のうち拒否の原因になっているポリシーを特定します。",
+   "セキュリティチームの承認を得て、権限境界のポリシーで secretsmanager:GetSecretValue を許可するリソースに prod/api-key の ARN を追加します。",
+   "ロールのアイデンティティベースのポリシーに secretsmanager:* をすべてのリソースに許可するステートメントを追加し、権限境界による拒否を上書きします。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) 7 日間の拒否を呼び出し元ごとに数える、(2) 変更前に原因のポリシーを特定する、(3) アイデンティティベースのポリシーを広げずに直す、の 3 つです。(1) は、証跡が CloudWatch Logs に送っている管理イベントを Logs Insights で調べ、errorCode と eventName で絞って userIdentity.arn ごとに集計します。エラーコードの名前はサービスによって異なるため、AccessDenied を含むかどうかで絞ると取りこぼしません。イベント履歴は 1 つの属性と時間の範囲でしか検索できず、errorCode は属性にありません。(2) は IAM ポリシーシミュレーターで、ロールのポリシーと権限境界を合わせて評価し、操作とリソースを指定すると許可か拒否かと、その判断に関わるポリシーを確かめられます。アイデンティティベースのポリシーが prod/ を許可しているのに prod/api-key だけが拒否されることから、権限境界が古いシークレットだけを許可していると考えられます。(3) は権限境界にそのシークレットを足すことで、権限境界は許可の上限なので、アイデンティティベースのポリシーをいくら広げても境界の外は許可されません。Access Analyzer の未使用のアクセスは使われていない権限を探す機能です。反実仮想として、シミュレーターで許可と出るなら、シークレットのリソースポリシーや KMS のキーポリシーを確かめます。",
+  "why": {
+   "1": {
+    "why": "イベント履歴の検索の属性に errorCode はなく、エラーコードで絞り込んで集計できません。",
+    "mark": [
+     "検索の属性に errorCode を指定して"
+    ]
+   },
+   "3": {
+    "why": "未使用のアクセスの検出結果は使われていない権限を示すもので、拒否の原因となったポリシーは分かりません。",
+    "mark": [
+     "未使用のアクセスの検出結果をロールについて表示し"
+    ]
+   },
+   "5": {
+    "why": "権限境界は許可の上限で、アイデンティティベースのポリシーを広げても境界の外は許可されず、許可を広げない要件にも反します。",
+    "mark": [
+     "権限境界による拒否を上書きします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_testing-policies.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/send-cloudtrail-events-to-cloudwatch-logs.html"
+  ],
+  "x": {
+   "axis": "拒否を数える・原因を突き止める・直す手段はどれか",
+   "reqs": [
+    "拒否を数える",
+    "原因を特定",
+    "許可を広げない"
+   ],
+   "choices": [
+    {
+     "label": "Logs Insights で集計",
+     "cells": [
+      "呼出元ごと",
+      "対象外",
+      "変更しない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "pb",
+       "svc": "iam",
+       "label": "権限境界"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "prod/api-key"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sec",
+       "label": "取得",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "管理イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lg",
+       "tone": "ok",
+       "text": "errorCode で集計"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "イベント履歴で絞込",
+     "cells": [
+      "属性にない",
+      "対象外",
+      "変更しない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "pb",
+       "svc": "iam",
+       "label": "権限境界"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "prod/api-key"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sec",
+       "label": "取得",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "管理イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "errorCode で絞れない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ポリシーシミュレーター",
+     "cells": [
+      "対象外",
+      "境界も評価",
+      "変更しない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "pb",
+       "svc": "iam",
+       "label": "権限境界"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "prod/api-key"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sec",
+       "label": "取得",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "管理イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ok",
+       "text": "拒否した境界が分かる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "未使用のアクセス",
+     "cells": [
+      "対象外",
+      "分からない",
+      "変更しない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "pb",
+       "svc": "iam",
+       "label": "権限境界"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "prod/api-key"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sec",
+       "label": "取得",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "管理イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "拒否の原因は示さない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "権限境界に追加",
+     "cells": [
+      "対象外",
+      "対象外",
+      "境界だけ変更"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "pb",
+       "svc": "iam",
+       "label": "権限境界"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "prod/api-key"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sec",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "管理イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ok",
+       "text": "新しい ARN を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ID ポリシーを拡大",
+     "cells": [
+      "対象外",
+      "対象外",
+      "許可を広げる"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "pb",
+       "svc": "iam",
+       "label": "権限境界"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "prod/api-key"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "sec",
+       "label": "取得",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "管理イベント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ng",
+       "text": "境界の外は許可されない"
+      }
+     ],
+     "cross": [
+      "role>sec"
+     ]
+    }
+   ],
+   "review": [
+    "CloudTrail のイベント履歴で絞り込める属性に errorCode はありますか?",
+    "ID ベースで許可されているのに拒否されるとき、ほかにどのポリシーが関わりますか?",
+    "権限境界とアイデンティティベースのポリシーの両方で許可が要るのはなぜですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "CloudTrail のイベント履歴で errorCode を検索の属性にして AccessDenied を絞り込み、7 日分を数えようとする構成です。",
+     "イベント履歴は、イベント名やユーザー名などの 1 つの属性で、過去 90 日の管理イベントを手早く探す場合に使います。",
+     "要件の「過去 7 日間の拒否を呼び出し元ごとに数える」を満たせません。イベント履歴の検索の属性に errorCode は無く、拒否だけを絞り込んで呼び出し元ごとに集計できません。",
+     "「Logs Insights で集計」は、ロググループの記録を errorCode と eventName で絞り、userIdentity.arn ごとに数えます。"
+    ],
+    "3": [
+     "IAM Access Analyzer の未使用のアクセスの検出結果から、拒否の原因となったポリシーを探そうとする構成です。",
+     "未使用のアクセスの検出結果は、ロールやユーザーに付いたまま使われていない権限を見つけて減らす場合に使います。",
+     "要件の「変更の前に拒否の原因となるポリシーを特定する」を満たせません。この検出結果は使われていない権限を示すもので、ある操作がどのポリシーで拒否されたかは評価しません。",
+     "「ポリシーシミュレーター」は、ロールのポリシーと権限境界を合わせて評価し、拒否の判断に関わるポリシーを示します。"
+    ],
+    "5": [
+     "ロールのアイデンティティベースのポリシーに、すべてのシークレットへの secretsmanager:* を許可するステートメントを足す構成です。",
+     "アイデンティティベースのポリシーの追加は、権限境界の範囲内で、まだ許可していない操作をロールに与える場合に使います。",
+     "要件の「アイデンティティベースのポリシーの許可を広げずに直す」を満たせません。しかも権限境界は許可の上限なので、境界が許可しない prod/api-key は、許可を広げても拒否されたままです。",
+     "「権限境界に追加」は、境界のほうに prod/api-key の ARN を足し、アイデンティティベースのポリシーは変えずに直します。"
+    ]
+   },
+   "alone": {
+    "0": "Logs Insights で集計するだけでは拒否の件数は分かりますが、原因のポリシーの特定も修正もできません。ポリシーシミュレーターと権限境界への追加が補います。",
+    "2": "ポリシーシミュレーターだけでは拒否の原因は分かりますが、7 日間の件数も修正も得られません。Logs Insights での集計と権限境界への追加が補います。",
+    "4": "権限境界への追加だけでは拒否は直りますが、件数の集計と変更前の原因の確認ができません。Logs Insights での集計とポリシーシミュレーターが補います。"
+   },
+   "role": {
+    "head": "担う要件",
+    "cells": [
+     "拒否の集計",
+     "該当なし",
+     "原因の特定",
+     "該当なし",
+     "境界の修正",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,3919 @@
+{
+ "SOA-C03-A325": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "フローログの tcp-flags：SYN だけが届き応答の記録がない",
+  "q": "ある企業は、VPC 内の EC2 インスタンス App から、別のサブネットにある EC2 インスタンス DB の TCP 5432 番への接続がタイムアウトする問題を調べています。両方の ENI のフローログはカスタム形式で、srcaddr、dstaddr、dstport、action、flow-direction、tcp-flags を記録しています。DB の ENI には、App からの 5432 番宛ての ingress の記録が action ACCEPT、tcp-flags 2 で繰り返し残っています。一方、同じ時間帯に DB から App へ向かう egress の記録は 1 件もありません。この結果から次に調べる対象として最も適切なものを選択してください。",
+  "o": [
+   "DB インスタンスの OS のファイアウォールを調べ、5432 番宛ての受信パケットを応答せずに破棄するルールがないかを確認します。",
+   "DB のサブネットのネットワーク ACL を調べ、App のサブネット宛てのエフェメラルポートへのアウトバウンドが許可されているかを確認します。",
+   "DB のセキュリティグループを調べ、App の IP アドレス宛ての 5432 番のアウトバウンドルールが許可されているかを確認します。",
+   "DB で PostgreSQL のプロセスを調べ、5432 番ポートで待ち受けておらず OS が接続要求を拒否していないかを確認します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "tcp-flags の 2 は SYN だけが記録されたことを示し、ACCEPT なのでセキュリティグループとネットワーク ACL は接続要求を DB の ENI まで通しています。応答の SYN-ACK が出ていれば egress の記録に 18 が残り、ネットワーク ACL のアウトバウンドで止められていれば egress の REJECT の記録が残ります。待ち受けていないポートへの要求なら OS が RST を返し、tcp-flags 4 の egress の記録が残ります。egress の記録が 1 件もないのは、パケットが ENI に届いた後、インスタンスの中で応答せずに破棄されている場合です。したがって、OS のファイアウォールが受信を破棄していないかを調べるのが次の手順です。セキュリティグループはステートフルで、許可した受信への応答はアウトバウンドルールに関係なく返ります。",
+  "why": {
+   "1": {
+    "why": "ネットワーク ACL が応答を拒否した場合は、DB の ENI に egress の REJECT の記録が残ります。",
+    "mark": [
+     "エフェメラルポートへのアウトバウンド"
+    ]
+   },
+   "2": {
+    "why": "セキュリティグループはステートフルで、許可した受信への応答はアウトバウンドルールに関係なく返ります。",
+    "mark": [
+     "5432 番のアウトバウンドルール"
+    ]
+   },
+   "3": {
+    "why": "待ち受けていなければ OS が RST を返すため、tcp-flags 4 の egress の記録が残ります。",
+    "mark": [
+     "5432 番ポートで待ち受けておらず"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html"
+  ],
+  "x": {
+   "axis": "応答の記録が 1 件もないとき通信はどこで消えたか",
+   "reqs": [
+    "記録と一致",
+    "原因の場所"
+   ],
+   "choices": [
+    {
+     "label": "OS のファイアウォール",
+     "cells": [
+      "記録なしと一致",
+      "ENI の先で破棄"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "App"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "DB の ENI"
+      },
+      {
+       "id": "os",
+       "svc": "ec2",
+       "label": "DB の OS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "eni",
+       "label": "SYN(2)",
+       "style": "solid"
+      },
+      {
+       "from": "eni",
+       "to": "os",
+       "label": "ACCEPT",
+       "style": "solid"
+      },
+      {
+       "from": "os",
+       "to": "app",
+       "label": "応答なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "os",
+       "tone": "ok",
+       "text": "受信を黙って破棄"
+      }
+     ],
+     "cross": [
+      "os>app"
+     ]
+    },
+    {
+     "label": "NACL のアウトバウンド",
+     "cells": [
+      "REJECT が残る",
+      "サブネット境界"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "App"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "DB の ENI"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "DB の NACL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "eni",
+       "label": "SYN(2)",
+       "style": "solid"
+      },
+      {
+       "from": "eni",
+       "to": "nacl",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "nacl",
+       "to": "app",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "egress REJECT が残る"
+      }
+     ],
+     "cross": [
+      "nacl>app"
+     ]
+    },
+    {
+     "label": "SG のアウトバウンド",
+     "cells": [
+      "応答は通る",
+      "原因にならない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "App"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "DB の SG"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "DB の ENI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "sg",
+       "label": "SYN(2)",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "eni",
+       "label": "ACCEPT",
+       "style": "solid"
+      },
+      {
+       "from": "eni",
+       "to": "app",
+       "label": "応答は許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "ステートフル"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "待ち受けていない",
+     "cells": [
+      "RST が残る",
+      "OS が拒否"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "App"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "DB の ENI"
+      },
+      {
+       "id": "os",
+       "svc": "ec2",
+       "label": "DB の OS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "eni",
+       "label": "SYN(2)",
+       "style": "solid"
+      },
+      {
+       "from": "eni",
+       "to": "os",
+       "label": "ACCEPT",
+       "style": "solid"
+      },
+      {
+       "from": "os",
+       "to": "app",
+       "label": "RST(4)",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "os",
+       "tone": "ng",
+       "text": "egress に 4 が残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "tcp-flags の 2・4・18 はそれぞれ何を表していましたか?",
+    "ネットワーク ACL が応答を止めたとき、フローログには何が残りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "DB のサブネットのネットワーク ACL で、App 宛てのエフェメラルポートへのアウトバウンドが許可されているかを確かめる調べ方です。",
+     "ステートレスなネットワーク ACL で戻りの通信が止まっている疑いがあるときに確かめます。",
+     "ネットワーク ACL が応答を拒否すれば、DB の ENI に egress の REJECT の記録が残ります。本問では egress の記録が 1 件もないため、この場所は原因と一致しません。",
+     "OS のファイアウォールは、ENI まで届いた受信をインスタンスの中で破棄するため、egress の記録が 1 件も残らない状況と一致します。"
+    ],
+    "2": [
+     "DB のセキュリティグループで、App 宛ての 5432 番のアウトバウンドルールが許可されているかを確かめる調べ方です。",
+     "DB の側から新しく接続を始める通信を許可したいときに確かめる設定です。",
+     "セキュリティグループはステートフルで、許可した受信への応答はアウトバウンドルールに関係なく返ります。応答が出ていない原因にはなりません。",
+     "OS のファイアウォールは、セキュリティグループを通過した後のインスタンスの中で受信を破棄するため、応答が出ない理由を説明できます。"
+    ],
+    "3": [
+     "DB で PostgreSQL が 5432 番で待ち受けているかを確かめ、待ち受けていないために接続が拒否されていないかを調べる方法です。",
+     "接続がすぐに拒否される(タイムアウトではなく接続拒否になる)ときに確かめます。",
+     "待ち受けていないポートへの要求には OS が RST を返すため、tcp-flags 4 の egress の記録が残ります。本問では egress の記録がなく、症状もタイムアウトなので一致しません。",
+     "OS のファイアウォールが受信を黙って破棄していれば、応答も RST も出ず、egress の記録がない状態とタイムアウトの両方を説明できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A326": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "traffic-path と flow-direction で S3 への経路を確かめる",
+  "q": "ある企業は、プライベートサブネットの Nitro ベースの EC2 インスタンスから Amazon S3 へ大量のデータを送っています。サブネットのルートテーブルには、0.0.0.0/0 宛ての NAT ゲートウェイのルートと、S3 のゲートウェイエンドポイントのルートがあります。NAT ゲートウェイの処理データ量が想定より多いため、S3 宛ての通信がゲートウェイエンドポイントを通っているかを、インスタンスの ENI のフローログで確かめる必要があります。既存のフローログは既定の形式です。カスタム形式で追加する項目として適切なものを選択してください。(2 つ選択してください。)",
+  "o": [
+   "traffic-path を追加し、S3 宛ての記録の値が 7(ゲートウェイ VPC エンドポイント経由)か 1(同じ VPC 内の別のリソース経由)かを確認します。",
+   "flow-direction を追加し、traffic-path を読む記録が egress であることを確かめて、S3 から戻る ingress の記録と区別します。",
+   "pkt-dst-aws-service を追加し、S3 宛ての記録の値が S3 になっていれば、その通信がゲートウェイエンドポイントを通ったと判断します。",
+   "tcp-flags を追加し、S3 宛ての接続で SYN-ACK を表す値 18 が記録されていれば、ゲートウェイエンドポイントを通ったと判断します。",
+   "log-status を追加し、S3 宛ての記録の値が OK になっていれば、その通信がゲートウェイエンドポイントを経由したと判断します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "traffic-path は、egress の通信が宛先へ向かった経路を数値で記録する項目です。7 はゲートウェイ VPC エンドポイント経由、1 は NAT ゲートウェイのような同じ VPC 内の別のリソース経由を表すため、S3 宛ての記録の値で経路を見分けられます。traffic-path は egress の通信についての値なので、flow-direction で egress の記録であることを確かめてから読みます。pkt-dst-aws-service は宛先の IP アドレスがどの AWS サービスの範囲かを示すだけで、NAT ゲートウェイを通っても S3 になります。tcp-flags は接続の状態、log-status は記録の状態を表し、どちらも経路は示しません。",
+  "why": {
+   "2": {
+    "why": "宛先が S3 のアドレス範囲であることを示すだけで、NAT ゲートウェイ経由でも値は S3 になります。",
+    "mark": [
+     "値が S3 になっていれば"
+    ]
+   },
+   "3": {
+    "why": "tcp-flags は接続の状態を表し、どの経路を通ったかは示しません。",
+    "mark": [
+     "SYN-ACK を表す値 18"
+    ]
+   },
+   "4": {
+    "why": "log-status は記録が正常に取れたかを表し、通信の経路は示しません。",
+    "mark": [
+     "値が OK になっていれば"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html"
+  ],
+  "x": {
+   "axis": "S3 宛ての通信の経路を記録する項目はどれか",
+   "reqs": [
+    "経路を示す",
+    "egress を特定"
+   ],
+   "choices": [
+    {
+     "label": "traffic-path",
+     "cells": [
+      "7 か 1 で判別",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "値 7",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "値 1",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "直接",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "s3",
+       "label": "経由",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ok",
+       "text": "経路を数値で記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "flow-direction",
+     "cells": [
+      "対象外",
+      "egress を選ぶ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "egress",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ec2",
+       "label": "ingress",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ok",
+       "text": "読む記録を絞る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "pkt-dst-aws-service",
+     "cells": [
+      "宛先だけ",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "経路不明",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "s3",
+       "label": "値は S3",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "NAT 経由でも S3"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "tcp-flags",
+     "cells": [
+      "接続の状態",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "SYN",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ec2",
+       "label": "SYN-ACK",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "経路は示さない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "log-status",
+     "cells": [
+      "記録の状態",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "OK",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "経路は示さない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "traffic-path の 1 と 7 はそれぞれどんな経路でしたか?",
+    "宛先のサービス名から経路を判断できないのはなぜですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "pkt-dst-aws-service を追加し、宛先の IP アドレスが S3 の範囲であることから、ゲートウェイエンドポイント経由と判断する方法です。",
+     "宛先や送信元がどの AWS サービスのアドレス範囲かを、IP アドレスを調べずに知りたいときに使います。",
+     "NAT ゲートウェイを通った通信でも宛先は S3 のアドレスなので、値は S3 になります。要件の「ゲートウェイエンドポイントを通っているかを確かめる」を満たせません。",
+     "traffic-path は egress の経路そのものを記録し、7 と 1 の違いで、ゲートウェイエンドポイント経由か NAT ゲートウェイ経由かを見分けられます。"
+    ],
+    "3": [
+     "tcp-flags を追加し、SYN-ACK の値 18 があればゲートウェイエンドポイントを通ったと判断する方法です。",
+     "接続の確立や切断、応答がない接続を、フローログで調べたいときに使います。",
+     "tcp-flags は接続の状態を表すだけで、どちらの経路でも接続が確立すれば 18 が記録されます。経路を確かめる要件を満たせません。",
+     "traffic-path は経路を数値で記録し、flow-direction と組み合わせて egress の記録を読めば、どちらを通ったかがわかります。"
+    ],
+    "4": [
+     "log-status を追加し、値が OK であればゲートウェイエンドポイントを経由したと判断する方法です。",
+     "記録が正常に取れたか、データがない期間や記録が飛ばされた期間があるかを調べたいときに使います。",
+     "log-status は記録の状態を表すだけで、通信の経路とは関係しません。NAT ゲートウェイ経由の記録でも OK になります。",
+     "traffic-path は egress の通信が通った経路を記録するため、ゲートウェイエンドポイント経由かどうかを直接確かめられます。"
+    ]
+   },
+   "alone": {
+    "0": "traffic-path だけでは、値を読む記録が egress か ingress かを区別できません。flow-direction が egress の記録を選び出します。",
+    "1": "flow-direction だけでは egress の記録を選べても、どの経路を通ったかはわかりません。traffic-path が経路を示します。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "経路を示す",
+     "egress を選ぶ",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A327": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "フローログの S3 配信：デフォルト暗号化のキーは ARN で指定",
+  "q": "ある企業は、複数の VPC のフローログを 1 つの S3 バケットに集めています。バケットのデフォルト暗号化を SSE-S3 から、カスタマー管理の KMS キーを使う SSE-KMS に変えたところ、新しいフローログの作成が「LogDestination <バケット名> is undeliverable」というエラーで失敗するようになりました。バケットポリシーには配信用の許可が残っており、キーポリシーでもログの配信サービスにキーの使用を許可しています。デフォルト暗号化の設定では、キーをキー ID で指定しています。カスタマー管理キーでの暗号化は維持する必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "バケットのデフォルト暗号化で、KMS キーの指定をキー ID からキー ARN に変更し、フローログの作成をやり直します。",
+   "キーポリシーに delivery.logs.amazonaws.com の kms:Decrypt の許可を追加し、フローログの作成をやり直します。",
+   "フローログに配信用の IAM ロールを指定し、ロールに kms:GenerateDataKey を許可してフローログを作り直します。",
+   "バケットのデフォルト暗号化を AWS マネージドキー aws/s3 の SSE-KMS に変更し、フローログの作成をやり直します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "S3 バケットのデフォルト暗号化が SSE-KMS で、キーがキー ID で指定されていると、フローログは「LogDestination is undeliverable」で配信先として使えません。AWS のトラブルシューティングでは、デフォルト暗号化のキーの値を KMS キーの ARN に変えるよう示されています。本問ではバケットポリシーとキーポリシーの許可は正常と書かれているため、権限を足しても解決しません。S3 へのフローログはログの配信サービスがバケットポリシーに基づいて書き込み、配信用の IAM ロールは CloudWatch Logs に送るときに使います。aws/s3 に変えるとカスタマー管理キーを維持する要件に反します。",
+  "why": {
+   "1": {
+    "why": "キーポリシーの許可は正常と書かれており、エラーの原因はキーの指定の形式です。",
+    "mark": [
+     "kms:Decrypt の許可を追加し"
+    ]
+   },
+   "2": {
+    "why": "配信用の IAM ロールは CloudWatch Logs への配信で使い、S3 への配信では使いません。",
+    "mark": [
+     "配信用の IAM ロールを指定し"
+    ]
+   },
+   "3": {
+    "why": "カスタマー管理キーでの暗号化を維持する要件に反します。",
+    "mark": [
+     "AWS マネージドキー aws/s3"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-troubleshooting.html"
+  ],
+  "x": {
+   "axis": "undeliverable の原因は権限か、キーの指定の形式か",
+   "reqs": [
+    "エラー解消",
+    "CMK を維持"
+   ],
+   "choices": [
+    {
+     "label": "キー ARN で指定",
+     "cells": [
+      "形式を直す",
+      "維持できる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      },
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "フローログ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpc",
+       "to": "fl",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "fl",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "ARN で参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "ARN で配信できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "kms:Decrypt を追加",
+     "cells": [
+      "形式は残る",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "フローログ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fl",
+       "to": "s3",
+       "label": "配信",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "キー ID",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "キー ID のまま"
+      }
+     ],
+     "cross": [
+      "fl>s3"
+     ]
+    },
+    {
+     "label": "配信用 IAM ロール",
+     "cells": [
+      "S3 では不使用",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "フローログ"
+      },
+      {
+       "id": "role",
+       "svc": null,
+       "label": "IAM ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fl",
+       "to": "role",
+       "label": "指定",
+       "style": "dashed"
+      },
+      {
+       "from": "fl",
+       "to": "s3",
+       "label": "配信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "CW Logs 向けの設定"
+      }
+     ],
+     "cross": [
+      "fl>s3"
+     ]
+    },
+    {
+     "label": "aws/s3 に変更",
+     "cells": [
+      "配信はできる",
+      "CMK を失う"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "フローログ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "aws/s3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fl",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "kms",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "CMK の要件に反する"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "権限が正常なのに配信できないとき、どの設定値の形式を見ますか?",
+    "S3 と CloudWatch Logs への配信で、権限の与え方はどう違いましたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "キーポリシーにログの配信サービスの kms:Decrypt の許可を足し、権限の不足を補ってからフローログを作り直す方法です。",
+     "キーポリシーにログの配信サービスの許可が無く、暗号化したオブジェクトを書き込めないときに使う対処です。",
+     "本問ではキーポリシーの許可は正常と書かれており、エラーはデフォルト暗号化のキーがキー ID で指定されていることで起きています。権限を足してもエラーは解消しません。",
+     "キー ARN で指定する方法は、AWS が示す解決策どおりにキーの値の形式を直すため、undeliverable のエラーが解消します。"
+    ],
+    "2": [
+     "フローログに配信用の IAM ロールを指定し、そのロールに KMS キーでの暗号化の許可を与えて作り直す方法です。",
+     "フローログを CloudWatch Logs のロググループに送るときに、配信の権限を与えるために使います。",
+     "S3 へのフローログはログの配信サービスがバケットポリシーに基づいて書き込み、IAM ロールは使いません。キー ID の指定という原因も残ります。",
+     "キー ARN で指定する方法は、S3 への配信の仕組みのまま、デフォルト暗号化のキーの値だけを正しい形式に直します。"
+    ],
+    "3": [
+     "バケットのデフォルト暗号化を、AWS マネージドキー aws/s3 を使う SSE-KMS に切り替える方法です。",
+     "自分でキーポリシーを管理する必要がなく、手軽に SSE-KMS を使いたいときの選択肢です。",
+     "要件の「カスタマー管理キーでの暗号化は維持する」に反します。キーの管理や権限の制御を自社で行えなくなります。",
+     "キー ARN で指定する方法は、カスタマー管理キーをそのまま使い、指定の形式だけを直すため要件を両方満たします。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A328": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "フローログの S3 配信：バケットポリシーの 20 KB の上限",
+  "q": "ある運用チームは、組織内の 200 個を超える VPC のフローログを 1 つの S3 バケットに送っています。VPC を追加するたびに、フォルダのパスを分けて新しいフローログを作成してきました。今日、新しいフローログの作成が LogDestinationPermissionIssueException で失敗しました。既存のフローログの配信は続いており、バケットポリシーの Resource 要素にはフォルダのパスを含むバケットの ARN が大量に並んでいます。今後も VPC を追加できるようにする方法を選択してください。",
+  "o": [
+   "バケットポリシーの Resource にあるフォルダごとの ARN を、arn:aws:s3:::バケット名/* の 1 つにまとめます。",
+   "フローログを作成する IAM ロールに s3:PutObject と s3:PutBucketPolicy を追加し、作成者の権限不足を解消します。",
+   "バケットのオブジェクト所有者の設定を「バケット所有者の強制」に変え、ACL を無効にしてからフローログの作成をやり直します。",
+   "サービスクォータでバケットポリシーのサイズ上限の引き上げを申請し、上限が上がってからフローログの作成をやり直します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "S3 へ送るフローログを作成するたびに、フォルダのパスを含むバケットの ARN がバケットポリシーの Resource 要素に自動で追加されます。バケットポリシーのサイズは 20 KB が上限なので、フローログが増えると LogDestinationPermissionIssueException で作成できなくなります。既存の配信が続いていることから、権限の設定そのものは正しいと判断できます。AWS は、個別のエントリを arn:aws:s3:::バケット名/* にまとめる方法を示しており、そうするとこの後に作るフローログでは許可が追加されなくなります。20 KB は引き上げられる上限ではありません。",
+  "why": {
+   "1": {
+    "why": "既存の配信は続いており、原因は作成者の権限ではなくポリシーのサイズの上限です。",
+    "mark": [
+     "s3:PutObject と s3:PutBucketPolicy を追加し"
+    ]
+   },
+   "2": {
+    "why": "ACL の扱いを変えても、バケットポリシーに ARN が増え続ける問題は残ります。",
+    "mark": [
+     "「バケット所有者の強制」に変え"
+    ]
+   },
+   "3": {
+    "why": "バケットポリシーの 20 KB はサービスクォータで引き上げられる値ではありません。",
+    "mark": [
+     "サイズ上限の引き上げを申請し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-troubleshooting.html"
+  ],
+  "x": {
+   "axis": "フローログを作るたびに大きくなるのは何か",
+   "reqs": [
+    "作成を通す",
+    "今後も追加"
+   ],
+   "choices": [
+    {
+     "label": "ARN を /* にまとめる",
+     "cells": [
+      "サイズが減る",
+      "追加されない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "新しいフローログ"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "バケットポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fl",
+       "to": "pol",
+       "label": "許可は既存",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "/* で今後も追加不要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "作成ロールに権限追加",
+     "cells": [
+      "サイズは残る",
+      "増え続ける"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": null,
+       "label": "作成ロール"
+      },
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "新しいフローログ"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fl",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "fl",
+       "to": "pol",
+       "label": "ARN 追加",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "20 KB を超えたまま"
+      }
+     ],
+     "cross": [
+      "fl>pol"
+     ]
+    },
+    {
+     "label": "所有者の強制",
+     "cells": [
+      "サイズは残る",
+      "増え続ける"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fl",
+       "svc": null,
+       "label": "新しいフローログ"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "バケットポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fl",
+       "to": "pol",
+       "label": "ARN 追加",
+       "style": "dashed"
+      },
+      {
+       "from": "pol",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "ポリシーは縮まない"
+      }
+     ],
+     "cross": [
+      "fl>pol"
+     ]
+    },
+    {
+     "label": "上限の引き上げ申請",
+     "cells": [
+      "引き上げ不可",
+      "増え続ける"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "バケットポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "pol",
+       "label": "申請",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "20 KB は固定"
+      }
+     ],
+     "cross": [
+      "ops>pol"
+     ]
+    }
+   ],
+   "review": [
+    "フローログを作るたびにバケットポリシーで何が増えていましたか?",
+    "既存の配信が続いていることは、どの原因を消す手がかりでしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "フローログを作成する IAM ロールに、オブジェクトの書き込みとバケットポリシーの更新の権限を足して作り直す方法です。",
+     "作成者にフローログの配信先を設定する権限が無く、作成が拒否されるときに確かめる対処です。",
+     "既存のフローログの配信は続いており、権限の設定は正しく働いています。原因はバケットポリシーが 20 KB の上限に達したことで、権限を足しても解消しません。",
+     "ARN を /* にまとめる方法は、バケットポリシーの大きさそのものを減らし、今後のフローログで許可が追加されないようにします。"
+    ],
+    "2": [
+     "バケットのオブジェクト所有者を「バケット所有者の強制」に変え、ACL を使わない設定にしてから作り直す方法です。",
+     "ほかのアカウントが書き込んだオブジェクトの所有権を、バケット所有者にそろえたいときに使います。",
+     "ACL の扱いを変えても、フローログを作るたびにバケットポリシーへ ARN が追加される動きは変わりません。20 KB を超えた状態は残ります。",
+     "ARN を /* にまとめる方法は、増え続けていた Resource の個別のエントリを 1 つにして、ポリシーを上限の内側に戻します。"
+    ],
+    "3": [
+     "サービスクォータでバケットポリシーのサイズの上限を上げてもらい、上がった後に作成をやり直す方法です。",
+     "引き上げできるクォータに達したときに、上限を広げるために使う手続きです。",
+     "バケットポリシーの 20 KB は引き上げられる上限ではないため、要件の「今後も VPC を追加できる」を満たせません。",
+     "ARN を /* にまとめる方法は、上限を変えずにポリシーを小さくし、以後はフローログを作っても許可が増えないようにします。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A329": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Athena で log_status を集計し SKIPDATA の欠落を確かめる",
+  "q": "ある企業は、VPC フローログを S3 に保存し、Amazon Athena のテーブル vpc_flow_logs で分析しています。セキュリティ調査で特定の ENI の通信を集計したところ、トラフィックが多い時間帯の記録の件数が、アプリケーションのログから見込まれる件数より明らかに少ないことがわかりました。フローログの状態は Active で、配信のエラーも出ていません。対象の ENI では、その時間帯も通信が途切れずに続いていました。記録が欠けている原因を Athena で確かめる方法を選択してください。",
+  "o": [
+   "log_status と interface_id で GROUP BY して件数を数え、該当の ENI に SKIPDATA の記録があるかを確認します。",
+   "log_status と interface_id で GROUP BY して件数を数え、該当の ENI に NODATA の記録があるかを確認します。",
+   "action と interface_id で GROUP BY して件数を数え、該当の ENI に REJECT の記録が多く含まれていないかを確認します。",
+   "tcp_flags と interface_id で GROUP BY して件数を数え、該当の ENI に RST を表す 4 の記録が多くないかを確認します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "フローログの log-status 項目は、記録の状態を OK、NODATA、SKIPDATA で表します。SKIPDATA は、集約の間隔の中で一部の記録が飛ばされたことを示し、内部の容量の制約や内部エラーが原因になります。AWS のトラブルシューティングでも、記録の欠けや請求のデータ量との食い違いを、Athena で log_status と interface_id ごとに件数を数えて調べる方法が示されています。NODATA は通信がなかった間隔の記録で、本問のように通信が続いていた時間帯の欠けとは合いません。REJECT や RST の記録は通信の結果を表すもので、記録が欠けたことは示しません。",
+  "why": {
+   "1": {
+    "why": "NODATA は通信がなかった間隔を表し、通信が続いていた時間帯の欠けとは合いません。",
+    "mark": [
+     "NODATA の記録があるか"
+    ]
+   },
+   "2": {
+    "why": "REJECT も 1 件の記録として残るため、記録の件数が減った原因にはなりません。",
+    "mark": [
+     "REJECT の記録が多く含まれていないか"
+    ]
+   },
+   "3": {
+    "why": "RST は接続の状態を表すもので、記録が飛ばされたことは示しません。",
+    "mark": [
+     "RST を表す 4 の記録"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-troubleshooting.html",
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html"
+  ],
+  "x": {
+   "axis": "記録が飛ばされたことを示す値はどれか",
+   "reqs": [
+    "欠けを示す",
+    "症状と一致"
+   ],
+   "choices": [
+    {
+     "label": "SKIPDATA を数える",
+     "cells": [
+      "飛ばされた記録",
+      "通信中の欠け"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "ENI"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eni",
+       "to": "s3",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "log_status",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ok",
+       "text": "SKIPDATA で欠けを確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NODATA を数える",
+     "cells": [
+      "通信なし",
+      "通信は続いた"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "ENI"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eni",
+       "to": "s3",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "log_status",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ng",
+       "text": "通信がない間隔"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "REJECT を数える",
+     "cells": [
+      "記録は残る",
+      "件数は減らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "ENI"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eni",
+       "to": "s3",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "action",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ng",
+       "text": "欠けとは無関係"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RST の 4 を数える",
+     "cells": [
+      "接続の状態",
+      "件数は減らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "ENI"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eni",
+       "to": "s3",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "tcp_flags",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ng",
+       "text": "欠けとは無関係"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "log-status の 3 つの値はそれぞれ何を表していましたか?",
+    "通信が続いていた時間帯の欠けと合う値はどれでしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Athena で log_status ごとに件数を数え、該当の ENI に NODATA の記録があるかを確かめる方法です。",
+     "ある間隔に ENI で通信が無かったことを、フローログで確かめたいときに使います。",
+     "NODATA は通信がなかった間隔を表します。本問では ENI でその時間帯も通信が続いており、通信があったのに記録が欠けた症状とは合いません。",
+     "SKIPDATA を数える方法は、集約の間隔の中で記録が飛ばされたことを示す値を探すため、通信中の欠けと一致します。"
+    ],
+    "2": [
+     "Athena で action ごとに件数を数え、該当の ENI に REJECT の記録が多く含まれていないかを確かめる方法です。",
+     "セキュリティグループやネットワーク ACL で拒否された通信を探したいときに使います。",
+     "拒否された通信も 1 件の記録として残るため、REJECT が多くても記録の件数は減りません。記録が欠けた原因を確かめられません。",
+     "SKIPDATA を数える方法は、記録そのものが飛ばされたことを示す値を数えるため、件数の不足を直接説明できます。"
+    ],
+    "3": [
+     "Athena で tcp_flags ごとに件数を数え、該当の ENI に RST を表す 4 の記録が多くないかを確かめる方法です。",
+     "接続が相手からリセットされた通信を、フローログで探したいときに使います。",
+     "RST は接続の状態を表す値で、記録が飛ばされたことは示しません。記録の件数が見込みより少ない理由を確かめられません。",
+     "SKIPDATA を数える方法は、log_status で記録が飛ばされた間隔を特定し、欠けの原因を確かめられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A330": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Reachability Analyzer が Reachable でも失敗：OS の中を調べる",
+  "q": "ある企業は、VPC 内の EC2 インスタンス A から インスタンス B の TCP 8443 番への接続が失敗する問題を調べています。VPC Reachability Analyzer で A から B の 8443 番の経路を分析すると、結果は Reachable でした。B の ENI のフローログには、A からの 8443 番宛ての ingress が ACCEPT で記録されています。B では最近、OS の設定とアプリケーションの更新が行われました。次に調べる対象として適切なものを選択してください。(2 つ選択してください。)",
+  "o": [
+   "B の OS のファイアウォール(iptables や Windows ファイアウォール)を調べ、8443 番宛ての受信を破棄していないかを確認します。",
+   "B 上のアプリケーションを調べ、8443 番ポートで、A から届くアドレスに対して待ち受けているかを確認します。",
+   "B のセキュリティグループを調べ、A のセキュリティグループからの 8443 番のインバウンドが許可されているかを確認します。",
+   "B のサブネットのネットワーク ACL を調べ、A のサブネットとの間の 8443 番とエフェメラルポートの許可を確認します。",
+   "A のサブネットのルートテーブルを調べ、B のサブネットの CIDR 宛てがローカルルートで登録されているかを確認します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "Reachability Analyzer は、ルートテーブル、セキュリティグループ、ネットワーク ACL などの設定をもとに経路を分析し、パケットは送りません。結果が Reachable なら、これらの設定は 8443 番の通信を通すと判断されています。フローログでも ingress が ACCEPT なので、通信は B の ENI まで届いています。残るのは分析の対象外である OS の中で、OS のファイアウォールが受信を破棄していないか、アプリケーションが 8443 番で正しいアドレスに対して待ち受けているかを調べます。セキュリティグループ、ネットワーク ACL、ルートは分析で確認済みの範囲です。",
+  "why": {
+   "2": {
+    "why": "セキュリティグループは分析の対象で、Reachable なら 8443 番の受信は許可されています。",
+    "mark": [
+     "A のセキュリティグループからの 8443 番のインバウンド"
+    ]
+   },
+   "3": {
+    "why": "ネットワーク ACL も分析の対象で、Reachable なら往復の通信は許可されています。",
+    "mark": [
+     "8443 番とエフェメラルポートの許可"
+    ]
+   },
+   "4": {
+    "why": "ルートテーブルも分析の対象で、VPC 内の宛先はローカルルートで常に届きます。",
+    "mark": [
+     "ローカルルートで登録されているか"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html"
+  ],
+  "x": {
+   "axis": "設定の分析が Reachable なら、残る原因はどこか",
+   "reqs": [
+    "分析の対象外",
+    "ENI の先"
+   ],
+   "choices": [
+    {
+     "label": "OS のファイアウォール",
+     "cells": [
+      "対象外",
+      "OS の中"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "A"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "Reachability"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "B の ENI"
+      },
+      {
+       "id": "os",
+       "svc": "ec2",
+       "label": "B の OS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ra",
+       "to": "eni",
+       "label": "Reachable",
+       "style": "solid"
+      },
+      {
+       "from": "a",
+       "to": "eni",
+       "label": "ACCEPT",
+       "style": "solid"
+      },
+      {
+       "from": "eni",
+       "to": "os",
+       "label": "破棄?",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "os",
+       "tone": "ok",
+       "text": "OS の中は分析外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アプリの待ち受け",
+     "cells": [
+      "対象外",
+      "OS の中"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "A"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "Reachability"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "B の ENI"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "B のアプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ra",
+       "to": "eni",
+       "label": "Reachable",
+       "style": "solid"
+      },
+      {
+       "from": "a",
+       "to": "eni",
+       "label": "ACCEPT",
+       "style": "solid"
+      },
+      {
+       "from": "eni",
+       "to": "app",
+       "label": "8443?",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "待ち受けは分析外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セキュリティグループ",
+     "cells": [
+      "分析済み",
+      "ENI の手前"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "A"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "B の SG"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "B の ENI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "sg",
+       "label": "8443",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "eni",
+       "label": "ACCEPT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "Reachable で確認済み"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ネットワーク ACL",
+     "cells": [
+      "分析済み",
+      "境界"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "A"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "B の NACL"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "B の ENI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "nacl",
+       "label": "8443",
+       "style": "solid"
+      },
+      {
+       "from": "nacl",
+       "to": "eni",
+       "label": "ACCEPT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "Reachable で確認済み"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ローカルルート",
+     "cells": [
+      "分析済み",
+      "VPC 内"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "A"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "eni",
+       "svc": null,
+       "label": "B の ENI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "rt",
+       "label": "B 宛て",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "eni",
+       "label": "ローカル",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "常に存在し届く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Reachability Analyzer はパケットを送って確かめますか、それとも何を分析しますか?",
+    "フローログの ACCEPT は、通信がどこまで届いたことを示しましたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "B のセキュリティグループで、A のセキュリティグループからの 8443 番のインバウンドが許可されているかを確かめる調べ方です。",
+     "インスタンスへの受信がセキュリティグループで拒否されている疑いがあるときに確かめます。",
+     "セキュリティグループは Reachability Analyzer の分析の対象で、結果が Reachable なら 8443 番の受信は許可されています。フローログの ACCEPT もそれを裏付けます。",
+     "OS のファイアウォールとアプリの待ち受けは、分析の対象外である OS の中を調べるため、Reachable でも失敗する理由を探せます。"
+    ],
+    "3": [
+     "B のサブネットのネットワーク ACL で、8443 番とエフェメラルポートの往復の許可を確かめる調べ方です。",
+     "ステートレスなネットワーク ACL で行きか戻りの通信が止まっている疑いがあるときに確かめます。",
+     "ネットワーク ACL も分析の対象で、Reachable なら往復の通信は許可されていると判断されています。ここを調べても原因は見つかりません。",
+     "OS のファイアウォールとアプリの待ち受けは、設定の分析では見えない OS の中にあり、残った原因の候補になります。"
+    ],
+    "4": [
+     "A のサブネットのルートテーブルで、B のサブネットの CIDR 宛てがローカルルートで登録されているかを確かめる調べ方です。",
+     "VPC の外や別の VPC への経路が無い疑いがあるときに、ルートを確かめます。",
+     "ローカルルートはすべてのルートテーブルにあり、ルートも分析の対象です。通信は B の ENI まで届いているため、経路は原因ではありません。",
+     "OS のファイアウォールとアプリの待ち受けは、ENI まで届いた後のインスタンスの中を調べるため、残った原因に当たります。"
+    ]
+   },
+   "alone": {
+    "0": "OS のファイアウォールだけを調べても、アプリケーションが 8443 番で待ち受けていなければ失敗は続きます。アプリの待ち受けの確認が補います。",
+    "1": "アプリの待ち受けだけを調べても、OS のファイアウォールが受信を破棄していれば届きません。OS のファイアウォールの確認が補います。"
+   },
+   "role": {
+    "head": "調べる対象",
+    "cells": [
+     "OS の受信",
+     "アプリの待ち受け",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A331": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "大きなパケットだけ止まる：NACL で ICMP タイプ 3 コード 4 を許可",
+  "q": "ある企業は、パブリックサブネットの EC2 インスタンスから、インターネット上の取引先の HTTPS API にファイルを送っています。取引先側の経路の途中には MTU が 1500 より小さい区間があり、小さな要求は成功しますが、大きなファイルの送信だけが途中で止まります。セキュリティグループのアウトバウンドはすべて許可されており、接続は自動で追跡されています。サブネットのネットワーク ACL には、ICMP を含むその他のトラフィックを拒否するインバウンドのルールがあります。インスタンスの設定を変えずに、この問題を解決する方法を選択してください。",
+  "o": [
+   "ネットワーク ACL のインバウンドに、ICMP タイプ 3 コード 4 を許可するルールを、拒否のルールより小さい番号で追加します。",
+   "セキュリティグループのインバウンドに、ICMP タイプ 3 コード 4 を許可するルールを追加し、経路の MTU の通知を受け取ります。",
+   "ネットワーク ACL のアウトバウンドに、ICMP タイプ 3 コード 4 を許可するルールを、拒否のルールより小さい番号で追加します。",
+   "インスタンスのネットワークインターフェイスの MTU を 1500 に下げ、インターネットゲートウェイを通る最大のサイズに合わせます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "経路の途中に MTU の小さい区間があると、その区間の機器は大きなパケットを破棄し、ICMP の Destination Unreachable: Fragmentation Needed(タイプ 3 コード 4)を送信元に返します。送信元はこの通知を受けて小さいパケットで送り直します(パス MTU 検出)。接続が自動で追跡されていればセキュリティグループはこの ICMP を通しますが、ネットワーク ACL はステートレスで、インバウンドで ICMP を拒否していると通知がインスタンスに届きません。そのため、ネットワーク ACL のインバウンドでタイプ 3 コード 4 を許可します。MTU を 1500 にしても、1500 より小さい区間では足りず、インスタンスの設定を変えない制約にも反します。",
+  "why": {
+   "1": {
+    "why": "接続が自動で追跡されているため、セキュリティグループはすでにこの通知を通しています。",
+    "mark": [
+     "セキュリティグループのインバウンドに"
+    ]
+   },
+   "2": {
+    "why": "通知は外部からインスタンスへ届く通信なので、アウトバウンドの許可では受け取れません。",
+    "mark": [
+     "ネットワーク ACL のアウトバウンドに"
+    ]
+   },
+   "3": {
+    "why": "インスタンスの設定を変える方法で、1500 より小さい区間がある経路でも足りません。",
+    "mark": [
+     "MTU を 1500 に下げ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/network_mtu.html"
+  ],
+  "x": {
+   "axis": "MTU の通知の ICMP を止めているのはどこか",
+   "reqs": [
+    "通知が届く",
+    "設定を維持"
+   ],
+   "choices": [
+    {
+     "label": "NACL のインバウンド",
+     "cells": [
+      "拒否より先に許可",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "取引先の経路"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "NACL"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "nacl",
+       "label": "ICMP 3/4",
+       "style": "solid"
+      },
+      {
+       "from": "nacl",
+       "to": "ec2",
+       "label": "許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ok",
+       "text": "ステートレスで要許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG のインバウンド",
+     "cells": [
+      "NACL で止まる",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "取引先の経路"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "NACL"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "nacl",
+       "label": "ICMP 3/4",
+       "style": "solid"
+      },
+      {
+       "from": "nacl",
+       "to": "sg",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "NACL が拒否のまま"
+      }
+     ],
+     "cross": [
+      "nacl>sg"
+     ]
+    },
+    {
+     "label": "NACL のアウトバウンド",
+     "cells": [
+      "向きが逆",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "取引先の経路"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "NACL"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "nacl",
+       "label": "ICMP 3/4",
+       "style": "solid"
+      },
+      {
+       "from": "nacl",
+       "to": "ec2",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "受信側は拒否のまま"
+      }
+     ],
+     "cross": [
+      "nacl>ec2"
+     ]
+    },
+    {
+     "label": "MTU を 1500 に",
+     "cells": [
+      "区間はより小さい",
+      "設定を変える"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "取引先の経路"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "igw",
+       "label": "1500",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "ext",
+       "label": "破棄",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "1500 でも大きすぎる"
+      }
+     ],
+     "cross": [
+      "igw>ext"
+     ]
+    }
+   ],
+   "review": [
+    "大きなパケットだけが止まるとき、どの ICMP の通知が必要でしたか?",
+    "ステートフルな SG とステートレスな NACL で、ICMP の扱いはどう違いましたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "セキュリティグループのインバウンドに ICMP タイプ 3 コード 4 の許可を足し、経路の MTU の通知を受け取ろうとする方法です。",
+     "接続が追跡されない構成で、セキュリティグループが ICMP の通知を通さないときに足す許可です。",
+     "本問では接続が自動で追跡されており、セキュリティグループは関連する ICMP を通しています。ネットワーク ACL のインバウンドが拒否したままなので通知は届きません。",
+     "NACL のインバウンドで許可する方法は、通知を止めているステートレスなネットワーク ACL のルールを直接変えるため、パス MTU 検出が働きます。"
+    ],
+    "2": [
+     "ネットワーク ACL のアウトバウンドに、ICMP タイプ 3 コード 4 を許可するルールを拒否より先に入れる方法です。",
+     "インスタンスの側から外部へ MTU の通知を送る必要があるときに使う許可です。",
+     "通知は経路の途中の機器からインスタンスへ届く受信の通信です。インバウンドの拒否が残るため、要件の「大きなファイルを送れる」を満たせません。",
+     "NACL のインバウンドで許可する方法は、通知が入ってくる向きのルールを変えるため、インスタンスが小さいパケットで送り直せます。"
+    ],
+    "3": [
+     "インスタンスのネットワークインターフェイスの MTU を 1500 に下げ、インターネットゲートウェイを通る最大のサイズに合わせる方法です。",
+     "インターネット向けの通信でジャンボフレームを避け、1500 の MTU にそろえたいときに使います。",
+     "要件の「インスタンスの設定を変えずに」に反します。さらに、取引先側には 1500 より小さい区間があり、1500 にしても破棄は続きます。",
+     "NACL のインバウンドで許可する方法は、インスタンスを変えずに通知を届け、経路に合わせたサイズでの送り直しを可能にします。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A332": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "NAT ゲートウェイの PacketsDropCount を割合にして判断する",
+  "q": "ある企業は、NAT ゲートウェイ経由で外部の API を呼び出すアプリケーションで、ときどき再送が増えることに気付きました。CloudWatch で同じ 5 分間の Sum を見ると、PacketsInFromSource が 3,000,000、PacketsInFromDestination が 1,000,000、PacketsDropCount が 500 でした。ErrorPortAllocation は 0 で、ActiveConnectionCount も平常どおりです。AWS のドキュメントの計算方法と目安に沿った判断と、次の対応を選択してください。",
+  "o": [
+   "破棄の割合は 0.0125% で、目安の 0.01% を超えるため、AWS Health Dashboard で VPC のサービスに問題が出ていないかを確認します。",
+   "破棄の割合は 0.0125% で、目安の 0.01% を超えるため、NAT ゲートウェイにセカンダリ IP アドレスを追加して送信元ポートを増やします。",
+   "破棄の割合は 0.05% で、目安の 1% を下回るため、NAT ゲートウェイの問題ではないと判断して、アプリケーションの再送の設定を見直します。",
+   "破棄の割合は 0.0125% で、目安の 0.1% を下回るため、一時的な揺らぎとして扱い、追加の確認はせずにこのまま監視を続けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS のドキュメントでは、破棄されたパケットの割合を PacketsDropCount ÷ (PacketsInFromSource + PacketsInFromDestination) × 100 で求めます。本問では 500 ÷ 4,000,000 × 100 = 0.0125% です。この値が NAT ゲートウェイの全体のトラフィックの 0.01% を超える場合は Amazon VPC のサービスに問題がある可能性があり、AWS Health Dashboard でサービスの問題を確認するよう示されています。ErrorPortAllocation が 0 なので送信元ポートの不足ではなく、セカンダリ IP アドレスを足しても効果はありません。0.05% は分母に PacketsInFromDestination だけを使った誤った計算です。",
+  "why": {
+   "1": {
+    "why": "ErrorPortAllocation が 0 で、送信元ポートは不足していません。",
+    "mark": [
+     "セカンダリ IP アドレスを追加して"
+    ]
+   },
+   "2": {
+    "why": "分母に PacketsInFromDestination だけを使った計算で、目安の値も誤っています。",
+    "mark": [
+     "破棄の割合は 0.05% で、目安の 1% を下回る"
+    ]
+   },
+   "3": {
+    "why": "目安は 0.01% で、0.0125% はそれを超えるため確認が必要です。",
+    "mark": [
+     "目安の 0.1% を下回る"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/metrics-dimensions-nat-gateway.html"
+  ],
+  "x": {
+   "axis": "破棄の割合を何で割り、目安と比べるか",
+   "reqs": [
+    "割合の計算",
+    "次の対応"
+   ],
+   "choices": [
+    {
+     "label": "0.0125% で Health 確認",
+     "cells": [
+      "両方向の合計で割る",
+      "サービスを確認"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      },
+      {
+       "id": "hl",
+       "svc": "health",
+       "label": "Health"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "hl",
+       "label": "0.01% 超",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "500/4,000,000"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セカンダリ IP を追加",
+     "cells": [
+      "計算は正しい",
+      "原因と無関係"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "ポート不足は 0 件"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "0.05% で問題なし",
+     "cells": [
+      "分母が違う",
+      "確認しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nat",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ec2",
+       "label": "再送を調整",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "片方向だけで割る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "0.1% の目安で見送る",
+     "cells": [
+      "目安が違う",
+      "確認しない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      },
+      {
+       "id": "hl",
+       "svc": "health",
+       "label": "Health"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nat",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "hl",
+       "label": "確認せず",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "目安は 0.01%"
+      }
+     ],
+     "cross": [
+      "cw>hl"
+     ]
+    }
+   ],
+   "review": [
+    "破棄の割合の分母には、どのメトリクスを足しましたか?",
+    "ErrorPortAllocation が 0 であることは、どの対応を消す手がかりでしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "破棄の割合は正しく求めたうえで、NAT ゲートウェイにセカンダリ IP アドレスを足して送信元ポートを増やす対応です。",
+     "ErrorPortAllocation が増え、同じ宛先への同時接続で送信元ポートが足りないときに使う対応です。",
+     "本問では ErrorPortAllocation が 0 で、送信元ポートは不足していません。パケットの破棄の原因と結び付かないため、要件の「次の対応」として合いません。",
+     "0.0125% で Health を確認する方法は、目安を超えた破棄を VPC のサービスの問題の可能性として扱い、AWS が示す確認の手順をとります。"
+    ],
+    "2": [
+     "PacketsDropCount を PacketsInFromDestination だけで割り、1% を目安にして NAT ゲートウェイの問題ではないと判断する対応です。",
+     "宛先からの受信だけに注目して、戻りの通信の破棄を見積もりたいときの考え方です。",
+     "AWS の計算方法では、送信元からと宛先からの受信の合計で割ります。目安も 0.01% なので、計算と判断の両方がドキュメントと合いません。",
+     "0.0125% で Health を確認する方法は、両方向の受信の合計で割る正しい計算と、0.01% の目安に基づいて判断しています。"
+    ],
+    "3": [
+     "破棄の割合を正しく求めたうえで、0.1% を目安にして一時的な揺らぎとみなし、監視だけを続ける対応です。",
+     "破棄の割合が目安より十分に小さいときに、様子を見る判断として使います。",
+     "AWS のドキュメントの目安は 0.01% で、0.0125% はそれを超えています。確認をしないと、サービスの問題を見逃すおそれがあります。",
+     "0.0125% で Health を確認する方法は、目安を超えたことを根拠に、AWS Health Dashboard でサービスの状態を確かめます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A333": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "NAT ゲートウェイの接続試行数と確立数の差：宛先から応答がない",
+  "q": "ある企業は、プライベートサブネットのバッチサーバーから、NAT ゲートウェイ経由で取引先の SFTP サーバー(TCP 22)に接続しています。昨日から、この接続がタイムアウトするようになりました。NAT ゲートウェイのメトリクスでは、ConnectionAttemptCount の Sum は平常どおりですが、ConnectionEstablishedCount の Sum が大きく減っています。ErrorPortAllocation と PacketsDropCount は 0 で、同じ NAT ゲートウェイを使うほかのサーバーの HTTPS の通信は正常です。この状況の判断と対応として最も適切なものを選択してください。",
+  "o": [
+   "接続要求に宛先から応答がないため、取引先のファイアウォールで NAT ゲートウェイの Elastic IP からの 22 番が許可されているかを確認します。",
+   "NAT ゲートウェイで送信元ポートが足りないため、セカンダリ IP アドレスを追加して、同じ宛先への同時接続数の上限を増やします。",
+   "NAT ゲートウェイがパケットを破棄しているため、AWS Health Dashboard で VPC のサービスの問題を確認し、復旧を待って再接続します。",
+   "使われていない接続がアイドル状態に移されたため、バッチサーバーの TCP キープアライブを 350 秒より短くして接続を保ちます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ConnectionAttemptCount は NAT ゲートウェイを通った接続の試行数、ConnectionEstablishedCount は確立した接続の数です。確立数が試行数より少ない場合、NAT ゲートウェイの背後のクライアントが新しい接続を試みたのに応答がなかったことを示します。ErrorPortAllocation と PacketsDropCount が 0 で、ほかの宛先への HTTPS も正常なので、NAT ゲートウェイ自身の問題ではありません。宛先の側で、NAT ゲートウェイの Elastic IP からの 22 番が受け付けられていない可能性が高く、取引先の許可の設定を確かめます。アイドルタイムアウトは確立済みの接続の話で、新しい接続の失敗とは合いません。",
+  "why": {
+   "1": {
+    "why": "ErrorPortAllocation が 0 で、送信元ポートは不足していません。",
+    "mark": [
+     "送信元ポートが足りないため"
+    ]
+   },
+   "2": {
+    "why": "PacketsDropCount が 0 で、NAT ゲートウェイでの破棄は起きていません。",
+    "mark": [
+     "パケットを破棄しているため"
+    ]
+   },
+   "3": {
+    "why": "アイドルタイムアウトは確立済みの接続の話で、新しい接続の失敗とは合いません。",
+    "mark": [
+     "アイドル状態に移されたため"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/metrics-dimensions-nat-gateway.html"
+  ],
+  "x": {
+   "axis": "試行数に対して確立数が少ないことは何を示すか",
+   "reqs": [
+    "症状と一致",
+    "NAT は正常"
+   ],
+   "choices": [
+    {
+     "label": "宛先が応答しない",
+     "cells": [
+      "確立数が減る",
+      "ほかは正常"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "バッチ"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "取引先 SFTP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "SYN",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "ext",
+       "label": "22 番",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "nat",
+       "label": "応答なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ok",
+       "text": "EIP の許可を確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "送信元ポートの不足",
+     "cells": [
+      "0 件で不一致",
+      "対応が不要"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "バッチ"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "取引先 SFTP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "SYN",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "ext",
+       "label": "22 番",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "ポート不足は 0 件"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NAT での破棄",
+     "cells": [
+      "0 件で不一致",
+      "対応が不要"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "バッチ"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "hl",
+       "svc": "health",
+       "label": "Health"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "SYN",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "hl",
+       "label": "確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "破棄は 0 件"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アイドルタイムアウト",
+     "cells": [
+      "新規の失敗",
+      "対応が的外れ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "バッチ"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "取引先 SFTP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "キープアライブ",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "ext",
+       "label": "22 番",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "確立済みの接続の話"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "確立数が試行数より少ないとき、何が起きていますか?",
+    "ほかの宛先の通信が正常なことは、どこを原因から外す手がかりでしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "NAT ゲートウェイの送信元ポートの不足とみなし、セカンダリ IP アドレスを足して同じ宛先への同時接続数を増やす対応です。",
+     "ErrorPortAllocation が増え、同じ宛先への同時接続が多すぎるときに使う対応です。",
+     "本問では ErrorPortAllocation が 0 で、ポートは足りています。接続の試行は送られており、確立しないのは宛先から応答がないためです。",
+     "宛先が応答しないと判断する方法は、試行数と確立数の差とほかの宛先の正常さから、取引先の側の許可を確かめます。"
+    ],
+    "2": [
+     "NAT ゲートウェイでのパケットの破棄とみなし、AWS Health Dashboard でサービスの問題を確かめて復旧を待つ対応です。",
+     "PacketsDropCount が全体のトラフィックの 0.01% を超えるときに、サービスの状態を確かめるために使います。",
+     "本問では PacketsDropCount が 0 で、NAT ゲートウェイでの破棄は起きていません。ほかの通信も正常なので、サービスの問題とも合いません。",
+     "宛先が応答しないと判断する方法は、NAT ゲートウェイの破棄やポートの不足がないことを前提に、宛先の許可を原因として扱います。"
+    ],
+    "3": [
+     "使われていない接続がアイドル状態に移されたとみなし、バッチサーバーの TCP キープアライブを 350 秒より短くする対応です。",
+     "IdleTimeoutCount が増え、古い接続を使い回して失敗しているときに使う対応です。",
+     "アイドルタイムアウトは、確立した接続が 350 秒使われなかった場合の話です。本問の症状は新しい接続が確立しないことなので合いません。",
+     "宛先が応答しないと判断する方法は、新しい接続の要求に応答がないという試行数と確立数の差から、宛先の側の許可を確かめます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A334": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "S3 のインターフェイスエンドポイント：インバウンドだけのプライベート DNS",
+  "q": "ある企業は、VPC に Amazon S3 のゲートウェイエンドポイントを置いています。オンプレミスから S3 を使うために S3 のインターフェイスエンドポイントを追加し、プライベート DNS を有効にしました。翌月、インターフェイスエンドポイントの処理データ量の料金が大きく増え、VPC 内の EC2 インスタンスからの S3 の通信もインターフェイスエンドポイントを通っていることがわかりました。オンプレミスからの利用は続ける必要があります。VPC 内の通信だけを追加料金のかからない経路に戻す方法を選択してください。",
+  "o": [
+   "インターフェイスエンドポイントで「インバウンドエンドポイントに対してのみプライベート DNS を有効にする」を選び、VPC 内はゲートウェイエンドポイントを使わせます。",
+   "インターフェイスエンドポイントのプライベート DNS を無効にし、オンプレミスと VPC 内の両方で S3 の公開の名前を使わせ、ゲートウェイエンドポイントを通します。",
+   "ゲートウェイエンドポイントのエンドポイントポリシーで、VPC 内の IAM ロールからの s3:GetObject と s3:PutObject を明示的に許可し、こちらを優先させます。",
+   "サブネットのルートテーブルに、インターフェイスエンドポイントの IP アドレス宛てのルートを追加し、ターゲットをゲートウェイエンドポイントにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "S3 のインターフェイスエンドポイントでプライベート DNS を有効にすると、オンプレミスと VPC の両方からの要求がインターフェイスエンドポイントを使い、VPC 内の通信にも料金がかかります。インバウンドの Resolver エンドポイントに対してのみプライベート DNS を有効にすると、オンプレミスからの名前解決はインターフェイスエンドポイントのプライベート IP アドレスを返し、VPC 内からは S3 の公開の IP アドレスが返ってゲートウェイエンドポイントを通ります。ゲートウェイエンドポイントはオンプレミスからは使えないため、プライベート DNS を無効にするとオンプレミスの利用が続けられません。エンドポイントポリシーは許可を決めるだけで、どちらの経路を使うかは変えません。",
+  "why": {
+   "1": {
+    "why": "ゲートウェイエンドポイントはオンプレミスから使えず、オンプレミスの利用を続けられません。",
+    "mark": [
+     "オンプレミスと VPC 内の両方で"
+    ]
+   },
+   "2": {
+    "why": "エンドポイントポリシーは許可を決めるだけで、名前解決や経路の選び方は変えません。",
+    "mark": [
+     "こちらを優先させます"
+    ]
+   },
+   "3": {
+    "why": "名前がインターフェイスエンドポイントの IP に解決される限り、その経路が使われます。",
+    "mark": [
+     "IP アドレス宛てのルートを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html"
+  ],
+  "x": {
+   "axis": "VPC 内とオンプレミスで別の経路に解決させる設定は何か",
+   "reqs": [
+    "VPC 内は無料",
+    "オンプレ継続"
+   ],
+   "choices": [
+    {
+     "label": "インバウンドのみの DNS",
+     "cells": [
+      "GW を使う",
+      "IF を使う"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "オンプレミス"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "ifep",
+       "svc": "vpce",
+       "label": "IF エンドポイント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "公開 IP",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "ifep",
+       "label": "プライベート IP",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "s3",
+       "label": "無料",
+       "style": "solid"
+      },
+      {
+       "from": "ifep",
+       "to": "s3",
+       "label": "有料",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ok",
+       "text": "VPC 内は GW 経由"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プライベート DNS 無効",
+     "cells": [
+      "GW を使う",
+      "使えない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "オンプレミス"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "公開 IP",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "gw",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "gw",
+       "to": "s3",
+       "label": "無料",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "GW はオンプレ不可"
+      }
+     ],
+     "cross": [
+      "op>gw"
+     ]
+    },
+    {
+     "label": "ポリシーで優先",
+     "cells": [
+      "経路は不変",
+      "IF を使う"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "ifep",
+       "svc": "vpce",
+       "label": "IF エンドポイント"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ifep",
+       "label": "プライベート IP",
+       "style": "solid"
+      },
+      {
+       "from": "ifep",
+       "to": "s3",
+       "label": "有料",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "ポリシーは経路を変えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IF の IP へのルート",
+     "cells": [
+      "指定できない",
+      "IF を使う"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "ifep",
+       "svc": "vpce",
+       "label": "IF エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "rt",
+       "label": "IF の IP",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "ifep",
+       "label": "VPC 内",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "名前解決は変わらない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "プライベート DNS を有効にすると、VPC 内の名前解決はどう変わりましたか?",
+    "ゲートウェイエンドポイントはどこからの通信に使えませんでしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "インターフェイスエンドポイントのプライベート DNS を無効にし、どこからも S3 の公開の名前を使わせる構成です。",
+     "オンプレミスからの利用がなく、VPC 内の通信をゲートウェイエンドポイントだけで扱いたいときの構成です。",
+     "ゲートウェイエンドポイントはオンプレミスからは使えません。オンプレミスの名前解決も公開の IP アドレスになり、要件の「オンプレミスからの利用は続ける」を満たせません。",
+     "インバウンドのみの DNS は、オンプレミスにはインターフェイスエンドポイントの IP アドレスを返し続けたまま、VPC 内だけをゲートウェイエンドポイントに戻します。"
+    ],
+    "2": [
+     "ゲートウェイエンドポイントのエンドポイントポリシーで、VPC 内の IAM ロールの読み書きを明示的に許可する構成です。",
+     "エンドポイントを通して使える操作やバケット、プリンシパルを制限したいときに使います。",
+     "エンドポイントポリシーは許可を決めるだけで、名前解決や経路の選び方は変えません。VPC 内の名前はインターフェイスエンドポイントに解決されたままです。",
+     "インバウンドのみの DNS は、VPC 内の名前解決を S3 の公開の IP アドレスに戻すため、ゲートウェイエンドポイントのルートが使われます。"
+    ],
+    "3": [
+     "サブネットのルートテーブルに、インターフェイスエンドポイントの IP アドレス宛てのルートを足し、ゲートウェイエンドポイントへ向けようとする構成です。",
+     "ルートテーブルは、VPC の外の宛先を範囲ごとにゲートウェイへ振り分けたいときに使います。",
+     "インターフェイスエンドポイントの IP アドレスは VPC 内のアドレスで、名前がそこに解決される限りその経路が使われます。料金のかかる経路は変わりません。",
+     "インバウンドのみの DNS は、名前解決の結果そのものを変えるため、VPC 内の通信がゲートウェイエンドポイントに戻ります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A335": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "S3 ゲートウェイエンドポイントのポリシー：AWS 所有のリポジトリのバケット",
+  "q": "ある企業は、インターネットへの経路がないプライベートサブネットで Amazon Linux 2023 の EC2 インスタンスを運用し、S3 のゲートウェイエンドポイント経由でパッケージを取得しています。セキュリティの見直しで、エンドポイントポリシーを自社のバケットだけを許可する内容に変えたところ、dnf update がリポジトリにアクセスできずに失敗するようになりました。自社のバケットへの読み書きは引き続き成功しています。エンドポイントポリシーの制限を保ったまま、パッケージの取得を回復する方法を選択してください。",
+  "o": [
+   "エンドポイントポリシーに、Amazon Linux のリポジトリの S3 バケットに対する s3:GetObject の許可を追加し、自社のバケットの許可は残します。",
+   "インスタンスの IAM ロールに、Amazon Linux のリポジトリの S3 バケットに対する s3:GetObject の許可を追加し、エンドポイントポリシーは変えません。",
+   "エンドポイントポリシーを既定のフルアクセスに戻し、自社のバケット以外へのアクセスはバケットポリシーの aws:SourceVpce の条件で制限します。",
+   "サブネットに S3 のインターフェイスエンドポイントを追加し、パッケージの取得だけを、エンドポイントポリシーで制限されない経路で行わせます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Amazon Linux のパッケージリポジトリは AWS が所有する S3 バケットにあり、ゲートウェイエンドポイントを通る要求にはエンドポイントポリシーが適用されます。AWS のドキュメントでも、AWS のサービスやリソースが S3 バケットを使う場合は、エンドポイントポリシーでそのバケットへの s3:GetObject を許可するよう示されています。自社のバケットの読み書きが成功していることから、経路と自社分の許可は正常です。IAM ロールで許可しても、エンドポイントポリシーで許可されていなければ要求は拒否されます。フルアクセスに戻すと制限を保つ要件に反し、自社のバケットポリシーでは AWS や他社のバケットへのアクセスを制限できません。インターフェイスエンドポイントにもエンドポイントポリシーがあります。",
+  "why": {
+   "1": {
+    "why": "エンドポイントポリシーで許可されていない要求は、IAM ロールで許可しても拒否されます。",
+    "mark": [
+     "エンドポイントポリシーは変えません"
+    ]
+   },
+   "2": {
+    "why": "制限を保つ要件に反し、自社のバケットポリシーでは他社のバケットへのアクセスを絞れません。",
+    "mark": [
+     "既定のフルアクセスに戻し"
+    ]
+   },
+   "3": {
+    "why": "インターフェイスエンドポイントにもエンドポイントポリシーがあり、制限されない経路にはなりません。",
+    "mark": [
+     "エンドポイントポリシーで制限されない経路"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html"
+  ],
+  "x": {
+   "axis": "AWS 所有のバケットへの要求を止めているのは何か",
+   "reqs": [
+    "取得を回復",
+    "制限を維持"
+   ],
+   "choices": [
+    {
+     "label": "ポリシーに許可を追加",
+     "cells": [
+      "許可される",
+      "自社分も残す"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "AL2023"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "own",
+       "svc": "s3",
+       "label": "自社バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "dnf",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "repo",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "own",
+       "label": "読み書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ok",
+       "text": "必要なバケットだけ許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM ロールで許可",
+     "cells": [
+      "拒否が残る",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "AL2023"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "dnf",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "repo",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "ポリシーで拒否のまま"
+      }
+     ],
+     "cross": [
+      "gw>repo"
+     ]
+    },
+    {
+     "label": "フルアクセスに戻す",
+     "cells": [
+      "取得できる",
+      "制限を失う"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "AL2023"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "GW エンドポイント"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "リポジトリ"
+      },
+      {
+       "id": "any",
+       "svc": "s3",
+       "label": "他社バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "dnf",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "repo",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "any",
+       "label": "許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "どのバケットにも届く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IF エンドポイント追加",
+     "cells": [
+      "ポリシーがある",
+      "経路が分かれる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "AL2023"
+      },
+      {
+       "id": "ifep",
+       "svc": "vpce",
+       "label": "IF エンドポイント"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "ifep",
+       "label": "dnf",
+       "style": "solid"
+      },
+      {
+       "from": "ifep",
+       "to": "repo",
+       "label": "ポリシー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ifep",
+       "tone": "ng",
+       "text": "ポリシーは IF にもある"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "dnf が取得するパッケージは、誰が所有するバケットにありましたか?",
+    "エンドポイントポリシーと IAM ポリシーの両方が許可する必要があるのはなぜですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "インスタンスの IAM ロールにリポジトリのバケットの読み取りを許可し、エンドポイントポリシーには手を付けない方法です。",
+     "インスタンスの IAM ロールに、S3 の操作の権限そのものが無いときに足す許可です。",
+     "ゲートウェイエンドポイントを通る要求は、IAM ポリシーとエンドポイントポリシーの両方で許可される必要があります。エンドポイントポリシーの拒否が残るため取得できません。",
+     "ポリシーに許可を追加する方法は、拒否の原因であるエンドポイントポリシーに必要なバケットだけを足すため、制限を保ったまま取得を回復します。"
+    ],
+    "2": [
+     "エンドポイントポリシーを既定のフルアクセスに戻し、自社のバケットの側でバケットポリシーの条件で絞る方法です。",
+     "自社のバケットを、特定の VPC エンドポイントを通るアクセスだけに限りたいときに使います。",
+     "要件の「エンドポイントポリシーの制限を保つ」に反します。自社のバケットポリシーでは、AWS や他社のバケットへのアクセスを制限できません。",
+     "ポリシーに許可を追加する方法は、エンドポイントポリシーの制限を残したまま、リポジトリのバケットだけを例外として許可します。"
+    ],
+    "3": [
+     "サブネットに S3 のインターフェイスエンドポイントを足し、パッケージの取得を別の経路に分ける方法です。",
+     "オンプレミスや別のリージョンからプライベートに S3 を使いたいときに使う構成です。",
+     "インターフェイスエンドポイントにもエンドポイントポリシーがあり、制限されない経路にはなりません。処理データ量の料金も増えます。",
+     "ポリシーに許可を追加する方法は、既存のゲートウェイエンドポイントのまま、ポリシーに必要な許可だけを足して取得を回復します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A336": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ルートテーブルのクォータはプレフィックスリストの最大エントリ数で数える",
+  "q": "ある企業は、取引先の拠点の CIDR をまとめたカスタマー管理のプレフィックスリスト(最大エントリ数 40、現在のエントリ数 12)を作りました。このリストを送信先とするルートを、すでに 15 個のルートがあるルートテーブルに追加しようとしたところ、ルートテーブルのルート数のクォータを超えるという理由で失敗しました。ルートテーブルあたりのルート数のクォータは既定の 50 のままで、引き上げの申請には時間がかかります。リストのエントリは今後も 30 個を超えない見込みです。クォータの引き上げを待たずに、ルートを追加する方法を選択してください。",
+  "o": [
+   "プレフィックスリストの最大エントリ数を 30 に下げてから、このリストを送信先とするルートをルートテーブルに追加します。",
+   "プレフィックスリストの 12 個のエントリを 8 個の CIDR にまとめてから、このリストを送信先とするルートを追加します。",
+   "プレフィックスリストを最大エントリ数 20 の 2 つに分け、それぞれを送信先とする 2 つのルートとして追加します。",
+   "ルートテーブルの代わりに、サブネットのネットワーク ACL でこのプレフィックスリストを参照して取引先宛てを許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "プレフィックスリストをルートテーブルで参照すると、現在のエントリ数ではなく最大エントリ数の分だけルートを使ったものとして数えられます。本問では 15 + 40 = 55 となり、既定の 50 を超えます。最大エントリ数を 30 に下げれば 15 + 30 = 45 で収まり、現在の 12 個のエントリもそのまま入ります。エントリを 8 個にまとめても最大エントリ数は 40 のままで、数え方は変わりません。最大エントリ数 20 の 2 つに分けても合計は 40 で、55 のままです。ネットワーク ACL は通信の許可と拒否を決めるもので、経路を作りません。",
+  "why": {
+   "1": {
+    "why": "クォータは現在のエントリ数ではなく最大エントリ数で数えるため、40 のままです。",
+    "mark": [
+     "8 個の CIDR にまとめてから"
+    ]
+   },
+   "2": {
+    "why": "2 つの最大エントリ数の合計は 40 で、ルートの数え方は 55 のままです。",
+    "mark": [
+     "最大エントリ数 20 の 2 つに分け"
+    ]
+   },
+   "3": {
+    "why": "ネットワーク ACL は許可と拒否を決めるだけで、取引先宛ての経路は作れません。",
+    "mark": [
+     "ネットワーク ACL でこのプレフィックスリストを参照して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html",
+   "https://docs.aws.amazon.com/vpc/latest/userguide/working-with-aws-managed-prefix-lists.html"
+  ],
+  "x": {
+   "axis": "ルートの数え方に使われるのは最大か現在のエントリ数か",
+   "reqs": [
+    "50 以内",
+    "経路を作る"
+   ],
+   "choices": [
+    {
+     "label": "最大を 30 に下げる",
+     "cells": [
+      "15+30=45",
+      "ルートで追加"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pl",
+       "svc": null,
+       "label": "プレフィックスリスト"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "取引先拠点"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pl",
+       "to": "rt",
+       "label": "30 として数える",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "ext",
+       "label": "経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ok",
+       "text": "45 で収まる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エントリを 8 個に",
+     "cells": [
+      "15+40=55",
+      "ルートで追加"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pl",
+       "svc": null,
+       "label": "プレフィックスリスト"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pl",
+       "to": "rt",
+       "label": "40 として数える",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "最大エントリ数で数える"
+      }
+     ],
+     "cross": [
+      "pl>rt"
+     ]
+    },
+    {
+     "label": "20 ずつ 2 つに分割",
+     "cells": [
+      "15+20+20=55",
+      "ルートで追加"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pla",
+       "svc": null,
+       "label": "リスト A"
+      },
+      {
+       "id": "plb",
+       "svc": null,
+       "label": "リスト B"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pla",
+       "to": "rt",
+       "label": "20",
+       "style": "solid"
+      },
+      {
+       "from": "plb",
+       "to": "rt",
+       "label": "20",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "合計 55 で超過"
+      }
+     ],
+     "cross": [
+      "plb>rt"
+     ]
+    },
+    {
+     "label": "NACL で参照",
+     "cells": [
+      "対象外",
+      "経路は作れない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pl",
+       "svc": null,
+       "label": "プレフィックスリスト"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "NACL"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "取引先拠点"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pl",
+       "to": "nacl",
+       "label": "参照",
+       "style": "dashed"
+      },
+      {
+       "from": "nacl",
+       "to": "ext",
+       "label": "経路なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "許可と拒否だけ"
+      }
+     ],
+     "cross": [
+      "nacl>ext"
+     ]
+    }
+   ],
+   "review": [
+    "ルートテーブルのクォータには、プレフィックスリストのどの値が数えられましたか?",
+    "リストを分けると、数えられる合計はどう変わりましたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "プレフィックスリストの 12 個のエントリを 8 個の CIDR にまとめ、エントリを減らしてからルートを追加する方法です。",
+     "リストの管理を簡単にしたいときや、エントリの上限に近づいたときに使う整理です。",
+     "ルートテーブルのクォータは最大エントリ数で数えるため、エントリを減らしても 15 + 40 = 55 のままです。50 を超えてルートを追加できません。",
+     "最大を 30 に下げる方法は、数え方に使われる最大エントリ数そのものを減らすため、15 + 30 = 45 でクォータに収まります。"
+    ],
+    "2": [
+     "プレフィックスリストを最大エントリ数 20 の 2 つに分け、それぞれを送信先とする 2 つのルートとして追加する方法です。",
+     "用途の違う CIDR を別々のリストで管理し、別のターゲットへ送りたいときに使います。",
+     "2 つのリストの最大エントリ数の合計は 40 で、15 + 20 + 20 = 55 になります。クォータの 50 を超えるため、2 つ目のルートを追加できません。",
+     "最大を 30 に下げる方法は、1 つのリストのまま数えられる分を減らし、45 でクォータの内側に収めます。"
+    ],
+    "3": [
+     "ルートテーブルではなく、サブネットのネットワーク ACL でプレフィックスリストを参照し、取引先宛ての通信を許可する方法です。",
+     "サブネットの境界で、特定の送信元や宛先の通信を許可・拒否したいときに使う設定です。",
+     "ネットワーク ACL は通信の許可と拒否を決めるだけで、取引先宛ての経路を作れません。要件の「ルートを追加する」を満たせません。",
+     "最大を 30 に下げる方法は、ルートテーブルにプレフィックスリストを送信先とするルートを追加でき、取引先宛ての経路を作れます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A337": {
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "残っていた具体的なルートが優先され別のピアリングへ送られる",
+  "q": "ある企業は、VPC A(10.0.0.0/16)から VPC ピアリング接続 pcx-1 で VPC B(10.20.0.0/16)に接続しています。B の 10.20.4.0/24 のサブネットに新しいサーバーを置いたところ、A からこのサーバーにだけ接続できません。A のサブネットのルートテーブルには、10.20.0.0/16 宛ての pcx-1 のルートに加え、以前の移行作業で使った別のピアリング接続 pcx-2 宛ての 10.20.4.0/22 のルートが残っています。B 側のルートテーブルとセキュリティグループは A の CIDR を許可しています。この問題を解決する方法を選択してください。",
+  "o": [
+   "A のルートテーブルから pcx-2 宛ての 10.20.4.0/22 のルートを削除し、/16 の pcx-1 のルートで送らせます。",
+   "A のルートテーブルの pcx-1 宛てのルートを削除してから作り直し、新しく作ったルートとして pcx-2 のルートより優先させます。",
+   "A のルートテーブルの pcx-1 宛てのルートを静的ルートとして登録し直し、伝播されたルートより優先されるようにします。",
+   "B のサブネットのネットワーク ACL に、A の CIDR から 10.20.4.0/24 宛てのインバウンドを許可するルールを追加します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "VPC のルートテーブルでは、宛先に一致するルートのうち最も具体的なルートが優先されます。10.20.4.0/24 宛ての通信には 10.20.0.0/16(pcx-1)と 10.20.4.0/22(pcx-2)の両方が一致し、より具体的な /22 が選ばれるため、通信は B ではなく移行で使った別のピアリング接続へ送られます。ほかの B のサーバーに届くのは、/22 の範囲に含まれないためです。不要になった /22 のルートを削除すれば、/16 のルートで pcx-1 へ送られます。ルートを作った順番は優先順位に関係せず、静的ルートと伝播ルートの比較は宛先が同じ場合だけです。B 側の許可は正常で、通信は B に届いていません。",
+  "why": {
+   "1": {
+    "why": "ルートを作った順番は優先順位に関係せず、より具体的な /22 が選ばれ続けます。",
+    "mark": [
+     "新しく作ったルートとして"
+    ]
+   },
+   "2": {
+    "why": "静的ルートと伝播ルートの比較は宛先が同じ場合だけで、ここでは /22 の具体性が優先されます。",
+    "mark": [
+     "静的ルートとして登録し直し"
+    ]
+   },
+   "3": {
+    "why": "通信は pcx-2 へ送られて B に届いていないため、B 側の許可を足しても届きません。",
+    "mark": [
+     "インバウンドを許可するルール"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html"
+  ],
+  "x": {
+   "axis": "重なる 2 つのルートのどちらが選ばれるか",
+   "reqs": [
+    "B に届く",
+    "原因を除く"
+   ],
+   "choices": [
+    {
+     "label": "/22 のルートを削除",
+     "cells": [
+      "/16 で pcx-1",
+      "残骸を除く"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "VPC A のサーバ"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "A のルート表"
+      },
+      {
+       "id": "pcx1",
+       "svc": "vpcpeer",
+       "label": "pcx-1"
+      },
+      {
+       "id": "b",
+       "svc": "ec2",
+       "label": "B のサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "rt",
+       "label": "10.20.4.x",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "pcx1",
+       "label": "/16",
+       "style": "solid"
+      },
+      {
+       "from": "pcx1",
+       "to": "b",
+       "label": "到達",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ok",
+       "text": "/22 がなく /16 が一致"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "作り直して優先",
+     "cells": [
+      "/22 が勝つ",
+      "残骸が残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "VPC A のサーバ"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "A のルート表"
+      },
+      {
+       "id": "pcx2",
+       "svc": "vpcpeer",
+       "label": "pcx-2"
+      },
+      {
+       "id": "pcx1",
+       "svc": "vpcpeer",
+       "label": "pcx-1"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "rt",
+       "label": "10.20.4.x",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "pcx2",
+       "label": "/22",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "pcx1",
+       "label": "/16",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "作成順は無関係"
+      }
+     ],
+     "cross": [
+      "rt>pcx1"
+     ]
+    },
+    {
+     "label": "静的ルートで登録",
+     "cells": [
+      "/22 が勝つ",
+      "残骸が残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "VPC A のサーバ"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "A のルート表"
+      },
+      {
+       "id": "pcx2",
+       "svc": "vpcpeer",
+       "label": "pcx-2"
+      },
+      {
+       "id": "pcx1",
+       "svc": "vpcpeer",
+       "label": "pcx-1"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "rt",
+       "label": "10.20.4.x",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "pcx2",
+       "label": "/22",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "pcx1",
+       "label": "/16",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "具体性が先に効く"
+      }
+     ],
+     "cross": [
+      "rt>pcx1"
+     ]
+    },
+    {
+     "label": "B の NACL で許可",
+     "cells": [
+      "届かない",
+      "残骸が残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "a",
+       "svc": "ec2",
+       "label": "VPC A のサーバ"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "A のルート表"
+      },
+      {
+       "id": "pcx2",
+       "svc": "vpcpeer",
+       "label": "pcx-2"
+      },
+      {
+       "id": "nacl",
+       "svc": "network-acl",
+       "label": "B の NACL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "a",
+       "to": "rt",
+       "label": "10.20.4.x",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "pcx2",
+       "label": "/22",
+       "style": "solid"
+      },
+      {
+       "from": "pcx2",
+       "to": "nacl",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nacl",
+       "tone": "ng",
+       "text": "B まで来ていない"
+      }
+     ],
+     "cross": [
+      "pcx2>nacl"
+     ]
+    }
+   ],
+   "review": [
+    "10.20.4.0/24 宛ての通信に一致するルートはいくつありましたか?",
+    "静的ルートと伝播ルートの比較が効くのはどんな場合でしたか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "pcx-1 宛ての 10.20.0.0/16 のルートを削除して作り直し、新しいルートとして優先させようとする方法です。",
+     "ルートのターゲットを入れ替えたいときや、誤って作ったルートを直したいときに行う作業です。",
+     "ルートの優先順位は作った順番ではなく宛先の具体性で決まります。/22 のルートが残る限り、10.20.4.0/24 宛ては pcx-2 へ送られ、B に届きません。",
+     "/22 のルートを削除する方法は、より具体的なルートそのものを取り除くため、10.20.4.0/24 宛ても /16 のルートで pcx-1 へ送られます。"
+    ],
+    "2": [
+     "pcx-1 宛てのルートを静的ルートとして登録し直し、伝播されたルートより優先させようとする方法です。",
+     "同じ宛先のルートが静的と伝播の両方で入っているときに、どちらを使うかを決める考え方です。",
+     "静的ルートと伝播ルートの比較は宛先が同じ場合だけで、本問では /22 のほうが具体的なため先に選ばれます。B に届かない状態は変わりません。",
+     "/22 のルートを削除する方法は、最も具体的に一致していたルートをなくし、/16 の pcx-1 のルートが選ばれるようにします。"
+    ],
+    "3": [
+     "B のサブネットのネットワーク ACL に、A の CIDR から新しいサブネット宛てのインバウンドの許可を足す方法です。",
+     "B の側で、A からの受信がネットワーク ACL で拒否されているときに足す許可です。",
+     "通信は A のルートテーブルで pcx-2 へ送られており、B には届いていません。B 側の許可も正常と書かれているため、要件の「接続できる」を満たせません。",
+     "/22 のルートを削除する方法は、A の側で通信が B へ向かうように経路を直すため、B の正常な許可がそのまま効きます。"
+    ]
+   }
+  }
+ }
+}
