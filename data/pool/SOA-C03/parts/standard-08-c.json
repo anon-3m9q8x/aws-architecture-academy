@@ -1,0 +1,324 @@
+{
+ "SOA-C03-S311": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "c": "ドキュメント更新が反映されない：既定のバージョンの切り替え",
+  "q": "ある企業の運用チームは、AWS Systems Manager の State Manager で、自作の Command ドキュメントを約 80 台の EC2 インスタンスに 30 分ごとに適用しています。関連付けは、ドキュメントのバージョンに $DEFAULT を指定して作成しました。担当者が aws ssm update-document で NTP サーバーの設定を書き換えたところバージョン 3 が作成されましたが、インスタンスには古い設定が適用され続けています。関連付けの実行状況はすべて成功で、describe-document の結果は DefaultVersion が 1、LatestVersion が 3 でした。関連付けを作り直さずに新しい内容を適用する方法を選択してください。",
+  "o": [
+   "aws ssm update-document を --document-version '$LATEST' 付きで再度実行し、同じ内容でさらに新しいバージョンを作成します。",
+   "aws ssm start-associations-once で関連付けをすぐに実行させ、次のスケジュールを待たずに新しい内容を適用させます。",
+   "aws ssm update-document-default-version でバージョン 3 を既定のバージョンに設定し、関連付けが新しい内容を実行するようにします。",
+   "対象のインスタンスで SSM Agent を再起動し、エージェントが保持している古いドキュメントの内容を取得し直させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) バージョン 3 の新しい設定をインスタンスに適用する、(2) 関連付けを作り直さない、の 2 点です。Systems Manager のドキュメントは内容を変えるたびにバージョンが増えますが、既定のバージョンは別に指定するもので、update-document で新しいバージョンを作っても既定のバージョンは 1 のままです。関連付けは $DEFAULT を指定しているため、既定のバージョン 1 の内容を実行し続けます。update-document-default-version でバージョン 3 を既定にすれば、同じ関連付けのまま新しい内容が適用されます。実行状況がすべて成功で、DefaultVersion が 1、LatestVersion が 3 という記述が、エージェントや実行の問題ではなくバージョンの指定が原因だと絞る決め手です。update-document で版を増やしても既定のバージョンは変わりません。start-associations-once は関連付けをすぐに実行しますが、実行するのは既定のバージョン 1 です。エージェントの再起動も、実行するバージョンの指定を変えません。反実仮想として、関連付けに $LATEST を指定すれば更新が即座に反映されますが、検証前の版もそのまま全台に配られるため、既定のバージョンで切り替える運用のほうが安全です。",
+  "why": {
+   "0": {
+    "why": "新しいバージョンを増やしても既定のバージョンは 1 のままで、$DEFAULT を指定した関連付けは古い内容を実行し続けます。",
+    "mark": [
+     "同じ内容でさらに新しいバージョンを作成します"
+    ]
+   },
+   "1": {
+    "why": "関連付けはすぐに実行されますが、実行されるのは既定のバージョン 1 の内容です。",
+    "mark": [
+     "次のスケジュールを待たずに新しい内容を適用させます"
+    ]
+   },
+   "3": {
+    "why": "実行状況は成功でエージェントは正常です。再起動しても、関連付けが実行するバージョンは変わりません。",
+    "mark": [
+     "SSM Agent を再起動し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_UpdateDocumentDefaultVersion.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_CreateAssociation.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/documents.html"
+  ],
+  "x": {
+   "axis": "関連付けが実行するドキュメントのバージョンは何で決まるか",
+   "reqs": [
+    "新しい内容の適用",
+    "関連付けを維持"
+   ],
+   "choices": [
+    {
+     "label": "版をさらに追加",
+     "cells": [
+      "既定は 1 のまま",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "doc",
+       "svc": "ssm",
+       "label": "NTP 設定文書"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 80 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "doc",
+       "label": "版を追加",
+       "style": "solid"
+      },
+      {
+       "from": "doc",
+       "to": "assoc",
+       "label": "既定は版 1",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "ec2",
+       "label": "古い設定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "doc",
+       "tone": "ng",
+       "text": "既定のバージョンは 1 のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関連付けを即時実行",
+     "cells": [
+      "版 1 を実行",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "doc",
+       "svc": "ssm",
+       "label": "NTP 設定文書"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 80 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "assoc",
+       "label": "すぐに実行",
+       "style": "solid"
+      },
+      {
+       "from": "doc",
+       "to": "assoc",
+       "label": "既定は版 1",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "ec2",
+       "label": "古い設定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "assoc",
+       "tone": "ng",
+       "text": "実行するのは版 1 の内容"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定のバージョンを 3 に",
+     "cells": [
+      "版 3 を実行",
+      "維持できる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "doc",
+       "svc": "ssm",
+       "label": "NTP 設定文書"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 80 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "doc",
+       "label": "既定を版 3 に",
+       "style": "solid"
+      },
+      {
+       "from": "doc",
+       "to": "assoc",
+       "label": "既定は版 3",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "ec2",
+       "label": "新しい設定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "assoc",
+       "tone": "ok",
+       "text": "同じ関連付けで新しい内容"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSM Agent を再起動",
+     "cells": [
+      "版 1 を実行",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "doc",
+       "svc": "ssm",
+       "label": "NTP 設定文書"
+      },
+      {
+       "id": "assoc",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 80 台"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ec2",
+       "label": "エージェント再起動",
+       "style": "solid"
+      },
+      {
+       "from": "doc",
+       "to": "assoc",
+       "label": "既定は版 1",
+       "style": "solid"
+      },
+      {
+       "from": "assoc",
+       "to": "ec2",
+       "label": "古い設定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "実行する版は変わらない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "DefaultVersion と LatestVersion が違うとき、関連付けはどちらを実行するでしょうか?",
+    "実行状況がすべて成功という記述は、どの原因の可能性を消すでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "update-document をもう一度実行し、同じ内容でさらに新しいバージョンを作る構成です。",
+     "update-document は、ドキュメントの内容を変えて新しいバージョンを作りたいときに使います。",
+     "本問では新しい内容をインスタンスに適用する必要があります。版を増やしても既定のバージョンは 1 のままで、$DEFAULT を指定した関連付けは古い内容を実行し続けます。",
+     "既定のバージョンを 3 にすれば、$DEFAULT を指定した同じ関連付けが新しい内容を実行します。"
+    ],
+    "1": [
+     "start-associations-once で関連付けをすぐに実行させ、スケジュールを待たずに適用する構成です。",
+     "関連付けの即時実行は、次のスケジュールを待たずに今の内容を適用したいときに使います。",
+     "本問の原因は実行のタイミングではなく、関連付けが実行するバージョンです。すぐに実行しても、適用されるのは既定のバージョン 1 の古い内容です。",
+     "既定のバージョンを 3 にすれば、関連付けが実行する内容そのものが新しい版に切り替わります。"
+    ],
+    "3": [
+     "対象のインスタンスで SSM Agent を再起動し、ドキュメントを取得し直させる構成です。",
+     "エージェントの再起動は、エージェントが応答しない、接続が切れたといった不調を直したいときに使います。",
+     "本問では関連付けの実行状況がすべて成功で、エージェントは正常に動いています。再起動しても、関連付けが実行するバージョンの指定は変わりません。",
+     "既定のバージョンを 3 にすれば、エージェントに手を加えずに関連付けが新しい内容を実行します。"
+    ]
+   }
+  }
+ }
+}
