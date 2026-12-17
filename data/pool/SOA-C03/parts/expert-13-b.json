@@ -1,0 +1,2961 @@
+{
+ "SOA-C03-X193": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "VPN のトンネルオプション：AWS 側から IKE を開始し DPD 後に開始し直す",
+  "q": "ある企業は、オンプレミスのルーターと AWS の仮想プライベートゲートウェイを AWS Site-to-Site VPN で接続し、BGP で経路を交換しています。夜間に回線が揺らぐと、両方のトンネルが DPD のタイムアウトで切断され、オンプレミス側から通信が発生するまで DOWN のままになります。このルーターは相手からの IKE に応答する設定しかできず、自分から交渉を始める設定は製品の制約で入れられません。運用チームの要件は、(1) トンネルの確立は AWS 側から IKE の交渉を始めること、(2) DPD のタイムアウト後は AWS 側が自動で IKE を開始し直すこと、(3) 短い揺らぎで切れないよう DPD のタイムアウトを既定値より 10 秒長くすること、(4) VPN 接続は作り直さないこと、の 4 つです。これらの要件をすべて満たす操作を選択してください。",
+  "o": [
+   "modify-vpn-tunnel-options で各トンネルに対して、StartupAction を start、DPDTimeoutAction を clear、DPDTimeoutSeconds を 40 に変更します。",
+   "modify-vpn-tunnel-options で各トンネルに対して、StartupAction を start、DPDTimeoutAction を restart、DPDTimeoutSeconds を 40 に変更します。",
+   "modify-vpn-tunnel-options で各トンネルに対して、StartupAction を add、DPDTimeoutAction を restart、DPDTimeoutSeconds を 40 に変更します。",
+   "modify-vpn-tunnel-options で各トンネルに対して、StartupAction を start、DPDTimeoutAction を restart、DPDTimeoutSeconds を 20 に変更します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) AWS 側から IKE を始める、(2) DPD のタイムアウト後に AWS 側が自動で開始し直す、(3) DPD のタイムアウトを既定値より 10 秒長くする、(4) VPN 接続を作り直さない、の 4 つです。トンネルオプションの StartupAction は既定値が add で、この場合はカスタマーゲートウェイのデバイスが IKE の交渉を始めてトンネルを確立する必要があります。start を指定すると AWS 側が交渉を始めます。DPDTimeoutAction は既定値が clear で、DPD のタイムアウト後に IKE のセッションを終了します。restart を指定すると AWS 側が IKE の開始をやり直します。DPDTimeoutSeconds は既定値が 30 秒で、30 以上の値を指定するため、10 秒長くする値は 40 です。これらは modify-vpn-tunnel-options でトンネルごとに変更でき、VPN 接続を作り直す必要はありません。clear のままの選択肢は (2) を、add の選択肢は (1) を外し、20 秒の選択肢は下限を下回るうえ (3) の値とも合いません。反実仮想として、ルーターが自分から交渉を始められる製品であれば、StartupAction は既定の add のままでも (1) 以外の要件は満たせます。",
+  "why": {
+   "0": {
+    "why": "clear は DPD のタイムアウト後に IKE のセッションを終了する動作で、AWS 側から開始し直しません。",
+    "mark": [
+     "DPDTimeoutAction を clear"
+    ]
+   },
+   "2": {
+    "why": "add はカスタマーゲートウェイ側が IKE の交渉を始める前提で、このルーターではトンネルが確立しません。",
+    "mark": [
+     "StartupAction を add"
+    ]
+   },
+   "3": {
+    "why": "DPDTimeoutSeconds は 30 以上で指定し、既定の 30 秒より 10 秒長い値は 40 です。",
+    "mark": [
+     "DPDTimeoutSeconds を 20"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VpnTunnelOptionsSpecification.html"
+  ],
+  "x": {
+   "axis": "AWS 側から開始し DPD の後も自動で張り直せるか",
+   "reqs": [
+    "AWS から開始",
+    "DPD 後の再開",
+    "40 秒の検知"
+   ],
+   "choices": [
+    {
+     "label": "start と clear",
+     "cells": [
+      "start で開始",
+      "clear で終了",
+      "40 秒"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cgw",
+       "svc": "onprem",
+       "label": "社内ルーター"
+      },
+      {
+       "id": "tun",
+       "svc": "vpn",
+       "label": "VPN トンネル"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tun",
+       "to": "cgw",
+       "label": "IKE を開始",
+       "style": "solid"
+      },
+      {
+       "from": "tun",
+       "to": "cgw",
+       "label": "DPD 後は終了",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tun",
+       "tone": "ng",
+       "text": "DPD 後に張り直さない"
+      }
+     ],
+     "cross": [
+      "tun>cgw"
+     ]
+    },
+    {
+     "label": "start と restart",
+     "cells": [
+      "start で開始",
+      "restart で再開",
+      "40 秒"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cgw",
+       "svc": "onprem",
+       "label": "社内ルーター"
+      },
+      {
+       "id": "tun",
+       "svc": "vpn",
+       "label": "VPN トンネル"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tun",
+       "to": "cgw",
+       "label": "IKE を開始",
+       "style": "solid"
+      },
+      {
+       "from": "tun",
+       "to": "cgw",
+       "label": "DPD 後に再開",
+       "style": "solid"
+      },
+      {
+       "from": "tun",
+       "to": "vpc",
+       "label": "経路を交換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tun",
+       "tone": "ok",
+       "text": "AWS 側から開始し直す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "add と restart",
+     "cells": [
+      "ルーター待ち",
+      "restart で再開",
+      "40 秒"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cgw",
+       "svc": "onprem",
+       "label": "社内ルーター"
+      },
+      {
+       "id": "tun",
+       "svc": "vpn",
+       "label": "VPN トンネル"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cgw",
+       "to": "tun",
+       "label": "交渉を始めない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cgw",
+       "tone": "ng",
+       "text": "ルーターは開始できない"
+      }
+     ],
+     "cross": [
+      "cgw>tun"
+     ]
+    },
+    {
+     "label": "タイムアウト 20 秒",
+     "cells": [
+      "start で開始",
+      "restart で再開",
+      "下限 30 未満"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cgw",
+       "svc": "onprem",
+       "label": "社内ルーター"
+      },
+      {
+       "id": "tun",
+       "svc": "vpn",
+       "label": "VPN トンネル"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tun",
+       "to": "cgw",
+       "label": "IKE を開始",
+       "style": "solid"
+      },
+      {
+       "from": "tun",
+       "to": "cgw",
+       "label": "DPD 後に再開",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tun",
+       "tone": "ng",
+       "text": "30 未満は指定できない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既定の StartupAction では、どちらが IKE を始めますか?",
+    "DPD のタイムアウト後に IKE を開始し直す動作はどれですか?",
+    "DPDTimeoutSeconds の既定値と下限はいくつですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AWS 側から IKE を開始させつつ、DPD のタイムアウト後の動作を clear にしてセッションを終了させる設定です。",
+     "clear は、DPD で相手の応答がなくなったら IKE のセッションを終わらせ、相手側からの再交渉を待つ場合に使う既定の動作です。",
+     "要件 (2) は「DPD のタイムアウト後は AWS 側が自動で IKE を開始し直す」ことです。clear ではセッションを終えるだけで、交渉を始められないルーターではトンネルが DOWN のまま残ります。",
+     "正解では DPDTimeoutAction を restart にし、DPD のタイムアウト後も AWS 側が IKE の開始をやり直します。"
+    ],
+    "2": [
+     "DPD の後は restart で開始し直す一方、トンネルの最初の確立はカスタマーゲートウェイ側に任せる設定です。",
+     "add は StartupAction の既定値で、オンプレミスのデバイスが IKE の交渉を始めてトンネルを確立する構成で使います。",
+     "要件 (1) は「AWS 側から IKE の交渉を始める」ことで、このルーターは自分から交渉を始められません。add のままでは最初の確立や作り直しの場面でトンネルが上がりません。",
+     "正解では StartupAction を start にし、AWS 側が IKE の交渉を始めてトンネルを確立します。"
+    ],
+    "3": [
+     "AWS 側から開始し、DPD 後も開始し直す設定に加えて、DPD のタイムアウトを 20 秒に短くする設定です。",
+     "DPD のタイムアウトを調整するのは、相手の無応答を検知するまでの時間を回線の性質に合わせたい場合です。",
+     "DPDTimeoutSeconds は 30 以上の値で指定し、既定値は 30 秒です。要件 (3) は「既定値より 10 秒長く」なので 40 が必要で、20 は下限を下回り揺らぎにも弱くなります。",
+     "正解では DPDTimeoutSeconds を 40 にし、既定値より 10 秒長く待ってから DPD のタイムアウトと判断します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X194": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "Direct Connect の切り替えが遅い：顧客ルーターで BFD を設定する",
+  "q": "ある企業は、2 つの Direct Connect ロケーションに 1 本ずつ接続を持ち、それぞれのプライベート VIF で BGP のセッションを張っています。主系の VIF で広告する経路にはローカルプリファレンスの高いコミュニティを付け、副系は待機に使っています。先日、主系の回線の途中にある機器で障害が起きた際、接続の物理的な状態は UP のままで、BGP の保持タイマーが切れるまでの約 90 秒間、通信が止まりました。運用チームの要件は、(1) 障害の検知を 1 秒前後にすること、(2) 主系と副系の使い分けを変えないこと、(3) 新しい VPN や回線を追加しないこと、(4) AWS 側で既定で動いている設定に合わせること、の 4 つです。これらの要件をすべて満たす対応を選択してください。",
+  "o": [
+   "Direct Connect のコンソールで両方の VIF の BFD を有効にし、ローカルプリファレンスのコミュニティは主系に高い値を付けたまま維持します。",
+   "両方のルーターで BFD を最小間隔 300 ミリ秒、乗数 3 で設定し、ローカルプリファレンスのコミュニティは主系に高い値を付けたまま維持します。",
+   "両方のルーターで BFD を最小間隔 300 ミリ秒、乗数 3 で設定し、両方の VIF に同じ値のローカルプリファレンスのコミュニティを付けます。",
+   "主系の接続の ConnectionState にアラームを設定し、値が 0 になったら Lambda で主系 VIF の BGP フェイルオーバーテストを開始させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 検知を 1 秒前後にする、(2) 主系と副系の使い分けを変えない、(3) VPN や回線を追加しない、(4) AWS 側の既定の設定に合わせる、の 4 つです。Direct Connect では、非同期の BFD が各 VIF で自動的に有効になっていますが、顧客側のルーターで設定するまでは効きません。AWS 側の BFD は、検知の最小間隔が 300 ミリ秒、乗数が 3 に設定されています。ルーターで同じ値を設定すれば、300 ミリ秒の 3 回分、約 0.9 秒で相手の無応答を検知し、BGP の保持タイマーを待たずに経路を切り替えられます。ローカルプリファレンスのコミュニティを主系に高い値のまま残せば、平常時の使い分けも変わりません。コンソールで BFD を有効にする選択肢は、AWS 側ですでに有効なものを触るだけでルーターの設定がなく、(1) を満たしません。両方に同じ値を付ける選択肢は (2) を外します。ConnectionState のアラームは、物理的な状態が UP のままの今回の障害では値が変わらず、分単位の監視でもあるため (1) を満たしません。反実仮想として、障害で光信号まで落ちる場合は物理的な状態が DOWN になり、BFD がなくても早く切り替わります。",
+  "why": {
+   "0": {
+    "why": "非同期の BFD は各 VIF で自動的に有効で、顧客のルーターで設定するまで効きません。",
+    "mark": [
+     "Direct Connect のコンソールで両方の VIF の BFD を有効にし"
+    ]
+   },
+   "2": {
+    "why": "同じ値のコミュニティを付けると、主系と副系の使い分けがなくなり、要件 (2) を外します。",
+    "mark": [
+     "両方の VIF に同じ値のローカルプリファレンスのコミュニティを付けます"
+    ]
+   },
+   "3": {
+    "why": "今回の障害では物理的な状態が UP のままで、ConnectionState は変わらず、1 秒前後の検知もできません。",
+    "mark": [
+     "主系の接続の ConnectionState にアラームを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://aws.amazon.com/directconnect/faqs/"
+  ],
+  "x": {
+   "axis": "保持タイマーを待たずに 1 秒前後で検知できるか",
+   "reqs": [
+    "1 秒前後で検知",
+    "主副の使い分け",
+    "追加の回線なし"
+   ],
+   "choices": [
+    {
+     "label": "コンソールで BFD",
+     "cells": [
+      "ルーター未設定",
+      "主系を優先",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rt1",
+       "svc": "onprem",
+       "label": "主系ルーター"
+      },
+      {
+       "id": "vif1",
+       "svc": "dx",
+       "label": "主系 VIF"
+      },
+      {
+       "id": "rt2",
+       "svc": "onprem",
+       "label": "副系ルーター"
+      },
+      {
+       "id": "vif2",
+       "svc": "dx",
+       "label": "副系 VIF"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rt1",
+       "to": "vif1",
+       "label": "BGP のみ",
+       "style": "solid"
+      },
+      {
+       "from": "rt2",
+       "to": "vif2",
+       "label": "待機",
+       "style": "solid"
+      },
+      {
+       "from": "vif1",
+       "to": "vpc",
+       "label": "主経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt1",
+       "tone": "ng",
+       "text": "BFD が効いていない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ルーターで BFD",
+     "cells": [
+      "約 0.9 秒",
+      "主系を優先",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rt1",
+       "svc": "onprem",
+       "label": "主系ルーター"
+      },
+      {
+       "id": "vif1",
+       "svc": "dx",
+       "label": "主系 VIF"
+      },
+      {
+       "id": "rt2",
+       "svc": "onprem",
+       "label": "副系ルーター"
+      },
+      {
+       "id": "vif2",
+       "svc": "dx",
+       "label": "副系 VIF"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rt1",
+       "to": "vif1",
+       "label": "BFD で監視",
+       "style": "solid"
+      },
+      {
+       "from": "rt2",
+       "to": "vif2",
+       "label": "BFD で待機",
+       "style": "solid"
+      },
+      {
+       "from": "vif1",
+       "to": "vpc",
+       "label": "主経路",
+       "style": "solid"
+      },
+      {
+       "from": "vif2",
+       "to": "vpc",
+       "label": "切り替え先",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt1",
+       "tone": "ok",
+       "text": "1 秒前後で無応答を検知"
+      },
+      {
+       "at": "vif1",
+       "tone": "ok",
+       "text": "コミュニティで主系優先"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "BFD と同じ優先度",
+     "cells": [
+      "約 0.9 秒",
+      "使い分けなし",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rt1",
+       "svc": "onprem",
+       "label": "主系ルーター"
+      },
+      {
+       "id": "vif1",
+       "svc": "dx",
+       "label": "主系 VIF"
+      },
+      {
+       "id": "rt2",
+       "svc": "onprem",
+       "label": "副系ルーター"
+      },
+      {
+       "id": "vif2",
+       "svc": "dx",
+       "label": "副系 VIF"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rt1",
+       "to": "vif1",
+       "label": "BFD で監視",
+       "style": "solid"
+      },
+      {
+       "from": "rt2",
+       "to": "vif2",
+       "label": "同じ優先度",
+       "style": "solid"
+      },
+      {
+       "from": "vif1",
+       "to": "vpc",
+       "label": "経路",
+       "style": "solid"
+      },
+      {
+       "from": "vif2",
+       "to": "vpc",
+       "label": "経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vif2",
+       "tone": "ng",
+       "text": "副系も平常時に使う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ConnectionState",
+     "cells": [
+      "値が変わらない",
+      "主系を優先",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rt1",
+       "svc": "onprem",
+       "label": "主系ルーター"
+      },
+      {
+       "id": "vif1",
+       "svc": "dx",
+       "label": "主系 VIF"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "切り替え関数"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vif1",
+       "to": "cw",
+       "label": "UP のまま",
+       "style": "dashed"
+      },
+      {
+       "from": "cw",
+       "to": "fn",
+       "label": "発火しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "物理状態は UP のまま"
+      }
+     ],
+     "cross": [
+      "cw>fn"
+     ]
+    }
+   ],
+   "review": [
+    "AWS 側の BFD は、どこで設定すると初めて効きますか?",
+    "物理的な状態が UP のままの障害を検知できるのは何ですか?",
+    "主系と副系の使い分けは何で決めていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Direct Connect のコンソールで各 VIF の BFD を有効にしようとし、コミュニティは主系優先のまま残す対応です。",
+     "BFD は、BGP の保持タイマーより短い間隔で相手の無応答を検知し、経路の切り替えを早めたいときに使います。",
+     "AWS 側の非同期の BFD は各 VIF で自動的に有効で、顧客のルーターで設定するまで効きません。AWS 側を触るだけではルーターが BFD を話さず、要件 (1) の 1 秒前後の検知になりません。",
+     "正解では両方のルーターで最小間隔 300 ミリ秒、乗数 3 の BFD を設定し、約 0.9 秒で無応答を検知します。"
+    ],
+    "2": [
+     "両方のルーターで BFD を設定したうえで、両方の VIF に同じ値のローカルプリファレンスのコミュニティを付ける対応です。",
+     "同じ値のコミュニティは、2 本の接続を平常時から両方使い、負荷を分けたい場合の構成です。",
+     "要件 (2) は「主系と副系の使い分けを変えない」ことです。同じ値を付けると副系も平常時の経路になり、検知は早くなっても使い分けが失われます。",
+     "正解では BFD を設定しつつ、主系に高い値のコミュニティを残して平常時は主系を使い続けます。"
+    ],
+    "3": [
+     "主系の接続の ConnectionState にアラームを設定し、0 になったら Lambda から BGP フェイルオーバーテストを開始させる対応です。",
+     "ConnectionState は、接続の物理的な状態が UP か DOWN かを CloudWatch で見張りたいときに使うメトリクスです。",
+     "今回の障害では接続の物理的な状態が UP のままで、ConnectionState の値は変わりません。アラームの評価も分単位のため、要件 (1) の 1 秒前後の検知には届きません。",
+     "正解ではルーターの BFD が回線上の無応答を約 0.9 秒で検知し、物理的な状態に関係なく経路を切り替えます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X195": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "リージョン間の Transit Gateway ピアリングは両側に静的ルートが必要",
+  "q": "ある企業は、東京リージョンと大阪リージョンにそれぞれ Transit Gateway を置き、両者をピアリングアタッチメントで接続しました。アタッチメントは承諾済みで、状態は Available です。各 Transit Gateway のルートテーブルは 1 つだけで、VPC とピアリングの各アタッチメントが関連付けられ、VPC のアタッチメントからは経路が伝播されています。東京の VPC(10.10.0.0/16)と大阪の VPC(10.20.0.0/16)のサブネットのルートテーブルには、相手の CIDR をそれぞれのリージョンの Transit Gateway に向けるルートがすでにあります。要件は、(1) 両 VPC 間で双方向に通信できること、(2) 既存の Transit Gateway とアタッチメントを作り直さないこと、(3) VPC ピアリングを追加しないことです。必要な操作はどれですか。(2 つ選択してください。)",
+  "o": [
+   "東京の Transit Gateway のルートテーブルに、10.20.0.0/16 を宛先としてピアリングアタッチメントを指す静的ルートを追加します。",
+   "大阪の Transit Gateway のルートテーブルに、10.10.0.0/16 を宛先としてピアリングアタッチメントを指す静的ルートを追加します。",
+   "両方の Transit Gateway のルートテーブルで、ピアリングアタッチメントからのルート伝播を有効にし、相手の VPC の経路を学習させます。",
+   "東京と大阪の VPC のサブネットのルートテーブルで、相手の CIDR のターゲットを Transit Gateway からピアリングアタッチメントに変えます。",
+   "東京の Transit Gateway でピアリングアタッチメントを新しいルートテーブルに関連付け直し、そのルートテーブルへ VPC の経路を伝播させます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) 双方向に通信できる、(2) 既存の Transit Gateway とアタッチメントを作り直さない、(3) VPC ピアリングを追加しない、の 3 つです。Transit Gateway のピアリングでは、相手側の経路は伝播されず、ルートテーブルにピアリングアタッチメントを指す静的ルートを追加する必要があります。受け入れ側の Transit Gateway の所有者も、自分のルートテーブルに静的ルートを追加します。東京では 10.20.0.0/16 を、大阪では 10.10.0.0/16 をピアリングアタッチメントに向けることで、行きと戻りの両方の経路がそろいます。ピアリングアタッチメントは、ルートを使う前に Transit Gateway のルートテーブルに関連付けられている必要があり、本問ではすでに関連付け済みです。ルート伝播を有効にする選択肢は、ピアリングでは経路を静的ルートで追加するため使えません。VPC のルートテーブルの宛先は Transit Gateway のままで正しく、アタッチメントを直接ターゲットにはできません。新しいルートテーブルに関連付け直す選択肢は、相手の VPC への経路がないままで通信できません。反実仮想として、片側にだけ静的ルートを足すと、行きは届いても戻りの経路がなく、通信は成立しません。",
+  "why": {
+   "2": {
+    "why": "ピアリングアタッチメントでは、相手側の経路を静的ルートで追加する必要があります。",
+    "mark": [
+     "ピアリングアタッチメントからのルート伝播を有効にし"
+    ]
+   },
+   "3": {
+    "why": "VPC のルートテーブルは Transit Gateway を宛先にするもので、ピアリングアタッチメントは指定できません。",
+    "mark": [
+     "ターゲットを Transit Gateway からピアリングアタッチメントに変えます"
+    ]
+   },
+   "4": {
+    "why": "関連付けを変えても相手の VPC の CIDR を指す静的ルートがなく、通信は届きません。",
+    "mark": [
+     "ピアリングアタッチメントを新しいルートテーブルに関連付け直し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-peering-add-route.html",
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-peering.html"
+  ],
+  "x": {
+   "axis": "ピアリング越しの経路をどちらの TGW に足すか",
+   "reqs": [
+    "東京から大阪",
+    "大阪から東京",
+    "作り直さない"
+   ],
+   "choices": [
+    {
+     "label": "東京に静的ルート",
+     "cells": [
+      "経路を追加",
+      "担当外",
+      "作り直さない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tgwa",
+       "svc": "tgw",
+       "label": "東京の TGW"
+      },
+      {
+       "id": "tgwb",
+       "svc": "tgw",
+       "label": "大阪の TGW"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "tgwa",
+       "label": "10.20/16",
+       "style": "solid"
+      },
+      {
+       "from": "tgwa",
+       "to": "tgwb",
+       "label": "静的ルート",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgwa",
+       "tone": "ok",
+       "text": "大阪への経路を追加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "大阪に静的ルート",
+     "cells": [
+      "担当外",
+      "経路を追加",
+      "作り直さない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tgwa",
+       "svc": "tgw",
+       "label": "東京の TGW"
+      },
+      {
+       "id": "tgwb",
+       "svc": "tgw",
+       "label": "大阪の TGW"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpcb",
+       "to": "tgwb",
+       "label": "10.10/16",
+       "style": "solid"
+      },
+      {
+       "from": "tgwb",
+       "to": "tgwa",
+       "label": "静的ルート",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgwb",
+       "tone": "ok",
+       "text": "東京への経路を追加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ピアリングの伝播",
+     "cells": [
+      "学習しない",
+      "学習しない",
+      "作り直さない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tgwa",
+       "svc": "tgw",
+       "label": "東京の TGW"
+      },
+      {
+       "id": "tgwb",
+       "svc": "tgw",
+       "label": "大阪の TGW"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tgwb",
+       "to": "tgwa",
+       "label": "伝播されない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgwa",
+       "tone": "ng",
+       "text": "静的ルートが必要"
+      }
+     ],
+     "cross": [
+      "tgwb>tgwa"
+     ]
+    },
+    {
+     "label": "VPC 側で直接指定",
+     "cells": [
+      "指定できない",
+      "指定できない",
+      "作り直さない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tgwa",
+       "svc": "tgw",
+       "label": "東京の TGW"
+      },
+      {
+       "id": "tgwb",
+       "svc": "tgw",
+       "label": "大阪の TGW"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "tgwb",
+       "label": "直接は不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpca",
+       "tone": "ng",
+       "text": "宛先は TGW のまま"
+      }
+     ],
+     "cross": [
+      "vpca>tgwb"
+     ]
+    },
+    {
+     "label": "関連付けを変更",
+     "cells": [
+      "経路がない",
+      "経路がない",
+      "作り直さない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "東京の VPC"
+      },
+      {
+       "id": "tgwa",
+       "svc": "tgw",
+       "label": "東京の TGW"
+      },
+      {
+       "id": "tgwb",
+       "svc": "tgw",
+       "label": "大阪の TGW"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "大阪の VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "tgwa",
+       "to": "tgwb",
+       "label": "宛先の経路なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgwa",
+       "tone": "ng",
+       "text": "相手の CIDR がない"
+      }
+     ],
+     "cross": [
+      "tgwa>tgwb"
+     ]
+    }
+   ],
+   "review": [
+    "ピアリングアタッチメントでは、相手の経路をどう入れますか?",
+    "戻りの通信は、どちらのルートテーブルで決まりますか?",
+    "VPC のルートテーブルの宛先は何のままでよいですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "両方の Transit Gateway でピアリングアタッチメントからのルート伝播を有効にし、相手の VPC の経路を自動で学習させる構成です。",
+     "ルート伝播は、VPC や VPN、Direct Connect ゲートウェイのアタッチメントから経路を自動で取り込みたいときに使います。",
+     "ピアリングアタッチメントでは、相手側の経路をルートテーブルに静的ルートとして追加する必要があります。伝播では相手の VPC の CIDR が入らず、要件 (1) の双方向の通信になりません。",
+     "正解では東京と大阪のそれぞれのルートテーブルに、相手の VPC の CIDR を指す静的ルートを追加します。"
+    ],
+    "3": [
+     "各 VPC のサブネットのルートテーブルで、相手の CIDR の宛先をピアリングアタッチメントに付け替える構成です。",
+     "サブネットのルートテーブルは、VPC から出る通信を Transit Gateway などのゲートウェイへ送るために使います。",
+     "VPC のルートテーブルが指せるのは Transit Gateway で、ピアリングアタッチメントを直接ターゲットにはできません。既存の Transit Gateway 向けのルートは正しく、問題は Transit Gateway のルートテーブル側にあります。",
+     "正解では VPC のルートはそのまま残し、各 Transit Gateway のルートテーブルにピアリングを指す静的ルートを足します。"
+    ],
+    "4": [
+     "東京の Transit Gateway で、ピアリングアタッチメントを新しいルートテーブルに関連付け直し、VPC の経路を伝播させる構成です。",
+     "ルートテーブルを分けるのは、アタッチメントごとに参照できる経路を区切りたい場合です。",
+     "関連付けを変えても、相手の VPC の CIDR をピアリングアタッチメントへ送る静的ルートはどこにもありません。行きも戻りも経路がなく、要件 (1) を満たしません。",
+     "正解では既存のルートテーブルに相手の CIDR を指す静的ルートを両側で追加し、関連付けは変えません。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では、大阪から東京へ戻る通信の経路がなく、「大阪に静的ルート」が戻りの経路を補います。",
+    "1": "この選択肢単独では、東京から大阪へ向かう通信の経路がなく、「東京に静的ルート」が行きの経路を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "東京から大阪",
+     "大阪から東京",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X196": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "転送ルールの配下のサブドメインをシステムルールで VPC 内で解決する",
+  "q": "ある企業は、共有サービス用の VPC に Route 53 Resolver のアウトバウンドエンドポイントとインバウンドエンドポイントを置いています。corp.example.com をオンプレミスの DNS サーバーへ送る転送ルールを AWS RAM で各アカウントに共有し、すべての VPC に関連付けています。新しく aws.corp.example.com のプライベートホストゾーンを作成し、共有サービス用の VPC を含む全 VPC に関連付けましたが、VPC 内から app.aws.corp.example.com を引くとオンプレミスへ転送され、NXDOMAIN が返ります。要件は、(1) corp.example.com の転送は続けること、(2) VPC 内から aws.corp.example.com をプライベートホストゾーンで解決すること、(3) オンプレミスの端末からも aws.corp.example.com を解決できることです。必要な操作はどれですか。(2 つ選択してください。)",
+  "o": [
+   "aws.corp.example.com を対象にしたシステムルールを作成し、転送ルールと同じく AWS RAM で共有して、すべての VPC に関連付けます。",
+   "オンプレミスの DNS サーバーに、aws.corp.example.com への問い合わせをインバウンドエンドポイントの IP アドレスへ送る条件付き転送を設定します。",
+   "corp.example.com の転送ルールを作り直して優先度を低く設定し、VPC 内ではプライベートホストゾーンのほうが先に評価されるようにします。",
+   "Route 53 Resolver DNS Firewall で aws.corp.example.com を ALLOW するルールグループを作成し、すべての VPC に関連付けます。",
+   "オンプレミスの DNS サーバーに aws.corp.example.com のゾーンを作り、プライベートホストゾーンと同じレコードを手作業で登録します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) corp.example.com の転送を続ける、(2) VPC 内から aws.corp.example.com をプライベートホストゾーンで解決する、(3) オンプレミスからも解決する、の 3 つです。転送ルールは、指定したドメインとそのすべてのサブドメインに適用されます。一部のサブドメインだけを転送から外すには、そのサブドメインを指定したシステムルールを作成します。システムルールを関連付けた VPC では、aws.corp.example.com への問い合わせを VPC Resolver が自分で解決し、関連付けたプライベートホストゾーンの値を返します。corp.example.com の転送ルールはそのまま残るため、(1) も満たします。オンプレミスからは、社内の DNS サーバーに aws.corp.example.com の条件付き転送を設定し、インバウンドエンドポイントへ送れば、共有サービス用の VPC に関連付けたゾーンで解決できます。Resolver のルールには優先度の設定がなく、作り直しても状況は変わりません。DNS Firewall の ALLOW は問い合わせを通すだけで、転送先は変わりません。社内 DNS にレコードを写す方法は、VPC 内の問い合わせが転送されたままで (2) を外し、二重管理にもなります。反実仮想として、オンプレミスから引く必要がなければ、システムルールだけで足ります。",
+  "why": {
+   "2": {
+    "why": "Resolver のルールには優先度の設定がなく、作り直しても転送の対象は変わりません。",
+    "mark": [
+     "優先度を低く設定し"
+    ]
+   },
+   "3": {
+    "why": "DNS Firewall の ALLOW は問い合わせを通すだけで、転送ルールによる転送先は変わりません。",
+    "mark": [
+     "Route 53 Resolver DNS Firewall で aws.corp.example.com を ALLOW する"
+    ]
+   },
+   "4": {
+    "why": "VPC 内の問い合わせは転送されたままで、プライベートホストゾーンでは解決されません。",
+    "mark": [
+     "プライベートホストゾーンと同じレコードを手作業で登録します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-overview-forward-vpc-to-network-using-rules.html",
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-forwarding-outbound-queries.html"
+  ],
+  "x": {
+   "axis": "サブドメインだけを転送から外し社内からも引けるか",
+   "reqs": [
+    "転送を継続",
+    "VPC 内で解決",
+    "社内から解決"
+   ],
+   "choices": [
+    {
+     "label": "システムルール",
+     "cells": [
+      "転送ルール維持",
+      "ゾーンで解決",
+      "担当外"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "利用側の VPC"
+      },
+      {
+       "id": "rsv",
+       "svc": "r53resolver",
+       "label": "VPC Resolver"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      },
+      {
+       "id": "out",
+       "svc": "r53resolver",
+       "label": "アウトバウンド"
+      },
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpc",
+       "to": "rsv",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "phz",
+       "label": "aws. を解決",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "out",
+       "label": "corp. は転送",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "dns",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rsv",
+       "tone": "ok",
+       "text": "サブドメインを転送しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "社内で条件付き転送",
+     "cells": [
+      "転送ルール維持",
+      "担当外",
+      "受信側で解決"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      },
+      {
+       "id": "inb",
+       "svc": "r53resolver",
+       "label": "インバウンド"
+      },
+      {
+       "id": "rsv",
+       "svc": "r53resolver",
+       "label": "VPC Resolver"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dns",
+       "to": "inb",
+       "label": "aws. を転送",
+       "style": "solid"
+      },
+      {
+       "from": "inb",
+       "to": "rsv",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "phz",
+       "label": "ゾーンで解決",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dns",
+       "tone": "ok",
+       "text": "受信側へ送る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "優先度を下げる",
+     "cells": [
+      "作り直し",
+      "転送されたまま",
+      "対応なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "利用側の VPC"
+      },
+      {
+       "id": "rsv",
+       "svc": "r53resolver",
+       "label": "VPC Resolver"
+      },
+      {
+       "id": "out",
+       "svc": "r53resolver",
+       "label": "アウトバウンド"
+      },
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpc",
+       "to": "rsv",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "out",
+       "label": "aws. も転送",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "dns",
+       "label": "NXDOMAIN",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rsv",
+       "tone": "ng",
+       "text": "優先度の設定がない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Firewall で許可",
+     "cells": [
+      "転送ルール維持",
+      "転送されたまま",
+      "対応なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "利用側の VPC"
+      },
+      {
+       "id": "rsv",
+       "svc": "r53resolver",
+       "label": "VPC Resolver"
+      },
+      {
+       "id": "out",
+       "svc": "r53resolver",
+       "label": "アウトバウンド"
+      },
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpc",
+       "to": "rsv",
+       "label": "ALLOW",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "out",
+       "label": "aws. も転送",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "dns",
+       "label": "NXDOMAIN",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rsv",
+       "tone": "ng",
+       "text": "転送先は変わらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "社内 DNS に複製",
+     "cells": [
+      "転送ルール維持",
+      "社内で応答",
+      "二重管理"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "利用側の VPC"
+      },
+      {
+       "id": "rsv",
+       "svc": "r53resolver",
+       "label": "VPC Resolver"
+      },
+      {
+       "id": "out",
+       "svc": "r53resolver",
+       "label": "アウトバウンド"
+      },
+      {
+       "id": "dns",
+       "svc": "onprem",
+       "label": "社内 DNS"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpc",
+       "to": "rsv",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "out",
+       "label": "aws. も転送",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "dns",
+       "label": "複製で応答",
+       "style": "solid"
+      },
+      {
+       "from": "rsv",
+       "to": "phz",
+       "label": "使われない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "phz",
+       "tone": "ng",
+       "text": "ゾーンが使われない"
+      }
+     ],
+     "cross": [
+      "rsv>phz"
+     ]
+    }
+   ],
+   "review": [
+    "転送ルールは、指定したドメインのどこまでに適用されますか?",
+    "一部のサブドメインだけを転送から外すには何を作りますか?",
+    "オンプレミスから VPC 内のゾーンを引く入口は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "corp.example.com の転送ルールを作り直して優先度を下げ、プライベートホストゾーンを先に評価させようとする構成です。",
+     "転送ルールの作り直しは、転送先の IP アドレスや対象のドメインを変えたいときに行います。",
+     "Resolver のルールには優先度の設定がなく、作り直した転送ルールも corp.example.com とすべてのサブドメインに適用されます。aws.corp.example.com は転送されたままで、要件 (2) を満たしません。",
+     "正解では aws.corp.example.com を指定したシステムルールで、そのサブドメインだけを転送から外します。"
+    ],
+    "3": [
+     "Route 53 Resolver DNS Firewall のルールグループで、aws.corp.example.com への問い合わせを ALLOW する構成です。",
+     "DNS Firewall は、VPC から出る DNS の問い合わせのうち、悪意のあるドメインなどをブロックしたいときに使います。",
+     "ALLOW は問い合わせを通すかどうかを決めるだけで、転送ルールによる転送先は変わりません。aws.corp.example.com はオンプレミスへ送られたままで、要件 (2) と (3) を満たしません。",
+     "正解ではシステムルールで VPC Resolver に解決させ、社内からはインバウンドエンドポイントへの条件付き転送で引きます。"
+    ],
+    "4": [
+     "オンプレミスの DNS サーバーに aws.corp.example.com のゾーンを作り、同じレコードを手作業で登録する構成です。",
+     "社内の DNS サーバーにゾーンを持つのは、AWS 側にゾーンがなく社内で権威を持つドメインを管理するときです。",
+     "VPC 内の問い合わせは転送ルールで社内へ送られたままで、要件 (2) のプライベートホストゾーンでの解決になりません。レコードを二か所で管理することにもなります。",
+     "正解ではシステムルールで VPC 内の問い合わせをゾーンで解決させ、社内からはインバウンドエンドポイント経由で同じゾーンを引きます。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では、オンプレミスの端末が aws.corp.example.com を引く経路がなく、「社内で条件付き転送」が社内からの解決を補います。",
+    "1": "この選択肢単独では、VPC 内の問い合わせが転送ルールで社内へ送られたままで、「システムルール」が VPC 内の解決を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "VPC 内の解決",
+     "社内からの解決",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X197": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "静的ルートで仮想プライベートゲートウェイに向けたサブネットはジャンボフレームにならない",
+  "q": "ある企業は、Direct Connect のプライベート VIF を仮想プライベートゲートウェイに接続し、VIF の MTU を 9001 に設定しています。オンプレミスのルーターとサーバー、VPC 内の EC2 インスタンスもすべて MTU 9001 に合わせました。ところが、データ転送用サブネットのインスタンスだけは、オンプレミスとの通信が 1500 バイトの MTU で送られ、転送の効率が上がりません。このサブネットのルートテーブルには 10.0.0.0/8 を仮想プライベートゲートウェイに向ける静的ルートがあり、ほかのサブネットのルートテーブルではルート伝播を有効にしています。要件は、(1) このサブネットでもジャンボフレームを使うこと、(2) オンプレミスのプレフィックスが増えても手作業でルートを足さないこと、(3) ほかのサブネットと VIF の通信を止めないことです。これらの要件をすべて満たす対応を選択してください。",
+  "o": [
+   "対象のルートテーブルで仮想プライベートゲートウェイからのルート伝播を有効にし、10.0.0.0/8 の静的ルートを削除して伝播した経路を使わせます。",
+   "仮想プライベートゲートウェイを Direct Connect ゲートウェイに関連付け直し、対象のルートテーブルの 10.0.0.0/8 の静的ルートはそのまま残します。",
+   "VIF の MTU をいったん 1500 に戻してから 9001 に設定し直し、物理接続をジャンボフレームに対応した状態に更新させます。",
+   "対象のルートテーブルの静的ルートを、オンプレミスのサブネットごとの /24 の静的ルートに分けて、仮想プライベートゲートウェイに向けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) このサブネットでもジャンボフレームを使う、(2) プレフィックスが増えても手作業でルートを足さない、(3) ほかのサブネットと VIF の通信を止めない、の 3 つです。Direct Connect のジャンボフレームは、Direct Connect から伝播した経路と、Transit Gateway の静的ルートにだけ適用されます。仮想プライベートゲートウェイに向けた静的ルートで送られる通信は、VIF の MTU を 9001 にしていてもジャンボフレームになりません。ほかのサブネットで問題が出ていないのは、ルート伝播で BGP の経路を使っているためです。対象のルートテーブルでもルート伝播を有効にし、静的ルートを削除すれば、伝播した経路でジャンボフレームが使われ、プレフィックスが増えても BGP で自動的に反映されます。ルートテーブルの変更なので、VIF やほかのサブネットの通信は止まりません。静的ルートを残す選択肢と /24 に分ける選択肢は (1) を満たさず、/24 の手作業は (2) も外します。VIF の MTU を設定し直すと、物理接続の更新で同じ接続のすべての VIF の通信が最大 30 秒止まることがあり、(3) を外します。反実仮想として、Transit Gateway を使う構成なら静的ルートでもジャンボフレームが使えますが、MTU は 8500 までです。",
+  "why": {
+   "1": {
+    "why": "仮想プライベートゲートウェイへの静的ルートで送る通信は、関連付けを変えてもジャンボフレームになりません。",
+    "mark": [
+     "10.0.0.0/8 の静的ルートはそのまま残します"
+    ]
+   },
+   "2": {
+    "why": "MTU の設定は済んでおり、設定し直すと同じ接続の全 VIF の通信が最大 30 秒止まることがあります。",
+    "mark": [
+     "VIF の MTU をいったん 1500 に戻してから 9001 に設定し直し"
+    ]
+   },
+   "3": {
+    "why": "静的ルートのままではジャンボフレームにならず、プレフィックスごとの手作業も増えます。",
+    "mark": [
+     "/24 の静的ルートに分けて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/directconnect/latest/UserGuide/set-jumbo-frames-vif.html"
+  ],
+  "x": {
+   "axis": "ジャンボフレームが適用される経路の種類はどれか",
+   "reqs": [
+    "MTU 9001",
+    "手作業なし",
+    "通信を止めない"
+   ],
+   "choices": [
+    {
+     "label": "伝播に切り替え",
+     "cells": [
+      "伝播した経路",
+      "BGP で反映",
+      "表の変更だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "転送用の EC2"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "vgw",
+       "svc": "vpn",
+       "label": "仮想 PGW"
+      },
+      {
+       "id": "vif",
+       "svc": "dx",
+       "label": "プライベート VIF"
+      },
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "社内サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "rt",
+       "label": "9001",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "vgw",
+       "label": "伝播した経路",
+       "style": "solid"
+      },
+      {
+       "from": "vgw",
+       "to": "vif",
+       "label": "ジャンボ",
+       "style": "solid"
+      },
+      {
+       "from": "vif",
+       "to": "dc",
+       "label": "9001",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ok",
+       "text": "伝播した経路を使う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DX ゲートウェイへ",
+     "cells": [
+      "静的は 1500",
+      "静的のまま",
+      "付け替えが必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "転送用の EC2"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "vgw",
+       "svc": "vpn",
+       "label": "仮想 PGW"
+      },
+      {
+       "id": "dxgw",
+       "svc": "dx",
+       "label": "DX ゲートウェイ"
+      },
+      {
+       "id": "vif",
+       "svc": "dx",
+       "label": "プライベート VIF"
+      },
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "社内サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "rt",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "vgw",
+       "label": "静的ルート",
+       "style": "solid"
+      },
+      {
+       "from": "vgw",
+       "to": "dxgw",
+       "label": "付け替え",
+       "style": "solid"
+      },
+      {
+       "from": "dxgw",
+       "to": "vif",
+       "label": "1500",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "静的ルートは対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "MTU を再設定",
+     "cells": [
+      "静的は 1500",
+      "静的のまま",
+      "最大 30 秒断"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "転送用の EC2"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "vgw",
+       "svc": "vpn",
+       "label": "仮想 PGW"
+      },
+      {
+       "id": "vif",
+       "svc": "dx",
+       "label": "プライベート VIF"
+      },
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "社内サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rt",
+       "to": "vgw",
+       "label": "静的ルート",
+       "style": "solid"
+      },
+      {
+       "from": "vgw",
+       "to": "vif",
+       "label": "1500",
+       "style": "solid"
+      },
+      {
+       "from": "vif",
+       "to": "dc",
+       "label": "再設定で断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vif",
+       "tone": "ng",
+       "text": "全 VIF が一時停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "/24 に分割",
+     "cells": [
+      "静的は 1500",
+      "増えるたび追加",
+      "表の変更だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "転送用の EC2"
+      },
+      {
+       "id": "rt",
+       "svc": "route-table",
+       "label": "ルートテーブル"
+      },
+      {
+       "id": "vgw",
+       "svc": "vpn",
+       "label": "仮想 PGW"
+      },
+      {
+       "id": "vif",
+       "svc": "dx",
+       "label": "プライベート VIF"
+      },
+      {
+       "id": "dc",
+       "svc": "onprem",
+       "label": "社内サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "rt",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "vgw",
+       "label": "/24 の静的",
+       "style": "solid"
+      },
+      {
+       "from": "vgw",
+       "to": "vif",
+       "label": "1500",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "静的ルートのまま"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ジャンボフレームが適用されるのは、どの経路で送る通信ですか?",
+    "ほかのサブネットで問題が出ないのは、ルートテーブルの何が違うからですか?",
+    "VIF の MTU を変えると、同じ接続のほかの VIF に何が起きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "仮想プライベートゲートウェイを Direct Connect ゲートウェイに関連付け直し、対象のルートテーブルの静的ルートは残す構成です。",
+     "Direct Connect ゲートウェイは、複数のリージョンや VPC の仮想プライベートゲートウェイを 1 本の VIF につなぎたいときに使います。",
+     "ジャンボフレームは Direct Connect から伝播した経路にだけ適用され、仮想プライベートゲートウェイへの静的ルートで送る通信は対象外です。関連付けを変えても要件 (1) を満たさず、付け替えで通信にも影響します。",
+     "正解ではルート伝播を有効にして静的ルートを削除し、伝播した経路でジャンボフレームを使わせます。"
+    ],
+    "2": [
+     "VIF の MTU をいったん 1500 に戻し、もう一度 9001 に設定して物理接続の更新をやり直させる構成です。",
+     "VIF の MTU の変更は、物理接続がまだジャンボフレームに対応していない状態から、初めてジャンボフレームを使い始めるときに行います。",
+     "MTU はすでに 9001 で、ほかのサブネットではジャンボフレームが使えています。物理接続を更新すると同じ接続のすべての VIF の通信が最大 30 秒止まることがあり、要件 (3) を外します。",
+     "正解は VIF には触れず、対象のルートテーブルを伝播した経路に切り替えるだけで済ませます。"
+    ],
+    "3": [
+     "10.0.0.0/8 の静的ルートを、オンプレミスのサブネットごとの /24 の静的ルートに分けて仮想プライベートゲートウェイに向ける構成です。",
+     "細かい静的ルートは、一部のプレフィックスだけを別の宛先に送り分けたいときに使います。",
+     "静的ルートである点は変わらず、ジャンボフレームは使われないため要件 (1) を満たしません。プレフィックスが増えるたびにルートを足す必要もあり、要件 (2) も外します。",
+     "正解ではルート伝播で BGP の経路を受け取り、プレフィックスが増えても自動で反映させます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X198": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "加重ターゲットグループではターゲットグループのスティッキー性を有効にする",
+  "q": "ある企業は、ALB のリスナールールの forward アクションで、現行版と新版の 2 つのターゲットグループに 90 対 10 の重みで要求を振り分け、新版を段階的に公開しています。アプリケーションはセッションを各インスタンスのメモリに持ち、独自の Cookie として SESSIONID を発行しています。公開を始めてから、同じ利用者の要求が現行版と新版を行き来し、ログイン状態が失われるという問い合わせが続いています。要件は、(1) 利用者を一定時間同じ版にとどめること、(2) 同じ版の中でも同じインスタンスにとどめること、(3) アプリケーションのコードは変えないこと、(4) クロスゾーン負荷分散は有効のまま運用することです。必要な設定はどれですか。(2 つ選択してください。)",
+  "o": [
+   "リスナールールの forward アクションでターゲットグループのスティッキー性を有効にし、その期間を 1 時間に設定して版を固定します。",
+   "両方のターゲットグループで期間ベースのスティッキーセッションを有効にし、ALB が発行する Cookie の期間を 1 時間に設定します。",
+   "両方のターゲットグループでアプリケーションベースのスティッキーセッションを有効にし、Cookie 名にアプリの SESSIONID を指定します。",
+   "両方のターゲットグループでクロスゾーン負荷分散を無効にし、利用者が最初に到達した AZ にあるインスタンスだけにとどまるようにします。",
+   "両方のターゲットグループの負荷分散アルゴリズムを最小未処理リクエストに変更し、処理中の要求が少ないインスタンスへ新しい要求を集めます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) 一定時間同じ版にとどめる、(2) 同じ版の中で同じインスタンスにとどめる、(3) コードを変えない、(4) クロスゾーン負荷分散を有効のままにする、の 4 つです。forward アクションに複数のターゲットグループがあり、スティッキーセッションを使う場合は、ターゲットグループのレベルでもスティッキー性を有効にする必要があります。これで利用者はどちらの版に振り分けられたかを保ち、(1) を満たします。版の中で同じインスタンスにとどめるのは、各ターゲットグループのスティッキーセッションです。アプリケーションベースのスティッキーセッションは加重ターゲットグループでは動作しないため、ALB が Cookie を発行する期間ベースを使います。どちらも ALB の設定だけで、コードは変えません。SESSIONID を使う選択肢は加重ターゲットグループで動作しません。クロスゾーン負荷分散を無効にすると (4) を外し、スティッキーセッションも使えなくなります。最小未処理リクエストは振り分け方を変えるだけで、利用者をとどめません。反実仮想として、重みを使わず 1 つのターゲットグループだけを使う段階に戻れば、ターゲットグループのスティッキー性は不要になります。",
+  "why": {
+   "2": {
+    "why": "アプリケーションベースのスティッキーセッションは、加重ターゲットグループでは動作しません。",
+    "mark": [
+     "アプリケーションベースのスティッキーセッションを有効にし"
+    ]
+   },
+   "3": {
+    "why": "要件 (4) を外し、クロスゾーン負荷分散が無効だとスティッキーセッションも使えません。",
+    "mark": [
+     "クロスゾーン負荷分散を無効にし"
+    ]
+   },
+   "4": {
+    "why": "アルゴリズムは振り分け方を変えるだけで、利用者を同じ版やインスタンスにとどめません。",
+    "mark": [
+     "負荷分散アルゴリズムを最小未処理リクエストに変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/sticky-sessions.html"
+  ],
+  "x": {
+   "axis": "版の固定とインスタンスの固定をそれぞれ何で行うか",
+   "reqs": [
+    "同じ版",
+    "同じインスタンス",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "TG のスティッキー性",
+     "cells": [
+      "1 時間固定",
+      "担当外",
+      "ALB の設定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgold",
+       "svc": "ec2",
+       "label": "現行版"
+      },
+      {
+       "id": "tgnew",
+       "svc": "ec2",
+       "label": "新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgold",
+       "label": "同じ版へ",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgnew",
+       "label": "重み 10",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ok",
+       "text": "振り分けた版を保つ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "期間ベースの固定",
+     "cells": [
+      "担当外",
+      "AWSALB で固定",
+      "ALB の設定"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgold",
+       "svc": "ec2",
+       "label": "現行版"
+      },
+      {
+       "id": "tgnew",
+       "svc": "ec2",
+       "label": "新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "Cookie 付き",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgold",
+       "label": "同じ台へ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgold",
+       "tone": "ok",
+       "text": "同じインスタンスへ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SESSIONID で固定",
+     "cells": [
+      "固定されない",
+      "動作しない",
+      "ALB の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgold",
+       "svc": "ec2",
+       "label": "現行版"
+      },
+      {
+       "id": "tgnew",
+       "svc": "ec2",
+       "label": "新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tgold",
+       "label": "行き来する",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgnew",
+       "label": "行き来する",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "加重では動作しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クロスゾーン無効",
+     "cells": [
+      "固定されない",
+      "固定されない",
+      "要件 (4) 違反"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgold",
+       "svc": "ec2",
+       "label": "現行版"
+      },
+      {
+       "id": "tgnew",
+       "svc": "ec2",
+       "label": "新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tgold",
+       "label": "AZ 内だけ",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgnew",
+       "label": "AZ 内だけ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "スティッキーも不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最小未処理リクエスト",
+     "cells": [
+      "固定されない",
+      "固定されない",
+      "ALB の設定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "tgold",
+       "svc": "ec2",
+       "label": "現行版"
+      },
+      {
+       "id": "tgnew",
+       "svc": "ec2",
+       "label": "新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "tgold",
+       "label": "空き台へ",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "tgnew",
+       "label": "空き台へ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "利用者をとどめない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "forward アクションに複数のターゲットグループがあるとき、どこで固定しますか?",
+    "加重ターゲットグループで動作しない固定の方式はどれですか?",
+    "クロスゾーン負荷分散を無効にすると、固定の機能はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "両方のターゲットグループで、アプリケーションが発行する SESSIONID を使うアプリケーションベースのスティッキーセッションを有効にする構成です。",
+     "アプリケーションベースの方式は、アプリケーション自身の Cookie の有効期間に合わせて利用者を同じターゲットにとどめたいときに使います。",
+     "アプリケーションベースのスティッキーセッションは、加重ターゲットグループでは動作しません。90 対 10 で振り分けている本問では版もインスタンスも固定されず、要件 (1) と (2) を満たしません。",
+     "正解では forward アクションでターゲットグループのスティッキー性を有効にし、各ターゲットグループは期間ベースで固定します。"
+    ],
+    "3": [
+     "両方のターゲットグループでクロスゾーン負荷分散を無効にし、利用者を最初の AZ のインスタンスにとどめようとする構成です。",
+     "クロスゾーン負荷分散の無効化は、AZ をまたぐ通信を減らし、AZ ごとに独立して振り分けたいときに使います。",
+     "要件 (4) は「クロスゾーン負荷分散は有効のまま」です。さらに、クロスゾーン負荷分散が無効だとスティッキーセッションは使えず、利用者も同じインスタンスにとどまりません。",
+     "正解ではクロスゾーン負荷分散を有効のまま、ALB が発行する Cookie で版とインスタンスを固定します。"
+    ],
+    "4": [
+     "両方のターゲットグループの負荷分散アルゴリズムを、最小未処理リクエストに変える構成です。",
+     "最小未処理リクエストは、処理時間がばらつく要求を、空いているターゲットに寄せて応答時間を安定させたいときに使います。",
+     "アルゴリズムは次の要求をどのターゲットへ送るかを決めるだけで、同じ利用者を同じ版やインスタンスにとどめる仕組みはありません。要件 (1) と (2) を満たしません。",
+     "正解ではターゲットグループのスティッキー性と期間ベースのスティッキーセッションで、版とインスタンスの両方を固定します。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では、同じ版の中で要求が別のインスタンスへ移り、「期間ベースの固定」が版の中のインスタンスの固定を補います。",
+    "1": "この選択肢単独では、forward アクションで利用者が版の間を行き来し、「TG のスティッキー性」が版の固定を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "版の固定",
+     "台の固定",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X199": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "Transit Gateway 越しの IP ターゲットはプロキシプロトコル v2 で送信元を渡す",
+  "q": "ある企業は、NLB の TCP 443 のリスナーから、別の VPC にあるサーバーを IP タイプのターゲットとして登録し、Transit Gateway を経由して転送しています。TLS はサーバー側で終端する必要があり、NLB で復号することはできません。監査のため、アプリケーションのアクセスログに利用者の送信元 IP アドレスを残すよう求められましたが、現在のログには NLB のプライベート IP アドレスしか記録されていません。要件は、(1) アクセスログに利用者の IP アドレスを記録すること、(2) TLS の終端をサーバーに残すこと、(3) Transit Gateway を経由する現在の経路を変えないこと、(4) 切り替えの途中でヘルスチェックを失敗させないことです。必要な対応はどれですか。(2 つ選択してください。)",
+  "o": [
+   "NLB 側を変える前に、サーバーのアプリケーションにプロキシプロトコル v2 のヘッダーを解析する設定を入れ、送信元の IP アドレスをログへ書き出させます。",
+   "ターゲットグループの属性 proxy_protocol_v2.enabled を true に変更し、NLB から接続ごとにプロキシプロトコルのヘッダーを付けてサーバーへ送らせます。",
+   "ターゲットグループの属性 preserve_client_ip.enabled を true に変更し、利用者の IP アドレスを送信元のままにしてサーバーへ届けさせます。",
+   "NLB の TCP リスナーで X-Forwarded-For ヘッダーの付与を有効にし、サーバーのログの形式を変えて、そのヘッダーの値を記録させます。",
+   "リスナーを TLS に変えて NLB で証明書を使って終端し、X-Forwarded-For ヘッダーを付けたうえでサーバーへ再暗号化して送らせます。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) アクセスログに利用者の IP アドレスを記録する、(2) TLS の終端をサーバーに残す、(3) Transit Gateway を経由する経路を変えない、(4) 切り替えの途中でヘルスチェックを失敗させない、の 4 つです。IP タイプで TCP のターゲットグループでは、クライアント IP の保持は既定で無効です。また、Transit Gateway を経由してターゲットに届く構成では、クライアント IP の保持はサポートされません。このような場合は、プロキシプロトコル v2 を有効にし、ヘッダーから利用者の IP アドレスを取り出します。TCP のリスナーでは、NLB が TCP のデータの前にヘッダーを付けて送るため、TLS はそのままサーバーで終端できます。ただし、ヘッダーを解析できないターゲットはヘルスチェックに失敗することがあるため、先にアプリケーション側でヘッダーを受け付ける設定を入れ、その後で属性を有効にします。preserve_client_ip を有効にする選択肢は、Transit Gateway 越しでサポートされず (3) と両立しません。NLB の TCP リスナーは HTTP のヘッダーを扱わず、X-Forwarded-For を付けられません。NLB で TLS を終端する選択肢は (2) を外します。反実仮想として、ターゲットが NLB と同じ VPC のインスタンスなら、クライアント IP の保持が既定で有効になり、送信元をそのまま受け取れます。",
+  "why": {
+   "2": {
+    "why": "Transit Gateway を経由してターゲットに届く構成では、クライアント IP の保持はサポートされません。",
+    "mark": [
+     "preserve_client_ip.enabled を true に変更し"
+    ]
+   },
+   "3": {
+    "why": "NLB の TCP リスナーは HTTP のヘッダーを扱わず、X-Forwarded-For を付けられません。",
+    "mark": [
+     "NLB の TCP リスナーで X-Forwarded-For ヘッダーの付与を有効にし"
+    ]
+   },
+   "4": {
+    "why": "NLB で TLS を終端することになり、終端をサーバーに残す要件 (2) を外します。",
+    "mark": [
+     "NLB で証明書を使って終端し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html"
+  ],
+  "x": {
+   "axis": "Transit Gateway 越しに送信元をどう渡すか",
+   "reqs": [
+    "送信元の記録",
+    "TLS はサーバー",
+    "経路を変えない",
+    "ヘルスチェック"
+   ],
+   "choices": [
+    {
+     "label": "先にアプリで解析",
+     "cells": [
+      "ヘッダーを記録",
+      "サーバーで終端",
+      "変えない",
+      "先に受け入れ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "nlb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "srv",
+       "svc": "ec2",
+       "label": "アプリサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "nlb",
+       "label": "TCP 443",
+       "style": "solid"
+      },
+      {
+       "from": "nlb",
+       "to": "tgw",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "srv",
+       "label": "ヘッダー付き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srv",
+       "tone": "ok",
+       "text": "先にヘッダーを解析"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "proxy_protocol_v2",
+     "cells": [
+      "ヘッダーで渡す",
+      "サーバーで終端",
+      "変えない",
+      "担当外"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "nlb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "srv",
+       "svc": "ec2",
+       "label": "アプリサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "nlb",
+       "label": "TCP 443",
+       "style": "solid"
+      },
+      {
+       "from": "nlb",
+       "to": "tgw",
+       "label": "PPv2 付き",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "srv",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nlb",
+       "tone": "ok",
+       "text": "接続ごとにヘッダー"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "クライアント IP 保持",
+     "cells": [
+      "届かない",
+      "サーバーで終端",
+      "TGW で非対応",
+      "失敗のおそれ"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "nlb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "srv",
+       "svc": "ec2",
+       "label": "アプリサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "nlb",
+       "to": "tgw",
+       "label": "送信元のまま",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "srv",
+       "label": "非対応",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgw",
+       "tone": "ng",
+       "text": "TGW 越しは非対応"
+      }
+     ],
+     "cross": [
+      "tgw>srv"
+     ]
+    },
+    {
+     "label": "TCP で XFF",
+     "cells": [
+      "付けられない",
+      "サーバーで終端",
+      "変えない",
+      "影響なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "nlb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "srv",
+       "svc": "ec2",
+       "label": "アプリサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "nlb",
+       "label": "TCP 443",
+       "style": "solid"
+      },
+      {
+       "from": "nlb",
+       "to": "tgw",
+       "label": "ヘッダーなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nlb",
+       "tone": "ng",
+       "text": "HTTP を扱わない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NLB で TLS 終端",
+     "cells": [
+      "付けられない",
+      "NLB で終端",
+      "変えない",
+      "影響なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "nlb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "srv",
+       "svc": "ec2",
+       "label": "アプリサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "nlb",
+       "label": "TLS 終端",
+       "style": "solid"
+      },
+      {
+       "from": "nlb",
+       "to": "tgw",
+       "label": "再暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "srv",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nlb",
+       "tone": "ng",
+       "text": "終端が NLB に移る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Transit Gateway 越しのターゲットで、クライアント IP の保持は使えますか?",
+    "NLB の TCP リスナーは、HTTP のヘッダーを付けられますか?",
+    "ヘッダーを解析できないターゲットでは、ヘルスチェックはどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "ターゲットグループの preserve_client_ip.enabled を true にし、利用者の IP アドレスを送信元のままサーバーへ届ける構成です。",
+     "クライアント IP の保持は、ターゲットが NLB と同じ VPC か、同じリージョンのピアリングした VPC にあり、直接届く場合に使います。",
+     "Transit Gateway を経由してターゲットに届く構成では、クライアント IP の保持はサポートされません。要件 (3) の経路を保ったままでは利用者の IP アドレスが届かず、要件 (1) を満たしません。",
+     "正解ではプロキシプロトコル v2 のヘッダーで送信元を渡し、Transit Gateway の経路はそのまま使います。"
+    ],
+    "3": [
+     "NLB の TCP リスナーで X-Forwarded-For ヘッダーを付けさせ、サーバーのログにその値を記録する構成です。",
+     "X-Forwarded-For は、ALB が HTTP の要求に利用者の IP アドレスを付けて転送するときに使うヘッダーです。",
+     "NLB の TCP リスナーは HTTP のヘッダーを扱わず、X-Forwarded-For を付ける設定はありません。中身は TLS で暗号化されたままでもあり、要件 (1) を満たせません。",
+     "正解では TCP のデータの前にプロキシプロトコル v2 のヘッダーを付け、暗号化された中身には触れずに送信元を渡します。"
+    ],
+    "4": [
+     "リスナーを TLS に変えて NLB で終端し、X-Forwarded-For を付けてからサーバーへ再暗号化して送る構成です。",
+     "TLS のリスナーは、証明書の管理や復号を NLB に任せ、サーバーの負荷を減らしたいときに使います。",
+     "要件 (2) は「TLS の終端をサーバーに残す」ことで、NLB で終端すると満たせません。NLB は TLS のリスナーでも HTTP のヘッダーを付けないため、要件 (1) にもつながりません。",
+     "正解では TCP のリスナーのままプロキシプロトコル v2 を使い、TLS の終端をサーバーに残します。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では、NLB がヘッダーを付けないため送信元が届かず、「proxy_protocol_v2」がヘッダーの送信を補います。",
+    "1": "この選択肢単独では、ヘッダーを解析できないサーバーがヘルスチェックに失敗するおそれがあり、「先にアプリで解析」が受け入れの準備を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "受け入れ準備",
+     "ヘッダー送信",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X200": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "ネットワーク接続のトラブルシューティング",
+  "c": "オリジングループの切り替え時間：接続タイムアウトと試行回数、POST は対象外",
+  "q": "ある企業は、CloudFront のオリジングループで、東京の ALB をプライマリ、大阪の ALB をセカンダリとし、フェイルオーバーの条件に 500、502、503、504 を指定しています。先日の東京の障害では、GET の要求がセカンダリに切り替わるまで約 30 秒かかり、/api への POST の要求はフェイルオーバーせずにエラーになりました。オリジンの接続タイムアウトと接続試行回数は既定値のままで、一部のレポートの GET は正常時でも応答に 20 秒かかります。要件は、(1) 接続できない場合の切り替えを 6 秒以内にすること、(2) 一時的な接続の失敗 1 回では切り替えないこと、(3) 20 秒かかる正常な応答を打ち切らないこと、(4) POST の扱いを CloudFront の仕様どおりに整理することです。これらの要件をすべて満たす対応を選択してください。",
+  "o": [
+   "接続タイムアウトを 2 秒、接続試行回数を 3 回にします。POST はフェイルオーバーの対象外のため、API の利用側で再試行して扱います。",
+   "接続タイムアウトを 6 秒、接続試行回数を 1 回にします。POST はフェイルオーバーの対象外のため、API の利用側で再試行して扱います。",
+   "接続タイムアウトを 3 秒、接続試行回数を 3 回にします。POST はフェイルオーバーの対象外のため、API の利用側で再試行して扱います。",
+   "応答タイムアウトを 6 秒、接続試行回数を 3 回にします。キャッシュ動作の許可メソッドに POST を加え、POST もフェイルオーバーさせます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 接続できない場合の切り替えを 6 秒以内にする、(2) 一時的な接続の失敗 1 回では切り替えない、(3) 20 秒かかる正常な応答を打ち切らない、(4) POST の扱いを仕様どおりに整理する、の 4 つです。オリジングループでは、既定で接続タイムアウト 10 秒を 3 回試行するため、プライマリに接続できないと切り替えまで最大約 30 秒かかります。接続タイムアウトは 1〜10 秒、接続試行回数は 1〜3 回で指定でき、短くするほど早く切り替わります。2 秒を 3 回にすれば約 6 秒で (1) を満たし、試行が複数回あるため (2) も満たします。応答タイムアウトは既定の 30 秒のままなので、20 秒かかる応答も打ち切られず (3) を満たします。CloudFront がセカンダリへ切り替えるのは、ビューワーの要求が GET、HEAD、OPTIONS の場合だけで、POST は対象外です。6 秒を 1 回にする選択肢は、1 回の失敗で切り替わり (2) を外します。3 秒を 3 回にする選択肢は約 9 秒かかり (1) を外します。応答タイムアウトを 6 秒にすると 20 秒の応答が打ち切られ、POST も切り替わらないため (3) と (4) を外します。反実仮想として、試行回数を 2 回にするなら、接続タイムアウトは 3 秒まで延ばしても 6 秒以内に収まります。",
+  "why": {
+   "1": {
+    "why": "試行が 1 回だけのため、一時的な接続の失敗 1 回でセカンダリに切り替わります。",
+    "mark": [
+     "接続タイムアウトを 6 秒、接続試行回数を 1 回"
+    ]
+   },
+   "2": {
+    "why": "3 秒を 3 回試行すると約 9 秒かかり、6 秒以内の切り替えを満たしません。",
+    "mark": [
+     "接続タイムアウトを 3 秒、接続試行回数を 3 回"
+    ]
+   },
+   "3": {
+    "why": "応答タイムアウトを 6 秒にすると 20 秒の正常な応答が打ち切られ、POST はフェイルオーバーしません。",
+    "mark": [
+     "応答タイムアウトを 6 秒",
+     "POST もフェイルオーバーさせます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/high_availability_origin_failover.html"
+  ],
+  "x": {
+   "axis": "接続の待ち時間と試行回数の積で切り替え時間が決まる",
+   "reqs": [
+    "6 秒以内",
+    "1 回で切らない",
+    "20 秒の応答",
+    "POST の扱い"
+   ],
+   "choices": [
+    {
+     "label": "2 秒×3 回",
+     "cells": [
+      "約 6 秒",
+      "3 回試行",
+      "30 秒のまま",
+      "対象外と整理"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "tokyo",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "osaka",
+       "svc": "alb",
+       "label": "大阪の ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "tokyo",
+       "label": "2 秒×3 回",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "osaka",
+       "label": "切り替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "約 6 秒で切り替え"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "6 秒×1 回",
+     "cells": [
+      "約 6 秒",
+      "1 回で切替",
+      "30 秒のまま",
+      "対象外と整理"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "tokyo",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "osaka",
+       "svc": "alb",
+       "label": "大阪の ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "tokyo",
+       "label": "6 秒×1 回",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "osaka",
+       "label": "すぐ切り替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "一時的な失敗で切替"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "3 秒×3 回",
+     "cells": [
+      "約 9 秒",
+      "3 回試行",
+      "30 秒のまま",
+      "対象外と整理"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "tokyo",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "osaka",
+       "svc": "alb",
+       "label": "大阪の ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "GET",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "tokyo",
+       "label": "3 秒×3 回",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "osaka",
+       "label": "切り替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "9 秒かかる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "応答 6 秒と POST",
+     "cells": [
+      "既定の 30 秒",
+      "3 回試行",
+      "6 秒で打ち切り",
+      "切り替わらない"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "tokyo",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "osaka",
+       "svc": "alb",
+       "label": "大阪の ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "POST",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "tokyo",
+       "label": "6 秒で打ち切り",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "osaka",
+       "label": "POST は対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tokyo",
+       "tone": "ng",
+       "text": "20 秒の応答を切る"
+      }
+     ],
+     "cross": [
+      "cf>osaka"
+     ]
+    }
+   ],
+   "review": [
+    "接続できないときの切り替え時間は、どの 2 つの値で決まりますか?",
+    "オリジングループが切り替えるのは、どの HTTP メソッドの要求ですか?",
+    "応答タイムアウトを短くすると、遅い正常な応答はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "接続タイムアウトを 6 秒、接続試行回数を 1 回にし、POST は利用側の再試行で扱う構成です。",
+     "試行を 1 回にするのは、プライマリへの接続に一度でも失敗したら、すぐにセカンダリへ切り替えたいときです。",
+     "要件 (2) は「一時的な接続の失敗 1 回では切り替えない」ことです。試行が 1 回だけでは、一瞬の失敗でもセカンダリに切り替わってしまいます。",
+     "正解では 2 秒を 3 回試行し、約 6 秒の上限を守りながら一時的な失敗には再試行で耐えます。"
+    ],
+    "2": [
+     "接続タイムアウトを 3 秒、接続試行回数を 3 回にし、POST は利用側の再試行で扱う構成です。",
+     "接続タイムアウトを長めに取るのは、接続の確立に時間がかかるオリジンで誤った切り替えを避けたいときです。",
+     "接続できない場合は 3 秒を 3 回待つため、切り替えまで約 9 秒かかります。要件 (1) の「6 秒以内」を満たしません。",
+     "正解では接続タイムアウトを 2 秒にし、3 回試行しても約 6 秒で切り替えます。"
+    ],
+    "3": [
+     "応答タイムアウトを 6 秒に短くし、キャッシュ動作の許可メソッドに POST を加えて POST も切り替えさせようとする構成です。",
+     "応答タイムアウトを短くするのは、応答がすぐに返るはずのオリジンで、遅い応答を早めに失敗として扱いたいときです。",
+     "応答タイムアウトを 6 秒にすると、20 秒かかる正常なレポートが打ち切られ、要件 (3) を外します。CloudFront は POST の要求ではセカンダリに切り替えず、要件 (4) も満たしません。",
+     "正解では応答タイムアウトを既定の 30 秒のまま残し、接続の段階の設定だけで切り替え時間を縮めます。"
+    ]
+   }
+  }
+ }
+}

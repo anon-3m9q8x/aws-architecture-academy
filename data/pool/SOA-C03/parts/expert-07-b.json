@@ -1,0 +1,2740 @@
+{
+ "SOA-C03-X132": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "インスタンスの更新：チェックポイントと正常な割合の上限・下限",
+  "q": "ある企業は、ALB の背後で希望容量 10 台の Auto Scaling グループを運用しており、起動テンプレートの新しいバージョンをインスタンスの更新で全台に展開する予定です。変更管理の要件は、(1) 全体の 20% と 50% を新しいインスタンスに置き換えた時点でそれぞれ一時停止し、最後は全台を置き換えること、(2) 各一時停止で 15 分間の動作確認を挟んでから自動で次へ進むことです。さらに運用上、(3) 置き換え中も正常に稼働する台数を 10 台より減らさず、(4) グループ全体の台数は一時的にも 11 台を超えないようにします。これらをすべて満たす start-instance-refresh の設定を選択してください。",
+  "o": [
+   "CheckpointPercentages を [20, 50, 100]、CheckpointDelay を 900 にし、MinHealthyPercentage を 100、MaxHealthyPercentage を 110 に設定してインスタンスの更新を開始します。",
+   "CheckpointPercentages を [20, 50]、CheckpointDelay を 900 にし、MinHealthyPercentage を 100、MaxHealthyPercentage を 110 に設定してインスタンスの更新を開始します。",
+   "CheckpointPercentages を [20, 50, 100]、CheckpointDelay を 15 にし、MinHealthyPercentage を 100、MaxHealthyPercentage を 110 に設定してインスタンスの更新を開始します。",
+   "CheckpointPercentages を [20, 50, 100]、CheckpointDelay を 900 にし、MinHealthyPercentage を 90、MaxHealthyPercentage を 100 に設定してインスタンスの更新を開始します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 20% と 50% で止まり最後は全台、(2) 各停止で 15 分待って自動で進む、(3) 正常な台数を 10 台より減らさない、(4) 11 台を超えない、の 4 つです。CheckpointPercentages は昇順の割合で、全台を置き換えるには配列の最後を 100 にする必要があります。[20, 50] で終わると 50% に達したところで置き換えが止まり、全台に展開されません。CheckpointDelay はチェックポイントの後に待つ時間で、単位は秒です。15 分なら 900 で、15 と指定すると 15 秒しか待たず動作確認の時間が取れません。省略した場合は 3600 秒(1 時間)になります。MinHealthyPercentage と MaxHealthyPercentage は希望容量に対する割合で、下限 100% なら正常な台数は 10 台を下回らず、上限 110% なら新しいインスタンスを先に 1 台だけ起動してから古い台を終了するため、全体は 11 台までに収まります。下限 90%・上限 100% では先に終了してから起動するため、9 台まで減ります。反実仮想として、確認担当に停止の開始を知らせたい場合は、チェックポイントごとに出るイベントを EventBridge で SNS に送ります。",
+  "why": {
+   "1": {
+    "why": "最後が 100 でないため、50% に達した時点で置き換えが止まり全台に展開されません。",
+    "mark": [
+     "CheckpointPercentages を [20, 50]、"
+    ]
+   },
+   "2": {
+    "why": "CheckpointDelay の単位は秒で、15 では 15 秒しか待たず動作確認の 15 分を確保できません。",
+    "mark": [
+     "CheckpointDelay を 15 にし"
+    ]
+   },
+   "3": {
+    "why": "下限 90% では置き換え中に正常な台数が 9 台まで減り、10 台を保つ要件を満たしません。",
+    "mark": [
+     "MinHealthyPercentage を 90、MaxHealthyPercentage を 100"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-adding-checkpoints-instance-refresh.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_RefreshPreferences.html"
+  ],
+  "x": {
+   "axis": "停止点・待機時間・台数の上下限を同時に満たす値はどれか",
+   "reqs": [
+    "全台へ展開",
+    "15分待機",
+    "10台を維持",
+    "11台まで"
+   ],
+   "choices": [
+    {
+     "label": "100で終わり900秒",
+     "cells": [
+      "最後が100",
+      "900秒",
+      "下限100%",
+      "上限110%"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "cp",
+       "svc": "asg",
+       "label": "チェックポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "asg",
+       "to": "new",
+       "label": "先に起動",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "old",
+       "label": "後で終了",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "cp",
+       "label": "20/50/100%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ok",
+       "text": "15分確認して自動で次へ"
+      },
+      {
+       "at": "asg",
+       "tone": "ok",
+       "text": "10〜11台に収まる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "[20, 50] で終わる",
+     "cells": [
+      "50%で止まる",
+      "900秒",
+      "下限100%",
+      "上限110%"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "cp",
+       "svc": "asg",
+       "label": "チェックポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "asg",
+       "to": "new",
+       "label": "先に起動",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "old",
+       "label": "後で終了",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "cp",
+       "label": "20/50%",
+       "style": "solid"
+      },
+      {
+       "from": "cp",
+       "to": "old",
+       "label": "続きなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "50%で置き換えが止まる"
+      }
+     ],
+     "cross": [
+      "cp>old"
+     ]
+    },
+    {
+     "label": "CheckpointDelay 15",
+     "cells": [
+      "最後が100",
+      "15秒だけ",
+      "下限100%",
+      "上限110%"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "cp",
+       "svc": "asg",
+       "label": "チェックポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "asg",
+       "to": "new",
+       "label": "先に起動",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "old",
+       "label": "後で終了",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "cp",
+       "label": "20/50/100%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "単位は秒で15秒で進む"
+      }
+     ],
+     "cross": [
+      "cp"
+     ]
+    },
+    {
+     "label": "下限90%・上限100%",
+     "cells": [
+      "最後が100",
+      "900秒",
+      "9台に減る",
+      "10台まで"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "old",
+       "svc": "ec2",
+       "label": "旧インスタンス"
+      },
+      {
+       "id": "new",
+       "svc": "ec2",
+       "label": "新インスタンス"
+      },
+      {
+       "id": "cp",
+       "svc": "asg",
+       "label": "チェックポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "asg",
+       "to": "old",
+       "label": "先に終了",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "new",
+       "label": "後で起動",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "cp",
+       "label": "20/50/100%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "正常な台数が9台に減る"
+      }
+     ],
+     "cross": [
+      "asg>old"
+     ]
+    }
+   ],
+   "review": [
+    "チェックポイントの配列の最後の値は何を意味しますか?",
+    "CheckpointDelay はどの単位で指定しますか?",
+    "上限を 100% より大きくすると置き換えの順序はどう変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "チェックポイントを 20% と 50% の 2 つだけにし、待機 900 秒と台数の上下限は正解と同じにした設定です。",
+     "最後を 100 にしない配列は、一部だけを新しい構成にして長く様子を見たいなど、途中で意図的に止めたい場合に使います。",
+     "本問は最後に全台を置き換える必要があります。配列の最後が 100 でないと 50% に達した時点で置き換えが止まり、自動では全台に進みません。",
+     "「100で終わり900秒」は配列の最後を 100 にしているため、50% の確認の後も自動で進み、全台の置き換えまで完了します。"
+    ],
+    "2": [
+     "チェックポイントは [20, 50, 100] のままで、チェックポイント後の待機時間 CheckpointDelay を 15 にした設定です。",
+     "短い CheckpointDelay は、チェックポイントで通知だけを受け取り、ほとんど止めずに展開を続けたい場合に使います。",
+     "本問は各停止で 15 分間の動作確認が必要です。CheckpointDelay の単位は秒なので、15 では 15 秒で次の置き換えに進み、確認の時間が取れません。",
+     "「100で終わり900秒」は 15 分を秒に直した 900 を指定しているため、各チェックポイントで 15 分待ってから自動で次へ進みます。"
+    ],
+    "3": [
+     "チェックポイントと待機時間は正解と同じで、MinHealthyPercentage を 90、MaxHealthyPercentage を 100 にした設定です。",
+     "下限 90% は、一時的に処理能力が少し下がってもよく、台数を増やさずに更新したい場合の既定に近い設定です。",
+     "本問は正常に稼働する台数を 10 台より減らさない必要があります。上限 100% では古い台を終了してから新しい台を起動するため、置き換え中は 9 台に減ります。",
+     "「100で終わり900秒」は下限 100%・上限 110% で、新しい台を 1 台先に起動してから古い台を終了するため、10〜11 台の範囲に収まります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X133": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "インスタンスの更新：スキップマッチングとアラームによる自動ロールバック",
+  "q": "運用チームは、Auto Scaling グループに起動テンプレート app-lt のバージョン 6 を明示的に指定して運用しています。新しい AMI を入れたバージョン 7 を作り、検証のため一部のインスタンスはすでにバージョン 7 で起動したものに入れ替えてあります。今回の展開では、(1) すでにバージョン 7 で動いているインスタンスは置き換えず、(2) ALB の 5XX エラー数の CloudWatch アラームが ALARM になったら人手を介さずにバージョン 6 の構成へ戻し、(3) 展開が成功したらグループの設定がバージョン 7 に更新されている必要があります。これらを満たすために start-instance-refresh で指定する内容を選択してください。(2 つ選択してください。)",
+  "o": [
+   "DesiredConfiguration で app-lt のバージョンに \"7\" を指定し、Preferences の SkipMatching を true にして、構成が一致するインスタンスを置き換えの対象から外します。",
+   "Preferences の AutoRollback を true にし、AlarmSpecification に 5XX エラー数のアラームを指定して、アラームが ALARM になったら更新を失敗として元の構成へ戻します。",
+   "DesiredConfiguration で app-lt のバージョンに \"$Latest\" を指定し、Preferences の AutoRollback を true にして、失敗したときは直前のバージョンの構成へ戻るようにします。",
+   "AlarmSpecification に 5XX エラー数のアラームを指定し、AutoRollback は既定の false のままにして、アラームが ALARM になったら元の構成へ戻るようにします。",
+   "先にグループの起動テンプレートをバージョン 7 に変更し、DesiredConfiguration を指定せずに AutoRollback を true にしてインスタンスの更新を開始します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) バージョン 7 で動く台は置き換えない、(2) 5XX のアラームで自動的にバージョン 6 へ戻す、(3) 成功後はグループがバージョン 7 になる、の 3 つです。DesiredConfiguration でバージョン 7 を指定すると、更新が成功した時点でグループの設定がその構成に更新されます。SkipMatching を true にすると、希望する構成と一致するインスタンスは置き換えの対象から外れるため (1) を満たします。(2) は AutoRollback を true にし、AlarmSpecification にアラームを指定します。アラームが ALARM になると更新は失敗し、置き換え済みのインスタンスが開始前に保存されていた構成(バージョン 6)で置き換えられます。自動ロールバックは、希望する構成がない場合や、$Latest・$Default を使う場合は使えません。アラームを指定しても AutoRollback が false なら、ALARM で更新が失敗するだけで元には戻りません。反実仮想として、ユーザーデータで最新のコードを取得する構成では、スキップマッチングが古いコードの台を残すことがあるため、無効にして全台を置き換えます。",
+  "why": {
+   "2": {
+    "why": "$Latest や $Default を使う場合は自動ロールバックが使えず、バージョン 6 へ自動で戻せません。",
+    "mark": [
+     "バージョンに \"$Latest\" を指定し"
+    ]
+   },
+   "3": {
+    "why": "AutoRollback が false のままでは、ALARM で更新が失敗するだけで元の構成には戻りません。",
+    "mark": [
+     "AutoRollback は既定の false のままにして"
+    ]
+   },
+   "4": {
+    "why": "希望する構成がない更新では自動ロールバックが使えず、戻り先もバージョン 7 になってしまいます。",
+    "mark": [
+     "DesiredConfiguration を指定せずに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-instance-refresh-skip-matching.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_RefreshPreferences.html"
+  ],
+  "x": {
+   "axis": "一致する台を残し、アラームで自動で戻すには何を指定するか",
+   "reqs": [
+    "v7の台を残す",
+    "自動で戻す",
+    "成功後はv7"
+   ],
+   "choices": [
+    {
+     "label": "バージョン 7 とスキップ",
+     "cells": [
+      "一致は対象外",
+      "単独では不足",
+      "希望構成で更新"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "v6",
+       "svc": "ec2",
+       "label": "v6 の台"
+      },
+      {
+       "id": "v7",
+       "svc": "ec2",
+       "label": "v7 の台"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "asg",
+       "to": "v6",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "v7",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "v7",
+       "tone": "ok",
+       "text": "一致する台は置き換えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自動ロールバックとアラーム",
+     "cells": [
+      "単独では不足",
+      "ALARMで戻す",
+      "単独では不足"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "v6",
+       "svc": "ec2",
+       "label": "v6 の台"
+      },
+      {
+       "id": "v7",
+       "svc": "ec2",
+       "label": "v7 の台"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alarm",
+       "to": "asg",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "v6",
+       "label": "v6へ戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ok",
+       "text": "失敗として元の構成へ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "$Latest で自動ロールバック",
+     "cells": [
+      "指定なし",
+      "戻せない",
+      "$Latestのまま"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "v6",
+       "svc": "ec2",
+       "label": "v6 の台"
+      },
+      {
+       "id": "v7",
+       "svc": "ec2",
+       "label": "v7 の台"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alarm",
+       "to": "asg",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "v6",
+       "label": "戻せない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "$Latestでは戻せない"
+      }
+     ],
+     "cross": [
+      "asg>v6"
+     ]
+    },
+    {
+     "label": "アラームだけ指定",
+     "cells": [
+      "指定なし",
+      "失敗で止まる",
+      "失敗時は未更新"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "v6",
+       "svc": "ec2",
+       "label": "v6 の台"
+      },
+      {
+       "id": "v7",
+       "svc": "ec2",
+       "label": "v7 の台"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alarm",
+       "to": "asg",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "v6",
+       "label": "戻らない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "失敗するだけで戻らない"
+      }
+     ],
+     "cross": [
+      "asg>v6"
+     ]
+    },
+    {
+     "label": "先にv7へ変更",
+     "cells": [
+      "指定なし",
+      "戻せない",
+      "先に変更済み"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "ASG"
+      },
+      {
+       "id": "v6",
+       "svc": "ec2",
+       "label": "v6 の台"
+      },
+      {
+       "id": "v7",
+       "svc": "ec2",
+       "label": "v7 の台"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "asg",
+       "to": "v7",
+       "label": "先に変更",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "v6",
+       "label": "戻せない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "希望構成なしでは戻せない"
+      }
+     ],
+     "cross": [
+      "asg>v6"
+     ]
+    }
+   ],
+   "review": [
+    "自動ロールバックを使うための前提条件は何ですか?",
+    "アラームを指定して AutoRollback が false のとき、ALARM で何が起きますか?",
+    "スキップマッチングは何と比べて一致を判断しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "DesiredConfiguration のバージョンに $Latest を指定し、AutoRollback を true にして更新を始める設定です。",
+     "$Latest の指定は、常に最新のバージョンを使いたいグループで、テンプレートの更新に合わせて構成を追従させる場合に使います。",
+     "本問はアラームでバージョン 6 へ自動で戻す必要があります。$Latest や $Default を使う場合は自動ロールバックが使えないため、ALARM になっても戻せません。",
+     "「バージョン 7 とスキップ」は番号付きのバージョン 7 を指定するため、「自動ロールバックとアラーム」と合わせて自動で戻せます。"
+    ],
+    "3": [
+     "5XX エラー数のアラームを AlarmSpecification に指定し、AutoRollback は既定の false のままにする設定です。",
+     "アラームだけの指定は、異常を検知したら更新を止め、戻すかどうかは人が判断したい場合に使います。",
+     "本問は人手を介さずにバージョン 6 へ戻す必要があります。AutoRollback が false のままでは、ALARM になると更新が失敗するだけで、置き換え済みの台は元に戻りません。",
+     "「自動ロールバックとアラーム」は AutoRollback を true にしているため、ALARM で更新が失敗すると開始前の構成へ自動で置き換えます。"
+    ],
+    "4": [
+     "先にグループの起動テンプレートをバージョン 7 に変え、DesiredConfiguration なしで AutoRollback を true にする設定です。",
+     "グループを先に更新する方法は、希望する構成を使わずに、保存済みの構成に全台をそろえたい場合の従来の手順です。",
+     "本問はアラームでバージョン 6 へ戻す必要があります。希望する構成がない更新では自動ロールバックが使えず、保存済みの構成もすでにバージョン 7 になっています。",
+     "「バージョン 7 とスキップ」はグループを変えずに希望する構成を渡すため、開始前のバージョン 6 が戻り先として残ります。"
+    ]
+   },
+   "alone": {
+    "0": "希望する構成とスキップマッチングだけではアラームで元に戻す仕組みがなく、「自動ロールバックとアラーム」が補います。",
+    "1": "自動ロールバックだけでは前提となる希望する構成と置き換え対象の絞り込みがなく、「バージョン 7 とスキップ」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "展開先と対象",
+     "自動で戻す",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X134": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "Image Builder のクロスアカウント配布：配布先のロールとリージョンごとの KMS キー",
+  "q": "ある企業は、共有サービスアカウントの EC2 Image Builder パイプラインで、カスタマー管理の KMS キーで暗号化したゴールデン AMI を作っています。本番アカウント A と B は、それぞれ自分のアカウントに AMI のコピーを持ち、共有元で AMI が登録解除されても影響を受けないようにしたいと考えています。配布先は us-east-1 と ap-northeast-1 の 2 つのリージョンです。そして、コピーも各リージョンのカスタマー管理キーで暗号化する必要があります。配布のたびに A と B の担当者が手作業でコピーする運用はなくします。これらを満たすために必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "配布設定に us-east-1 と ap-northeast-1 の 2 つの配布を作り、それぞれの targetAccountIds に A と B を、kmsKeyId にそのリージョンのキーを指定します。",
+   "A と B に EC2ImageBuilderDistributionCrossAccountRole を作り、Ec2ImageBuilderCrossAccountDistributionAccess と KMS の権限を付けて共有元を信頼させます。",
+   "配布設定の launchPermission の userIds に A と B を指定し、両方のリージョンで共有サービスアカウントの AMI から A と B が直接起動できるようにして配布します。",
+   "配布設定に 2 つのリージョンの配布を作り、両方の kmsKeyId に us-east-1 のキーの ARN を指定して、A と B を targetAccountIds に入れて配布します。",
+   "共有サービスアカウントのビルド用インスタンスプロファイルに ec2:CopyImage と sts:AssumeRole を足し、A と B へのコピーをビルドの途中で行わせるようにします。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) A と B が自分のアカウントにコピーを持つ、(2) 2 つのリージョンに配る、(3) コピーを各リージョンのキーで暗号化する、(4) 手作業をなくす、の 4 つです。配布設定の targetAccountIds に指定したアカウントは、それぞれ出力 AMI のコピーを受け取ります。配布はリージョンごとに定義し、kmsKeyId には配布先リージョンのキーを指定します。キーはリージョンごとのリソースのため、AMI を作成・配布するすべてのリージョンにキーを用意し、キーポリシーで配布先アカウントの利用を許可します。アカウントをまたぐ配布では、配布先アカウントに EC2ImageBuilderDistributionCrossAccountRole という名前のロールを作り、Ec2ImageBuilderCrossAccountDistributionAccess を付けて、共有元アカウントを信頼ポリシーに入れる必要があります。暗号化した AMI では、このロールに KMS の操作の権限も足します。launchPermission は起動の許可を与える共有で、AMI は共有元に残るため、登録解除の影響を受けます。反実仮想として、コピーを持たずに組織全体へ起動を許可するだけでよい場合は、launchPermission での共有が手軽です。",
+  "why": {
+   "2": {
+    "why": "起動の許可を与えるだけで AMI は共有元に残り、登録解除されると A と B も使えなくなります。",
+    "mark": [
+     "launchPermission の userIds に A と B を指定し"
+    ]
+   },
+   "3": {
+    "why": "KMS キーはリージョンごとのリソースで、ap-northeast-1 の配布に us-east-1 のキーは使えません。",
+    "mark": [
+     "両方の kmsKeyId に us-east-1 のキーの ARN を指定して"
+    ]
+   },
+   "4": {
+    "why": "ビルド用インスタンスプロファイルは配布に使われず、配布先アカウントのロールの代わりになりません。",
+    "mark": [
+     "ビルド用インスタンスプロファイルに ec2:CopyImage と sts:AssumeRole を足し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/imagebuilder/latest/userguide/cross-account-dist.html",
+   "https://docs.aws.amazon.com/imagebuilder/latest/APIReference/API_AmiDistributionConfiguration.html"
+  ],
+  "x": {
+   "axis": "別アカウントにコピーを配るには何が必要か",
+   "reqs": [
+    "自前のコピー",
+    "2リージョン",
+    "各地のキー",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "リージョン別の配布",
+     "cells": [
+      "コピーを配る",
+      "配布を2つ",
+      "各地のキー",
+      "自動で配布"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "パイプライン"
+      },
+      {
+       "id": "amia",
+       "svc": "ec2",
+       "label": "A の AMI"
+      },
+      {
+       "id": "amib",
+       "svc": "ec2",
+       "label": "B の AMI"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配布先ロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "リージョンのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "amia",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "ib",
+       "to": "amib",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "amia",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "amib",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ib",
+       "tone": "ok",
+       "text": "A と B にコピーを配る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "配布先ロール",
+     "cells": [
+      "単独では不足",
+      "単独では不足",
+      "KMS権限",
+      "単独では不足"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "パイプライン"
+      },
+      {
+       "id": "amia",
+       "svc": "ec2",
+       "label": "A の AMI"
+      },
+      {
+       "id": "amib",
+       "svc": "ec2",
+       "label": "B の AMI"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配布先ロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "リージョンのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "amia",
+       "label": "コピー作成",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "amib",
+       "label": "コピー作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "共有元を信頼して作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "launchPermission 共有",
+     "cells": [
+      "共有元に残る",
+      "共有は可能",
+      "コピーなし",
+      "自動で共有"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "パイプライン"
+      },
+      {
+       "id": "amia",
+       "svc": "ec2",
+       "label": "A の AMI"
+      },
+      {
+       "id": "amib",
+       "svc": "ec2",
+       "label": "B の AMI"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配布先ロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "リージョンのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "amia",
+       "label": "起動を許可",
+       "style": "dashed"
+      },
+      {
+       "from": "ib",
+       "to": "amib",
+       "label": "起動を許可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ib",
+       "tone": "ng",
+       "text": "登録解除の影響を受ける"
+      }
+     ],
+     "cross": [
+      "amia",
+      "amib"
+     ]
+    },
+    {
+     "label": "us-east-1 のキーを共用",
+     "cells": [
+      "コピーを配る",
+      "配布を2つ",
+      "東京で使えない",
+      "自動で配布"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "パイプライン"
+      },
+      {
+       "id": "amia",
+       "svc": "ec2",
+       "label": "A の AMI"
+      },
+      {
+       "id": "amib",
+       "svc": "ec2",
+       "label": "B の AMI"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配布先ロール"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "リージョンのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "amia",
+       "label": "コピー",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "amib",
+       "label": "別リージョン",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "キーはリージョンごと"
+      }
+     ],
+     "cross": [
+      "kms>amib"
+     ]
+    },
+    {
+     "label": "ビルド用プロファイル",
+     "cells": [
+      "配布されない",
+      "設定なし",
+      "設定なし",
+      "権限が別物"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "パイプライン"
+      },
+      {
+       "id": "build",
+       "svc": "ec2",
+       "label": "ビルド用"
+      },
+      {
+       "id": "amia",
+       "svc": "ec2",
+       "label": "A の AMI"
+      },
+      {
+       "id": "amib",
+       "svc": "ec2",
+       "label": "B の AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "build",
+       "to": "amia",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "build",
+       "to": "amib",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "build",
+       "tone": "ng",
+       "text": "配布に使われない"
+      }
+     ],
+     "cross": [
+      "build>amia",
+      "build>amib"
+     ]
+    }
+   ],
+   "review": [
+    "targetAccountIds と launchPermission では AMI がどこに残りますか?",
+    "配布先アカウントにはどんな名前のロールが必要ですか?",
+    "暗号化キーはリージョンをまたいで使えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "配布設定の launchPermission に A と B のアカウント ID を入れ、共有元の AMI から起動できるようにする設定です。",
+     "launchPermission は、コピーを持たせずに他のアカウントや組織に起動だけを許可したい場合に使います。",
+     "本問は A と B が自分のアカウントにコピーを持ち、共有元の登録解除の影響を受けない必要があります。起動の許可では AMI が共有元に残るため、登録解除されると使えなくなります。",
+     "「リージョン別の配布」は targetAccountIds で A と B にそれぞれコピーを配るため、共有元の AMI が消えても手元の AMI は残ります。"
+    ],
+    "3": [
+     "2 つのリージョンに配布を作り、どちらの kmsKeyId にも us-east-1 のキーの ARN を指定する設定です。",
+     "1 つのキーの指定は、配布先が 1 つのリージョンだけで、そのリージョンのキーで暗号化すればよい場合に使えます。",
+     "本問はコピーを各リージョンのカスタマー管理キーで暗号化する必要があります。KMS キーはリージョンごとのリソースのため、ap-northeast-1 の配布で us-east-1 のキーは使えません。",
+     "「リージョン別の配布」はそれぞれの配布にそのリージョンのキーを指定するため、両方のリージョンで暗号化したコピーを作れます。"
+    ],
+    "4": [
+     "共有サービスアカウントのビルド用インスタンスプロファイルに、コピーとロールの引き受けの権限を足す設定です。",
+     "ビルド用インスタンスプロファイルは、ビルド中のインスタンスがコンポーネントの取得やログの書き込みをするための権限です。",
+     "本問は A と B へ自動でコピーを配る必要があります。アカウントをまたぐ配布は配布先アカウントのロールで行われるため、ビルド用の権限を足しても A と B にはコピーされません。",
+     "「配布先ロール」は A と B に決められた名前のロールを作り共有元を信頼させるため、Image Builder がそのロールでコピーを作れます。"
+    ]
+   },
+   "alone": {
+    "0": "配布設定だけでは配布先アカウントで AMI を作る権限がなく、「配布先ロール」が A と B での作成と KMS の利用を補います。",
+    "1": "配布先ロールだけでは何をどのリージョンへ配るかが決まらず、「リージョン別の配布」が配布先とキーの指定を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "配布先とキー",
+     "配布先の権限",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X135": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "変更凍結に合わせたパッチベースライン：ApproveUntilDate と重大度",
+  "q": "運用チームは、Amazon Linux 2023 の本番インスタンスに Patch Manager でパッチを適用しています。年末の変更凍結に入るため、本番では 2026 年 12 月 1 日(UTC)までにリリースされたパッチだけを承認し、それ以降のリリースは凍結が明けるまで入れないことになりました。要件は、(1) この日付で承認を打ち切る、(2) 承認ルールの対象となるインスタンスにリポジトリのセキュリティ以外の更新も適用する、(3) 承認済みで未適用のパッチがあるインスタンスをコンプライアンスで CRITICAL として報告する、(4) 開発環境が使う AWS 提供の事前定義ベースラインは変更しない、の 4 つです。これらをすべて満たす方法を選択してください。",
+  "o": [
+   "カスタムのパッチベースラインを作り、承認ルールの ApproveUntilDate を 2026-12-01、EnableNonSecurity を true、ComplianceLevel を CRITICAL にして本番に適用します。",
+   "カスタムのパッチベースラインを作り、承認ルールの ApproveAfterDays を 0、EnableNonSecurity を true、ComplianceLevel を CRITICAL にして本番に適用します。",
+   "カスタムのパッチベースラインを作り、承認ルールの ApproveUntilDate を 2026-12-01、EnableNonSecurity を false、ComplianceLevel を CRITICAL にして本番に適用します。",
+   "事前定義の AWS-AmazonLinux2023DefaultPatchBaseline の承認ルールを編集し、ApproveUntilDate を 2026-12-01、EnableNonSecurity を true、ComplianceLevel を CRITICAL にします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 12 月 1 日で承認を打ち切る、(2) セキュリティ以外の更新も適用する、(3) 未適用を CRITICAL で報告する、(4) 事前定義ベースラインは変えない、の 4 つです。承認ルールの ApproveUntilDate は自動承認の締め切り日で、その日以前にリリースされたパッチだけが承認されます。日付は YYYY-MM-DD で指定し、リリース日は UTC で評価されます。ApproveAfterDays はリリースから何日後に承認するかを決めるもので、0 にすると 12 月 2 日以降のリリースもすぐに承認され、凍結になりません。EnableNonSecurity は Linux で、リポジトリにあるセキュリティ以外の更新も適用させる設定で、既定は false です。ComplianceLevel は承認済みパッチの重大度で、CRITICAL にすると未適用のパッチがあるインスタンスは CRITICAL の非準拠として報告されます。AWS 提供の事前定義ベースラインはそのまま使うもので編集できないため、変更したい場合はカスタムのベースラインを作ります。反実仮想として、凍結が明けたら ApproveUntilDate を新しい日付に更新するか、ApproveAfterDays に戻します。",
+  "why": {
+   "1": {
+    "why": "リリースから 0 日で承認されるため、12 月 2 日以降のパッチもすぐに承認され凍結になりません。",
+    "mark": [
+     "ApproveAfterDays を 0"
+    ]
+   },
+   "2": {
+    "why": "EnableNonSecurity が false では、リポジトリのセキュリティ以外の更新が適用されません。",
+    "mark": [
+     "EnableNonSecurity を false"
+    ]
+   },
+   "3": {
+    "why": "事前定義のベースラインは編集できず、開発環境のベースラインを変えない要件にも反します。",
+    "mark": [
+     "事前定義の AWS-AmazonLinux2023DefaultPatchBaseline の承認ルールを編集し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PatchRule.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-predefined-and-custom-patch-baselines.html"
+  ],
+  "x": {
+   "axis": "日付で承認を打ち切るのはどのパラメータか",
+   "reqs": [
+    "日付で打切り",
+    "非セキュリティ",
+    "CRITICAL報告",
+    "事前定義を維持"
+   ],
+   "choices": [
+    {
+     "label": "ApproveUntilDate",
+     "cells": [
+      "12/1まで承認",
+      "true",
+      "CRITICAL",
+      "カスタムで作成"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pb",
+       "svc": "ssm",
+       "label": "カスタムベースライン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "本番インスタンス"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pb",
+       "to": "ec2",
+       "label": "12/1まで",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "comp",
+       "label": "未適用を報告",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ok",
+       "text": "締め切り日で承認を止める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ApproveAfterDays 0",
+     "cells": [
+      "新しいものも承認",
+      "true",
+      "CRITICAL",
+      "カスタムで作成"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pb",
+       "svc": "ssm",
+       "label": "カスタムベースライン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "本番インスタンス"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pb",
+       "to": "ec2",
+       "label": "すぐ承認",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "comp",
+       "label": "未適用を報告",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ng",
+       "text": "12/2以降も承認される"
+      }
+     ],
+     "cross": [
+      "pb>ec2"
+     ]
+    },
+    {
+     "label": "非セキュリティ無効",
+     "cells": [
+      "12/1まで承認",
+      "適用されない",
+      "CRITICAL",
+      "カスタムで作成"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pb",
+       "svc": "ssm",
+       "label": "カスタムベースライン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "本番インスタンス"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pb",
+       "to": "ec2",
+       "label": "12/1まで",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "comp",
+       "label": "未適用を報告",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ng",
+       "text": "非セキュリティ更新が入らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "事前定義を編集",
+     "cells": [
+      "設定できない",
+      "設定できない",
+      "設定できない",
+      "編集できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pb",
+       "svc": "ssm",
+       "label": "事前定義ベースライン"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "本番インスタンス"
+      },
+      {
+       "id": "comp",
+       "svc": "ssm",
+       "label": "コンプライアンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pb",
+       "to": "ec2",
+       "label": "変更不可",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2",
+       "to": "comp",
+       "label": "未適用を報告",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pb",
+       "tone": "ng",
+       "text": "事前定義は編集できない"
+      }
+     ],
+     "cross": [
+      "pb"
+     ]
+    }
+   ],
+   "review": [
+    "締め切り日で承認するパラメータと日数で承認するパラメータの違いは何ですか?",
+    "ComplianceLevel は何の重大度を決めますか?",
+    "事前定義のベースラインを変えたいときはどうしますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "カスタムのベースラインで、承認ルールの ApproveAfterDays を 0 にし、残りは正解と同じにした設定です。",
+     "ApproveAfterDays は、リリースから一定日数の様子見をはさんで、新しいパッチを順に承認し続けたい場合に使います。",
+     "本問は 12 月 1 日までのリリースだけを承認する必要があります。0 日にするとリリースされたパッチをすぐに承認するため、12 月 2 日以降のパッチも凍結中に入ります。",
+     "「ApproveUntilDate」は締め切り日を 2026-12-01 に固定するため、その日以前にリリースされたパッチだけが承認されます。"
+    ],
+    "2": [
+     "締め切り日と重大度は正解と同じで、承認ルールの EnableNonSecurity を false にした設定です。",
+     "EnableNonSecurity を false にするのは、セキュリティの更新だけを入れて変更を最小限にしたい場合です。",
+     "本問はリポジトリのセキュリティ以外の更新も適用する必要があります。EnableNonSecurity が false では、承認ルールの対象でもセキュリティ以外の更新が適用されません。",
+     "「ApproveUntilDate」は EnableNonSecurity を true にしているため、締め切り日までにリリースされたセキュリティ以外の更新も適用されます。"
+    ],
+    "3": [
+     "AWS 提供の AWS-AmazonLinux2023DefaultPatchBaseline の承認ルールを直接編集しようとする設定です。",
+     "事前定義のベースラインは、AWS が決めた承認条件をそのまま使えばよい環境で、設定の手間を省くために使います。",
+     "本問は開発環境の事前定義ベースラインを変えずに本番だけ条件を変える必要があります。事前定義のベースラインはそのまま使うもので編集できず、締め切り日も重大度も設定できません。",
+     "「ApproveUntilDate」はカスタムのベースラインを作って本番に適用するため、事前定義のベースラインを使う開発環境に影響しません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X136": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "メンテナンスウィンドウのタスクの優先度で実行順と並列を決める",
+  "q": "運用チームは、毎週日曜 2 時から 4 時間のメンテナンスウィンドウで、タグ Env=prod のインスタンスを保守しています。登録するタスクは、AMI を作る Automation タスク(AWS-CreateImage)、AWS-RunPatchBaseline でパッチを入れる Run Command タスク、動作確認のスクリプトとインベントリの収集をそれぞれ行う 2 つの Run Command タスクです。要件は、(1) AMI の作成の後にパッチを適用し、(2) パッチの後に残り 2 つのタスクを実行し、(3) その 2 つは互いを待たずに並行して実行し、(4) カットオフを過ぎたら Automation タスクの新しい呼び出しを開始しないことです。これらをすべて満たす設定を選択してください。",
+  "o": [
+   "AMI 作成の優先度を 1、パッチ適用を 2、動作確認とインベントリ収集をどちらも 3 にし、各タスクの CutoffBehavior を CANCEL_TASK にします。",
+   "AMI 作成の優先度を 3、パッチ適用を 2、動作確認とインベントリ収集をどちらも 1 にし、各タスクの CutoffBehavior を CANCEL_TASK にします。",
+   "AMI 作成の優先度を 1、パッチ適用を 2、動作確認を 3、インベントリ収集を 4 にし、各タスクの CutoffBehavior を CANCEL_TASK にします。",
+   "AMI 作成の優先度を 1、パッチ適用を 2、動作確認とインベントリ収集をどちらも 3 にし、各タスクの CutoffBehavior を CONTINUE_TASK にします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) AMI の後にパッチ、(2) パッチの後に残り 2 つ、(3) 残り 2 つは並行、(4) カットオフ後は Automation の新しい呼び出しを始めない、の 4 つです。メンテナンスウィンドウのタスクは優先度の順にスケジュールされ、数値が小さいほど優先度が高く先に実行されます。同じ優先度のタスクは並行してスケジュールされます。そのため AMI 作成を 1、パッチ適用を 2、残り 2 つを同じ 3 にすると、順序と並行の両方を満たせます。優先度を 3・2・1 と逆にすると、動作確認とインベントリ収集が最初に、AMI の作成が最後になります。3 と 4 に分けると、インベントリ収集は動作確認を待ってから始まります。CutoffBehavior の CANCEL_TASK は、Automation タスクでは実行中の呼び出しを続けながら新しい呼び出しを開始しません。既定の CONTINUE_TASK では、カットオフ後もタスクが続きます。反実仮想として、パッチ適用の失敗が一定数を超えたら後のタスクを止めたい場合は、MaxErrors を設定します。",
+  "why": {
+   "1": {
+    "why": "数値が小さいほど先に実行されるため、動作確認とインベントリ収集が最初に、AMI の作成が最後になります。",
+    "mark": [
+     "AMI 作成の優先度を 3、パッチ適用を 2、動作確認とインベントリ収集をどちらも 1"
+    ]
+   },
+   "2": {
+    "why": "優先度が異なるタスクは順に実行されるため、インベントリ収集が動作確認を待ち、並行になりません。",
+    "mark": [
+     "動作確認を 3、インベントリ収集を 4"
+    ]
+   },
+   "3": {
+    "why": "CONTINUE_TASK はカットオフ後もタスクを続けるため、新しい呼び出しを止める要件を満たしません。",
+    "mark": [
+     "CutoffBehavior を CONTINUE_TASK"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_RegisterTaskWithMaintenanceWindow.html"
+  ],
+  "x": {
+   "axis": "優先度の数値で順序と並行をどう決めるか",
+   "reqs": [
+    "AMIの後にパッチ",
+    "パッチの後",
+    "2つを並行",
+    "新規を止める"
+   ],
+   "choices": [
+    {
+     "label": "1・2・3・3 と CANCEL",
+     "cells": [
+      "1→2",
+      "2→3",
+      "同じ3",
+      "CANCEL_TASK"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mw",
+       "svc": "ssm",
+       "label": "ウィンドウ"
+      },
+      {
+       "id": "ami",
+       "svc": "ssm",
+       "label": "AMI 作成"
+      },
+      {
+       "id": "patch",
+       "svc": "ssm",
+       "label": "パッチ適用"
+      },
+      {
+       "id": "chk",
+       "svc": "ssm",
+       "label": "動作確認"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "インベントリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ami",
+       "to": "patch",
+       "label": "優先度順",
+       "style": "solid"
+      },
+      {
+       "from": "patch",
+       "to": "chk",
+       "label": "優先度順",
+       "style": "solid"
+      },
+      {
+       "from": "patch",
+       "to": "inv",
+       "label": "優先度順",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "chk",
+       "tone": "ok",
+       "text": "同じ3で並行に実行"
+      },
+      {
+       "at": "mw",
+       "tone": "ok",
+       "text": "カットオフで新規停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "3・2・1・1 の逆順",
+     "cells": [
+      "AMIが最後",
+      "確認が最初",
+      "同じ1",
+      "CANCEL_TASK"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mw",
+       "svc": "ssm",
+       "label": "ウィンドウ"
+      },
+      {
+       "id": "ami",
+       "svc": "ssm",
+       "label": "AMI 作成"
+      },
+      {
+       "id": "patch",
+       "svc": "ssm",
+       "label": "パッチ適用"
+      },
+      {
+       "id": "chk",
+       "svc": "ssm",
+       "label": "動作確認"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "インベントリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "chk",
+       "to": "patch",
+       "label": "先に実行",
+       "style": "solid"
+      },
+      {
+       "from": "inv",
+       "to": "patch",
+       "label": "先に実行",
+       "style": "solid"
+      },
+      {
+       "from": "patch",
+       "to": "ami",
+       "label": "最後に実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ami",
+       "tone": "ng",
+       "text": "AMI の作成が最後になる"
+      }
+     ],
+     "cross": [
+      "patch>ami"
+     ]
+    },
+    {
+     "label": "3 と 4 に分ける",
+     "cells": [
+      "1→2",
+      "2→3",
+      "4は3を待つ",
+      "CANCEL_TASK"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mw",
+       "svc": "ssm",
+       "label": "ウィンドウ"
+      },
+      {
+       "id": "ami",
+       "svc": "ssm",
+       "label": "AMI 作成"
+      },
+      {
+       "id": "patch",
+       "svc": "ssm",
+       "label": "パッチ適用"
+      },
+      {
+       "id": "chk",
+       "svc": "ssm",
+       "label": "動作確認"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "インベントリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ami",
+       "to": "patch",
+       "label": "優先度順",
+       "style": "solid"
+      },
+      {
+       "from": "patch",
+       "to": "chk",
+       "label": "優先度順",
+       "style": "solid"
+      },
+      {
+       "from": "chk",
+       "to": "inv",
+       "label": "待ってから",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inv",
+       "tone": "ng",
+       "text": "動作確認の後に始まる"
+      }
+     ],
+     "cross": [
+      "chk>inv"
+     ]
+    },
+    {
+     "label": "CONTINUE_TASK",
+     "cells": [
+      "1→2",
+      "2→3",
+      "同じ3",
+      "続けて実行"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "mw",
+       "svc": "ssm",
+       "label": "ウィンドウ"
+      },
+      {
+       "id": "ami",
+       "svc": "ssm",
+       "label": "AMI 作成"
+      },
+      {
+       "id": "patch",
+       "svc": "ssm",
+       "label": "パッチ適用"
+      },
+      {
+       "id": "chk",
+       "svc": "ssm",
+       "label": "動作確認"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "インベントリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ami",
+       "to": "patch",
+       "label": "優先度順",
+       "style": "solid"
+      },
+      {
+       "from": "patch",
+       "to": "chk",
+       "label": "優先度順",
+       "style": "solid"
+      },
+      {
+       "from": "patch",
+       "to": "inv",
+       "label": "優先度順",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mw",
+       "tone": "ng",
+       "text": "カットオフ後も続く"
+      }
+     ],
+     "cross": [
+      "mw"
+     ]
+    }
+   ],
+   "review": [
+    "優先度の数値が小さいタスクと大きいタスクはどちらが先ですか?",
+    "同じ優先度のタスクはどう実行されますか?",
+    "CANCEL_TASK は Automation タスクで何を止めますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "AMI 作成を 3、パッチ適用を 2、動作確認とインベントリ収集を 1 にし、カットオフは CANCEL_TASK にした設定です。",
+     "大きい数値を後回しにする優先度の付け方は、後で実行したいタスクにだけ大きな数値を割り当てる場合に使います。",
+     "本問は AMI の作成の後にパッチを適用する必要があります。優先度は数値が小さいほど先に実行されるため、この並びでは動作確認が最初に、AMI の作成が最後になります。",
+     "「1・2・3・3 と CANCEL」は AMI 作成に最も小さい 1 を付けるため、AMI の作成、パッチ適用、残り 2 つの順に実行されます。"
+    ],
+    "2": [
+     "順序は正解と同じで、動作確認を 3、インベントリ収集を 4 と別の優先度にした設定です。",
+     "優先度を 1 つずつずらすのは、前のタスクの結果を確かめてから次のタスクを始めたい場合に使います。",
+     "本問は動作確認とインベントリ収集を互いを待たずに並行して実行する必要があります。優先度が異なると順に実行されるため、インベントリ収集は動作確認を待ってから始まります。",
+     "「1・2・3・3 と CANCEL」は 2 つのタスクに同じ優先度 3 を付けるため、パッチ適用の後に 2 つが並行してスケジュールされます。"
+    ],
+    "3": [
+     "優先度は正解と同じで、各タスクの CutoffBehavior を既定の CONTINUE_TASK にした設定です。",
+     "CONTINUE_TASK は、ウィンドウの時間を過ぎても始めた保守を最後まで終わらせたい場合に使います。",
+     "本問はカットオフを過ぎたら Automation タスクの新しい呼び出しを開始しない必要があります。CONTINUE_TASK ではカットオフ後もタスクが続き、新しい呼び出しも止まりません。",
+     "「1・2・3・3 と CANCEL」は CANCEL_TASK にしているため、実行中の呼び出しは続けつつ、カットオフ後の新しい呼び出しは開始しません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X137": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "Distributor を State Manager で配り In-place で更新",
+  "q": "ある企業は、監視エージェントを独自の Systems Manager Distributor パッケージにまとめ、ツール管理アカウントから各ワークロードアカウントへ共有しています。ワークロードアカウントの運用チームは、(1) タグ Monitoring=on のインスタンスに、後から起動したものも含めてこのパッケージを入れておき、(2) 共有元で新しいバージョンが公開されたら手作業なしで最新版にそろえ、(3) 更新中も監視エージェントを止めない必要があります。パッケージには、新しいファイルや変更されたファイルを追加する update スクリプトがすでに含まれています。これらを満たすために必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "AWS-ConfigureAWSPackage の State Manager の関連付けを、タグ Monitoring=on をターゲット、name に共有パッケージの ARN、version を空欄として定期スケジュールで作成します。",
+   "関連付けのパラメータの installationType に In-place update を指定し、パッケージの update スクリプトで新しいファイルや変更されたファイルだけを追加させます。",
+   "Run Command で AWS-ConfigureAWSPackage をタグ Monitoring=on のインスタンスに一度だけ送信し、name に共有パッケージの ARN、version を空欄にしてインストールします。",
+   "関連付けのパラメータの installationType を既定の Uninstall and reinstall のままにし、新しいバージョンが出るたびにパッケージ全体を入れ直させます。",
+   "AWS-ConfigureAWSPackage の State Manager の関連付けを、タグ Monitoring=on をターゲット、version に現在のバージョン名を固定して定期スケジュールで作成します。"
+  ],
+  "a": [
+   0,
+   1
+  ],
+  "e": "要件は、(1) 後から起動したものも含めて入れておく、(2) 新しいバージョンに手作業なしでそろえる、(3) 更新中も止めない、の 3 つです。Distributor のパッケージを定期的に入れる場合は、AWS-ConfigureAWSPackage ドキュメントの State Manager の関連付けを使います。State Manager を使うと、マネージドノードが常に最新のバージョンを実行するように保てます。別のアカウントから共有されたパッケージは name に ARN で指定し、version を空欄にすると最新の公開バージョンが入ります。installationType の既定は Uninstall and reinstall で、パッケージをいったん削除してから入れ直すため、入れ直しが終わるまでアプリケーションは使えません。In-place update は update スクリプトに従って新しいファイルや変更されたファイルだけを追加し、更新中もアプリケーションを使えます。Run Command での一度だけのインストールは、後から起動したインスタンスや新しいバージョンに追従しません。反実仮想として、AWS が公開するパッケージは AWSEC2Launch-Agent を除いて In-place update に対応していないため、その場合は入れ直しの時間を見込みます。",
+  "why": {
+   "2": {
+    "why": "一度だけの実行では、後から起動したインスタンスにも新しいバージョンにも追従しません。",
+    "mark": [
+     "一度だけ送信し"
+    ]
+   },
+   "3": {
+    "why": "Uninstall and reinstall はいったん削除して入れ直すため、更新中は監視エージェントが止まります。",
+    "mark": [
+     "既定の Uninstall and reinstall のままにし"
+    ]
+   },
+   "4": {
+    "why": "バージョンを固定すると、新しいバージョンが公開されても最新版にそろいません。",
+    "mark": [
+     "version に現在のバージョン名を固定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/distributor-working-with-packages-deploy.html"
+  ],
+  "x": {
+   "axis": "入れ続け、止めずに最新版へ更新するには何が要るか",
+   "reqs": [
+    "新しい台にも",
+    "最新版に追従",
+    "止めずに更新"
+   ],
+   "choices": [
+    {
+     "label": "定期の関連付け",
+     "cells": [
+      "タグで追従",
+      "version空欄",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "ssm",
+       "label": "共有パッケージ"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "既存の台"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "後から起動"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pkg",
+       "to": "sm",
+       "label": "ARNで指定",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ia",
+       "label": "定期実行",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ib",
+       "label": "定期実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ok",
+       "text": "最新版を入れ続ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "In-place update",
+     "cells": [
+      "単独では不足",
+      "単独では不足",
+      "差分だけ追加"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "ssm",
+       "label": "共有パッケージ"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "既存の台"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "後から起動"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ia",
+       "label": "差分を追加",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ib",
+       "label": "差分を追加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ia",
+       "tone": "ok",
+       "text": "更新中も動き続ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Run Command で一度",
+     "cells": [
+      "届かない",
+      "追従しない",
+      "入れ直し"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "ssm",
+       "label": "共有パッケージ"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "既存の台"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "後から起動"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ia",
+       "label": "一度だけ",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ib",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ib",
+       "tone": "ng",
+       "text": "後から起動した台に入らない"
+      }
+     ],
+     "cross": [
+      "rc>ib"
+     ]
+    },
+    {
+     "label": "入れ直し(既定)",
+     "cells": [
+      "タグで追従",
+      "追従する",
+      "更新中に停止"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "ssm",
+       "label": "共有パッケージ"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "既存の台"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "後から起動"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ia",
+       "label": "削除して再導入",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ib",
+       "label": "削除して再導入",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ia",
+       "tone": "ng",
+       "text": "入れ直しの間は止まる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バージョン固定",
+     "cells": [
+      "タグで追従",
+      "古いまま",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pkg",
+       "svc": "ssm",
+       "label": "共有パッケージ"
+      },
+      {
+       "id": "sm",
+       "svc": "ssm",
+       "label": "関連付け"
+      },
+      {
+       "id": "ia",
+       "svc": "ec2",
+       "label": "既存の台"
+      },
+      {
+       "id": "ib",
+       "svc": "ec2",
+       "label": "後から起動"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pkg",
+       "to": "sm",
+       "label": "固定版のみ",
+       "style": "dashed"
+      },
+      {
+       "from": "sm",
+       "to": "ia",
+       "label": "定期実行",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ib",
+       "label": "定期実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "新しい版にそろわない"
+      }
+     ],
+     "cross": [
+      "pkg>sm"
+     ]
+    }
+   ],
+   "review": [
+    "後から起動したインスタンスにも入れ続けるのは何の機能ですか?",
+    "version を空欄にすると何が入りますか?",
+    "2 つの installationType の違いは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "2": [
+     "Run Command で AWS-ConfigureAWSPackage をタグのインスタンスへ一度だけ送り、最新版を入れる設定です。",
+     "一度だけのインストールは、今あるインスタンスにすぐ入れたい場合や、新しいパッケージを試験的に配る場合に使います。",
+     "本問は後から起動したインスタンスにも入れ、新しいバージョンにもそろえる必要があります。一度だけの実行では送信時のインスタンスにしか入らず、その後の変化に追従しません。",
+     "「定期の関連付け」は State Manager がタグのインスタンスに定期的に適用するため、新しい台にも最新版にも追従します。"
+    ],
+    "3": [
+     "関連付けの installationType を既定の Uninstall and reinstall のままにし、更新のたびに入れ直す設定です。",
+     "入れ直しは、update スクリプトを用意していないパッケージや、設定を初期状態に戻したい場合に使います。",
+     "本問は更新中も監視エージェントを止めない必要があります。Uninstall and reinstall はパッケージをいったん削除してから入れ直すため、入れ直しが終わるまで止まります。",
+     "「In-place update」は update スクリプトに従って新しいファイルや変更されたファイルだけを追加するため、更新中も動き続けます。"
+    ],
+    "4": [
+     "関連付けのターゲットはタグにしたまま、version に現在のバージョン名を固定する設定です。",
+     "バージョンの固定は、検証済みの版だけを全台にそろえ、新しい版の展開を自分で決めたい場合に使います。",
+     "本問は共有元で新しいバージョンが公開されたら手作業なしで最新版にそろえる必要があります。バージョンを固定すると、新しい版が出ても固定した版のままです。",
+     "「定期の関連付け」は version を空欄にしているため、関連付けが実行されるたびに最新の公開バージョンが入ります。"
+    ]
+   },
+   "alone": {
+    "0": "定期の関連付けだけでは既定の入れ直しで更新され監視が止まるため、「In-place update」が止めずに更新する方法を補います。",
+    "1": "In-place update だけでは誰がいつ入れるかが決まらず、「定期の関連付け」が新しい台と最新版への追従を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "配布と追従",
+     "止めない更新",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X138": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "リソースのプロビジョニングと保守",
+  "c": "Service Catalog の起動制約でロール名を指定しアカウント共通にする",
+  "q": "ある企業は、ハブアカウントの Service Catalog ポートフォリオを AWS Organizations で 30 のメンバーアカウントへ共有し、EC2 の検証環境を作る製品を配っています。メンバーアカウントの開発者には EC2 や CloudFormation の権限を与えず、Service Catalog で製品を起動する権限だけを与える方針です。要件は、(1) 開発者自身の権限ではなく決められたロールでリソースを作る、(2) 起動制約をアカウントごとに作り分けない、(3) インスタンスタイプは t3.small と t3.medium だけを選べる、の 3 つです。これらを満たすために必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "製品の起動制約でロール ARN ではなくロール名 SCLaunchRole を指定し、制約を使う各アカウントで同じ名前のロールが使われるようにします。",
+   "ハブアカウントと各メンバーアカウントに SCLaunchRole を作り、Service Catalog が引き受けられる信頼ポリシーと、EC2 と CloudFormation の権限を付けます。",
+   "製品にテンプレート制約を追加し、InstanceType パラメータで選べる値を t3.small と t3.medium の 2 つだけに制限するルールを設定します。",
+   "製品の起動制約にハブアカウントのロールの ARN を指定し、メンバーアカウントからの起動もハブアカウントのロールでリソースを作らせます。",
+   "メンバーアカウントの開発者のロールに AmazonEC2FullAccess と iam:PassRole を付け、製品の起動時に自分の権限でリソースを作らせます。",
+   "ポートフォリオに TagOption を追加し、InstanceType のキーに t3.small と t3.medium の値だけを設定して選べるタイプを制限します。"
+  ],
+  "a": [
+   0,
+   1,
+   2
+  ],
+  "e": "要件は、(1) 決められたロールで作る、(2) 起動制約をアカウントごとに作り分けない、(3) インスタンスタイプを 2 つに限る、の 3 つです。起動制約は、利用者が製品を起動・更新・終了するときに Service Catalog が引き受ける IAM ロールを指定します。ロールの ARN ではなくロール名を指定すると、制約を使う各アカウントでその名前のロールが使われ、アカウントに依存しない起動制約になります。その名前のロールは、起動制約を作ったアカウントと、製品を起動する利用者のアカウントの両方に必要です。ロールの信頼ポリシーでは Service Catalog の引き受けを許可します。インスタンスタイプの制限は、パラメータの値を絞るテンプレート制約で行います。TagOption はプロビジョニングするリソースに付けるタグの管理で、パラメータの値を制限しません。開発者に EC2 の権限を付けると、ロールで作るという方針に反します。反実仮想として、共有先が 1 アカウントだけなら、そのアカウントのロール ARN を指定する方法でも作り分けの手間は小さくなります。",
+  "why": {
+   "3": {
+    "why": "ARN は 1 つのアカウントのロールを指すため、各メンバーアカウントで共通に使える起動制約になりません。",
+    "mark": [
+     "ハブアカウントのロールの ARN を指定し"
+    ]
+   },
+   "4": {
+    "why": "開発者に EC2 の権限を直接与えるため、決められたロールで作る方針に反します。",
+    "mark": [
+     "AmazonEC2FullAccess と iam:PassRole を付け"
+    ]
+   },
+   "5": {
+    "why": "TagOption はリソースに付けるタグの管理で、InstanceType パラメータの値を制限できません。",
+    "mark": [
+     "TagOption を追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-launch.html"
+  ],
+  "x": {
+   "axis": "共有先のどのアカウントでも同じ起動制約を使うには",
+   "reqs": [
+    "ロールで作成",
+    "作り分けない",
+    "タイプを限定"
+   ],
+   "choices": [
+    {
+     "label": "ロール名の起動制約",
+     "cells": [
+      "ロールで作成",
+      "名前で共通",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sc",
+       "svc": "servicecatalog",
+       "label": "カタログ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SCLaunchRole"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sc",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sc",
+       "to": "role",
+       "label": "名前で引受",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "cfn",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sc",
+       "tone": "ok",
+       "text": "各アカウントの同名ロール"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同名ロールを用意",
+     "cells": [
+      "権限を持つ",
+      "各アカウント",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sc",
+       "svc": "servicecatalog",
+       "label": "カタログ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SCLaunchRole"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sc",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "cfn",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "ec2",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "信頼と作成の権限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "テンプレート制約",
+     "cells": [
+      "単独では不足",
+      "単独では不足",
+      "2つに限定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sc",
+       "svc": "servicecatalog",
+       "label": "カタログ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SCLaunchRole"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sc",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sc",
+       "to": "cfn",
+       "label": "値を制限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ok",
+       "text": "t3 の 2 種類だけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ハブのロール ARN",
+     "cells": [
+      "ロールで作成",
+      "1アカウント",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sc",
+       "svc": "servicecatalog",
+       "label": "カタログ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SCLaunchRole"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sc",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sc",
+       "to": "role",
+       "label": "ハブのARN",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "アカウント共通にならない"
+      }
+     ],
+     "cross": [
+      "sc>role"
+     ]
+    },
+    {
+     "label": "開発者に EC2 権限",
+     "cells": [
+      "自分の権限",
+      "該当なし",
+      "単独では不足"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sc",
+       "svc": "servicecatalog",
+       "label": "カタログ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SCLaunchRole"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sc",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "ec2",
+       "label": "直接作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "方針に反する広い権限"
+      }
+     ],
+     "cross": [
+      "dev>ec2"
+     ]
+    },
+    {
+     "label": "TagOption で制限",
+     "cells": [
+      "単独では不足",
+      "単独では不足",
+      "値を絞れない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "sc",
+       "svc": "servicecatalog",
+       "label": "カタログ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SCLaunchRole"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "スタック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "sc",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sc",
+       "to": "ec2",
+       "label": "タグを付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sc",
+       "tone": "ng",
+       "text": "パラメータを制限しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "起動制約でロール名を指定すると、どのアカウントのロールが使われますか?",
+    "パラメータの値を絞るのはどの制約ですか?",
+    "同名のロールはどのアカウントに必要ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "3": [
+     "起動制約にハブアカウントのロールの ARN を指定し、メンバーアカウントからの起動もそのロールで行わせる設定です。",
+     "ロール ARN の指定は、ポートフォリオを共有せず、同じアカウントの中だけで製品を起動させる場合に使います。",
+     "本問は起動制約をアカウントごとに作り分けない必要があります。ARN は特定の 1 つのアカウントのロールを指すため、30 のメンバーアカウントで共通に使える起動制約になりません。",
+     "「ロール名の起動制約」はロール名で指定するため、制約を使う各アカウントで同じ名前のロールが使われ、1 つの制約で済みます。"
+    ],
+    "4": [
+     "メンバーアカウントの開発者のロールに EC2 のフルアクセスと iam:PassRole を付け、自分の権限で作らせる設定です。",
+     "利用者自身の権限で起動させるのは、起動制約を付けず、利用者がもともと必要な権限を持っている場合です。",
+     "本問は開発者に EC2 や CloudFormation の権限を与えず、決められたロールでリソースを作る必要があります。開発者に EC2 の権限を付けると、この方針に反します。",
+     "「同名ロールを用意」はリソースを作る権限をロールに持たせるため、開発者には製品を起動する権限だけを与えれば済みます。"
+    ],
+    "5": [
+     "ポートフォリオに TagOption を追加し、InstanceType のキーに 2 つの値だけを登録する設定です。",
+     "TagOption は、プロビジョニングするリソースに付けるタグのキーと値を管理し、タグ付けの決まりをそろえたい場合に使います。",
+     "本問は選べるインスタンスタイプを t3.small と t3.medium に限る必要があります。TagOption はリソースに付けるタグの管理で、InstanceType パラメータの値は制限しません。",
+     "「テンプレート制約」は InstanceType パラメータで選べる値を 2 つに限るため、それ以外のタイプでは起動できません。"
+    ]
+   },
+   "alone": {
+    "0": "ロール名の起動制約だけでは引き受けるロールが各アカウントに無く、「同名ロールを用意」がロールと権限を補います。",
+    "1": "ロールを用意するだけではタイプの制限と制約の指定がなく、「ロール名の起動制約」と「テンプレート制約」が補います。",
+    "2": "テンプレート制約だけでは開発者の権限で作ることになり、「ロール名の起動制約」と「同名ロールを用意」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "制約の指定",
+     "ロールと権限",
+     "タイプの制限",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,3159 @@
+{
+ "SOA-C03-X177": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "VPC オリジンで内部 ALB を自社の配信だけに公開",
+  "q": "ある企業は、ap-northeast-1 の VPC で受注 API を ALB と EC2 で運用しており、これを CloudFront 経由でインターネットの利用者に公開する予定です。セキュリティ部門の方針で、ALB はインターネット向けにせず、プライベートサブネットに置いた内部 ALB のままにする必要があります。VPC にはまだインターネットゲートウェイが無く、ALB のセキュリティグループは VPC の CIDR からの 443 番だけを許可しています。要件は、(1) ALB にパブリック IP やインターネット向けの DNS 名を持たせない、(2) ALB への通信を自社のディストリビューションからのものだけに絞る、(3) CloudFront から内部 ALB に到達できるようにする、の 3 つです。必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "CloudFront の VPC オリジンを作成して内部 ALB の ARN を指定し、ステータスが Deployed になってからディストリビューションのオリジンにその VPC オリジンを設定します。",
+   "VPC にインターネットゲートウェイを作成してアタッチし、プライベートサブネットのルートテーブルにはインターネットゲートウェイへのルートを追加せずにそのまま残します。",
+   "ALB のセキュリティグループに、VPC オリジンの作成時に作られる CloudFront-VPCOrigins-Service-SG を送信元とする 443 番のインバウンドを許可するルールを追加します。",
+   "ALB をパブリックサブネットのインターネット向け ALB に作り直し、セキュリティグループで CloudFront のマネージドプレフィックスリストからの 443 番だけを許可します。",
+   "VPC オリジンの作成後に作られる CloudFront-VPCOrigins-Service-SG を編集し、ALB のセキュリティグループへのアウトバウンドの 443 番だけを許可するルールに絞ります。",
+   "ALB のセキュリティグループに、CloudFront のマネージドプレフィックスリスト com.amazonaws.global.cloudfront.origin-facing からの 443 番を許可するルールを追加します。"
+  ],
+  "a": [
+   0,
+   1,
+   2
+  ],
+  "e": "要件は、(1) ALB をインターネット向けにしない、(2) 自社のディストリビューションからの通信だけを許可する、(3) CloudFront から内部 ALB に到達させる、の 3 つです。CloudFront の VPC オリジンは、プライベートサブネットの ALB・NLB・EC2 インスタンスをオリジンにでき、CloudFront はサブネット内のサービス管理の ENI を通じて到達するため、ALB は内部 ALB のままで済みます。VPC オリジンの前提として、VPC にインターネットゲートウェイがアタッチされている必要があります。これは VPC がインターネットからの通信を受けられることを示すためのもので、オリジンへの通信の経路には使われず、ルートテーブルを変える必要はありません。(2) は、VPC オリジンの作成時に作られる CloudFront-VPCOrigins-Service-SG を送信元として ALB のセキュリティグループで許可します。この方法は通信を自社のディストリビューションに限るため、CloudFront 全体のアドレス範囲を表すマネージドプレフィックスリストより絞り込めます。サービス管理のセキュリティグループは AWS が管理するもので、編集してはいけません。インターネット向け ALB に作り直す方法は (1) に反します。",
+  "why": {
+   "3": {
+    "why": "インターネット向け ALB はパブリックな DNS 名とアドレスを持つため、ALB をインターネット向けにしない方針に反します。",
+    "mark": [
+     "インターネット向け ALB に作り直し"
+    ]
+   },
+   "4": {
+    "why": "このセキュリティグループは AWS が管理するもので編集してはならず、ALB 側の受信を許可する設定にもなりません。",
+    "mark": [
+     "CloudFront-VPCOrigins-Service-SG を編集し"
+    ]
+   },
+   "5": {
+    "why": "プレフィックスリストは CloudFront 全体のアドレス範囲を表し、他社のディストリビューションからの通信も許可してしまいます。",
+    "mark": [
+     "マネージドプレフィックスリスト com.amazonaws.global.cloudfront.origin-facing"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html"
+  ],
+  "x": {
+   "axis": "内部 ALB を自社の配信だけに開く手順はどれか",
+   "reqs": [
+    "公開しない",
+    "自社だけ許可",
+    "到達できる"
+   ],
+   "choices": [
+    {
+     "label": "VPC オリジンを作成",
+     "cells": [
+      "内部のまま",
+      "対象外",
+      "ENI で到達"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "vo",
+       "svc": null,
+       "label": "VPC オリジン"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "vo",
+       "label": "VPC オリジン",
+       "style": "solid"
+      },
+      {
+       "from": "vo",
+       "to": "alb",
+       "label": "ENI 経由",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vo",
+       "tone": "ok",
+       "text": "内部 ALB に到達"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IGW をアタッチ",
+     "cells": [
+      "ルートは不変",
+      "対象外",
+      "前提を満たす"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "vo",
+       "svc": null,
+       "label": "VPC オリジン"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "igw",
+       "to": "vo",
+       "label": "前提を示す",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "vo",
+       "label": "VPC オリジン",
+       "style": "solid"
+      },
+      {
+       "from": "vo",
+       "to": "alb",
+       "label": "ENI 経由",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "igw",
+       "tone": "ok",
+       "text": "経路には使わない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サービス管理の SG を許可",
+     "cells": [
+      "対象外",
+      "自社だけ",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "vo",
+       "svc": null,
+       "label": "VPC オリジン"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "ALB の SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "vo",
+       "label": "VPC オリジン",
+       "style": "solid"
+      },
+      {
+       "from": "vo",
+       "to": "sg",
+       "label": "SG が送信元",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "443 を許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ok",
+       "text": "自社の配信だけ許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インターネット向け ALB",
+     "cells": [
+      "公開される",
+      "範囲で制限",
+      "到達できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "公開 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "パブリック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "パブリック DNS を持つ"
+      }
+     ],
+     "cross": [
+      "alb"
+     ]
+    },
+    {
+     "label": "サービス管理 SG を編集",
+     "cells": [
+      "対象外",
+      "許可されない",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "vo",
+       "svc": null,
+       "label": "VPC オリジン"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "ALB の SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "vo",
+       "label": "VPC オリジン",
+       "style": "solid"
+      },
+      {
+       "from": "vo",
+       "to": "sg",
+       "label": "編集",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "許可なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "編集してはならない"
+      }
+     ],
+     "cross": [
+      "sg"
+     ]
+    },
+    {
+     "label": "プレフィックスリスト",
+     "cells": [
+      "対象外",
+      "他社も通す",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "ocf",
+       "svc": "cloudfront",
+       "label": "他社の配信"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "ALB の SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "sg",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "ocf",
+       "to": "sg",
+       "label": "許可される",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "443",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ocf",
+       "tone": "ng",
+       "text": "他社の配信も通る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "VPC オリジンで、インターネットゲートウェイは何のために必要ですか?",
+    "CloudFront 全体のアドレス範囲で許可すると、どの通信まで通りますか?",
+    "AWS が管理するセキュリティグループは、利用者が変更してよいものですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "3": [
+     "ALB をパブリックサブネットのインターネット向け ALB に作り直し、プレフィックスリストで送信元を絞る構成です。",
+     "インターネット向け ALB は、CloudFront のカスタムオリジンとしてパブリックな DNS 名で接続させたい場合に使います。",
+     "要件の「ALB にパブリック IP やインターネット向けの DNS 名を持たせない」を満たせません。インターネット向け ALB はパブリックな DNS 名とアドレスを持ち、方針に反します。",
+     "「VPC オリジンを作成」は内部 ALB のまま、CloudFront がサブネット内の ENI を通じて到達するため、ALB を公開せずに済みます。"
+    ],
+    "4": [
+     "VPC オリジンの作成時に作られるサービス管理のセキュリティグループを編集し、アウトバウンドを絞る構成です。",
+     "サービス管理のセキュリティグループは、ALB 側のルールで送信元として参照するために使います。",
+     "要件の「ALB への通信を自社のディストリビューションからのものだけに絞る」を満たせません。このグループは AWS が管理し編集してはならず、ALB 側の受信も許可されないままです。",
+     "「サービス管理の SG を許可」は ALB のセキュリティグループでこのグループを送信元に指定し、自社の配信だけを受け入れます。"
+    ],
+    "5": [
+     "ALB のセキュリティグループで、CloudFront のマネージドプレフィックスリストからの 443 番を許可する構成です。",
+     "プレフィックスリストは、VPC オリジンを作る前から CloudFront からの通信だけに絞りたい場合に使えます。",
+     "要件の「自社のディストリビューションからのものだけに絞る」を満たせません。プレフィックスリストは CloudFront 全体のアドレス範囲のため、他社のディストリビューションからの通信も通ります。",
+     "「サービス管理の SG を許可」は送信元を自社の VPC オリジン用のグループに限るため、より絞り込んだ許可になります。"
+    ]
+   },
+   "alone": {
+    "0": "VPC オリジンだけでは、インターネットゲートウェイの無い VPC では前提を満たさず、ALB 側の受信も許可されません。IGW のアタッチとサービス管理の SG の許可が補います。",
+    "1": "インターネットゲートウェイだけでは CloudFront から ALB への経路は作られません。VPC オリジンの作成とサービス管理の SG の許可が補います。",
+    "2": "セキュリティグループの許可だけでは、CloudFront が内部 ALB に到達する手段がありません。VPC オリジンの作成と IGW のアタッチが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "到達の経路",
+     "作成の前提",
+     "自社だけ許可",
+     "不足",
+     "該当なし",
+     "不足"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X178": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "API Gateway オリジンに AllViewerExceptHostHeader を使う",
+  "q": "ある企業は、リージョン API エンドポイントの API Gateway REST API を CloudFront ディストリビューションのオリジンにして、会員向けの API を配信しています。運用担当者は、オリジンにすべてのクエリ文字列と Cookie を渡すため、キャッシュ動作にマネージドのオリジンリクエストポリシー AllViewer を設定しましたが、それ以降すべての要求が API Gateway から 403 エラーになっています。API Gateway のステージとリソースポリシーは変更しておらず、オリジンのドメイン名も正しいことを確認済みです。要件は、(1) API の応答を CloudFront にキャッシュしない、(2) すべてのクエリ文字列と Cookie、視聴者の国を表す CloudFront-Viewer-Country ヘッダーをオリジンに渡す、(3) 自作のポリシーを作らずマネージドポリシーだけで済ませる、の 3 つです。キャッシュ動作に設定するポリシーの組み合わせを選択してください。",
+  "o": [
+   "キャッシュポリシーにマネージドの CachingDisabled を、オリジンリクエストポリシーにマネージドの AllViewerExceptHostHeader を設定します。",
+   "キャッシュポリシーにマネージドの CachingDisabled を設定し、オリジンリクエストポリシーはマネージドの AllViewer のまま変更しません。",
+   "キャッシュポリシーにマネージドの CachingOptimized を、オリジンリクエストポリシーにマネージドの AllViewerExceptHostHeader を設定します。",
+   "キャッシュポリシーにマネージドの CachingDisabled を、オリジンリクエストポリシーにマネージドの UserAgentRefererHeaders を設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "403 の原因は、AllViewer が視聴者の Host ヘッダー(ディストリビューションのドメイン名)を API Gateway に渡すことです。API Gateway や Lambda 関数 URL のオリジンは、Host ヘッダーにオリジン自身のドメイン名が入っていることを前提にしており、視聴者の Host を転送すると動作しません。マネージドの AllViewerExceptHostHeader は、Host だけを除いて視聴者のヘッダー・Cookie・クエリ文字列をすべて含め、デバイス種別や視聴者の場所を表す CloudFront のヘッダーも含めるため、(2) を満たします。Host を除いたときは、CloudFront がオリジンのドメイン名で新しい Host ヘッダーを付けます。(1) はマネージドの CachingDisabled で、応答をキャッシュしません。CachingOptimized では応答がキャッシュされ、UserAgentRefererHeaders は User-Agent と Referer だけを渡すため Cookie とクエリ文字列が届きません。ステージ・リソースポリシー・ドメイン名が正常という記述が、原因を Host ヘッダーに絞る手がかりです。",
+  "why": {
+   "1": {
+    "why": "AllViewer は視聴者の Host ヘッダーを渡すため、オリジンのドメイン名を前提とする API Gateway が 403 を返し続けます。",
+    "mark": [
+     "AllViewer のまま変更しません"
+    ]
+   },
+   "2": {
+    "why": "CachingOptimized は応答をエッジにキャッシュするため、API の応答をキャッシュしない要件に反します。",
+    "mark": [
+     "CachingOptimized"
+    ]
+   },
+   "3": {
+    "why": "UserAgentRefererHeaders は User-Agent と Referer だけを渡し、Cookie とクエリ文字列がオリジンに届きません。",
+    "mark": [
+     "UserAgentRefererHeaders"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html#managed-origin-request-policy-all-viewer-except-host-header"
+  ],
+  "x": {
+   "axis": "Host を除いて全値を届ける組み合わせはどれか",
+   "reqs": [
+    "キャッシュなし",
+    "値を渡す",
+    "Host を除く"
+   ],
+   "choices": [
+    {
+     "label": "キャッシュ無効と Host 除外",
+     "cells": [
+      "キャッシュ無効",
+      "すべて渡す",
+      "Host を除く"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "orp",
+       "svc": null,
+       "label": "オリジン要求"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "orp",
+       "label": "ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "orp",
+       "to": "api",
+       "label": "Host なし",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orp",
+       "tone": "ok",
+       "text": "オリジンの Host を付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AllViewer のまま",
+     "cells": [
+      "キャッシュ無効",
+      "すべて渡す",
+      "Host も渡す"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "orp",
+       "svc": null,
+       "label": "オリジン要求"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "orp",
+       "label": "ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "orp",
+       "to": "api",
+       "label": "視聴者の Host",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "403 を返し続ける"
+      }
+     ],
+     "cross": [
+      "orp>api"
+     ]
+    },
+    {
+     "label": "CachingOptimized",
+     "cells": [
+      "応答を保存",
+      "すべて渡す",
+      "Host を除く"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "cp",
+       "svc": null,
+       "label": "キャッシュ"
+      },
+      {
+       "id": "orp",
+       "svc": null,
+       "label": "オリジン要求"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "cp",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "orp",
+       "label": "ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "orp",
+       "to": "api",
+       "label": "Host なし",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "応答がキャッシュされる"
+      }
+     ],
+     "cross": [
+      "cp"
+     ]
+    },
+    {
+     "label": "UserAgentReferer",
+     "cells": [
+      "キャッシュ無効",
+      "2 ヘッダーだけ",
+      "Host を除く"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "orp",
+       "svc": null,
+       "label": "オリジン要求"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "orp",
+       "label": "ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "orp",
+       "to": "api",
+       "label": "2 ヘッダー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orp",
+       "tone": "ng",
+       "text": "Cookie が届かない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "API Gateway は Host ヘッダーに何が入っていることを前提にしていますか?",
+    "オリジンに値を渡すことと、キャッシュキーに含めることは同じ設定ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "キャッシュを無効にしたうえで、オリジンリクエストポリシーは AllViewer のまま視聴者のすべての値を渡す構成です。",
+     "AllViewer は、視聴者の Host ヘッダーで処理を振り分けるカスタムオリジンに、すべての値を渡したい場合に使います。",
+     "403 エラーを解消できません。AllViewer はディストリビューションのドメイン名が入った Host ヘッダーも渡すため、オリジン自身のドメイン名を前提とする API Gateway が要求を受け付けません。",
+     "「キャッシュ無効と Host 除外」は Host だけを除き、CloudFront がオリジンのドメイン名で Host を付け直すため、ほかの値を渡したまま 403 が解消します。"
+    ],
+    "2": [
+     "Host を除いて値を渡しつつ、キャッシュポリシーに CachingOptimized を使う構成です。",
+     "CachingOptimized は、静的なファイルのようにエッジで長くキャッシュしたいコンテンツに使います。",
+     "要件の「API の応答を CloudFront にキャッシュしない」を満たせません。CachingOptimized は応答をエッジにキャッシュするため、会員向けの API の応答が保存されます。",
+     "「キャッシュ無効と Host 除外」は応答をキャッシュしないため、すべての要求がオリジンの API Gateway に届きます。"
+    ],
+    "3": [
+     "キャッシュを無効にし、オリジンリクエストポリシーに UserAgentRefererHeaders を使う構成です。",
+     "UserAgentRefererHeaders は、オリジンが User-Agent と Referer だけを必要とする場合に使います。",
+     "要件の「すべてのクエリ文字列と Cookie」をオリジンに渡すことを満たせません。このポリシーは 2 つのヘッダーだけを含み、Cookie とクエリ文字列、視聴者の国のヘッダーは届きません。",
+     "「キャッシュ無効と Host 除外」は Host 以外の視聴者の値をすべて含め、視聴者の場所を表すヘッダーも渡します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X179": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "CloudFront 用ウェブ ACL のレート制限と ALB への直接接続の遮断",
+  "q": "ある企業は、CloudFront ディストリビューションのオリジンを ap-northeast-1 のインターネット向け ALB にして、会員サイトを配信しています。最近、特定の IP アドレスから短時間に大量のログイン要求が届き、また CloudFront を通らずに ALB の DNS 名へ直接送られる要求もアクセスログで見つかりました。要件は、(1) 1 分間に 600 件を超える要求を送る IP アドレスを CloudFront で遮断する、(2) インターネットから ALB へ直接届く通信をネットワークの段階で減らす、(3) 他社のディストリビューションを経由した要求も含め、自社のディストリビューション以外からの要求を ALB で拒否する、の 3 つです。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "スコープを CloudFront にしたウェブ ACL を us-east-1 で作成し、評価期間 60 秒・上限 600 件のレートベースルールを追加してディストリビューションに関連付けます。",
+   "ALB のセキュリティグループのインバウンドを、CloudFront のマネージドプレフィックスリスト com.amazonaws.global.cloudfront.origin-facing からの 443 番だけにします。",
+   "オリジンのカスタムヘッダーで秘密の値を付けて送り、ALB のリスナールールでそのヘッダーと値を含む要求だけを転送し、デフォルトのアクションで 403 を返します。",
+   "スコープをリージョンにしたウェブ ACL を ap-northeast-1 で作成し、評価期間 60 秒・上限 600 件のレートベースルールを追加してディストリビューションに関連付けます。",
+   "スコープを CloudFront にしたウェブ ACL を us-east-1 で作成し、評価期間 300 秒・上限 3,000 件のレートベースルールを追加してディストリビューションに関連付けます。",
+   "ALB に関連付けた別のウェブ ACL で、地理的一致ルールにより日本以外からの要求を拒否し、セキュリティグループは 0.0.0.0/0 からの 443 番のままにします。"
+  ],
+  "a": [
+   0,
+   1,
+   2
+  ],
+  "e": "(1) は AWS WAF のレートベースルールで、評価期間は 60・120・300・600 秒から選べるため、1 分間の件数で判定するなら 60 秒・上限 600 件にします。300 秒・3,000 件は平均では同じでも、1 分間に 2,000 件送ってほかの時間に送らない送信元を遮断できません。CloudFront に関連付けるウェブ ACL はグローバル(CloudFront)のスコープで、リージョンは us-east-1 に固定されます。ap-northeast-1 のリージョンのウェブ ACL は ALB などのリージョンのリソースにしか関連付けられません。(2) は ALB のセキュリティグループの送信元を CloudFront のオリジン向けのマネージドプレフィックスリストに限ることで、インターネットからの直接の接続をネットワークの段階で拒否できます。ただしプレフィックスリストは CloudFront 全体のアドレス範囲のため、他社のディストリビューションを経由した要求は通ります。(3) はオリジンのカスタムヘッダーで秘密の値を付け、ALB のリスナールールでその値を持つ要求だけを転送することで、自社のディストリビューション以外を 403 で拒否します。CloudFront は視聴者が同じ名前のヘッダーを送っても値を上書きします。",
+  "why": {
+   "3": {
+    "why": "リージョンのスコープのウェブ ACL は CloudFront に関連付けられず、CloudFront 用は us-east-1 のグローバルのスコープで作ります。",
+    "mark": [
+     "スコープをリージョンにしたウェブ ACL を ap-northeast-1 で作成し"
+    ]
+   },
+   "4": {
+    "why": "評価期間 300 秒・上限 3,000 件では、1 分間に 600 件を超えても 5 分間の合計が上限以下なら遮断されません。",
+    "mark": [
+     "評価期間 300 秒・上限 3,000 件"
+    ]
+   },
+   "5": {
+    "why": "セキュリティグループが 0.0.0.0/0 のままでは直接の接続を減らせず、地理的一致では他社のディストリビューション経由も拒否できません。",
+    "mark": [
+     "セキュリティグループは 0.0.0.0/0 からの 443 番のままにします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-associating-aws-resource.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-high-level-settings.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html"
+  ],
+  "x": {
+   "axis": "遮断・直接接続・自社限定をどの設定が担うか",
+   "reqs": [
+    "レート制限",
+    "直接接続",
+    "自社だけ"
+   ],
+   "choices": [
+    {
+     "label": "us-east-1 のウェブ ACL",
+     "cells": [
+      "60秒で600件",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "許可分",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ok",
+       "text": "1 分で 600 件超を遮断"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プレフィックスリスト",
+     "cells": [
+      "対象外",
+      "SG で拒否",
+      "他社は通る"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "ALB の SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "sg",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "sg",
+       "label": "直接",
+       "style": "dashed"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "443",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ok",
+       "text": "直接の接続を拒否"
+      }
+     ],
+     "cross": [
+      "user>sg"
+     ]
+    },
+    {
+     "label": "カスタムヘッダー",
+     "cells": [
+      "対象外",
+      "対象外",
+      "秘密の値で判定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "ocf",
+       "svc": "cloudfront",
+       "label": "他社の配信"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "秘密の値",
+       "style": "solid"
+      },
+      {
+       "from": "ocf",
+       "to": "alb",
+       "label": "値なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ok",
+       "text": "値の無い要求は 403"
+      }
+     ],
+     "cross": [
+      "ocf>alb"
+     ]
+    },
+    {
+     "label": "リージョンのウェブ ACL",
+     "cells": [
+      "関連付け不可",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "東京の ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "関連付け",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "CloudFront に付かない"
+      }
+     ],
+     "cross": [
+      "waf>cf"
+     ]
+    },
+    {
+     "label": "300 秒・3,000 件",
+     "cells": [
+      "急増を逃す",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "許可分",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "1 分の急増を通す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG は全開放のまま",
+     "cells": [
+      "対象外",
+      "直接届く",
+      "他社は通る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ocf",
+       "svc": "cloudfront",
+       "label": "他社の配信"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "ALB の SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sg",
+       "label": "直接",
+       "style": "solid"
+      },
+      {
+       "from": "ocf",
+       "to": "sg",
+       "label": "許可される",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "443",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "直接の接続が届く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudFront に関連付けるウェブ ACL は、どのリージョンで作りますか?",
+    "評価期間と上限の比が同じなら、短い急増も同じように遮断できますか?",
+    "CloudFront 全体のアドレス範囲を許可すると、誰の配信まで通りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "3": [
+     "ap-northeast-1 でリージョンのスコープのウェブ ACL を作り、レートベースルールをディストリビューションに関連付けようとする構成です。",
+     "リージョンのスコープのウェブ ACL は、同じリージョンの ALB や API Gateway を保護したい場合に使います。",
+     "要件の「CloudFront で遮断する」を満たせません。CloudFront に関連付けられるのはグローバルのスコープのウェブ ACL だけで、ap-northeast-1 のウェブ ACL は関連付けできません。",
+     "「us-east-1 のウェブ ACL」は CloudFront のスコープで作るため、ディストリビューションに関連付けてエッジで要求を遮断できます。"
+    ],
+    "4": [
+     "CloudFront のスコープのウェブ ACL に、評価期間 300 秒・上限 3,000 件のレートベースルールを追加する構成です。",
+     "長い評価期間は、数分にわたって続く緩やかな大量の要求をならして判定したい場合に使います。",
+     "要件の「1 分間に 600 件を超える要求を送る IP アドレス」を遮断できません。5 分間の合計で判定するため、1 分間に 2,000 件送ってほかの 4 分間に送らない送信元は上限以下で通ります。",
+     "「us-east-1 のウェブ ACL」は評価期間 60 秒・上限 600 件にするため、1 分間の件数そのもので判定します。"
+    ],
+    "5": [
+     "セキュリティグループを全開放のままにして、ALB に関連付けた別のウェブ ACL で日本以外からの要求を拒否する構成です。",
+     "地理的一致のルールは、国や地域ごとに要求を許可・拒否したい場合に使います。",
+     "要件の「ネットワークの段階で減らす」と「自社のディストリビューション以外からの要求を拒否する」を満たせません。国内からの直接の接続は届き、他社の配信も国では区別できません。",
+     "「プレフィックスリスト」で直接の接続を減らし、「カスタムヘッダー」で自社の配信以外の要求を拒否します。"
+    ]
+   },
+   "alone": {
+    "0": "ウェブ ACL だけでは送信元ごとの急増は遮断できますが、ALB への直接の接続と他社の配信経由の要求は残ります。プレフィックスリストとカスタムヘッダーが補います。",
+    "1": "プレフィックスリストだけでは直接の接続は減らせますが、他社の配信経由の要求と急増する要求は通ります。カスタムヘッダーとウェブ ACL が補います。",
+    "2": "カスタムヘッダーだけでは自社以外の要求を ALB で拒否できますが、直接の接続はネットワークまで届き、急増も遮断できません。プレフィックスリストとウェブ ACL が補います。"
+   },
+   "role": {
+    "head": "担う要件",
+    "cells": [
+     "レート制限",
+     "直接接続の削減",
+     "自社だけ許可",
+     "不足",
+     "不足",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X180": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Lambda@Edge の関数を関連付けるための前提条件",
+  "q": "ある企業は、CloudFront ディストリビューションのビューワーリクエストで JWT を検証する Lambda@Edge 関数を導入しようとしています。開発者は ap-northeast-1 に arm64 の Node.js 関数を作成し、検証用の公開鍵を環境変数に入れ、エイリアス prod の ARN をキャッシュ動作に関連付けようとしましたが、ディストリビューションの設定の保存でエラーになりました。実行ロールの信頼ポリシーには lambda.amazonaws.com だけが書かれています。要件は、(1) 関数を CloudFront に関連付けられる形にする、(2) 公開鍵はコードと一緒に配布してよい、(3) 関数の更新は新しい版を発行して関連付けを変える運用にする、の 3 つです。必要な変更を選択してください。(3 つ選択してください。)",
+  "o": [
+   "関数を us-east-1 に x86_64 のアーキテクチャで作り直し、検証用の公開鍵は環境変数ではなくデプロイパッケージのコードに含めて配布します。",
+   "関数の番号付きバージョンを発行し、キャッシュ動作のビューワーリクエストのイベントには、エイリアスではなくそのバージョンの ARN を関連付けます。",
+   "実行ロールの信頼ポリシーのサービスプリンシパルに、lambda.amazonaws.com に加えて edgelambda.amazonaws.com を追加し、両方が引き受けられるようにします。",
+   "関数を ap-northeast-1 のまま残し、キャッシュ動作の関数の関連付けでリージョンを指定して、ap-northeast-1 の関数の ARN を関連付けます。",
+   "エイリアス prod が常に最新のコードを指すように $LATEST へ向け直し、エイリアスの ARN を関連付けたまま関数のコードを更新していきます。",
+   "公開鍵を Secrets Manager に置き、関数を VPC に接続してインターフェイス VPC エンドポイント経由で実行のたびに取得するように変更します。"
+  ],
+  "a": [
+   0,
+   1,
+   2
+  ],
+  "e": "Lambda@Edge には、通常の Lambda 関数にない制約があります。関数は米国東部(バージニア北部)リージョン、つまり us-east-1 に作る必要があり、arm64 のアーキテクチャ、環境変数(予約済みのものを除く)、VPC への接続、レイヤーには対応していません。そのため (1)(2) を満たすには、us-east-1 に x86_64 で作り直し、公開鍵は環境変数ではなくコードに含めます。関連付けには $LATEST やエイリアスではなく番号付きバージョンが必要で、更新のたびに新しいバージョンを発行して関連付けを変えることが (3) の運用にもそのまま合います。実行ロールは、lambda.amazonaws.com と edgelambda.amazonaws.com の両方のサービスプリンシパルが引き受けられるよう信頼ポリシーに書きます。CloudFront にはリージョンを指定して関数を関連付ける設定はなく、VPC 経由で Secrets Manager から取得する方法は VPC への接続に対応していないため使えません。",
+  "why": {
+   "3": {
+    "why": "CloudFront にはリージョンを指定して関連付ける設定はなく、Lambda@Edge の関数は us-east-1 に作る必要があります。",
+    "mark": [
+     "ap-northeast-1 の関数の ARN を関連付けます"
+    ]
+   },
+   "4": {
+    "why": "$LATEST もエイリアスも関連付けられず、CloudFront には番号付きバージョンの ARN が必要です。",
+    "mark": [
+     "エイリアスの ARN を関連付けたまま"
+    ]
+   },
+   "5": {
+    "why": "Lambda@Edge は VPC への接続に対応しておらず、VPC エンドポイント経由で取得する構成は作れません。",
+    "mark": [
+     "関数を VPC に接続して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/lambda-at-edge-function-restrictions.html"
+  ],
+  "x": {
+   "axis": "Lambda@Edge が関連付けを受け付ける条件はどれか",
+   "reqs": [
+    "関連付け可能",
+    "鍵の配布",
+    "版で更新"
+   ],
+   "choices": [
+    {
+     "label": "us-east-1・x86_64",
+     "cells": [
+      "場所と形式を満たす",
+      "コードに同梱",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambdaedge",
+       "label": "関数"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn",
+       "label": "作り直し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "cf",
+       "label": "関連付け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "制約を満たす形式"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "番号付きバージョン",
+     "cells": [
+      "版の ARN",
+      "対象外",
+      "版を発行"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambdaedge",
+       "label": "関数"
+      },
+      {
+       "id": "ver",
+       "svc": null,
+       "label": "バージョン 3"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ver",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "ver",
+       "to": "cf",
+       "label": "ARN を関連付け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ver",
+       "tone": "ok",
+       "text": "関連付けを受け付ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "edgelambda を信頼",
+     "cells": [
+      "ロールを引受可",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": null,
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambdaedge",
+       "label": "関数"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "実行ロール",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "両方のプリンシパル"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京の関数を指定",
+     "cells": [
+      "指定できない",
+      "環境変数のまま",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambdaedge",
+       "label": "東京の関数"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "fn",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "cf",
+       "label": "関連付け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "us-east-1 以外は不可"
+      }
+     ],
+     "cross": [
+      "fn>cf"
+     ]
+    },
+    {
+     "label": "エイリアスを $LATEST",
+     "cells": [
+      "関連付け不可",
+      "対象外",
+      "版を使わない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambdaedge",
+       "label": "関数"
+      },
+      {
+       "id": "al",
+       "svc": null,
+       "label": "エイリアス"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "al",
+       "label": "$LATEST",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "cf",
+       "label": "関連付け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "エイリアスは不可"
+      }
+     ],
+     "cross": [
+      "al>cf"
+     ]
+    },
+    {
+     "label": "VPC で鍵を取得",
+     "cells": [
+      "VPC 非対応",
+      "外部から取得",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambdaedge",
+       "label": "関数"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "sec",
+       "svc": null,
+       "label": "シークレット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "vpce",
+       "label": "VPC 接続",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "sec",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "VPC に接続できない"
+      }
+     ],
+     "cross": [
+      "fn>vpce"
+     ]
+    }
+   ],
+   "review": [
+    "Lambda@Edge の関数は、どのリージョンに作る必要がありますか?",
+    "CloudFront に関連付けられる関数の ARN は、どの形のものですか?",
+    "通常の Lambda で使える設定のうち、エッジでは使えないものは何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "3": [
+     "関数を ap-northeast-1 に置いたまま、CloudFront 側でリージョンを指定して関連付けようとする構成です。",
+     "利用者に近いリージョンに関数を置く考え方は、ALB や API Gateway の背後で動く通常の Lambda 関数で使います。",
+     "要件の「関数を CloudFront に関連付けられる形にする」を満たせません。Lambda@Edge の関数は us-east-1 に作る必要があり、CloudFront にリージョンを指定する設定はありません。",
+     "「us-east-1・x86_64」は関数を us-east-1 に作り直すため、CloudFront に関連付けてエッジで実行できます。"
+    ],
+    "4": [
+     "エイリアス prod を $LATEST に向け直し、エイリアスの ARN を関連付けたまま関数を更新する構成です。",
+     "エイリアスは、通常の Lambda 関数で呼び出し元の設定を変えずに版を切り替えたい場合に使います。",
+     "要件の「関数を CloudFront に関連付けられる形にする」を満たせません。Lambda@Edge には $LATEST もエイリアスも関連付けられず、番号付きバージョンだけが使えます。",
+     "「番号付きバージョン」は版を発行してその ARN を関連付けるため、更新も新しい版への付け替えで行えます。"
+    ],
+    "5": [
+     "公開鍵を Secrets Manager に置き、関数を VPC に接続してエンドポイント経由で取得する構成です。",
+     "VPC への接続は、通常の Lambda 関数からプライベートなリソースに到達したい場合に使います。",
+     "要件の「関数を CloudFront に関連付けられる形にする」を満たせません。Lambda@Edge は VPC への接続に対応しておらず、この設定の関数はエッジで使えません。",
+     "「us-east-1・x86_64」は公開鍵をコードに同梱するため、外部からの取得を挟まずに検証できます。"
+    ]
+   },
+   "alone": {
+    "0": "us-east-1 に作り直すだけでは、エイリアスの ARN のままでは関連付けできず、ロールも引き受けられません。番号付きバージョンと edgelambda の信頼が補います。",
+    "1": "番号付きバージョンだけでは、関数が ap-northeast-1 の arm64 のままで、ロールも引き受けられません。us-east-1 への作り直しと edgelambda の信頼が補います。",
+    "2": "信頼ポリシーの修正だけでは、関数の場所と形式、関連付ける ARN の形が条件を満たしません。us-east-1 への作り直しと番号付きバージョンが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "場所と形式",
+     "版の ARN",
+     "ロールの信頼",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X181": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "署名付き URL のカスタムポリシーと IPv6 の無効化",
+  "q": "ある企業は、CloudFront ディストリビューションで社外向けの有料研修の動画を配信しています。研修ごとに /training/<研修ID>/ の下に数百個の分割ファイルがあり、現在は既定ポリシーの署名付き URL をファイルごとに発行しているため、発行の処理が重くなっています。ディストリビューションは IPv6 が有効で、受講企業の多くは IPv4 で接続しています。新しい要件は、(1) 1 つのポリシーで研修 1 件分のすべてのファイルを許可する、(2) 受講企業の 203.0.113.0/24 からの要求だけを許可する、(3) 研修の開始時刻より前は視聴させない、(4) IP アドレスの制限が確実に効くようにする、の 4 つです。これらをすべて満たす設定を選択してください。",
+  "o": [
+   "Resource を /training/<研修ID>/* のワイルドカードにし、AWS:SourceIp・DateGreaterThan・DateLessThan を含むカスタムポリシーで署名して、IPv6 を無効にします。",
+   "Resource を /training/<研修ID>/* のワイルドカードにし、AWS:SourceIp・DateGreaterThan・DateLessThan を含むカスタムポリシーで署名して、IPv6 は有効のままにします。",
+   "Resource を /training/<研修ID>/* のワイルドカードにし、AWS:SourceIp と DateLessThan だけを含むカスタムポリシーで署名して、IPv6 を無効にします。",
+   "有効期限だけを指定した既定ポリシーの署名付き URL をファイルごとに発行し、ディストリビューションの IPv6 を無効にして、地理的制限で日本からの要求だけを許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "既定ポリシーは有効期限だけを指定でき、ポリシーの再利用、開始時刻、IP アドレスの制限には対応しません。カスタムポリシーなら Resource にワイルドカードを使って /training/<研修ID>/* の全ファイルに同じポリシーを使い回せ、AWS:SourceIp で 203.0.113.0/24 の 1 つの範囲に限り、DateGreaterThan で開始時刻より前のアクセスを拒否できます。DateLessThan はカスタムポリシーで唯一必須の条件です。見落としやすいのが (4) です。カスタムポリシーの IP アドレスは IPv4 の CIDR 形式だけに対応し、IPv6 の形式は使えません。ドキュメントでは、IpAddress を含むカスタムポリシーを使う場合はディストリビューションの IPv6 を有効にしないよう求めています。IP で制限したいコンテンツと IPv6 で配信したいコンテンツの両方があるなら、ディストリビューションを分けます。地理的制限は国単位のため、受講企業のアドレス範囲には絞れません。",
+  "why": {
+   "1": {
+    "why": "IpAddress を含むカスタムポリシーは IPv6 に対応せず、IPv6 を有効にしたままでは IP アドレスの制限が確実に効きません。",
+    "mark": [
+     "IPv6 は有効のままにします"
+    ]
+   },
+   "2": {
+    "why": "DateGreaterThan が無いと開始時刻を指定できず、研修の開始前でも視聴できてしまいます。",
+    "mark": [
+     "AWS:SourceIp と DateLessThan だけを含む"
+    ]
+   },
+   "3": {
+    "why": "既定ポリシーは再利用も IP アドレスの制限もできず、地理的制限では受講企業の範囲に絞れません。",
+    "mark": [
+     "既定ポリシーの署名付き URL をファイルごとに発行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-signed-urls.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-creating-signed-url-custom-policy.html"
+  ],
+  "x": {
+   "axis": "4 条件を同時に満たす署名の作り方はどれか",
+   "reqs": [
+    "全ファイル許可",
+    "範囲で限定",
+    "開始前は拒否",
+    "IP 制限が有効"
+   ],
+   "choices": [
+    {
+     "label": "カスタムと IPv6 無効",
+     "cells": [
+      "ワイルドカード",
+      "SourceIp",
+      "開始時刻を指定",
+      "IPv6 を無効"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "署名アプリ"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "受講者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "動画バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "user",
+       "label": "署名付き URL",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "IPv4 で要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "許可分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "範囲と時刻で判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IPv6 を有効のまま",
+     "cells": [
+      "ワイルドカード",
+      "SourceIp",
+      "開始時刻を指定",
+      "IPv6 が有効"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "署名アプリ"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "受講者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "動画バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "user",
+       "label": "署名付き URL",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "IPv6 で要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "許可分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "IPv6 は照合できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "開始時刻なし",
+     "cells": [
+      "ワイルドカード",
+      "SourceIp",
+      "開始時刻なし",
+      "IPv6 を無効"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "署名アプリ"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "受講者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "動画バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "user",
+       "label": "署名付き URL",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "IPv4 で要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "許可分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "開始前も視聴できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定ポリシー",
+     "cells": [
+      "ファイルごと",
+      "国単位",
+      "開始時刻なし",
+      "IPv6 を無効"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "署名アプリ"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "受講者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "動画バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "user",
+       "label": "署名付き URL",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "IPv4 で要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "許可分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "ファイルごとに発行"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既定ポリシーで指定できる条件は、有効期限のほかに何がありますか?",
+    "カスタムポリシーの IP アドレスは、どの形式に対応していますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ワイルドカード・IP 範囲・開始時刻を含むカスタムポリシーで署名し、IPv6 は有効のまま配信する構成です。",
+     "IPv6 の有効化は、IP アドレスで制限しないコンテンツを IPv6 の利用者にも配信したい場合に使います。",
+     "要件の「IP アドレスの制限が確実に効くようにする」を満たせません。カスタムポリシーの IP は IPv4 の CIDR だけに対応し、IPv6 で届いた要求は範囲と照合できません。",
+     "「カスタムと IPv6 無効」は視聴者が IPv4 で接続するため、203.0.113.0/24 との照合が確実に行われます。"
+    ],
+    "2": [
+     "ワイルドカードと IP 範囲を含み、日時の条件は DateLessThan だけのカスタムポリシーで署名する構成です。",
+     "DateLessThan だけのポリシーは、有効期限を過ぎたら視聴できなくしたいだけの場合に使います。",
+     "要件の「研修の開始時刻より前は視聴させない」を満たせません。DateGreaterThan が無いため、署名付き URL を受け取った時点から視聴できます。",
+     "「カスタムと IPv6 無効」は DateGreaterThan に開始時刻を入れるため、その時刻より前の要求は拒否されます。"
+    ],
+    "3": [
+     "有効期限だけを指定した既定ポリシーの URL をファイルごとに発行し、地理的制限で国を絞る構成です。",
+     "既定ポリシーは、1 つのファイルを期限付きで共有したい場合に URL を短く保てる方法です。",
+     "要件の「1 つのポリシーで研修 1 件分のすべてのファイルを許可する」と「203.0.113.0/24 からの要求だけを許可する」を満たせません。既定ポリシーは再利用も IP の指定もできません。",
+     "「カスタムと IPv6 無効」はワイルドカードの Resource と AWS:SourceIp を使い、1 つのポリシーで範囲を絞って全ファイルを許可します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X182": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "エッジ圧縮が効かない原因と非圧縮キャッシュの置き換え",
+  "q": "ある企業は、EC2 上のウェブサーバーをオリジンにした CloudFront ディストリビューションで、JavaScript と CSS のファイルを配信しています。ファイルのサイズは 20 KB から 2 MB で、キャッシュ動作の「オブジェクトを自動的に圧縮」は有効、キャッシュポリシーでは Gzip と Brotli の両方が有効です。それでも視聴者への応答に Content-Encoding が付かず、調べるとオリジンはチャンク転送で応答して Content-Length ヘッダーを返していませんでした。ブラウザーは Accept-Encoding に gzip と br を付けて要求しています。要件は、(1) 今後の応答をエッジで圧縮させる、(2) すでに非圧縮でキャッシュされているファイルも当日中に圧縮版に置き換える、(3) オリジンの CPU 負荷を増やさない、の 3 つです。これらをすべて満たす対応を選択してください。",
+  "o": [
+   "オリジンが Content-Length ヘッダーを付けて応答するように設定し、非圧縮でキャッシュされている対象のパスを CloudFront で無効化します。",
+   "オリジンが Content-Length ヘッダーを付けて応答するように設定し、キャッシュの期限切れ後にオリジンが 304 を返したときに圧縮版へ置き換わるのを待ちます。",
+   "オリジンで gzip 圧縮を有効にして Content-Encoding を付けて応答させ、非圧縮でキャッシュされている対象のパスを CloudFront で無効化します。",
+   "キャッシュポリシーで Accept-Encoding ヘッダーをキャッシュキーに追加し、非圧縮でキャッシュされている対象のパスを CloudFront で無効化します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "CloudFront のエッジ圧縮には条件があり、オリジンの応答に Content-Length ヘッダーが必要です。Content-Length が無い・無効・圧縮の対象範囲(1,000〜10,000,000 バイト)外のときは圧縮しません。本問では、自動圧縮の設定、キャッシュポリシーの Gzip と Brotli、ブラウザーの Accept-Encoding、ファイルのサイズがすべて正常と書かれており、残る原因はチャンク転送で Content-Length が無いことです。さらに、CloudFront はエッジにすでにキャッシュされているオブジェクトを圧縮せず、有効期限が切れたあとにオリジンが 304 を返したときも圧縮しません。そのため (2) を満たすには、対象のパスを無効化して次の要求でオリジンから取り直させます。オリジンで gzip 圧縮して Content-Encoding を付ければ CloudFront は再圧縮しませんが、圧縮の処理がオリジンの CPU にかかるため (3) に反します。Accept-Encoding の扱いを変えても、Content-Length が無い限り圧縮されません。",
+  "why": {
+   "1": {
+    "why": "期限切れ後にオリジンが 304 を返しても CloudFront は圧縮せず、非圧縮のキャッシュが当日中に置き換わりません。",
+    "mark": [
+     "オリジンが 304 を返したときに圧縮版へ置き換わるのを待ちます"
+    ]
+   },
+   "2": {
+    "why": "オリジン側で圧縮すると、圧縮の処理がオリジンの CPU にかかり、負荷を増やさない要件に反します。",
+    "mark": [
+     "オリジンで gzip 圧縮を有効にして"
+    ]
+   },
+   "3": {
+    "why": "Accept-Encoding の扱いを変えても、オリジンの応答に Content-Length が無い限り CloudFront は圧縮しません。",
+    "mark": [
+     "Accept-Encoding ヘッダーをキャッシュキーに追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html"
+  ],
+  "x": {
+   "axis": "エッジ圧縮を止めている条件はどれか",
+   "reqs": [
+    "今後は圧縮",
+    "既存も置換",
+    "オリジン負荷"
+   ],
+   "choices": [
+    {
+     "label": "Content-Length と無効化",
+     "cells": [
+      "長さを付ける",
+      "無効化で取り直し",
+      "圧縮はエッジ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ウェブサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "gzip, br",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "ec2",
+       "label": "取り直し",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "cf",
+       "label": "長さ付き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "エッジで圧縮"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "304 の再検証を待つ",
+     "cells": [
+      "長さを付ける",
+      "304 では非圧縮",
+      "圧縮はエッジ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "cache",
+       "svc": null,
+       "label": "エッジのキャッシュ"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ウェブサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "gzip, br",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "cache",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "cf",
+       "label": "304",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cache",
+       "tone": "ng",
+       "text": "非圧縮のまま残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "オリジンで gzip",
+     "cells": [
+      "オリジンが圧縮",
+      "無効化で取り直し",
+      "CPU が増える"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ウェブサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "gzip, br",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "ec2",
+       "label": "取り直し",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "cf",
+       "label": "圧縮済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "CPU 負荷が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Accept-Encoding を追加",
+     "cells": [
+      "長さが無いまま",
+      "非圧縮で再取得",
+      "圧縮はエッジ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ウェブサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "gzip, br",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "ec2",
+       "label": "取り直し",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "cf",
+       "label": "長さなし",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "長さが無く圧縮しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudFront が圧縮を見送る応答には、どんな特徴がありますか?",
+    "すでにキャッシュされたオブジェクトは、いつ圧縮されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "オリジンに Content-Length を付けさせ、非圧縮のキャッシュは期限切れ後の再検証で置き換わるのを待つ構成です。",
+     "期限切れを待つ方法は、古いキャッシュがしばらく残っても困らない変更で、無効化の手間を省きたい場合に使います。",
+     "要件の「すでに非圧縮でキャッシュされているファイルも当日中に圧縮版に置き換える」を満たせません。期限切れ後にオリジンが 304 を返しても CloudFront は圧縮しません。",
+     "「Content-Length と無効化」は対象のパスを無効化するため、次の要求でオリジンから取り直して圧縮します。"
+    ],
+    "2": [
+     "オリジンで gzip 圧縮を有効にし、Content-Encoding を付けた応答を CloudFront に返させる構成です。",
+     "オリジン側の圧縮は、CloudFront の対象外の形式や圧縮率を細かく調整したい場合に使います。",
+     "要件の「オリジンの CPU 負荷を増やさない」を満たせません。キャッシュミスのたびに圧縮の処理がオリジンの CPU にかかります。",
+     "「Content-Length と無効化」は圧縮をエッジに任せるため、オリジンは長さを付けて返すだけで済みます。"
+    ],
+    "3": [
+     "キャッシュポリシーで Accept-Encoding をキャッシュキーに加え、対象のパスを無効化する構成です。",
+     "Accept-Encoding の扱いは、圧縮版と非圧縮版を別々にキャッシュしたい場合の考え方です。",
+     "要件の「今後の応答をエッジで圧縮させる」を満たせません。オリジンの応答に Content-Length が無いままなので、CloudFront は圧縮せず、無効化しても非圧縮で取り直します。",
+     "「Content-Length と無効化」は圧縮を止めていた原因そのものを直してから取り直します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X183": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Global Accelerator のトラフィックダイヤルとアフィニティとヘルスチェック",
+  "q": "ある企業は、Global Accelerator の標準アクセラレーターで、ap-northeast-1 と us-west-2 のエンドポイントグループに EC2 インスタンスを登録し、TCP 443 番のリスナーでゲームのロビーサーバーを公開しています。来週 ap-northeast-1 のサーバーを順に更新するため、作業中はそのリージョンに新しい接続を送らず、作業後は設定を作り直さずに戻したいと考えています。また、同じ利用者が複数のポートで張る接続が別のサーバーに分かれて状態を失う問題と、アプリケーションが停止しても OS が 443 番を受け付け続けて異常と判定されない問題が起きています。各インスタンスは 8080 番の /health で稼働状態を返します。これらをすべて満たす設定を選択してください。",
+  "o": [
+   "ap-northeast-1 のエンドポイントグループのトラフィックダイヤルを 0 にし、リスナーのクライアントアフィニティを送信元 IP にして、グループのヘルスチェックを HTTP・8080 番・/health にします。",
+   "ap-northeast-1 のエンドポイントグループのトラフィックダイヤルを 0 にし、リスナーのクライアントアフィニティはなしのままで、グループのヘルスチェックを HTTP・8080 番・/health にします。",
+   "ap-northeast-1 のエンドポイントグループのトラフィックダイヤルを 0 にし、リスナーのクライアントアフィニティを送信元 IP にして、ヘルスチェックはリスナーの 443 番の TCP のままにします。",
+   "ap-northeast-1 のエンドポイントグループを削除し、リスナーのクライアントアフィニティを送信元 IP にして、us-west-2 のグループのヘルスチェックを HTTP・8080 番・/health にします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "トラフィックダイヤルはエンドポイントグループ(リージョン)ごとに、そのグループに向かうトラフィックの割合を 0〜100 で決める設定で、既定は 100 です。0 にするとそのリージョンへの新しい接続が止まり、作業後に 100 へ戻すだけで復帰できます。変更は新しい接続にだけ適用され、既存の接続は切断されません。クライアントアフィニティはリスナーの設定で、既定のなしは送信元 IP・送信元ポート・宛先 IP・宛先ポート・プロトコルの 5 タプルで振り分けるため、同じ利用者でもポートが違えば別のエンドポイントに届くことがあります。送信元 IP にすると送信元と宛先の IP の 2 タプルになり、同じ利用者を同じエンドポイントに送れます。EC2 インスタンスと Elastic IP のエンドポイントは、エンドポイントグループのヘルスチェックの設定で判定され、ポートを指定しなければリスナーのポートが使われます。443 番の TCP の接続確認だけではアプリケーションの停止を検知できないため、HTTP・8080 番・/health に変えます。グループを削除すると、作業後にエンドポイントの登録から作り直すことになります。",
+  "why": {
+   "1": {
+    "why": "なしの既定は 5 タプルで振り分けるため、ポートの違う接続が別のサーバーに分かれる問題が残ります。",
+    "mark": [
+     "クライアントアフィニティはなしのままで"
+    ]
+   },
+   "2": {
+    "why": "443 番の TCP の接続確認では、OS が受け付け続ける限りアプリケーションの停止を異常と判定できません。",
+    "mark": [
+     "ヘルスチェックはリスナーの 443 番の TCP のままにします"
+    ]
+   },
+   "3": {
+    "why": "グループを削除すると、作業後にエンドポイントの登録やヘルスチェックの設定を作り直す必要があります。",
+    "mark": [
+     "エンドポイントグループを削除し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoint-groups-traffic-dial.html",
+   "https://docs.aws.amazon.com/global-accelerator/latest/dg/about-listeners-client-affinity.html",
+   "https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoint-groups-health-check-options.html"
+  ],
+  "x": {
+   "axis": "保守・状態維持・停止検知を満たす設定の組はどれか",
+   "reqs": [
+    "保守中は停止",
+    "状態を維持",
+    "停止を検知"
+   ],
+   "choices": [
+    {
+     "label": "ダイヤル0・送信元IP・HTTP",
+     "cells": [
+      "ダイヤル 0",
+      "2 タプル",
+      "/health で判定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ga",
+       "svc": "globalacc",
+       "label": "アクセラレーター"
+      },
+      {
+       "id": "gt",
+       "svc": null,
+       "label": "東京のグループ"
+      },
+      {
+       "id": "go",
+       "svc": null,
+       "label": "オレゴンのグループ"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "サーバーB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ga",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "ga",
+       "to": "gt",
+       "label": "ダイヤル 0",
+       "style": "dashed"
+      },
+      {
+       "from": "ga",
+       "to": "go",
+       "label": "新しい接続",
+       "style": "solid"
+      },
+      {
+       "from": "go",
+       "to": "e2",
+       "label": "同じ送信元",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "go",
+       "tone": "ok",
+       "text": "同じサーバーへ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アフィニティなし",
+     "cells": [
+      "ダイヤル 0",
+      "5 タプル",
+      "/health で判定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ga",
+       "svc": "globalacc",
+       "label": "アクセラレーター"
+      },
+      {
+       "id": "go",
+       "svc": null,
+       "label": "オレゴンのグループ"
+      },
+      {
+       "id": "e1",
+       "svc": "ec2",
+       "label": "サーバーA"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "サーバーB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ga",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "ga",
+       "to": "go",
+       "label": "新しい接続",
+       "style": "solid"
+      },
+      {
+       "from": "go",
+       "to": "e1",
+       "label": "ポート 1",
+       "style": "solid"
+      },
+      {
+       "from": "go",
+       "to": "e2",
+       "label": "ポート 2",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "go",
+       "tone": "ng",
+       "text": "ポートごとに分散"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "443 の TCP のまま",
+     "cells": [
+      "ダイヤル 0",
+      "2 タプル",
+      "443 の TCP"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ga",
+       "svc": "globalacc",
+       "label": "アクセラレーター"
+      },
+      {
+       "id": "go",
+       "svc": null,
+       "label": "オレゴンのグループ"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "サーバーB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ga",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "ga",
+       "to": "go",
+       "label": "新しい接続",
+       "style": "solid"
+      },
+      {
+       "from": "go",
+       "to": "e2",
+       "label": "TCP 443",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "e2",
+       "tone": "ng",
+       "text": "停止を検知できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "グループを削除",
+     "cells": [
+      "作り直しが必要",
+      "2 タプル",
+      "オレゴンだけ"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ga",
+       "svc": "globalacc",
+       "label": "アクセラレーター"
+      },
+      {
+       "id": "gt",
+       "svc": null,
+       "label": "東京のグループ"
+      },
+      {
+       "id": "go",
+       "svc": null,
+       "label": "オレゴンのグループ"
+      },
+      {
+       "id": "e2",
+       "svc": "ec2",
+       "label": "サーバーB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ga",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "ga",
+       "to": "gt",
+       "label": "削除",
+       "style": "dashed"
+      },
+      {
+       "from": "ga",
+       "to": "go",
+       "label": "新しい接続",
+       "style": "solid"
+      },
+      {
+       "from": "go",
+       "to": "e2",
+       "label": "同じ送信元",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gt",
+       "tone": "ng",
+       "text": "設定を作り直す"
+      }
+     ],
+     "cross": [
+      "gt"
+     ]
+    }
+   ],
+   "review": [
+    "トラフィックダイヤルを下げたとき、既存の接続はどうなりますか?",
+    "クライアントアフィニティの既定は、何の組み合わせで振り分けますか?",
+    "EC2 のエンドポイントのヘルスチェックは、どこの設定が使われますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "トラフィックダイヤルとヘルスチェックは変え、リスナーのクライアントアフィニティは既定のなしのままにする構成です。",
+     "アフィニティなしは、接続ごとに状態を持たないアプリケーションで負荷をなるべく均等に分けたい場合に使います。",
+     "要件の「同じ利用者が複数のポートで張る接続が別のサーバーに分かれて状態を失う問題」を解消できません。既定は 5 タプルで振り分けるため、ポートが違えば別のエンドポイントに届きます。",
+     "「ダイヤル0・送信元IP・HTTP」は送信元と宛先の IP の 2 タプルで振り分けるため、同じ利用者は同じエンドポイントに届きます。"
+    ],
+    "2": [
+     "トラフィックダイヤルとアフィニティは変え、ヘルスチェックはリスナーの 443 番の TCP のままにする構成です。",
+     "TCP のヘルスチェックは、ポートが接続を受け付けるかどうかで稼働を判断できるアプリケーションで使います。",
+     "要件の「アプリケーションが停止しても OS が 443 番を受け付け続けて異常と判定されない問題」を解消できません。TCP の接続確認は OS が応答すれば正常とみなします。",
+     "「ダイヤル0・送信元IP・HTTP」はグループのヘルスチェックを HTTP・8080 番・/health にするため、アプリケーションの停止を異常と判定できます。"
+    ],
+    "3": [
+     "ap-northeast-1 のエンドポイントグループを削除し、作業後に作り直す前提でほかの設定を変える構成です。",
+     "グループの削除は、そのリージョンでの提供を恒久的にやめる場合に使います。",
+     "要件の「作業後は設定を作り直さずに戻したい」を満たせません。削除するとエンドポイントの登録やヘルスチェックの設定も失われ、作業後に作り直しが必要です。",
+     "「ダイヤル0・送信元IP・HTTP」はダイヤルを 0 にするだけなので、作業後に 100 へ戻せば同じ設定のまま復帰します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X184": {
+  "d": 5,
+  "t": "DNSとコンテンツ配信",
+  "lv": 4,
+  "tier": "expert",
+  "c": "S3 ウェブサイトエンドポイントのオリジンを Referer の秘密の値で保護",
+  "q": "ある企業は、S3 の静的ウェブサイトホスティングのリダイレクトルールと各ディレクトリのインデックスドキュメントを使ったサイトを、CloudFront で配信する予定です。サイトの仕組み上、オリジンにはバケットの REST エンドポイントではなく静的ウェブサイトのエンドポイントを使う必要があります。セキュリティ部門からは、利用者がウェブサイトのエンドポイントの URL に直接アクセスしてもコンテンツを返さないよう求められています。このバケットについてはパブリックアクセスのブロックを解除する承認を得ています。要件は、(1) オリジンとの接続でエラーを起こさない、(2) CloudFront を経由した要求だけにコンテンツを返す、(3) リダイレクトルールとインデックスドキュメントを引き続き使う、の 3 つです。必要な設定を選択してください。(3 つ選択してください。)",
+  "o": [
+   "オリジンのドメインに静的ウェブサイトのエンドポイントを指定するカスタムオリジンにして、オリジンのプロトコルポリシーは HTTP のみ・ポート 80 にします。",
+   "オリジンのカスタムヘッダーに Referer を追加して推測されにくい秘密の値を設定し、CloudFront からオリジンへの要求にその値が付くようにします。",
+   "バケットポリシーで、aws:Referer がその秘密の値と一致する場合にだけ、すべてのプリンシパルに s3:GetObject を許可するステートメントを追加します。",
+   "オリジンにオリジンアクセスコントロール(OAC)を設定し、バケットポリシーで cloudfront.amazonaws.com の s3:GetObject をディストリビューションの ARN で許可します。",
+   "オリジンのプロトコルポリシーを HTTPS のみ・ポート 443 にして、CloudFront から静的ウェブサイトのエンドポイントへの通信を暗号化します。",
+   "オリジンにバケットの REST エンドポイントを指定して OAC を設定し、インデックスドキュメントとリダイレクトルールはバケットの設定にそのまま残します。"
+  ],
+  "a": [
+   0,
+   1,
+   2
+  ],
+  "e": "S3 の静的ウェブサイトのエンドポイントは、CloudFront ではカスタムオリジンとして扱われます。ウェブサイトのエンドポイントは HTTPS に対応しておらずポート 80 だけを受け付けるため、オリジンのプロトコルポリシーは HTTP のみにします。HTTPS のみにすると接続できません。また、オリジンアクセスコントロール(OAC)はウェブサイトのエンドポイントではない S3 バケットのオリジンにだけ使えます。REST エンドポイントに切り替えれば OAC は使えますが、ウェブサイトのリダイレクトルールやサブディレクトリのインデックスドキュメントは REST エンドポイントでは働かず (3) に反します。そこで (2) は、CloudFront がオリジンへの要求に付けるカスタムヘッダーで Referer に秘密の値を設定し、バケットポリシーで aws:Referer がその値と一致するときだけ s3:GetObject を許可します。CloudFront は視聴者が同じ名前のヘッダーを送っても値を上書きします。この値は共有の秘密なので、推測されにくい値にして外部に漏らさないようにします。このポリシーはパブリックなポリシーとみなされるため、パブリックアクセスのブロックの解除が前提になります。",
+  "why": {
+   "3": {
+    "why": "OAC はウェブサイトのエンドポイントではない S3 オリジンにだけ使え、ウェブサイトのエンドポイントには設定できません。",
+    "mark": [
+     "オリジンアクセスコントロール(OAC)を設定し"
+    ]
+   },
+   "4": {
+    "why": "S3 のウェブサイトのエンドポイントは HTTPS に対応しておらず、HTTPS のみでは接続でエラーになります。",
+    "mark": [
+     "HTTPS のみ・ポート 443 にして"
+    ]
+   },
+   "5": {
+    "why": "REST エンドポイントではウェブサイトのリダイレクトルールやサブディレクトリのインデックスドキュメントが働きません。",
+    "mark": [
+     "バケットの REST エンドポイントを指定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html"
+  ],
+  "x": {
+   "axis": "ウェブサイトのエンドポイントを CloudFront 専用にする方法",
+   "reqs": [
+    "接続できる",
+    "経由時だけ",
+    "機能を維持"
+   ],
+   "choices": [
+    {
+     "label": "HTTP のみのカスタム",
+     "cells": [
+      "HTTP・80 番",
+      "対象外",
+      "ウェブサイト"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "ウェブサイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "web",
+       "label": "HTTP 80",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "web",
+       "tone": "ok",
+       "text": "リダイレクトが働く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Referer の秘密の値",
+     "cells": [
+      "対象外",
+      "値を付与",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "ウェブサイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "web",
+       "label": "Referer 付き",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "web",
+       "label": "直接",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "CloudFront が値を付与"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws:Referer の条件",
+     "cells": [
+      "対象外",
+      "値で判定",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "pol",
+       "svc": null,
+       "label": "バケットポリシー"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "ウェブサイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "pol",
+       "label": "値が一致",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "web",
+       "label": "GetObject",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "pol",
+       "label": "値なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "一致時だけ許可"
+      }
+     ],
+     "cross": [
+      "user>pol"
+     ]
+    },
+    {
+     "label": "OAC を設定",
+     "cells": [
+      "設定できない",
+      "署名されない",
+      "ウェブサイト"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "oac",
+       "svc": null,
+       "label": "OAC"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "ウェブサイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "oac",
+       "label": "設定",
+       "style": "solid"
+      },
+      {
+       "from": "oac",
+       "to": "web",
+       "label": "署名",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "oac",
+       "tone": "ng",
+       "text": "ウェブサイトに不可"
+      }
+     ],
+     "cross": [
+      "oac>web"
+     ]
+    },
+    {
+     "label": "HTTPS のみ",
+     "cells": [
+      "接続エラー",
+      "対象外",
+      "ウェブサイト"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "web",
+       "svc": "s3",
+       "label": "ウェブサイト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "web",
+       "label": "HTTPS 443",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "web",
+       "tone": "ng",
+       "text": "HTTPS に非対応"
+      }
+     ],
+     "cross": [
+      "cf>web"
+     ]
+    },
+    {
+     "label": "REST と OAC",
+     "cells": [
+      "接続できる",
+      "OAC で限定",
+      "機能が働かない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "rest",
+       "svc": "s3",
+       "label": "REST"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "rest",
+       "label": "OAC 署名",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rest",
+       "tone": "ng",
+       "text": "リダイレクトが働かない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 のウェブサイトのエンドポイントは、どのプロトコルとポートで接続を受け付けますか?",
+    "OAC を使えるのは、どの種類の S3 のオリジンですか?",
+    "視聴者が同じ名前のヘッダーを送ったとき、CloudFront はどう扱いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "3": [
+     "ウェブサイトのエンドポイントのオリジンに OAC を設定し、バケットポリシーで CloudFront のサービスプリンシパルを許可する構成です。",
+     "OAC は、REST エンドポイントの S3 バケットのオリジンを特定のディストリビューションからだけ読めるようにしたい場合に使います。",
+     "要件の「CloudFront を経由した要求だけにコンテンツを返す」をこの方法では満たせません。OAC はウェブサイトのエンドポイントのオリジンには設定できません。",
+     "「Referer の秘密の値」と「aws:Referer の条件」は、カスタムオリジンでも使えるヘッダーとバケットポリシーで経由の有無を判定します。"
+    ],
+    "4": [
+     "CloudFront からウェブサイトのエンドポイントへの通信を HTTPS のみ・ポート 443 にする構成です。",
+     "HTTPS のみは、証明書を持つ ALB や EC2 などのカスタムオリジンとの通信を暗号化したい場合に使います。",
+     "要件の「オリジンとの接続でエラーを起こさない」を満たせません。S3 のウェブサイトのエンドポイントは HTTPS に対応せず、ポート 80 だけを受け付けます。",
+     "「HTTP のみのカスタム」はウェブサイトのエンドポイントが受け付ける HTTP・ポート 80 で接続します。"
+    ],
+    "5": [
+     "オリジンをバケットの REST エンドポイントに切り替えて OAC を設定する構成です。",
+     "REST エンドポイントと OAC は、ウェブサイトの機能を使わずにバケットを非公開のまま配信したい場合に使います。",
+     "要件の「リダイレクトルールとインデックスドキュメントを引き続き使う」を満たせません。これらはウェブサイトのエンドポイントの機能で、REST エンドポイントでは働きません。",
+     "「HTTP のみのカスタム」はウェブサイトのエンドポイントを使い続けるため、リダイレクトルールとインデックスドキュメントが働きます。"
+    ]
+   },
+   "alone": {
+    "0": "ウェブサイトのエンドポイントへ HTTP で接続するだけでは、直接のアクセスにもコンテンツを返します。Referer の秘密の値と aws:Referer の条件が補います。",
+    "1": "Referer に値を付けるだけでは、バケットがその値を判定しないため直接のアクセスも通ります。aws:Referer の条件と HTTP のみのカスタムが補います。",
+    "2": "バケットポリシーだけでは、CloudFront が値を付けないため CloudFront 経由の要求も拒否されます。Referer の秘密の値と HTTP のみのカスタムが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "オリジン接続",
+     "値の付与",
+     "値の判定",
+     "該当なし",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,2696 @@
+{
+ "SOA-C03-X147": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Malware Protection for S3：プレフィックス指定とタグで読み取りを制限",
+  "q": "ある企業は、取引先から届くファイルを S3 バケットで受け取り、処理用の IAM ロールを使うアプリケーションで読み取っています。バケットには取引先用の incoming/ と partner/ のプレフィックスのほか、大量のアクセスログを置く logs/ があります。このアカウントでは GuardDuty の脅威検出を有効にしておらず、今回もマルウェアのスキャンだけを導入する方針です。要件は、(1) incoming/ と partner/ に置かれた新しいオブジェクトだけを自動でスキャンし logs/ はスキャンしない、(2) 処理用ロールには脅威が見つからなかったと判定されたオブジェクトだけを読ませる、(3) スキャンや判定の仕組みを Lambda 関数などで自作しない、の 3 つです。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "Malware Protection for S3 をバケット全体を対象に有効にしてタグ付けをオンにし、処理用ロールの s3:GetObject はタグ GuardDutyMalwareScanStatus が NO_THREATS_FOUND のときだけ許可します。",
+   "Malware Protection for S3 を incoming/ と partner/ を対象に有効にしてタグ付けをオンにし、処理用ロールの s3:GetObject はタグ GuardDutyMalwareScanStatus が THREATS_FOUND のときだけ拒否します。",
+   "Malware Protection for S3 を incoming/ と partner/ を対象に有効にしてタグ付けをオンにし、処理用ロールの s3:GetObject はタグ GuardDutyMalwareScanStatus が NO_THREATS_FOUND のときだけ許可します。",
+   "GuardDuty を有効にして S3 Protection をオンにし、S3 のデータイベントの分析で検出結果が出たときに、処理用ロールによる対象オブジェクトの s3:GetObject をバケットポリシーで拒否します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) incoming/ と partner/ の新しいオブジェクトだけをスキャンする、(2) 脅威なしと判定されたものだけを読ませる、(3) 仕組みを自作しない、の 3 つです。GuardDuty の Malware Protection for S3 は、GuardDuty の脅威検出(検出器)を有効にせず単独でも使え、バケット全体か最大 5 つのプレフィックスを保護対象にして、新しくアップロードされたオブジェクトを自動でスキャンします。GuardDuty がスキャンとタグ付けを行うための IAM ロールを指定し、タグ付けをオンにすると、スキャン後のオブジェクトにタグキー GuardDutyMalwareScanStatus が付き、値は NO_THREATS_FOUND、THREATS_FOUND、UNSUPPORTED、ACCESS_DENIED、FAILED のいずれかになります。処理用ロールの読み取りを NO_THREATS_FOUND のときだけ許可すれば、スキャン前のタグのないオブジェクトや、判定できなかったオブジェクトも読ませずに済み (2) を満たします。THREATS_FOUND だけを拒否すると、UNSUPPORTED や FAILED、スキャン中のオブジェクトが読めてしまいます。バケット全体を対象にすると logs/ もスキャンされ (1) を外れます。S3 Protection は S3 のデータイベントからアクセスの不審な動きを分析する機能で、ファイルの中身をスキャンせず、GuardDuty の有効化も必要です。なお、検出器がない単独の利用では GuardDuty の検出結果は作られず、スキャン結果は既定の EventBridge のイベントバスと CloudWatch に送られます。反実仮想として、タグ付けはアップロードの前にオンにしておく必要があり、後からオンにしてもスキャン中のオブジェクトにはタグが付きません。",
+  "why": {
+   "0": {
+    "why": "バケット全体を対象にすると logs/ のアクセスログもスキャンされ、2 つのプレフィックスに限る要件を外れます。",
+    "mark": [
+     "バケット全体を対象に有効にして"
+    ]
+   },
+   "1": {
+    "why": "THREATS_FOUND だけを拒否すると、スキャン前や UNSUPPORTED、FAILED のオブジェクトを読めてしまいます。",
+    "mark": [
+     "THREATS_FOUND のときだけ拒否します"
+    ]
+   },
+   "3": {
+    "why": "S3 Protection はデータイベントからアクセスの不審な動きを見る機能で、ファイルの中身はスキャンせず、GuardDuty の有効化も必要です。",
+    "mark": [
+     "GuardDuty を有効にして S3 Protection をオンにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/guardduty/latest/ug/gdu-malware-protection-s3.html",
+   "https://docs.aws.amazon.com/guardduty/latest/ug/how-malware-protection-for-s3-gdu-works.html"
+  ],
+  "x": {
+   "axis": "脅威なしと判定された物だけを読ませる設定はどれか",
+   "reqs": [
+    "対象を限定",
+    "脅威なしだけ",
+    "自作しない"
+   ],
+   "choices": [
+    {
+     "label": "バケット全体を保護",
+     "cells": [
+      "logs/も対象",
+      "NO_THREATSで許可",
+      "設定だけで完結"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "partner",
+       "svc": "user",
+       "label": "取引先"
+      },
+      {
+       "id": "bucket",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "マルウェア保護"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "処理用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "partner",
+       "to": "bucket",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "bucket",
+       "label": "全体をスキャン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "bucket",
+       "label": "安全な物を読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ng",
+       "text": "ログまでスキャン"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "THREATS だけ拒否",
+     "cells": [
+      "2つに限定",
+      "未判定も読める",
+      "設定だけで完結"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "partner",
+       "svc": "user",
+       "label": "取引先"
+      },
+      {
+       "id": "bucket",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "マルウェア保護"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "処理用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "partner",
+       "to": "bucket",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "bucket",
+       "label": "2つをスキャン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "bucket",
+       "label": "未判定も読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "FAILED等も読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "2 つに限定・許可",
+     "cells": [
+      "2つに限定",
+      "NO_THREATSで許可",
+      "設定だけで完結"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "partner",
+       "svc": "user",
+       "label": "取引先"
+      },
+      {
+       "id": "bucket",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "マルウェア保護"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "処理用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "partner",
+       "to": "bucket",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "bucket",
+       "label": "2つをスキャン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "bucket",
+       "label": "安全な物を読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ok",
+       "text": "2つだけスキャン"
+      },
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "脅威なしだけ読む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 Protection",
+     "cells": [
+      "中身は見ない",
+      "判定できない",
+      "GuardDutyが必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "partner",
+       "svc": "user",
+       "label": "取引先"
+      },
+      {
+       "id": "bucket",
+       "svc": "s3",
+       "label": "受信バケット"
+      },
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "マルウェア保護"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "処理用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "partner",
+       "to": "bucket",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "bucket",
+       "label": "中身は見ない",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "bucket",
+       "label": "未検査を読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ng",
+       "text": "ファイルを検査しない"
+      }
+     ],
+     "cross": [
+      "gd>bucket"
+     ]
+    }
+   ],
+   "review": [
+    "スキャン結果のタグにはどんな値がありますか?",
+    "脅威ありだけを拒否すると、どの状態のオブジェクトが残りますか?",
+    "保護対象はバケットのどの単位で絞れますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Malware Protection for S3 をバケット全体に有効にし、脅威なしのタグが付いたオブジェクトだけを処理用ロールに読ませる構成です。",
+     "バケット全体の保護は、すべてのオブジェクトが外部から届き、プレフィックスで分ける必要がない場合に使います。",
+     "要件の「logs/ はスキャンしない」を満たせません。バケット全体を対象にすると、大量のアクセスログを置く logs/ の新しいオブジェクトもスキャンされます。",
+     "「2 つに限定・許可」は保護対象を incoming/ と partner/ の 2 つのプレフィックスに絞るため、logs/ はスキャンされません。"
+    ],
+    "1": [
+     "保護対象を 2 つのプレフィックスに絞り、タグが THREATS_FOUND のオブジェクトだけを処理用ロールから拒否する構成です。",
+     "脅威ありの拒否だけでよいのは、スキャン前や判定できなかったオブジェクトを読まれても困らない場合です。",
+     "要件の「脅威が見つからなかったと判定されたオブジェクトだけを読ませる」を満たせません。スキャン中でタグのないものや、UNSUPPORTED、FAILED などのオブジェクトも読めてしまいます。",
+     "「2 つに限定・許可」は NO_THREATS_FOUND のときだけ許可するため、判定が済んで脅威なしとなったオブジェクトしか読めません。"
+    ],
+    "3": [
+     "GuardDuty を有効にして S3 Protection をオンにし、データイベントの分析で検出結果が出たオブジェクトの読み取りを拒否する構成です。",
+     "S3 Protection は、S3 のデータイベントから不審なアクセスや操作を見つけたい場合に使います。",
+     "要件の「マルウェアのスキャンだけを導入する」と「脅威がないと判定されたものだけを読ませる」を満たせません。S3 Protection はファイルの中身を調べず、GuardDuty の有効化も必要です。",
+     "「2 つに限定・許可」は GuardDuty の検出器なしで Malware Protection for S3 を使い、中身をスキャンしてタグで判定を残します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X148": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Runtime Monitoring の Fargate 対応：実行ロール・再デプロイ・除外タグ",
+  "q": "ある企業は、Organizations の GuardDuty 委任管理者アカウントから、全メンバーアカウントで Runtime Monitoring と ECS(Fargate)の自動エージェント設定を有効にしました。あるメンバーアカウントでは本番用とバッチ用の 2 つの ECS クラスターが Fargate のタスクを動かしていますが、有効にした後もカバレッジでは本番のタスクがどれも監視されていません。タスクはプライベートサブネットで動き、ECR と S3 の VPC エンドポイント経由で自社のイメージを問題なく取得しています。タスク実行ロールは独自に作ったもので、ログの出力と自社の ECR リポジトリ 1 つの読み取りだけを許可しています。要件は、(1) 本番クラスターで今動いているサービスも監視の対象にする、(2) バッチ用クラスターのタスクにはエージェントを付けない、(3) タスク実行ロールは必要なリポジトリに絞った権限のままにする、の 3 つです。必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "タスク実行ロールに ecr:GetAuthorizationToken と、GuardDuty のエージェントをホストする ECR リポジトリに限定した ecr:BatchGetImage などのイメージ取得の権限を追加します。",
+   "タスク実行ロールに AWS 管理ポリシーの AmazonECSTaskExecutionRolePolicy をアタッチし、GuardDuty のエージェントを含むどのリポジトリからもイメージを取得できるようにします。",
+   "本番クラスターの各サービスで新しいデプロイを強制し、エージェントのサイドカーが付いた新しいタスクに置き換えてから、カバレッジの状態が正常になることを確かめます。",
+   "本番クラスターのサービスは再デプロイせず、実行中のタスクに GuardDuty がサイドカーを後から追加するのを待ってから、カバレッジの状態が正常になることを確かめます。",
+   "バッチ用クラスターにタグ GuardDutyManaged: false を付け、自動エージェント設定によるエージェントの管理の対象からそのクラスターを外します。",
+   "バッチ用クラスターのタスク実行ロールで guardduty:SendSecurityTelemetry を拒否し、そのクラスターのタスクから監視のデータが送られないようにします。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) 動いている本番のサービスも監視する、(2) バッチ用クラスターにはエージェントを付けない、(3) 実行ロールの権限を絞ったままにする、の 3 つです。Fargate の Runtime Monitoring では、GuardDuty が新しいタスクの起動時にセキュリティエージェントのサイドカーコンテナを付け、そのイメージは ECR から取得されます。エージェントの認証と取得にはタスク実行ロールを使うため、ecr:GetAuthorizationToken、ecr:BatchCheckLayerAvailability、ecr:GetDownloadUrlForLayer、ecr:BatchGetImage が必要で、これらはエージェントをホストする ECR リポジトリに絞って付けられます。管理ポリシーの AmazonECSTaskExecutionRolePolicy でも取得できますが、すべてのリポジトリが対象になり (3) を外れます。サイドカーはタスクの起動時に付けられ、起動後の Fargate のタスクは変更できないため、有効にする前から動いているタスクは監視されません。サービスで新しいデプロイを強制してタスクを置き換えると (1) を満たします。自動エージェント設定は既定でアカウントのすべてのクラスターを管理するので、除外するクラスターにはタグ GuardDutyManaged: false を付けます。guardduty:SendSecurityTelemetry を拒否してもサイドカーは付けられたままで、データが送れずにカバレッジが異常になるだけです。なお、このタグを変えられる人は監視の範囲を変えられるため、SCP や IAM ポリシーでタグの変更を守るのが推奨されています。",
+  "why": {
+   "1": {
+    "why": "管理ポリシーはすべてのリポジトリからの取得を許可するため、必要なリポジトリに絞る要件を外れます。",
+    "mark": [
+     "AmazonECSTaskExecutionRolePolicy をアタッチし"
+    ]
+   },
+   "3": {
+    "why": "サイドカーはタスクの起動時に付けられ、起動後の Fargate のタスクは変更できないため、待っても監視されません。",
+    "mark": [
+     "再デプロイせず"
+    ]
+   },
+   "5": {
+    "why": "テレメトリの送信を拒否してもサイドカーは付けられたままで、エージェントを付けない要件を満たしません。",
+    "mark": [
+     "guardduty:SendSecurityTelemetry を拒否し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-ecs-fargate.html",
+   "https://docs.aws.amazon.com/guardduty/latest/ug/prereq-runtime-monitoring-ecs-support.html"
+  ],
+  "x": {
+   "axis": "Fargate のタスクにエージェントが付く条件は何か",
+   "reqs": [
+    "稼働中も監視",
+    "バッチは除外",
+    "権限を絞る"
+   ],
+   "choices": [
+    {
+     "label": "エージェント取得権限",
+     "cells": [
+      "取得できる",
+      "該当なし",
+      "1リポジトリに限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "エージェント"
+      },
+      {
+       "id": "prod",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "バッチ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "ecr",
+       "label": "限定して取得",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "prod",
+       "label": "サイドカー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "必要な分だけ許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理ポリシー付与",
+     "cells": [
+      "取得できる",
+      "該当なし",
+      "全リポジトリ可"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "エージェント"
+      },
+      {
+       "id": "prod",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "バッチ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "ecr",
+       "label": "全部を取得",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "prod",
+       "label": "サイドカー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "権限が広すぎる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "新しいデプロイを強制",
+     "cells": [
+      "新タスクで監視",
+      "該当なし",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "エージェント"
+      },
+      {
+       "id": "prod",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "バッチ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "prod",
+       "label": "起動時に付与",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "prod",
+       "label": "サイドカー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prod",
+       "tone": "ok",
+       "text": "タスクを置き換え"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "後から追加を待つ",
+     "cells": [
+      "監視されない",
+      "該当なし",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "エージェント"
+      },
+      {
+       "id": "prod",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "バッチ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "prod",
+       "label": "起動後は不可",
+       "style": "dashed"
+      },
+      {
+       "from": "ecr",
+       "to": "prod",
+       "label": "付かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prod",
+       "tone": "ng",
+       "text": "稼働中は変更不可"
+      }
+     ],
+     "cross": [
+      "gd>prod"
+     ]
+    },
+    {
+     "label": "除外タグを付ける",
+     "cells": [
+      "該当なし",
+      "管理から外す",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "エージェント"
+      },
+      {
+       "id": "prod",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "バッチ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "prod",
+       "label": "管理する",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "batch",
+       "label": "タグで除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "batch",
+       "tone": "ok",
+       "text": "エージェントなし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "送信を拒否",
+     "cells": [
+      "該当なし",
+      "付いたまま",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "エージェント"
+      },
+      {
+       "id": "prod",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "batch",
+       "svc": "ecs",
+       "label": "バッチ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "batch",
+       "label": "サイドカー付与",
+       "style": "solid"
+      },
+      {
+       "from": "batch",
+       "to": "gd",
+       "label": "送信できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "batch",
+       "tone": "ng",
+       "text": "付いて異常になる"
+      }
+     ],
+     "cross": [
+      "batch>gd"
+     ]
+    }
+   ],
+   "review": [
+    "サイドカーはタスクのどの時点で付けられますか?",
+    "実行ロールのどの権限がエージェントの取得に使われますか?",
+    "自動エージェント設定の既定では、どのクラスターが管理されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "タスク実行ロールに AWS 管理の AmazonECSTaskExecutionRolePolicy を付け、どの ECR リポジトリからもイメージを取れるようにする作業です。",
+     "管理ポリシーは、取得元のリポジトリを絞る必要がなく、手早く実行ロールを用意したい場合に使います。",
+     "要件の「タスク実行ロールは必要なリポジトリに絞った権限のままにする」を満たせません。管理ポリシーはリソースを限定せずにイメージの取得を許可します。",
+     "「エージェント取得権限」は GuardDuty のエージェントをホストするリポジトリに限定して取得の権限を足すため、権限を絞ったままにできます。"
+    ],
+    "3": [
+     "本番のサービスを再デプロイせず、動いているタスクに GuardDuty がサイドカーを後から付けるのを待つ作業です。",
+     "待つだけでよいのは、有効にした後にサービスのスケールや更新でタスクが自然に入れ替わる場合です。",
+     "要件の「今動いているサービスも監視の対象にする」を満たせません。サイドカーはタスクの起動時に付けられ、起動後の Fargate のタスクは変更できないため、いつまでも監視されません。",
+     "「新しいデプロイを強制」はタスクを起動し直して置き換えるため、新しいタスクにサイドカーが付いて監視が始まります。"
+    ],
+    "5": [
+     "バッチ用クラスターのタスク実行ロールで guardduty:SendSecurityTelemetry を拒否し、監視のデータを送らせない作業です。",
+     "この拒否は、どこかで送信が拒否されていないかという前提条件の確認で、意図せず監視が止まる原因として見るものです。",
+     "要件の「バッチ用クラスターのタスクにはエージェントを付けない」を満たせません。自動エージェント設定はクラスターを管理し続け、サイドカーは付いたまま送信できず異常になります。",
+     "「除外タグを付ける」はクラスターに GuardDutyManaged: false を付けるため、自動エージェント設定の管理から外れます。"
+    ]
+   },
+   "alone": {
+    "0": "取得の権限を足すだけでは、すでに動いているタスクにサイドカーは付かず、「新しいデプロイを強制」が置き換えを補います。",
+    "2": "再デプロイだけでは実行ロールがエージェントを取得できず、「エージェント取得権限」が取得の権限を補います。",
+    "4": "除外タグは範囲を決めるだけで本番の監視は始まらず、「エージェント取得権限」と「新しいデプロイを強制」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "取得の権限",
+     "該当なし",
+     "タスクの置き換え",
+     "該当なし",
+     "範囲から除外",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X149": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Inspector のハイブリッドスキャンと InspectorEc2Exclusion タグ",
+  "q": "ある企業は、Organizations の Amazon Inspector 委任管理者アカウントから、全メンバーアカウントで EC2 スキャンを有効にしています。スキャンモードはエージェントベースのままで、SSM Agent を入れられないベンダー製のアプライアンス(EBS ボリューム 2 つ、ext4)は「Unmanaged EC2 instance」と表示され、脆弱性が評価されていません。要件は、(1) アプライアンスにエージェントを入れずに全メンバーアカウントで評価する、(2) SSM で管理されている通常のインスタンスは今までどおりエージェントベースで評価する、(3) SSM で管理されている短命の検証用インスタンスはスキャンと課金の対象から外す、の 3 つです。必要な作業を選択してください。(2 つ選択してください。)",
+  "o": [
+   "委任管理者アカウントで EC2 スキャンのスキャンモードをハイブリッドに変更し、SSM で管理されていない対象のインスタンスを EBS スナップショットによるエージェントレス方式で評価させます。",
+   "各メンバーアカウントでそれぞれ EC2 スキャンのスキャンモードをハイブリッドに変更し、SSM で管理されていない対象のインスタンスを EBS スナップショットによるエージェントレス方式で評価させます。",
+   "検証用のインスタンスにタグキー InspectorEc2Exclusion を付けて EC2 スキャンの対象から外し、そのインスタンスについて検出結果と課金が発生しないようにします。",
+   "検証用のインスタンスの EBS ボリュームを暗号化している KMS キーにタグキー InspectorEc2Exclusion を付けて、そのインスタンスをスキャンと課金の対象から外します。",
+   "委任管理者アカウントで EC2 スキャンのスキャンモードをエージェントレスだけに変更し、SSM で管理されているかどうかに関係なく全インスタンスをスナップショットで評価させます。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "要件は、(1) エージェントなしでアプライアンスを全メンバーで評価する、(2) SSM 管理のインスタンスはエージェントベースのまま、(3) 検証用のインスタンスをスキャンと課金から外す、の 3 つです。Inspector の EC2 スキャンのスキャンモードはエージェントベースとハイブリッドの 2 つです。ハイブリッドでは、SSM で管理されているインスタンスはエージェントベースで、SSM で管理されていない対象のインスタンス(EBS ベースで ext3、ext4、xfs、ntfs、ボリューム 8 個未満、合計 1,200 GB 以下)はエージェントレスで評価されます。エージェントレスでは Inspector が EBS スナップショットを作って EBS direct API で読み取り、評価後に削除し、24 時間ごとにスキャンします。スキャンモードを変えられるのは単独のアカウントと委任管理者で、委任管理者の設定は全メンバーアカウントに適用されるため (1)(2) を満たします。エージェントレスだけのモードはありません。(3) はインスタンスにタグキー InspectorEc2Exclusion(値は任意)を付けると、検出結果も課金も発生しなくなります。KMS キーにこのタグを付ける方法は、そのキーで暗号化されたボリュームをエージェントレスのスキャンから外すもので、エージェントベースで評価される SSM 管理のインスタンスは外れません。反実仮想として、アプライアンスが 8 個以上のボリュームを持つなど条件を外れるなら、エージェントレスでも評価されないため別の評価方法が必要です。",
+  "why": {
+   "1": {
+    "why": "スキャンモードを変えられるのは単独のアカウントと委任管理者で、メンバーアカウントからは変更できません。",
+    "mark": [
+     "各メンバーアカウントでそれぞれ"
+    ]
+   },
+   "3": {
+    "why": "KMS キーのタグはそのキーのボリュームをエージェントレスのスキャンから外すだけで、エージェントベースで評価される検証用は外れません。",
+    "mark": [
+     "KMS キーにタグキー InspectorEc2Exclusion を付けて"
+    ]
+   },
+   "4": {
+    "why": "スキャンモードはエージェントベースとハイブリッドだけで、エージェントレスだけのモードはありません。",
+    "mark": [
+     "エージェントレスだけに変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html"
+  ],
+  "x": {
+   "axis": "SSM 管理外のインスタンスを評価できるモードはどれか",
+   "reqs": [
+    "SSM外も評価",
+    "SSM管理は従来",
+    "検証用を除外"
+   ],
+   "choices": [
+    {
+     "label": "委任管理者でハイブリッド",
+     "cells": [
+      "全メンバーで評価",
+      "エージェント",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプライアンス"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "std",
+       "svc": "ec2",
+       "label": "通常インスタンス"
+      },
+      {
+       "id": "test",
+       "svc": "ec2",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "snap",
+       "label": "作成して評価",
+       "style": "solid"
+      },
+      {
+       "from": "snap",
+       "to": "app",
+       "label": "ボリューム",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "std",
+       "label": "エージェント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ok",
+       "text": "全メンバーに適用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メンバーごとに変更",
+     "cells": [
+      "変更できない",
+      "エージェント",
+      "該当なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプライアンス"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "std",
+       "svc": "ec2",
+       "label": "通常インスタンス"
+      },
+      {
+       "id": "test",
+       "svc": "ec2",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "snap",
+       "label": "作られない",
+       "style": "dashed"
+      },
+      {
+       "from": "snap",
+       "to": "app",
+       "label": "ボリューム",
+       "style": "dashed"
+      },
+      {
+       "from": "admin",
+       "to": "std",
+       "label": "エージェント",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "評価されないまま"
+      }
+     ],
+     "cross": [
+      "admin>snap"
+     ]
+    },
+    {
+     "label": "インスタンスに除外タグ",
+     "cells": [
+      "該当なし",
+      "変わらない",
+      "スキャン外・無課金"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプライアンス"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "std",
+       "svc": "ec2",
+       "label": "通常インスタンス"
+      },
+      {
+       "id": "test",
+       "svc": "ec2",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "std",
+       "label": "エージェント",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "test",
+       "label": "タグで除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "test",
+       "tone": "ok",
+       "text": "検出も課金もなし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "KMS キーに除外タグ",
+     "cells": [
+      "該当なし",
+      "変わらない",
+      "除外されない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプライアンス"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "std",
+       "svc": "ec2",
+       "label": "通常インスタンス"
+      },
+      {
+       "id": "test",
+       "svc": "ec2",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "std",
+       "label": "エージェント",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "test",
+       "label": "評価が続く",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "test",
+       "tone": "ng",
+       "text": "エージェントで評価"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エージェントレスだけ",
+     "cells": [
+      "設定がない",
+      "変わってしまう",
+      "該当なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプライアンス"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "std",
+       "svc": "ec2",
+       "label": "通常インスタンス"
+      },
+      {
+       "id": "test",
+       "svc": "ec2",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "snap",
+       "label": "モードがない",
+       "style": "dashed"
+      },
+      {
+       "from": "admin",
+       "to": "std",
+       "label": "スナップショット",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ng",
+       "text": "そのモードはない"
+      }
+     ],
+     "cross": [
+      "admin>snap"
+     ]
+    }
+   ],
+   "review": [
+    "スキャンモードを変えられるのはどのアカウントですか?",
+    "ハイブリッドで、どのインスタンスがエージェントレスになりますか?",
+    "KMS キーに付ける除外タグは何を対象外にしますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "メンバーアカウントそれぞれでスキャンモードをハイブリッドに変え、SSM 管理外のインスタンスをエージェントレスで評価させる作業です。",
+     "アカウントで直接モードを変えるのは、組織に属さない単独のアカウントで Inspector を使う場合です。",
+     "要件の「全メンバーアカウントで評価する」を満たせません。スキャンモードを変えられるのは単独のアカウントと委任管理者で、メンバーアカウントからは変更できず、アプライアンスは評価されないままです。",
+     "「委任管理者でハイブリッド」は委任管理者で設定を変えるため、その設定が全メンバーアカウントに適用されます。"
+    ],
+    "3": [
+     "検証用インスタンスのボリュームを暗号化している KMS キーに InspectorEc2Exclusion タグを付け、スキャンから外そうとする作業です。",
+     "KMS キーのタグは、特定のボリュームをエージェントレスのスキャンから外したい場合に使います。",
+     "要件の「SSM で管理されている検証用インスタンスはスキャンと課金の対象から外す」を満たせません。SSM 管理のインスタンスはエージェントベースで評価され、キーのタグでは外れません。",
+     "「インスタンスに除外タグ」はインスタンスそのものに InspectorEc2Exclusion を付けるため、検出結果も課金も発生しなくなります。"
+    ],
+    "4": [
+     "委任管理者でスキャンモードをエージェントレスだけにし、すべてのインスタンスをスナップショットで評価させようとする作業です。",
+     "スナップショットで評価するのはハイブリッドの一部で、SSM で管理されていない対象のインスタンスだけに使われます。",
+     "要件の「SSM で管理されている通常のインスタンスは今までどおりエージェントベースで評価する」を満たせません。そもそもスキャンモードはエージェントベースとハイブリッドだけで、エージェントレスだけのモードはありません。",
+     "「委任管理者でハイブリッド」は SSM 管理のインスタンスをエージェントベースのまま残し、管理外のものだけをエージェントレスにします。"
+    ]
+   },
+   "alone": {
+    "0": "ハイブリッドにするだけでは短命の検証用インスタンスも評価と課金が続き、「インスタンスに除外タグ」が除外を補います。",
+    "2": "除外タグだけではアプライアンスは評価されないままで、「委任管理者でハイブリッド」がエージェントレスの評価を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "管理外を評価",
+     "該当なし",
+     "検証用を除外",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X150": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Macie の検出結果リポジトリ：管理者アカウントで KMS キーを指定",
+  "q": "ある企業は、Organizations の Macie 委任管理者アカウントから、東京リージョンで全メンバーアカウントの S3 バケットを対象に自動機密データ検出を実行しています。監査担当者から、機密データが見つからなかったオブジェクトや分析できなかったオブジェクトも含めて、どのオブジェクトをいつ分析したかの記録を 1 年間保管するよう求められました。現在はリポジトリを設定しておらず、コンソールでは機密データが見つかったものの検出結果(findings)しか確認できていません。要件は、(1) 90 日を超えて記録を残す、(2) メンバーアカウントのバケットの分析記録も含める、(3) 記録は自社で管理する KMS キーで暗号化する、の 3 つです。これらをすべて満たす作業を選択してください。",
+  "o": [
+   "各メンバーアカウントの東京リージョンで、機密データ検出結果のリポジトリに自アカウントの S3 バケットとカスタマー管理の対称 KMS キーを指定し、1 年で削除するライフサイクルルールを設定します。",
+   "委任管理者アカウントの東京リージョンで、機密データ検出結果のリポジトリに S3 バケットと同じリージョンのカスタマー管理の対称 KMS キーを指定し、1 年で削除するライフサイクルルールを設定します。",
+   "委任管理者アカウントの東京リージョンで、機密データ検出結果のリポジトリに S3 バケットと AWS 管理キーの aws/s3 を指定し、1 年で削除するライフサイクルルールを設定します。",
+   "委任管理者アカウントで Macie の検出結果を EventBridge のルールで Firehose に送り、カスタマー管理キーで暗号化した S3 バケットに入れて、1 年で削除するライフサイクルルールを設定します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 90 日を超えて残す、(2) メンバーアカウントの分析記録も含める、(3) 自社管理の KMS キーで暗号化する、の 3 つです。Macie は、自動機密データ検出やジョブで分析した S3 オブジェクトごとに、機密データが見つからなかったものや分析できなかったものも含めて機密データ検出結果を作ります。これは 90 日しか保持されず、コンソールや API から直接は見られないため、長く残すにはリポジトリとして S3 の汎用バケットを設定します。結果は SSE-KMS で暗号化され、キーはバケットと同じリージョンで有効なカスタマー管理の対称暗号化キーである必要があり、キーポリシーで macie.amazonaws.com に kms:GenerateDataKey と kms:Encrypt を許可します。設定はリージョンごとで、組織の管理者が設定してもメンバーアカウントには適用されませんが、管理者が実行する自動検出やジョブのメンバーアカウント分の結果は管理者アカウントのリポジトリに保存されるため (2) を満たします。各メンバーでの設定では、管理者が実行した分析の結果は入りません。AWS 管理キーは指定できません。EventBridge に送られるのは機密データの検出結果(findings)で、何も見つからなかったオブジェクトの分析記録は含まれません。反実仮想として、KMS の呼び出しを減らしたいなら、同じキーでバケットの S3 バケットキーを有効にします。",
+  "why": {
+   "0": {
+    "why": "管理者が実行する自動検出のメンバー分の結果は管理者のリポジトリに保存され、メンバーでの設定には入りません。",
+    "mark": [
+     "各メンバーアカウントの東京リージョンで"
+    ]
+   },
+   "2": {
+    "why": "リポジトリの暗号化にはカスタマー管理の対称 KMS キーが必要で、AWS 管理キーは指定できません。",
+    "mark": [
+     "AWS 管理キーの aws/s3 を指定し"
+    ]
+   },
+   "3": {
+    "why": "EventBridge に送られるのは検出結果(findings)だけで、機密データが見つからなかったオブジェクトの分析記録は含まれません。",
+    "mark": [
+     "Macie の検出結果を EventBridge のルールで Firehose に送り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/macie/latest/user/discovery-results-repository-s3.html"
+  ],
+  "x": {
+   "axis": "分析記録を 90 日より長く残す設定はどこで何か",
+   "reqs": [
+    "90日超",
+    "メンバー分",
+    "自社管理キー"
+   ],
+   "choices": [
+    {
+     "label": "メンバーごとに設定",
+     "cells": [
+      "残せる",
+      "入らない",
+      "カスタマー管理"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "macie",
+       "svc": "macie",
+       "label": "Macie 管理者"
+      },
+      {
+       "id": "mem",
+       "svc": "s3",
+       "label": "メンバーの S3"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "記録用バケット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "macie",
+       "to": "mem",
+       "label": "自動検出",
+       "style": "solid"
+      },
+      {
+       "from": "macie",
+       "to": "repo",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "key",
+       "to": "repo",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "repo",
+       "tone": "ng",
+       "text": "管理者分が入らない"
+      }
+     ],
+     "cross": [
+      "macie>repo"
+     ]
+    },
+    {
+     "label": "管理者でリポジトリ",
+     "cells": [
+      "1年保管",
+      "管理者側に保存",
+      "カスタマー管理"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "macie",
+       "svc": "macie",
+       "label": "Macie 管理者"
+      },
+      {
+       "id": "mem",
+       "svc": "s3",
+       "label": "メンバーの S3"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "記録用バケット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "macie",
+       "to": "mem",
+       "label": "自動検出",
+       "style": "solid"
+      },
+      {
+       "from": "macie",
+       "to": "repo",
+       "label": "結果を書き込む",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "repo",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "repo",
+       "tone": "ok",
+       "text": "全分析の記録を保管"
+      },
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "同じリージョン"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AWS 管理キー",
+     "cells": [
+      "指定できない",
+      "管理者側に保存",
+      "AWS管理"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "macie",
+       "svc": "macie",
+       "label": "Macie 管理者"
+      },
+      {
+       "id": "mem",
+       "svc": "s3",
+       "label": "メンバーの S3"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "記録用バケット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "macie",
+       "to": "mem",
+       "label": "自動検出",
+       "style": "solid"
+      },
+      {
+       "from": "macie",
+       "to": "repo",
+       "label": "書き込めない",
+       "style": "dashed"
+      },
+      {
+       "from": "key",
+       "to": "repo",
+       "label": "指定不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "カスタマー管理が必要"
+      }
+     ],
+     "cross": [
+      "key>repo"
+     ]
+    },
+    {
+     "label": "findings を転送",
+     "cells": [
+      "findingsだけ",
+      "findingsだけ",
+      "カスタマー管理"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "macie",
+       "svc": "macie",
+       "label": "Macie 管理者"
+      },
+      {
+       "id": "mem",
+       "svc": "s3",
+       "label": "メンバーの S3"
+      },
+      {
+       "id": "repo",
+       "svc": "s3",
+       "label": "記録用バケット"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "macie",
+       "to": "mem",
+       "label": "自動検出",
+       "style": "solid"
+      },
+      {
+       "from": "macie",
+       "to": "repo",
+       "label": "findingsだけ",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "repo",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "repo",
+       "tone": "ng",
+       "text": "未検出の記録がない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "機密データ検出結果と findings は、何が違いますか?",
+    "組織の管理者の設定はメンバーアカウントに適用されますか?",
+    "リポジトリに使える KMS キーには、どんな条件がありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "各メンバーアカウントで、自アカウントのバケットとカスタマー管理キーを機密データ検出結果のリポジトリに設定する作業です。",
+     "メンバー側の設定は、そのメンバーアカウントが自分で実行する分析の記録を残したい場合に使います。",
+     "要件の「メンバーアカウントのバケットの分析記録も含める」を満たせません。管理者が実行する自動検出のメンバー分の結果は管理者のリポジトリに保存されるため、管理者側の設定がないと 90 日で消えます。",
+     "「管理者でリポジトリ」は委任管理者アカウントに設定するため、メンバーアカウント分を含めた全分析の記録が保存されます。"
+    ],
+    "2": [
+     "委任管理者アカウントでリポジトリを設定するが、暗号化のキーに AWS 管理キーの aws/s3 を指定する作業です。",
+     "AWS 管理キーは、S3 の既定の暗号化で自分でキーを管理しなくてよい場合に使います。",
+     "要件の「自社で管理する KMS キーで暗号化する」を満たせません。リポジトリにはバケットと同じリージョンで有効なカスタマー管理の対称キーが必要で、AWS 管理キーは指定できません。",
+     "「管理者でリポジトリ」はカスタマー管理の対称キーを指定し、キーポリシーで Macie に暗号化を許可して記録を書き込ませます。"
+    ],
+    "3": [
+     "Macie の検出結果を EventBridge のルールで Firehose に送り、暗号化した S3 バケットに 1 年間保管する作業です。",
+     "EventBridge への送信は、機密データが見つかったときに通知やチケット作成などの対応を自動で始めたい場合に使います。",
+     "要件の「機密データが見つからなかったオブジェクトや分析できなかったオブジェクトも含めた記録」を満たせません。EventBridge に送られるのは findings だけで、分析記録全体ではありません。",
+     "「管理者でリポジトリ」は機密データ検出結果そのものを S3 に書き込むため、何も見つからなかったオブジェクトの記録も残ります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X151": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Config カスタムポリシールール：Guard で検出と事前評価を両立",
+  "q": "ある企業は、DynamoDB テーブルに独自の基準(稼働中のテーブルはポイントインタイムリカバリを有効にする)を設け、AWS Config で評価したいと考えています。以前 Lambda 関数で作った独自ルールは、ランタイムの更新や依存ライブラリの保守が負担になっていました。要件は、(1) 既存のテーブルと、コンソールからの変更を含むテーブルの設定変更を Config の準拠状況として評価する、(2) 判定のためのコードを Lambda 関数として保守しない、(3) デプロイの前にパイプラインから同じルールでテーブルの設定案を評価し、NON_COMPLIANT なら止める、の 3 つです。これらをすべて満たす構成を選択してください。",
+  "o": [
+   "Owner を CUSTOM_LAMBDA とする独自ルールを Python の Lambda 関数で作成し、評価モードを検出と事前の両方にして、パイプラインからは StartResourceEvaluation で設定案を評価します。",
+   "Owner を CUSTOM_POLICY とし PolicyText に Guard のルールを書いた独自ルールを作成し、評価モードを検出と事前の両方にして、パイプラインからは StartResourceEvaluation で設定案を評価します。",
+   "Owner を CUSTOM_POLICY とし PolicyText に Guard のルールを書いた独自ルールを検出モードだけで作成し、パイプラインからは GetComplianceDetailsByConfigRule で設定案を評価します。",
+   "Guard のルールファイルをリポジトリに置き、パイプラインの CodeBuild で cfn-guard validate を実行してテンプレートを検査し、基準に合わなければデプロイを止めます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 既存のテーブルとコンソールからの変更も Config で評価する、(2) Lambda 関数のコードを保守しない、(3) デプロイ前に同じルールで設定案を評価する、の 3 つです。AWS Config のカスタムポリシールールは、CloudFormation Guard の言語で書いたポリシーで設定を評価する独自ルールで、Lambda 関数を必要としません。PutConfigRule では Owner に CUSTOM_POLICY、Runtime に Guard のランタイム、PolicyText にポリシーを指定し、EnableDebugLogDelivery でデバッグログの配信も選べます。評価モードの検出(Detective)は、指定したリソースタイプやタグのリソースが作成・変更・削除されたときに評価するため、コンソールからの変更も記録されれば評価され (1) を満たします。事前(Proactive)評価を有効にすると、StartResourceEvaluation に設定案を渡し、GetResourceEvaluationSummary で NON_COMPLIANT かどうかを確かめられるため (3) を同じルールで満たします。CUSTOM_LAMBDA は判定のコードを Lambda 関数として保守し続けることになり (2) を外れます。GetComplianceDetailsByConfigRule は記録済みのリソースの評価結果を返す API で、まだ作られていない設定案は評価できません。CodeBuild で cfn-guard を実行する方法はテンプレートしか見ないため、コンソールからの変更は Config の準拠状況として評価されません。反実仮想として、AWS のマネージドルールで基準をそのまま表せるなら、独自ルールを作るよりマネージドルールを使うほうが保守は少なくなります。",
+  "why": {
+   "0": {
+    "why": "CUSTOM_LAMBDA では判定のコードを Lambda 関数として保守し続けることになり、保守しない要件を外れます。",
+    "mark": [
+     "Owner を CUSTOM_LAMBDA とする独自ルールを Python の Lambda 関数で作成し"
+    ]
+   },
+   "2": {
+    "why": "GetComplianceDetailsByConfigRule は記録済みリソースの評価結果を返すだけで、デプロイ前の設定案は評価できません。",
+    "mark": [
+     "GetComplianceDetailsByConfigRule で設定案を評価します"
+    ]
+   },
+   "3": {
+    "why": "テンプレートしか検査しないため、既存のテーブルやコンソールからの変更は Config の準拠状況として評価されません。",
+    "mark": [
+     "CodeBuild で cfn-guard validate を実行してテンプレートを検査し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_develop-rules_cfn-guard.html"
+  ],
+  "x": {
+   "axis": "コードなしで検出と事前評価を両立できるのはどれか",
+   "reqs": [
+    "変更を評価",
+    "コード不要",
+    "事前に評価"
+   ],
+   "choices": [
+    {
+     "label": "Lambda の独自ルール",
+     "cells": [
+      "評価できる",
+      "関数を保守",
+      "事前評価"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "rule",
+       "svc": "config",
+       "label": "独自ルール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "テーブル"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "判定関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "rule",
+       "label": "設定変更",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "fn",
+       "label": "判定を依頼",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "rule",
+       "label": "設定案を評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コードの保守が続く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Guard・検出と事前",
+     "cells": [
+      "評価できる",
+      "ポリシーだけ",
+      "事前評価"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "rule",
+       "svc": "config",
+       "label": "独自ルール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "rule",
+       "label": "設定変更",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "rule",
+       "label": "設定案を評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ok",
+       "text": "Guard で判定"
+      },
+      {
+       "at": "pipe",
+       "tone": "ok",
+       "text": "作成前に止める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Guard・検出だけ",
+     "cells": [
+      "評価できる",
+      "ポリシーだけ",
+      "設定案は不可"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "rule",
+       "svc": "config",
+       "label": "独自ルール"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ddb",
+       "to": "rule",
+       "label": "設定変更",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "rule",
+       "label": "結果の照会",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pipe",
+       "tone": "ng",
+       "text": "作成前は評価不可"
+      }
+     ],
+     "cross": [
+      "pipe>rule"
+     ]
+    },
+    {
+     "label": "CodeBuild で検査",
+     "cells": [
+      "Configにない",
+      "ツールだけ",
+      "テンプレートのみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "cfn-guard"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "テーブル"
+      },
+      {
+       "id": "rule",
+       "svc": "config",
+       "label": "Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pipe",
+       "to": "cb",
+       "label": "テンプレート",
+       "style": "solid"
+      },
+      {
+       "from": "ddb",
+       "to": "rule",
+       "label": "評価されない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ng",
+       "text": "コンソール変更を見逃す"
+      }
+     ],
+     "cross": [
+      "ddb>rule"
+     ]
+    }
+   ],
+   "review": [
+    "Lambda 関数を使わない独自ルールは、何の言語で判定を書きますか?",
+    "まだ作られていない設定を評価する API はどれですか?",
+    "テンプレートの検査では、どの変更が見えませんか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Owner を CUSTOM_LAMBDA にして Python の Lambda 関数で判定を書き、検出と事前の評価を行う独自ルールです。",
+     "Lambda の独自ルールは、他の API を呼ぶなど、ポリシーの言語では書けない複雑な判定が必要な場合に使います。",
+     "要件の「判定のためのコードを Lambda 関数として保守しない」を満たせません。判定のコードが Lambda 関数として残り、ランタイムの更新や依存ライブラリの保守が続きます。",
+     "「Guard・検出と事前」は Owner を CUSTOM_POLICY にして Guard のポリシーだけで判定するため、Lambda 関数がありません。"
+    ],
+    "2": [
+     "Guard のカスタムポリシールールを検出モードだけで作り、パイプラインでは GetComplianceDetailsByConfigRule を呼ぶ構成です。",
+     "GetComplianceDetailsByConfigRule は、すでに記録されたリソースのルールごとの評価結果を一覧したい場合に使います。",
+     "要件の「デプロイの前にパイプラインから同じルールでテーブルの設定案を評価する」を満たせません。この API は記録済みリソースの結果を返すだけで、まだ作られていない設定案は評価できません。",
+     "「Guard・検出と事前」は事前評価を有効にし、StartResourceEvaluation に設定案を渡して作成前に NON_COMPLIANT かどうかを確かめます。"
+    ],
+    "3": [
+     "Guard のルールファイルをリポジトリに置き、CodeBuild で cfn-guard validate を実行してテンプレートを検査する構成です。",
+     "テンプレートの検査は、IaC のコードをレビューの段階で基準に照らして確かめたい場合に使います。",
+     "要件の「既存のテーブルと、コンソールからの変更を含むテーブルの設定変更を Config の準拠状況として評価する」を満たせません。テンプレートの外で行われた変更は検査されません。",
+     "「Guard・検出と事前」は Config のルールとして検出モードでも動くため、記録されたテーブルの変更を準拠状況として評価します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X152": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Security Hub CSPM の統合コントロール検出結果とチケット連携",
+  "q": "ある企業は、Organizations と統合した Security Hub CSPM を 2022 年から東京リージョンの管理者アカウントで運用し、全メンバーアカウントで AWS 基礎セキュリティのベストプラクティス、CIS、PCI DSS の 3 つの標準を有効にしています。同じリソースの同じチェックが標準ごとに別の検出結果になり、EventBridge のルールで作るチケットが 1 件の問題につき最大 3 件に増えています。要件は、(1) 3 つの標準は有効のまま、コントロールのチェックごとに検出結果を 1 件にする、(2) 既存と新規のメンバーアカウントすべてに適用する、(3) チケットは標準に依存しないコントロールの ID で振り分ける、の 3 つです。これらをすべて満たす作業を選択してください。",
+  "o": [
+   "管理者アカウントで update-security-hub-configuration に --control-finding-generator SECURITY_CONTROL を指定し、EventBridge のルールは Compliance.SecurityControlId で振り分けます。",
+   "各メンバーアカウントで update-security-hub-configuration に --control-finding-generator SECURITY_CONTROL を指定し、EventBridge のルールは Compliance.SecurityControlId で振り分けます。",
+   "管理者アカウントで update-security-hub-configuration に --control-finding-generator STANDARD_CONTROL を指定し、EventBridge のルールは Compliance.SecurityControlId で振り分けます。",
+   "管理者アカウントから全メンバーアカウントで CIS と PCI DSS の標準を無効にし、AWS 基礎セキュリティのベストプラクティスの標準だけを残して、EventBridge のルールは標準ごとの StandardsArn で振り分けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 3 つの標準を残したままチェックごとに 1 件にする、(2) 既存と新規の全メンバーに適用する、(3) 標準に依存しない ID で振り分ける、の 3 つです。Security Hub CSPM の統合コントロール検出結果(Consolidated control findings)を有効にすると、コントロールが複数の有効な標準に含まれていても、チェックごとに 1 件の検出結果を作ります。2023 年 2 月 23 日以降に有効にしたアカウントでは既定でオンですが、それより前からのアカウントは手動で有効にします。CLI では update-security-hub-configuration の --control-finding-generator に SECURITY_CONTROL を指定し、STANDARD_CONTROL は標準ごとに検出結果を作る従来の動きに戻す値です。Organizations との統合では管理者アカウントの設定がメンバーアカウントを決め、既存と新規の両方に適用されるため (2) を満たします。この設定は管理者か単独のアカウントでしか変えられません。統合後の検出結果は標準に依存せず、コントロールは Compliance.SecurityControlId で識別され、StandardsArn などの標準ごとのフィールドはなくなるため、ルールをこの ID に合わせると (3) を満たします。CIS と PCI DSS を無効にすると件数は減りますが (1) を外れます。反実仮想として、切り替えには最大 24 時間かかり、その間は両方の形式の検出結果が混在するため、連携先の重複を一時的に見込みます。",
+  "why": {
+   "1": {
+    "why": "この設定は管理者か単独のアカウントでしか変更できず、メンバーアカウントは管理者の設定に従います。",
+    "mark": [
+     "各メンバーアカウントで"
+    ]
+   },
+   "2": {
+    "why": "STANDARD_CONTROL は標準ごとに別の検出結果を作る従来の動きに戻す値で、件数は減りません。",
+    "mark": [
+     "--control-finding-generator STANDARD_CONTROL を指定し"
+    ]
+   },
+   "3": {
+    "why": "標準を無効にすると 3 つの標準を残す要件を外れ、統合後の検出結果には StandardsArn も含まれません。",
+    "mark": [
+     "CIS と PCI DSS の標準を無効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/controls-findings-create-update.html"
+  ],
+  "x": {
+   "axis": "チェックごとに検出結果を 1 件にする設定はどれか",
+   "reqs": [
+    "3標準で1件",
+    "全メンバー",
+    "標準非依存ID"
+   ],
+   "choices": [
+    {
+     "label": "管理者で統合を有効",
+     "cells": [
+      "1件になる",
+      "新旧に適用",
+      "IDで振り分け"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "管理者"
+      },
+      {
+       "id": "mema",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      },
+      {
+       "id": "memb",
+       "svc": "aws-account",
+       "label": "メンバーB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "チケット連携"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "mema",
+       "label": "設定が適用",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "memb",
+       "label": "設定が適用",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "eb",
+       "label": "1件を送る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ok",
+       "text": "チェックごとに1件"
+      },
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "IDで振り分け"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メンバーで変更",
+     "cells": [
+      "変更できない",
+      "適用されない",
+      "IDで振り分け"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "管理者"
+      },
+      {
+       "id": "mema",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      },
+      {
+       "id": "memb",
+       "svc": "aws-account",
+       "label": "メンバーB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "チケット連携"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mema",
+       "to": "admin",
+       "label": "変更できない",
+       "style": "dashed"
+      },
+      {
+       "from": "admin",
+       "to": "eb",
+       "label": "3件を送る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mema",
+       "tone": "ng",
+       "text": "管理者の設定に従う"
+      }
+     ],
+     "cross": [
+      "mema>admin"
+     ]
+    },
+    {
+     "label": "STANDARD_CONTROL",
+     "cells": [
+      "標準ごとに3件",
+      "新旧に適用",
+      "IDがそろわない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "管理者"
+      },
+      {
+       "id": "mema",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      },
+      {
+       "id": "memb",
+       "svc": "aws-account",
+       "label": "メンバーB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "チケット連携"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "mema",
+       "label": "設定が適用",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "memb",
+       "label": "設定が適用",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "eb",
+       "label": "3件を送る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "重複が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "2 標準を無効化",
+     "cells": [
+      "標準が減る",
+      "新旧に適用",
+      "StandardsArn"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "管理者"
+      },
+      {
+       "id": "mema",
+       "svc": "aws-account",
+       "label": "メンバーA"
+      },
+      {
+       "id": "memb",
+       "svc": "aws-account",
+       "label": "メンバーB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "チケット連携"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "mema",
+       "label": "標準を無効化",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "memb",
+       "label": "標準を無効化",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "eb",
+       "label": "1標準だけ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ng",
+       "text": "CISとPCIの評価が消える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じチェックが標準ごとに別の検出結果になるのは、どの設定のときですか?",
+    "Organizations の統合で、この設定は誰が決めますか?",
+    "統合後の検出結果で、コントロールを識別するフィールドはどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "メンバーアカウントそれぞれで統合コントロール検出結果を有効にし、ルールを SecurityControlId で振り分ける作業です。",
+     "アカウントで直接この設定を変えるのは、組織に属さず単独で Security Hub CSPM を使う場合です。",
+     "要件の「既存と新規のメンバーアカウントすべてに適用する」を満たせません。Organizations の統合では管理者の設定がメンバーを決め、メンバーからは変更できません。",
+     "「管理者で統合を有効」は管理者アカウントで設定するため、既存と新規の全メンバーアカウントに同じ設定が適用されます。"
+    ],
+    "2": [
+     "管理者アカウントで --control-finding-generator に STANDARD_CONTROL を指定し、ルールを SecurityControlId で振り分ける作業です。",
+     "STANDARD_CONTROL は、標準ごとの検出結果に依存する既存の連携を残すため、統合をオフにしたい場合に使う値です。",
+     "要件の「コントロールのチェックごとに検出結果を 1 件にする」を満たせません。この値では有効な標準ごとに別の検出結果が作られ、チケットも重複したままです。",
+     "「管理者で統合を有効」は SECURITY_CONTROL を指定するため、3 つの標準に含まれるチェックでも検出結果は 1 件になります。"
+    ],
+    "3": [
+     "全メンバーで CIS と PCI DSS の標準を無効にし、基礎セキュリティの標準だけを残して StandardsArn で振り分ける作業です。",
+     "標準を減らすのは、その標準での評価がもう監査や社内の基準として求められていない場合です。",
+     "要件の「3 つの標準は有効のまま」を満たせません。件数は減りますが、CIS と PCI DSS に基づく評価そのものがなくなります。",
+     "「管理者で統合を有効」は 3 つの標準を有効にしたまま、同じチェックの検出結果を 1 件にまとめます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-X153": {
+  "d": 4,
+  "t": "セキュリティとコンプライアンスのポリシー",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Security Hub CSPM 中央設定：リンクリージョン・除外リスト・自己管理",
+  "q": "ある企業は、Security Hub CSPM の委任管理者アカウントで中央設定を使い、ホームリージョンの東京から本番 OU に設定ポリシーを関連付けています。組織では、中央設定と同時には使えない Security Hub CSPM ポリシーはまだ使っていません。今後は、(1) 米国東部(バージニア北部)のリソースも同じポリシーで管理し、検出結果を東京に集約する、(2) 本番 OU では AWS 基礎セキュリティのベストプラクティスを有効にし、2 つのコントロールを除き、今後追加されるコントロールも自動で有効にする、(3) 本番 OU にある検証用のアカウント 1 つだけは、そのアカウントの担当者が自分で設定する、の 3 つを満たします。必要な作業を選択してください。(3 つ選択してください。)",
+  "o": [
+   "東京リージョンのクロスリージョン集約の設定に米国東部(バージニア北部)をリンクリージョンとして追加し、設定ポリシーがそのリージョンにも適用されるようにします。",
+   "米国東部(バージニア北部)でも委任管理者アカウントから同じ内容の設定ポリシーを作成し、そのリージョンの本番 OU に関連付けて、東京と同じ設定にします。",
+   "設定ポリシーでは無効にするコントロールの一覧(除外リスト)に 2 つのコントロールを指定し、そのポリシーを本番 OU に関連付けます。",
+   "設定ポリシーでは有効にするコントロールの一覧(許可リスト)に、2 つを除いた現在のコントロールをすべて指定し、そのポリシーを本番 OU に関連付けます。",
+   "委任管理者アカウントで検証用のアカウントを自己管理に指定し、そのアカウントがリージョンごとに自分で標準やコントロールを設定できるようにします。",
+   "検証用のアカウントの担当者が、そのアカウントのまま BatchEnableStandards や UpdateStandardsControl を実行し、ポリシーとは別の設定に変えます。"
+  ],
+  "a": [
+   0,
+   2,
+   4
+  ],
+  "e": "要件は、(1) バージニア北部も同じポリシーで管理して東京に集約する、(2) 2 つを除き新しいコントロールも自動で有効にする、(3) 検証用アカウントだけは担当者が設定する、の 3 つです。Security Hub CSPM の中央設定では、委任管理者がホームリージョンから設定ポリシーを作り、ルート、OU、アカウントに関連付けます。ホームリージョンはクロスリージョン集約の集約先でもあり、ポリシーはホームリージョンとリンクリージョンで効き、リンクリージョンの検出結果はホームリージョンに送られます。そのためバージニア北部をリンクリージョンに追加すれば (1) を満たし、そのリージョンで別にポリシーを作る必要はありません。ポリシーのコントロールは、指定したものだけを有効にする許可リストか、指定したものだけを無効にする除外リストで決めます。除外リストでは新しいコントロールも有効になり、許可リストでは新しいコントロールは無効のままなので、(2) は除外リストで満たします。中央で管理されるアカウントは Get や Describe で状態を見られるだけで、自分で設定を変えられません。委任管理者がそのアカウントを自己管理に指定すると、適用された設定が継承より優先され、アカウントはリージョンごとに BatchEnableStandards などで自分で設定できるため (3) を満たします。なお、中央設定は現在はレガシー機能で、Security Hub CSPM ポリシーが推奨されています。どちらかのポリシーを付けると組織全体で中央設定が無効になるため、移行は計画して行います。",
+  "why": {
+   "1": {
+    "why": "設定ポリシーはホームリージョンで作って管理し、リンクリージョンに適用されるもので、リージョンごとに作るものではありません。",
+    "mark": [
+     "米国東部(バージニア北部)でも委任管理者アカウントから同じ内容の設定ポリシーを作成し"
+    ]
+   },
+   "3": {
+    "why": "許可リストに載っていない新しいコントロールは無効のままになり、今後追加されるものを自動で有効にできません。",
+    "mark": [
+     "有効にするコントロールの一覧(許可リスト)"
+    ]
+   },
+   "5": {
+    "why": "中央で管理されているアカウントは状態を見られるだけで、自己管理に指定されるまで自分では設定を変えられません。",
+    "mark": [
+     "そのアカウントのまま BatchEnableStandards や UpdateStandardsControl を実行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html"
+  ],
+  "x": {
+   "axis": "中央設定でリージョン・コントロール・例外をどう決めるか",
+   "reqs": [
+    "2リージョン",
+    "新規も有効",
+    "検証用は自分"
+   ],
+   "choices": [
+    {
+     "label": "リンクリージョン追加",
+     "cells": [
+      "集約して適用",
+      "該当なし",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "tokyo",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "use1",
+       "svc": "region",
+       "label": "バージニア北部"
+      },
+      {
+       "id": "prod",
+       "svc": "orgs",
+       "label": "本番 OU"
+      },
+      {
+       "id": "test",
+       "svc": "aws-account",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "tokyo",
+       "label": "ポリシー作成",
+       "style": "solid"
+      },
+      {
+       "from": "tokyo",
+       "to": "use1",
+       "label": "リンク",
+       "style": "solid"
+      },
+      {
+       "from": "use1",
+       "to": "tokyo",
+       "label": "検出結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "use1",
+       "tone": "ok",
+       "text": "同じポリシーが効く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リージョンごとに作成",
+     "cells": [
+      "作成できない",
+      "該当なし",
+      "該当なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "tokyo",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "use1",
+       "svc": "region",
+       "label": "バージニア北部"
+      },
+      {
+       "id": "prod",
+       "svc": "orgs",
+       "label": "本番 OU"
+      },
+      {
+       "id": "test",
+       "svc": "aws-account",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "tokyo",
+       "label": "ポリシー作成",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "use1",
+       "label": "作成できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "use1",
+       "tone": "ng",
+       "text": "管理はホームだけ"
+      }
+     ],
+     "cross": [
+      "admin>use1"
+     ]
+    },
+    {
+     "label": "除外リスト",
+     "cells": [
+      "該当なし",
+      "新規も有効",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "tokyo",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "use1",
+       "svc": "region",
+       "label": "バージニア北部"
+      },
+      {
+       "id": "prod",
+       "svc": "orgs",
+       "label": "本番 OU"
+      },
+      {
+       "id": "test",
+       "svc": "aws-account",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "prod",
+       "label": "ポリシーを関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "tokyo",
+       "to": "prod",
+       "label": "2つだけ無効",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prod",
+       "tone": "ok",
+       "text": "新規も自動で有効"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "許可リスト",
+     "cells": [
+      "該当なし",
+      "新規は無効",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "tokyo",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "use1",
+       "svc": "region",
+       "label": "バージニア北部"
+      },
+      {
+       "id": "prod",
+       "svc": "orgs",
+       "label": "本番 OU"
+      },
+      {
+       "id": "test",
+       "svc": "aws-account",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "prod",
+       "label": "ポリシーを関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "tokyo",
+       "to": "prod",
+       "label": "列挙だけ有効",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prod",
+       "tone": "ng",
+       "text": "新規が無効のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自己管理に指定",
+     "cells": [
+      "該当なし",
+      "該当なし",
+      "担当者が設定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "tokyo",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "use1",
+       "svc": "region",
+       "label": "バージニア北部"
+      },
+      {
+       "id": "prod",
+       "svc": "orgs",
+       "label": "本番 OU"
+      },
+      {
+       "id": "test",
+       "svc": "aws-account",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "prod",
+       "label": "ポリシーを関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "test",
+       "label": "自己管理",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "test",
+       "tone": "ok",
+       "text": "自分で設定できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "そのまま自分で変更",
+     "cells": [
+      "該当なし",
+      "該当なし",
+      "変更できない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "securityhub",
+       "label": "委任管理者"
+      },
+      {
+       "id": "tokyo",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "use1",
+       "svc": "region",
+       "label": "バージニア北部"
+      },
+      {
+       "id": "prod",
+       "svc": "orgs",
+       "label": "本番 OU"
+      },
+      {
+       "id": "test",
+       "svc": "aws-account",
+       "label": "検証用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "test",
+       "label": "中央で管理",
+       "style": "solid"
+      },
+      {
+       "from": "test",
+       "to": "admin",
+       "label": "変更できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "test",
+       "tone": "ng",
+       "text": "中央管理のまま"
+      }
+     ],
+     "cross": [
+      "test>admin"
+     ]
+    }
+   ],
+   "review": [
+    "設定ポリシーが効くのは、どのリージョンですか?",
+    "許可リストと除外リストで、新しいコントロールの扱いはどう違いますか?",
+    "中央で管理されるアカウントが自分で設定するには、何が必要ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "バージニア北部でも委任管理者から同じ内容の設定ポリシーを作り、そのリージョンの本番 OU に関連付けようとする作業です。",
+     "リージョンごとに設定するのは、中央設定を使わずにアカウントがリージョンごとに自分で設定する場合の考え方です。",
+     "要件の「米国東部(バージニア北部)のリソースも同じポリシーで管理し、検出結果を東京に集約する」を満たせません。設定ポリシーはホームリージョンで管理するもので、集約の設定も加わりません。",
+     "「リンクリージョン追加」はバージニア北部をリンクリージョンにするため、東京のポリシーが効き、検出結果も東京に集約されます。"
+    ],
+    "3": [
+     "設定ポリシーで許可リストを使い、2 つを除いた現在のコントロールを列挙して本番 OU に関連付ける作業です。",
+     "許可リストは、決めたコントロールだけを使い、新しいコントロールは確かめてから有効にしたい場合に使います。",
+     "要件の「今後追加されるコントロールも自動で有効にする」を満たせません。許可リストでは列挙していないコントロールが無効になり、新しいコントロールも無効のままです。",
+     "「除外リスト」は無効にする 2 つだけを指定するため、それ以外の現在と今後のコントロールが有効になります。"
+    ],
+    "5": [
+     "検証用アカウントの担当者が、中央で管理されたままの状態で BatchEnableStandards などを実行して設定を変える作業です。",
+     "これらの API は、自己管理のアカウントがリージョンごとに自分で標準やコントロールを設定する場合に使います。",
+     "要件の「検証用のアカウント 1 つだけは、そのアカウントの担当者が自分で設定する」を満たせません。中央で管理されるアカウントは状態を見られるだけで、設定を変えられません。",
+     "「自己管理に指定」は委任管理者がそのアカウントを自己管理にするため、担当者がリージョンごとに自分で設定できるようになります。"
+    ]
+   },
+   "alone": {
+    "0": "リンクリージョンの追加だけではコントロールの決め方と検証用の例外が決まらず、「除外リスト」と「自己管理に指定」が補います。",
+    "2": "除外リストだけではバージニア北部にポリシーが効かず、「リンクリージョン追加」がリージョンの範囲を補います。",
+    "4": "自己管理の指定は例外を作るだけで、ほかのアカウントの設定は「除外リスト」と「リンクリージョン追加」が補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "リージョン拡大",
+     "該当なし",
+     "コントロール",
+     "該当なし",
+     "検証用の例外",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}
