@@ -1,0 +1,4868 @@
+{
+ "SOA-C03-S207": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "マネージドノードに出ない原因：インスタンスプロファイル",
+  "q": "ある企業の運用チームは、Amazon Linux 2023 の Amazon EC2 インスタンス 12 台を新しく起動し、AWS Systems Manager の Run Command でパッケージを更新しようとしています。インスタンスはパブリックサブネットにあり、HTTPS での外向き通信は許可され、SSM エージェントが稼働していることも確認しました。しかし、Fleet Manager のマネージドノードの一覧に 12 台とも表示されません。このアカウントではデフォルトのホスト管理設定を有効にしておらず、今後も使わない方針です。インスタンスを管理対象にするために必要な対応を選択してください。",
+  "o": [
+   "SSM エージェントをアンインストールして最新版を入れ直し、エージェントの設定ファイルに AWS アカウント ID とリージョンを書き込みます。",
+   "インスタンスのセキュリティグループに、Systems Manager のエンドポイントからの TCP 443 のインバウンド通信を許可するルールを追加します。",
+   "AmazonSSMManagedInstanceCore ポリシーを付けた IAM ロールをインスタンスプロファイルとして 12 台にアタッチし、エージェントの登録を待ちます。",
+   "Systems Manager のハイブリッドアクティベーションを作成し、発行されたアクティベーションコードと ID で 12 台のエージェントを登録し直します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 12 台の EC2 インスタンスを Systems Manager のマネージドノードとして登録する、(2) デフォルトのホスト管理設定は使わない、の 2 点です。SSM エージェントは、インスタンスに付いた IAM ロールの一時的な認証情報を使って Systems Manager のエンドポイントへ外向きに接続し、自分を登録します。そのため、AmazonSSMManagedInstanceCore を含む IAM ロールをインスタンスプロファイルとしてアタッチすることが決め手です。アタッチ後しばらくするとエージェントが認証情報を取得し、マネージドノードとして表示されます。問題文には、外向きの HTTPS 通信が許可されていること、エージェントが稼働していることが書かれており、ネットワークやエージェント自体の問題は除外できます。セキュリティグループのインバウンドの許可は、エージェントが外向きにだけ通信する仕組みなので効果がありません。エージェントの再インストールも、認証情報がない状態を変えません。ハイブリッドアクティベーションは EC2 以外のサーバーを登録するためのもので、EC2 にはインスタンスプロファイルを使います。反実仮想として、インスタンスごとのロール付与を避けたいなら、デフォルトのホスト管理設定を有効にしてアカウント単位で権限を与える方法もあります。",
+  "why": {
+   "0": {
+    "why": "エージェントの稼働は確認済みで、設定ファイルにアカウント ID を書いても Systems Manager を呼び出す認証情報は得られません。",
+    "mark": [
+     "設定ファイルに AWS アカウント ID とリージョンを書き込みます"
+    ]
+   },
+   "1": {
+    "why": "SSM エージェントは自分から外向きに HTTPS で接続するため、インバウンドのルールは登録に関係しません。",
+    "mark": [
+     "TCP 443 のインバウンド通信を許可する"
+    ]
+   },
+   "3": {
+    "why": "ハイブリッドアクティベーションは EC2 以外のサーバー向けの登録方法で、EC2 では IAM ロールで登録するのが本来の手順です。",
+    "mark": [
+     "ハイブリッドアクティベーションを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/ssm-agent.html"
+  ],
+  "x": {
+   "axis": "EC2 のエージェントが登録に使う認証情報はどこから来るか",
+   "reqs": [
+    "認証情報",
+    "方針に合う"
+   ],
+   "choices": [
+    {
+     "label": "エージェント再導入",
+     "cells": [
+      "得られない",
+      "合う"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "ssm",
+       "label": "登録できない",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2b",
+       "to": "ssm",
+       "label": "登録できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "設定では権限が付かない"
+      }
+     ],
+     "cross": [
+      "ec2a>ssm"
+     ]
+    },
+    {
+     "label": "SG のインバウンド許可",
+     "cells": [
+      "得られない",
+      "合う"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "sg",
+       "label": "443 を許可",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2a",
+       "to": "ssm",
+       "label": "認証できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "外向き通信には無関係"
+      }
+     ],
+     "cross": [
+      "ec2a>ssm"
+     ]
+    },
+    {
+     "label": "インスタンスプロファイル",
+     "cells": [
+      "ロールから取得",
+      "合う"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "SSM 用ロール"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "ec2a",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ec2b",
+       "label": "アタッチ",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "ssm",
+       "label": "登録",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "ssm",
+       "label": "登録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "一時認証情報で登録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ハイブリッドアクティベーション",
+     "cells": [
+      "EC2 向けでない",
+      "合う"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "act",
+       "svc": "ssm",
+       "label": "アクティベーション"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "act",
+       "to": "ec2a",
+       "label": "コードで登録",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2a",
+       "to": "ssm",
+       "label": "mi- で登録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "act",
+       "tone": "ng",
+       "text": "EC2 以外のサーバー向け"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "問題文で正常と確認済みの項目から、残る原因は何でしょうか?",
+    "SSM エージェントが Systems Manager を呼び出す権限はどこから得るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SSM エージェントを入れ直し、設定ファイルにアカウント ID とリージョンを書き込んで登録させようとする構成です。",
+     "エージェントの再インストールは、エージェントが停止している、古いバージョンで不具合があるといった、エージェント自体に問題がある場合に使います。",
+     "本問ではエージェントが「稼働していることも確認」済みです。エージェントは IAM ロールの一時的な認証情報で Systems Manager を呼び出すため、設定ファイルにアカウント ID を書いても認証情報は得られません。",
+     "インスタンスプロファイルを付ければ、エージェントがロールの認証情報を取得し、自分からマネージドノードとして登録されます。"
+    ],
+    "1": [
+     "セキュリティグループに Systems Manager のエンドポイントからの 443 のインバウンドを許可する構成です。",
+     "インバウンドの許可は、外部からインスタンス上のサービスへの接続を受け付ける必要がある場合に使います。",
+     "SSM エージェントは自分から外向きに HTTPS で接続する仕組みで、インバウンドのルールは登録に関係しません。外向きの通信はすでに許可されており、認証情報がない状態は変わりません。",
+     "インスタンスプロファイルでロールを付ければ、エージェントは今の外向きの通信のまま認証し、登録できます。"
+    ],
+    "3": [
+     "ハイブリッドアクティベーションを作成し、発行されたコードと ID で 12 台のエージェントを登録し直す構成です。",
+     "ハイブリッドアクティベーションは、オンプレミスのサーバーや他のクラウドの VM など、EC2 以外のマシンを登録するときに使います。",
+     "本問の対象は EC2 インスタンスで、EC2 では IAM ロールをインスタンスプロファイルとして付けて登録するのが本来の手順です。EC2 以外向けの方法を使うと、標準の手順から外れます。",
+     "インスタンスプロファイルなら、EC2 の標準の手順のまま、ロールを付けるだけでエージェントが自動で登録されます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S208": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "インターネットなしのサブネット：SSM 用 VPC エンドポイント",
+  "q": "ある製造業の企業は、インターネットゲートウェイと NAT ゲートウェイを置かない方針の VPC で、プライベートサブネットに Amazon EC2 インスタンス 30 台を運用しています。インスタンスには AmazonSSMManagedInstanceCore を含む IAM ロールが付いており、SSM エージェントも稼働していますが、AWS Systems Manager のマネージドノードに表示されません。セキュリティ方針により、インターネットへの経路は作れません。Session Manager と Run Command を使えるようにするために作成するものを選択してください。",
+  "o": [
+   "ssm、ssmmessages、ec2messages のインターフェイス VPC エンドポイントを作成し、プライベート DNS を有効にします。",
+   "ssm のゲートウェイ VPC エンドポイントを作成し、プライベートサブネットのルートテーブルにそのエンドポイントへのルートを追加します。",
+   "ssm のインターフェイス VPC エンドポイントだけを作成し、プライベート DNS を有効にして、セキュリティグループで 443 を許可します。",
+   "プライベートサブネットに NAT ゲートウェイを作成し、送信先を Systems Manager のエンドポイントに限定するルートを設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) インターネットへの経路を作らない、(2) Session Manager と Run Command を使えるようにする、の 2 点です。IAM ロールとエージェントは問題文で正常と分かっているので、残る原因はエージェントが Systems Manager のエンドポイントに到達できないことです。インターネットのない VPC では、AWS PrivateLink のインターフェイス VPC エンドポイントを作ります。Systems Manager には、API 用の ssm、Session Manager のデータチャネル用の ssmmessages、エージェントからの呼び出しに使う ec2messages の 3 つを作成し、プライベート DNS を有効にして、エンドポイントのセキュリティグループでインスタンスからの 443 を許可するのが決め手です。SSM エージェント 3.3.40.0 以降は使える場合に ssmmessages を優先しますが、ec2messages も合わせて作成しておきます。ssm だけでは登録の一部しかできず、Session Manager のセッションを張れません。ゲートウェイ型のエンドポイントは S3 と DynamoDB にしかありません。NAT ゲートウェイは動作させるのに IGW が必要で、インターネットへの経路を作らないという制約にも反します。反実仮想として、パッチ適用でリポジトリやセッションログの保存先に S3 を使うなら、S3 のゲートウェイ VPC エンドポイントも追加します。",
+  "why": {
+   "1": {
+    "why": "ゲートウェイ型のエンドポイントは S3 と DynamoDB だけで、Systems Manager にはインターフェイス型を使います。",
+    "mark": [
+     "ssm のゲートウェイ VPC エンドポイント"
+    ]
+   },
+   "2": {
+    "why": "ssm だけでは、Session Manager のセッションに使う ssmmessages などのエンドポイントに到達できません。",
+    "mark": [
+     "ssm のインターフェイス VPC エンドポイントだけを作成し"
+    ]
+   },
+   "3": {
+    "why": "NAT ゲートウェイはインターネットへの経路を作るため方針に反し、IGW のない VPC では外へ出られません。",
+    "mark": [
+     "NAT ゲートウェイを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html"
+  ],
+  "x": {
+   "axis": "インターネットなしで SSM に届くエンドポイントの組",
+   "reqs": [
+    "経路なし",
+    "SSM に到達",
+    "セッション"
+   ],
+   "choices": [
+    {
+     "label": "インターフェイス型 3 つ",
+     "cells": [
+      "経路なし",
+      "到達できる",
+      "張れる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm 等 3 つ"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "非公開経路",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "登録とセッションを中継"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ゲートウェイ型 ssm",
+     "cells": [
+      "経路なし",
+      "作れない",
+      "張れない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "ゲートウェイ型"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "gw",
+       "label": "ルート",
+       "style": "dashed"
+      },
+      {
+       "from": "gw",
+       "to": "ssm",
+       "label": "存在しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "S3 と DynamoDB のみ"
+      }
+     ],
+     "cross": [
+      "gw>ssm"
+     ]
+    },
+    {
+     "label": "ssm だけ",
+     "cells": [
+      "経路なし",
+      "一部のみ",
+      "張れない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm のみ"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      },
+      {
+       "id": "msg",
+       "svc": "vpce",
+       "label": "ssmmessages"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "vpce",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "API",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "msg",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "msg",
+       "tone": "ng",
+       "text": "セッションの経路がない"
+      }
+     ],
+     "cross": [
+      "ec2a>msg"
+     ]
+    },
+    {
+     "label": "NAT ゲートウェイ",
+     "cells": [
+      "経路を作る",
+      "IGW がない",
+      "届かない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "nat",
+       "label": "外向き",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "ssm",
+       "label": "IGW なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "インターネット経路で違反"
+      }
+     ],
+     "cross": [
+      "nat>ssm"
+     ]
+    }
+   ],
+   "review": [
+    "Session Manager のデータチャネルはどのエンドポイントを使うでしょうか?",
+    "ゲートウェイ型のエンドポイントがあるサービスはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ssm のゲートウェイ VPC エンドポイントを作り、ルートテーブルにそのエンドポイントへのルートを追加する構成です。",
+     "ゲートウェイ VPC エンドポイントは、プライベートサブネットから S3 や DynamoDB へインターネットを通らずに接続するときに使います。",
+     "ゲートウェイ型のエンドポイントは S3 と DynamoDB にしかなく、Systems Manager 用には作れません。エージェントがエンドポイントに到達できない状態は変わらず、Session Manager も Run Command も使えません。",
+     "インターフェイス型の 3 つは PrivateLink でエンドポイントを VPC 内に置き、プライベート DNS で名前を解決して接続させます。"
+    ],
+    "2": [
+     "ssm のインターフェイス VPC エンドポイントだけを作り、プライベート DNS と 443 の許可を設定する構成です。",
+     "ssm のエンドポイントは、Systems Manager の API を VPC 内から呼び出すときに使います。",
+     "本問では「Session Manager と Run Command を使えるように」する必要があります。ssm だけでは、セッションのデータチャネルに使う ssmmessages に到達できず、セッションを張れません。",
+     "ssm、ssmmessages、ec2messages の 3 つを作れば、API の呼び出しからセッションまで、エージェントの通信が VPC 内で完結します。"
+    ],
+    "3": [
+     "プライベートサブネットに NAT ゲートウェイを作り、Systems Manager のエンドポイントへの通信を外へ出す構成です。",
+     "NAT ゲートウェイは、プライベートサブネットのインスタンスからインターネット上のサービスへ外向きに接続させたいときに使います。",
+     "本問の VPC は「インターネットへの経路は作れません」という方針で、IGW もありません。NAT ゲートウェイは方針に反し、IGW がなければ外へ出ることもできません。",
+     "インターフェイス VPC エンドポイントなら、インターネットへの経路を作らずに、VPC 内から Systems Manager へ接続できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S209": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "オンプレミスサーバーの登録：ハイブリッドアクティベーション",
+  "q": "ある企業は、データセンターの Linux サーバー 40 台を AWS Site-to-Site VPN 経由で AWS に接続しており、パッチ適用とコマンド実行を Amazon EC2 と同じく AWS Systems Manager で行いたいと考えています。オンプレミスのサーバーには EC2 のインスタンスプロファイルを付けられません。サーバーごとに長期のアクセスキーを配布することは、セキュリティ方針で禁止されています。これらのサーバーをマネージドノードとして登録する方法を選択してください。",
+  "o": [
+   "IAM ユーザーを 40 台分作成してアクセスキーを各サーバーの認証情報ファイルに置き、SSM エージェントがそのキーで登録するよう設定します。",
+   "AWS Application Discovery Service のエージェントを各サーバーに導入し、検出したサーバーをマネージドノードへ自動で登録させます。",
+   "オンプレミスのサーバーを VM Import/Export で AMI に変換して EC2 で起動し直し、インスタンスプロファイルを付けて管理対象にします。",
+   "IAM サービスロールを指定してハイブリッドアクティベーションを作成し、発行されたコードと ID を使って各サーバーの SSM エージェントを登録します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) オンプレミスのサーバー 40 台を Systems Manager で管理する、(2) インスタンスプロファイルは使えない、(3) 長期のアクセスキーを配布しない、の 3 点です。ハイブリッドアクティベーションは、EC2 以外のマシンを登録するための仕組みです。Systems Manager が引き受ける IAM サービスロールを指定してアクティベーションを作ると、アクティベーションコードと ID が発行されます。各サーバーに SSM エージェントを入れ、このコードと ID で登録すると、エージェントはサービスロールの一時的な認証情報を自動で更新しながら使います。登録されたノードは mi- で始まる ID になり、Run Command や Patch Manager の対象にできます。長期キーを置かずに済むことが決め手です。IAM ユーザーのアクセスキーを配る方法は制約 (3) に反します。Application Discovery Service は移行の評価に使う別のサービスで、管理対象の登録はしません。VM Import/Export で EC2 に移す方法は、オンプレミスのまま運用するという前提を変えてしまいます。反実仮想として、登録したオンプレミスのノードで Session Manager を使うなら、アドバンスドインスタンス層も有効にします。",
+  "why": {
+   "0": {
+    "why": "サーバーごとに長期のアクセスキーを配布することになり、セキュリティ方針に反します。",
+    "mark": [
+     "アクセスキーを各サーバーの認証情報ファイルに置き"
+    ]
+   },
+   "1": {
+    "why": "Application Discovery Service は移行計画用の情報収集で、Systems Manager への登録は行いません。",
+    "mark": [
+     "AWS Application Discovery Service のエージェント"
+    ]
+   },
+   "2": {
+    "why": "サーバーを EC2 へ移行する手順で、オンプレミスのまま管理するという目的に合わず作業も大きくなります。",
+    "mark": [
+     "VM Import/Export で AMI に変換して EC2 で起動し直し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/activations.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/hybrid-multicloud-service-role.html"
+  ],
+  "x": {
+   "axis": "インスタンスプロファイルも長期キーも使わずに登録する方法",
+   "reqs": [
+    "オンプレ管理",
+    "長期キーなし"
+   ],
+   "choices": [
+    {
+     "label": "IAM ユーザーのキー",
+     "cells": [
+      "登録できる",
+      "キーを配布"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "srva",
+       "svc": "onprem",
+       "label": "サーバーA"
+      },
+      {
+       "id": "srvb",
+       "svc": "onprem",
+       "label": "サーバーB"
+      },
+      {
+       "id": "iamu",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iamu",
+       "to": "srva",
+       "label": "キー配布",
+       "style": "solid"
+      },
+      {
+       "from": "iamu",
+       "to": "srvb",
+       "label": "キー配布",
+       "style": "solid"
+      },
+      {
+       "from": "srva",
+       "to": "ssm",
+       "label": "登録",
+       "style": "solid"
+      },
+      {
+       "from": "srvb",
+       "to": "ssm",
+       "label": "登録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iamu",
+       "tone": "ng",
+       "text": "長期キーを配布"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Discovery Service",
+     "cells": [
+      "登録しない",
+      "キーなし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "srva",
+       "svc": "onprem",
+       "label": "サーバーA"
+      },
+      {
+       "id": "srvb",
+       "svc": "onprem",
+       "label": "サーバーB"
+      },
+      {
+       "id": "ads",
+       "svc": "ads",
+       "label": "Discovery"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "srva",
+       "to": "ads",
+       "label": "構成情報",
+       "style": "solid"
+      },
+      {
+       "from": "srvb",
+       "to": "ads",
+       "label": "構成情報",
+       "style": "solid"
+      },
+      {
+       "from": "ads",
+       "to": "ssm",
+       "label": "登録しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ads",
+       "tone": "ng",
+       "text": "移行の評価用で登録なし"
+      }
+     ],
+     "cross": [
+      "ads>ssm"
+     ]
+    },
+    {
+     "label": "VM Import で EC2 化",
+     "cells": [
+      "オンプレでない",
+      "キーなし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "srva",
+       "svc": "onprem",
+       "label": "サーバーA"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "EC2 で起動"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "srva",
+       "to": "ec2",
+       "label": "移行",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "ssm",
+       "label": "登録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "オンプレのまま管理できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ハイブリッドアクティベーション",
+     "cells": [
+      "登録できる",
+      "一時認証情報"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "act",
+       "svc": "ssm",
+       "label": "アクティベーション"
+      },
+      {
+       "id": "srva",
+       "svc": "onprem",
+       "label": "サーバーA"
+      },
+      {
+       "id": "srvb",
+       "svc": "onprem",
+       "label": "サーバーB"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "act",
+       "label": "指定",
+       "style": "solid"
+      },
+      {
+       "from": "act",
+       "to": "srva",
+       "label": "コードと ID",
+       "style": "solid"
+      },
+      {
+       "from": "act",
+       "to": "srvb",
+       "label": "コードと ID",
+       "style": "solid"
+      },
+      {
+       "from": "srva",
+       "to": "ssm",
+       "label": "mi- で登録",
+       "style": "solid"
+      },
+      {
+       "from": "srvb",
+       "to": "ssm",
+       "label": "mi- で登録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "act",
+       "tone": "ok",
+       "text": "長期キーなしで登録"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "EC2 以外のマシンを Systems Manager に登録する仕組みは何でしょうか?",
+    "登録したサーバーのエージェントはどんな認証情報を使うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "サーバーごとに IAM ユーザーを作り、アクセスキーを認証情報ファイルに置いて SSM エージェントに使わせる構成です。",
+     "IAM ユーザーのアクセスキーは、一時的な認証情報を使えないツールなど、長期の認証情報がどうしても必要な場合に限って使います。",
+     "本問では「サーバーごとに長期のアクセスキーを配布すること」がセキュリティ方針で禁止されています。40 台分のキーを配ることになり、この方針に反します。",
+     "ハイブリッドアクティベーションなら、エージェントはサービスロールの一時的な認証情報を自動で更新しながら使い、長期キーを置きません。"
+    ],
+    "1": [
+     "Application Discovery Service のエージェントを入れ、検出したサーバーをマネージドノードに登録させようとする構成です。",
+     "Application Discovery Service は、移行の計画のためにオンプレミスのサーバーの構成や使用状況を集めるときに使います。",
+     "本問で必要なのは、サーバーをマネージドノードとして登録し、パッチ適用とコマンド実行を行うことです。Discovery Service は情報を集めるだけで、Systems Manager への登録は行いません。",
+     "ハイブリッドアクティベーションのコードと ID で登録すれば、サーバーは mi- の ID のマネージドノードになり、Run Command などの対象にできます。"
+    ],
+    "2": [
+     "VM Import/Export でサーバーを AMI に変換し、EC2 で起動し直してインスタンスプロファイルを付ける構成です。",
+     "VM Import/Export は、オンプレミスの仮想マシンを AWS に移行して EC2 インスタンスとして動かしたいときに使います。",
+     "本問の目的は、データセンターのサーバーを EC2 と同じく Systems Manager で管理することで、移行ではありません。40 台を EC2 に移すと前提が変わり、作業も大きくなります。",
+     "ハイブリッドアクティベーションなら、サーバーをオンプレミスに置いたまま、エージェントを登録するだけで管理を始められます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S210": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "セッションログが S3 に届かない：インスタンスロールの権限",
+  "q": "ある金融系企業の運用チームは、Amazon EC2 インスタンス 25 台への接続に AWS Systems Manager Session Manager を使っており、監査のためにセッションの操作ログを Amazon S3 バケットへ保存する設定を Session Manager の設定画面で有効にしました。セッションの開始と操作は問題なくできますが、バケットにログが 1 件も出力されません。バケットは同じアカウントにあり、SSE-S3 で暗号化され、バケットポリシーによる拒否もありません。ログが保存されるようにするための対応を選択してください。",
+  "o": [
+   "Session Manager を使うオペレーターの IAM ユーザーに s3:PutObject を許可し、オペレーターの権限でログが書き込まれるようにします。",
+   "インスタンスの IAM ロールに、対象バケットへの s3:PutObject と s3:GetEncryptionConfiguration を許可するポリシーを追加します。",
+   "S3 バケットでサーバーアクセスログを有効にし、Session Manager のセッションの操作内容がアクセスログに記録されるようにします。",
+   "AWS CloudTrail のデータイベントで対象バケットへの書き込みを記録し、セッションの操作内容を CloudTrail のログから確認します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) Session Manager の操作ログを S3 バケットに保存する、(2) セッション自体は正常に使えている、の 2 点です。Session Manager のセッションログは、オペレーターの端末ではなく、接続先インスタンスの SSM エージェントがアップロードします。エージェントはインスタンスの IAM ロールの権限を使うため、そのロールに対象バケットへの s3:PutObject と、暗号化設定を確認するための s3:GetEncryptionConfiguration を許可することが決め手です。AmazonSSMManagedInstanceCore だけではログの書き込み権限は含まれません。問題文の、セッションは使えている、同じアカウントのバケット、バケットポリシーの拒否なし、という記述から、ネットワークやバケット側の原因は除外できます。オペレーターの IAM ユーザーに権限を足しても、書き込む主体が違うので効果がありません。サーバーアクセスログや CloudTrail はリクエストや API 呼び出しの記録で、セッション内の操作内容は記録しません。反実仮想として、保存先を CloudWatch Logs にするなら、インスタンスロールに logs:CreateLogStream や logs:PutLogEvents などの権限を付けます。",
+  "why": {
+   "0": {
+    "why": "セッションログはインスタンス上の SSM エージェントが書き込むため、オペレーター側の権限では解決しません。",
+    "mark": [
+     "オペレーターの IAM ユーザーに s3:PutObject を許可し"
+    ]
+   },
+   "2": {
+    "why": "サーバーアクセスログはバケットへのリクエストの記録で、セッション内の操作内容は記録されません。",
+    "mark": [
+     "サーバーアクセスログを有効にし"
+    ]
+   },
+   "3": {
+    "why": "CloudTrail は API の呼び出しを記録するもので、セッション内で実行したコマンドと出力は残りません。",
+    "mark": [
+     "CloudTrail のデータイベントで対象バケットへの書き込みを記録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html"
+  ],
+  "x": {
+   "axis": "セッションログを S3 に書き込むのは誰の権限か",
+   "reqs": [
+    "書き込む主体",
+    "操作内容"
+   ],
+   "choices": [
+    {
+     "label": "オペレーターに許可",
+     "cells": [
+      "主体が違う",
+      "記録できる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "オペレーター"
+      },
+      {
+       "id": "iamu",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "接続先 EC2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "ec2",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "iamu",
+       "to": "s3",
+       "label": "使われない",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "権限なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iamu",
+       "tone": "ng",
+       "text": "書き込むのはエージェント"
+      }
+     ],
+     "cross": [
+      "ec2>s3"
+     ]
+    },
+    {
+     "label": "インスタンスロール",
+     "cells": [
+      "エージェント",
+      "記録できる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "オペレーター"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "接続先 EC2"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "インスタンスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "ec2",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ec2",
+       "label": "権限を付与",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "ログを保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "PutObject を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サーバーアクセスログ",
+     "cells": [
+      "権限は不変",
+      "操作は残らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "オペレーター"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "接続先 EC2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      },
+      {
+       "id": "logb",
+       "svc": "s3",
+       "label": "アクセスログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "ec2",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "権限なし",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "logb",
+       "label": "リクエスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logb",
+       "tone": "ng",
+       "text": "操作内容は記録しない"
+      }
+     ],
+     "cross": [
+      "ec2>s3"
+     ]
+    },
+    {
+     "label": "CloudTrail データイベント",
+     "cells": [
+      "権限は不変",
+      "操作は残らない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "オペレーター"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "接続先 EC2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ用バケット"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "ec2",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "権限なし",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "ct",
+       "label": "API 記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "コマンドと出力は残らない"
+      }
+     ],
+     "cross": [
+      "ec2>s3"
+     ]
+    }
+   ],
+   "review": [
+    "セッションログをバケットへ送り出すのはどこで動くプログラムでしょうか?",
+    "リクエストや API の記録とセッションの操作内容はどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Session Manager を使うオペレーターの IAM ユーザーに s3:PutObject を許可する構成です。",
+     "オペレーターへの S3 の権限は、オペレーター自身がバケットのログを読んだり、ファイルを手でアップロードしたりする場合に使います。",
+     "セッションログは、オペレーターの端末ではなく接続先インスタンスの SSM エージェントがアップロードします。オペレーターに権限を足しても書き込む主体の権限は変わらず、ログは出力されないままです。",
+     "インスタンスロールに s3:PutObject などを許可すれば、ログを書き込むエージェント自身がバケットに保存できるようになります。"
+    ],
+    "2": [
+     "S3 バケットでサーバーアクセスログを有効にし、セッションの操作内容をアクセスログから得ようとする構成です。",
+     "サーバーアクセスログは、バケットへのリクエストの送信元や時刻、結果を記録し、アクセスの監査や分析をするときに使います。",
+     "本問で必要なのはセッションの操作ログの保存です。アクセスログはバケットへのリクエストの記録で、セッション内の操作内容は残らず、エージェントの書き込み権限がない状態も変わりません。",
+     "インスタンスロールに書き込み権限を付ければ、Session Manager の設定どおり、エージェントが操作ログそのものをバケットに保存します。"
+    ],
+    "3": [
+     "CloudTrail のデータイベントで対象バケットへの書き込みを記録し、セッションの操作をそこから確認しようとする構成です。",
+     "CloudTrail のデータイベントは、S3 のオブジェクトの読み書きなど、誰がどの API を呼び出したかを監査するときに使います。",
+     "CloudTrail は API の呼び出しを記録するもので、セッション内で実行したコマンドと出力は残りません。ログが出力されない原因であるエージェント側の権限不足も解消しません。",
+     "インスタンスロールに s3:PutObject と s3:GetEncryptionConfiguration を許可すれば、操作ログがバケットに保存されます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S211": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "踏み台なしで RDS へ：リモートホストへのポートフォワーディング",
+  "q": "ある企業の開発チームは、プライベートサブネットにある Amazon RDS for MySQL に、担当者の PC から SQL クライアントで接続して調査を行う必要があります。現在は SSH 用の踏み台ホストをパブリックサブネットに置いていますが、セキュリティ方針により、インバウンドの SSH ポートの開放と SSH キーの配布をやめることになりました。同じ VPC には、SSM エージェントが稼働するマネージドノードの EC2 インスタンスがあります。RDS への接続経路として適切なものを選択してください。",
+  "o": [
+   "AWS-StartSSHSession ドキュメントでマネージドノードへのセッションを開始し、SSH のローカルポート転送で RDS の 3306 に接続します。",
+   "AWS-StartPortForwardingSessionToRemoteHost でマネージドノード経由のセッションを開始し、ローカルのポートを RDS の 3306 に転送します。",
+   "RDS の DB インスタンスでパブリックアクセスを有効にし、担当者の PC のグローバル IP からだけ 3306 を許可するセキュリティグループを設定します。",
+   "Session Manager で RDS の DB インスタンスを直接ターゲットに指定し、SSM エージェントを介さずに 3306 へのセッションを開始します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 担当者の PC からプライベートな RDS に SQL クライアントで接続する、(2) インバウンドの SSH ポートを開けない、(3) SSH キーを配布しない、の 3 点です。Session Manager のポートフォワーディングでは、AWS-StartPortForwardingSessionToRemoteHost ドキュメントを使い、マネージドノードをターゲット、RDS のエンドポイントと 3306 を転送先、PC のローカルポートを指定してセッションを開始します。PC のローカルポートへの接続はマネージドノードを経由して RDS に届くため、SSH を使わずに済むことが決め手です。通信はエージェントの外向きの接続で張られ、インバウンドのポートは不要で、操作は IAM で制御し CloudTrail に記録されます。AWS-StartSSHSession は SSH を Session Manager 上に通す方式で、SSH キーは引き続き必要です。RDS のパブリックアクセスは DB を外部へさらし、方針の趣旨に反します。RDS はマネージドノードではないので、直接のターゲットにはできません。反実仮想として、接続先がマネージドノード自身のポートなら、AWS-StartPortForwardingSession ドキュメントを使います。",
+  "why": {
+   "0": {
+    "why": "SSH をトンネルする方式のため、SSH キーの配布と管理が残り、方針に反します。",
+    "mark": [
+     "AWS-StartSSHSession ドキュメント"
+    ]
+   },
+   "2": {
+    "why": "DB をインターネットに公開することになり、プライベートサブネットに置いた意味がなくなります。",
+    "mark": [
+     "パブリックアクセスを有効にし"
+    ]
+   },
+   "3": {
+    "why": "RDS の DB インスタンスはマネージドノードではないため、Session Manager のターゲットに指定できません。",
+    "mark": [
+     "RDS の DB インスタンスを直接ターゲットに指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html"
+  ],
+  "x": {
+   "axis": "SSH なしで PC から RDS へ届く経路はどれか",
+   "reqs": [
+    "RDS に接続",
+    "SSH なし",
+    "DB 非公開"
+   ],
+   "choices": [
+    {
+     "label": "SSH セッション",
+     "cells": [
+      "接続できる",
+      "キーが必要",
+      "非公開"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pc",
+       "svc": "user",
+       "label": "担当者の PC"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      },
+      {
+       "id": "node",
+       "svc": "ec2",
+       "label": "マネージドノード"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "RDS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pc",
+       "to": "ssm",
+       "label": "SSH",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "node",
+       "label": "SSH トンネル",
+       "style": "solid"
+      },
+      {
+       "from": "node",
+       "to": "rds",
+       "label": "3306",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pc",
+       "tone": "ng",
+       "text": "SSH キーの配布が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リモートホスト転送",
+     "cells": [
+      "接続できる",
+      "SSH 不要",
+      "非公開"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pc",
+       "svc": "user",
+       "label": "担当者の PC"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      },
+      {
+       "id": "node",
+       "svc": "ec2",
+       "label": "マネージドノード"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "RDS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pc",
+       "to": "ssm",
+       "label": "ローカルポート",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "node",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "node",
+       "to": "rds",
+       "label": "3306 へ転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "node",
+       "tone": "ok",
+       "text": "経由して RDS へ転送"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RDS を公開",
+     "cells": [
+      "接続できる",
+      "SSH 不要",
+      "外部に公開"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pc",
+       "svc": "user",
+       "label": "担当者の PC"
+      },
+      {
+       "id": "net",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "RDS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pc",
+       "to": "net",
+       "label": "3306",
+       "style": "solid"
+      },
+      {
+       "from": "net",
+       "to": "rds",
+       "label": "3306",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rds",
+       "tone": "ng",
+       "text": "DB を外部にさらす"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RDS を直接指定",
+     "cells": [
+      "指定できない",
+      "SSH 不要",
+      "非公開"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pc",
+       "svc": "user",
+       "label": "担当者の PC"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      },
+      {
+       "id": "rds",
+       "svc": "rds",
+       "label": "RDS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pc",
+       "to": "ssm",
+       "label": "セッション",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "rds",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rds",
+       "tone": "ng",
+       "text": "マネージドノードでない"
+      }
+     ],
+     "cross": [
+      "ssm>rds"
+     ]
+    }
+   ],
+   "review": [
+    "SSH キーを使わずにローカルのポートを転送できるドキュメントはどれでしょうか?",
+    "Session Manager のターゲットにできるのはどんなリソースでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AWS-StartSSHSession でマネージドノードへ SSH を通し、SSH のローカルポート転送で RDS に接続する構成です。",
+     "AWS-StartSSHSession は、SSH や SCP を使う既存のツールや手順を、インバウンドのポートを開けずに Session Manager 上で使い続けたいときに使います。",
+     "本問では「SSH キーの配布をやめる」ことになりました。この方式は SSH を Session Manager の中に通すだけで、認証には SSH キーが引き続き必要なため、方針を満たしません。",
+     "リモートホスト向けのポートフォワーディングは SSH を使わず、IAM で許可されたセッションでローカルのポートを RDS の 3306 に転送します。"
+    ],
+    "2": [
+     "RDS でパブリックアクセスを有効にし、担当者の PC のグローバル IP からだけ 3306 を許可する構成です。",
+     "パブリックアクセスは、VPC の外のアプリケーションやツールから DB へ直接つなぐ必要があり、公開を許容できる場合に使います。",
+     "本問の RDS はプライベートサブネットにあり、方針は外部からの入口を減らす方向です。送信元を絞っても DB をインターネットにさらすことになり、方針の趣旨に反します。",
+     "リモートホスト向けのポートフォワーディングなら、RDS をプライベートのまま、マネージドノードを経由して PC から接続できます。"
+    ],
+    "3": [
+     "Session Manager で RDS の DB インスタンスを直接ターゲットにし、3306 へのセッションを開始しようとする構成です。",
+     "Session Manager のターゲットは、SSM エージェントが動いて Systems Manager に登録されたマネージドノードです。",
+     "RDS の DB インスタンスはマネージドノードではないため、Session Manager のターゲットに指定できません。エージェントを介さずにセッションを張る方法もありません。",
+     "リモートホスト向けのポートフォワーディングでは、マネージドノードをターゲットにし、RDS のエンドポイントと 3306 を転送先に指定します。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S212": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Windows の GUI 操作：Fleet Manager のリモートデスクトップ",
+  "q": "ある企業の運用チームは、プライベートサブネットにある Windows Server の Amazon EC2 インスタンス 8 台を、障害調査のときだけ GUI で操作しています。インスタンスはマネージドノードとして登録済みで、Session Manager も利用できています。セキュリティグループで 3389 番ポートのインバウンドを開けることは禁止されており、RDP 用の踏み台や専用クライアントの導入も避けたいと考えています。ブラウザから GUI で操作する方法を選択してください。",
+  "o": [
+   "Run Command で AWS-RunPowerShellScript を実行し、画面のスクリーンショットを S3 に保存して GUI の状態を確認しながら操作します。",
+   "EC2 シリアルコンソールで対象のインスタンスに接続し、ブラウザ上で Windows のデスクトップ画面を表示して操作します。",
+   "AWS Client VPN でプライベートサブネットに接続し、各担当者の PC のリモートデスクトップクライアントから 3389 で接続します。",
+   "Fleet Manager のリモートデスクトップで対象のノードを選び、ブラウザ上で RDP のセッションを開始して Windows の GUI を操作します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) Windows の GUI をブラウザから操作する、(2) 3389 のインバウンドを開けない、(3) 踏み台や専用クライアントを入れない、の 3 点です。Fleet Manager のリモートデスクトップは、Session Manager の仕組みの上で RDP の接続を中継し、AWS マネジメントコンソールのブラウザ画面に Windows のデスクトップを表示します。通信はエージェントの外向きの接続で張られるため、セキュリティグループで 3389 を開ける必要がなく、踏み台やクライアントも不要なことが決め手です。資格情報には Windows のユーザー名とパスワード、キーペア、または IAM Identity Center のシングルサインオンを使えます。問題文の、マネージドノードとして登録済みで Session Manager も使える、という記述が前提条件を満たしていることを示します。Run Command は一括のコマンド実行で、対話的な GUI 操作はできません。EC2 シリアルコンソールは Windows では SAC というテキストの管理画面です。Client VPN は 3389 の許可と RDP クライアントが必要です。反実仮想として、コマンドラインの操作で足りるなら Session Manager の PowerShell セッションで十分です。",
+  "why": {
+   "0": {
+    "why": "Run Command はコマンドを一括実行する機能で、GUI を対話的に操作することはできません。",
+    "mark": [
+     "スクリーンショットを S3 に保存して"
+    ]
+   },
+   "1": {
+    "why": "Windows のシリアルコンソールはテキストの管理コンソールで、デスクトップの GUI は表示されません。",
+    "mark": [
+     "Windows のデスクトップ画面を表示して操作します"
+    ]
+   },
+   "2": {
+    "why": "3389 のインバウンドの許可と専用クライアントが必要になり、制約に反します。",
+    "mark": [
+     "リモートデスクトップクライアントから 3389 で接続します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-remote-desktop-connections.html"
+  ],
+  "x": {
+   "axis": "3389 を開けずにブラウザで Windows の GUI を出す方法",
+   "reqs": [
+    "GUI 操作",
+    "3389 閉鎖",
+    "クライアント不要"
+   ],
+   "choices": [
+    {
+     "label": "Run Command",
+     "cells": [
+      "対話できない",
+      "閉じたまま",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Windows A"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "画像の保存先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "rc",
+       "label": "コマンド",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "スクリプト",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "s3",
+       "label": "画像",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ng",
+       "text": "対話的な操作ができない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "シリアルコンソール",
+     "cells": [
+      "テキストのみ",
+      "閉じたまま",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "sc",
+       "svc": "ec2",
+       "label": "シリアルコンソール"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Windows A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "sc",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "sc",
+       "to": "ec2a",
+       "label": "SAC",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sc",
+       "tone": "ng",
+       "text": "デスクトップは出ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Client VPN と RDP",
+     "cells": [
+      "GUI 操作",
+      "3389 を許可",
+      "クライアント要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "vpn",
+       "svc": "clientvpn",
+       "label": "Client VPN"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Windows A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "Windows B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "vpn",
+       "label": "VPN 接続",
+       "style": "solid"
+      },
+      {
+       "from": "vpn",
+       "to": "ec2a",
+       "label": "3389",
+       "style": "solid"
+      },
+      {
+       "from": "vpn",
+       "to": "ec2b",
+       "label": "3389",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "3389 の許可が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Fleet Manager RDP",
+     "cells": [
+      "GUI 操作",
+      "閉じたまま",
+      "ブラウザのみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "運用担当者"
+      },
+      {
+       "id": "fm",
+       "svc": "ssm",
+       "label": "FleetManager"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Windows A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "Windows B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "fm",
+       "label": "ブラウザ",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "ec2a",
+       "label": "RDP を中継",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "ec2b",
+       "label": "RDP を中継",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "外向き接続で RDP 中継"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "マネージドノードで Session Manager も使えることは何の前提を満たすでしょうか?",
+    "Windows のシリアルコンソールで表示される画面は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Run Command で PowerShell のスクリプトを実行し、画面のスクリーンショットを S3 に保存して状態を確認する構成です。",
+     "Run Command は、複数のインスタンスに同じコマンドやスクリプトを一括で実行し、結果を集めるときに使います。",
+     "本問では障害調査のときに GUI で操作する必要があります。Run Command はコマンドを送って結果を受け取る仕組みで、デスクトップを見ながら対話的に操作することはできません。",
+     "Fleet Manager のリモートデスクトップは、ブラウザに Windows のデスクトップを表示し、そのまま GUI で操作できます。"
+    ],
+    "1": [
+     "EC2 シリアルコンソールで対象のインスタンスに接続し、Windows のデスクトップを表示しようとする構成です。",
+     "EC2 シリアルコンソールは、ネットワークの設定ミスなどで通常の接続ができないインスタンスの問題を調べるときに使います。",
+     "Windows のシリアルコンソールは SAC というテキストの管理コンソールで、デスクトップの GUI は表示されません。ブラウザから GUI で操作するという要件を満たせません。",
+     "Fleet Manager のリモートデスクトップなら、RDP の接続をブラウザに中継し、Windows のデスクトップを GUI で操作できます。"
+    ],
+    "2": [
+     "Client VPN でプライベートサブネットに入り、担当者の PC のリモートデスクトップクライアントから 3389 で接続する構成です。",
+     "Client VPN は、社外の担当者の PC から VPC 内のさまざまなリソースへ、プライベートな経路で接続させたいときに使います。",
+     "本問では 3389 番ポートのインバウンドを開けることが禁止され、専用クライアントの導入も避けたいとしています。この構成は 3389 の許可と RDP クライアントの両方が必要で、制約に反します。",
+     "Fleet Manager のリモートデスクトップは、エージェントの外向きの接続で RDP を中継するため、3389 を開けずにブラウザだけで操作できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S213": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "SecureString の取得失敗：カスタマー管理キーの復号権限",
+  "q": "ある企業は、Amazon EC2 上のアプリケーションが起動時に AWS Systems Manager Parameter Store から DB 接続文字列を取得する構成で運用しています。セキュリティ強化のため、パラメータを新たに作成したカスタマー管理の AWS KMS キーで暗号化した SecureString に作り直しました。その後、GetParameter の呼び出しが、復号を指定したときだけ AccessDeniedException で失敗するようになりました。インスタンスロールには対象パラメータへの ssm:GetParameter が許可されています。この問題を解決する方法を選択してください。",
+  "o": [
+   "インスタンスロールに新しいカスタマー管理キーに対する kms:Decrypt を許可し、キーポリシーでもアカウントの IAM による許可を有効にします。",
+   "パラメータを /secure/ 配下の階層に移し、インスタンスロールに ssm:GetParametersByPath を追加で許可して階層ごと取得します。",
+   "インスタンスロールに ssm:PutParameter を許可し、アプリケーションの起動時にパラメータを平文で上書きしてから読み取ります。",
+   "パラメータを高度なパラメータ層に変更し、パラメータポリシーで EC2 のインスタンスロールからの復号を許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) カスタマー管理キーで暗号化した SecureString をアプリケーションから復号して読む、(2) 暗号化は維持する、の 2 点です。SecureString を WithDecryption 付きで取得すると、Parameter Store は呼び出し元の権限で KMS の Decrypt を行います。そのため、呼び出し元のインスタンスロールに、そのカスタマー管理キーへの kms:Decrypt が必要です。カスタマー管理キーでは、キーポリシーがアカウントの IAM ポリシーによる許可を受け付けているか、キーポリシーでロールを直接許可しているかも確認します。問題文の、復号を指定したときだけ失敗し、ssm:GetParameter は許可済み、という記述から、Systems Manager 側ではなく KMS 側の権限不足だと分かります。GetParametersByPath を足しても KMS の権限は変わりません。平文で上書きする方法は暗号化の目的に反します。パラメータポリシーは有効期限や変更がないときの通知などを設定するもので、権限は扱いません。反実仮想として、AWS マネージドキー aws/ssm で暗号化していた場合は、同じアカウントのロールならキーポリシーの変更なしに復号できます。",
+  "why": {
+   "1": {
+    "why": "Systems Manager 側の権限はすでにあり、失敗しているのは KMS キーによる復号です。",
+    "mark": [
+     "ssm:GetParametersByPath を追加で許可して"
+    ]
+   },
+   "2": {
+    "why": "暗号化をやめて平文で保存することになり、セキュリティ強化の目的に反します。",
+    "mark": [
+     "パラメータを平文で上書きしてから読み取ります"
+    ]
+   },
+   "3": {
+    "why": "パラメータポリシーは有効期限や通知を設定する機能で、復号の権限は付与できません。",
+    "mark": [
+     "パラメータポリシーで EC2 のインスタンスロールからの復号を許可します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-access.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/services-parameter-store.html"
+  ],
+  "x": {
+   "axis": "復号を指定したときだけ失敗する原因はどこにあるか",
+   "reqs": [
+    "復号できる",
+    "暗号化を維持"
+   ],
+   "choices": [
+    {
+     "label": "kms:Decrypt を許可",
+     "cells": [
+      "復号できる",
+      "暗号化のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "インスタンスロール"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリの EC2"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "kms",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "kms",
+       "label": "復号を許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "ロールに Decrypt を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パス単位で取得",
+     "cells": [
+      "KMS 権限なし",
+      "暗号化のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリの EC2"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "パスで取得",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "kms",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "KMS の権限は変わらない"
+      }
+     ],
+     "cross": [
+      "ps>kms"
+     ]
+    },
+    {
+     "label": "平文で上書き",
+     "cells": [
+      "読める",
+      "暗号化をやめる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリの EC2"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "平文で上書き",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "kms",
+       "label": "使わない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "暗号化の目的に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パラメータポリシー",
+     "cells": [
+      "権限は扱わない",
+      "暗号化のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリの EC2"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "カスタマー管理キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "ps",
+       "to": "kms",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "期限と通知の設定のみ"
+      }
+     ],
+     "cross": [
+      "ps>kms"
+     ]
+    }
+   ],
+   "review": [
+    "復号を指定しないときは成功することから、何が正常だと分かるでしょうか?",
+    "SecureString の復号は誰の権限で KMS に依頼されるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "パラメータを /secure/ 配下に移し、ロールに ssm:GetParametersByPath を足して階層ごと取得する構成です。",
+     "GetParametersByPath は、階層にまとめた複数のパラメータを 1 回の呼び出しでまとめて取得したいときに使います。",
+     "本問では ssm:GetParameter は許可済みで、失敗するのは復号を指定したときだけです。原因は KMS キーによる復号の権限で、Systems Manager の権限を足しても kms:Decrypt がない状態は変わりません。",
+     "インスタンスロールにカスタマー管理キーの kms:Decrypt を許可すれば、Parameter Store がロールの権限で復号できるようになります。"
+    ],
+    "2": [
+     "ロールに ssm:PutParameter を許可し、起動時にパラメータを平文で上書きしてから読み取る構成です。",
+     "平文の String パラメータは、URL や設定フラグなど、秘密にする必要のない値を保存するときに使います。",
+     "本問ではセキュリティ強化のために SecureString へ作り直しました。DB 接続文字列を平文で上書きすると暗号化をやめることになり、セキュリティ強化の目的に反します。",
+     "kms:Decrypt を許可する方法なら、カスタマー管理キーによる暗号化を保ったまま、アプリが接続文字列を復号して読めます。"
+    ],
+    "3": [
+     "パラメータを高度なパラメータ層に変え、パラメータポリシーでインスタンスロールからの復号を許可しようとする構成です。",
+     "パラメータポリシーは、高度なパラメータに有効期限を設定したり、期限切れや変更がないことを通知したりするときに使います。",
+     "パラメータポリシーで設定できるのは有効期限や通知で、復号の権限は付与できません。ロールに kms:Decrypt がない状態は変わらず、エラーは続きます。",
+     "インスタンスロールに kms:Decrypt を許可し、キーポリシーで IAM による許可を有効にすれば、復号の権限がそろいます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S214": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "パラメータの階層とパスで環境ごとに読み取り権限を分ける",
+  "q": "ある企業は、AWS Systems Manager Parameter Store に開発・検証・本番の 3 環境の設定値を合わせて約 300 個保存しています。各環境のアプリケーションは自分の環境の値だけをまとめて取得し、他の環境の値は読めないようにする必要があります。パラメータを追加するたびに IAM ポリシーへ ARN を 1 つずつ書き足す運用は、手間がかかるため避けたいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "パラメータに Environment タグを付け、アプリケーションが DescribeParameters の結果をタグで絞り込んでから自分の環境の値だけを取得します。",
+   "環境ごとに別のパラメータの種類を使い、本番は SecureString、検証は StringList、開発は String にして種類で読み分けます。",
+   "パラメータ名を /prod/ のような環境別の階層にし、環境ごとのロールに該当パス配下への GetParametersByPath を許可します。",
+   "すべての値を 1 つの JSON にまとめて高度なパラメータに保存し、アプリケーションが自分の環境のキーだけを取り出して使います。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 各環境の値をまとめて取得する、(2) 他の環境の値は読めないようにする、(3) パラメータ追加のたびに IAM ポリシーを書き換えない、の 3 点です。Parameter Store では、パラメータ名をスラッシュで区切った階層にできます。/prod/、/stg/、/dev/ のように環境を先頭に置けば、IAM ポリシーのリソースを parameter/prod と parameter/prod/* のようにパス単位で書け、新しいパラメータもその配下に作るだけで権限の範囲に入ります。GetParametersByPath は要求したパスに対して権限が評価され、アプリケーションはそのパス配下をまとめて取得できます。パスによる権限の分離と一括取得を同時に満たすことが決め手です。タグで絞り込む方法は、アプリケーションの実装に頼るだけで、権限としては全環境を読めてしまいます。パラメータの種類は値の形式を表すもので、権限の境界にはなりません。1 つの JSON にまとめると、読めるかどうかが全環境で同じになります。反実仮想として、環境ではなくアプリケーションごとに分けたい場合も、階層の付け方を変えれば同じ方法で権限を分けられます。",
+  "why": {
+   "0": {
+    "why": "アプリケーション側で絞り込むだけで、他の環境の値を読めないようにする制御になりません。",
+    "mark": [
+     "アプリケーションが DescribeParameters の結果をタグで絞り込んでから"
+    ]
+   },
+   "1": {
+    "why": "パラメータの種類は値の形式と暗号化の有無を表すもので、環境ごとのアクセス制御には使えません。",
+    "mark": [
+     "種類で読み分けます"
+    ]
+   },
+   "3": {
+    "why": "1 つのパラメータを読めば全環境の値が見えてしまい、他の環境の値を読めないようにできません。",
+    "mark": [
+     "すべての値を 1 つの JSON にまとめて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-hierarchies.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-access.html"
+  ],
+  "x": {
+   "axis": "パラメータの追加に強い環境ごとの権限の分け方",
+   "reqs": [
+    "一括取得",
+    "他環境を拒否",
+    "ポリシー不変"
+   ],
+   "choices": [
+    {
+     "label": "タグで絞り込み",
+     "cells": [
+      "取得できる",
+      "全環境が読める",
+      "変更不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "本番用ロール"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "本番アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "全件を検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "絞り込みはアプリ任せ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "種類で読み分け",
+     "cells": [
+      "取得できる",
+      "境界にならない",
+      "変更不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "本番用ロール"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "本番アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "種類で選別",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "種類は値の形式のみ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "階層とパス",
+     "cells": [
+      "パスで一括",
+      "他パスは拒否",
+      "配下に追加"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "本番用ロール"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "本番アプリ"
+      },
+      {
+       "id": "prod",
+       "svc": "ssm",
+       "label": "/prod/ 配下"
+      },
+      {
+       "id": "dev",
+       "svc": "ssm",
+       "label": "/dev/ 配下"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prod",
+       "label": "パスで取得",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "dev",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prod",
+       "tone": "ok",
+       "text": "パス単位で権限を分離"
+      }
+     ],
+     "cross": [
+      "app>dev"
+     ]
+    },
+    {
+     "label": "1 つの JSON",
+     "cells": [
+      "取得できる",
+      "全環境が読める",
+      "変更不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "本番用ロール"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "本番アプリ"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "全環境の JSON"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ps",
+       "label": "丸ごと取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "読めば全環境が見える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "パラメータを足しても IAM ポリシーを変えずに済む書き方は何でしょうか?",
+    "アプリケーション側の絞り込みと権限による拒否はどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "パラメータに Environment タグを付け、アプリが DescribeParameters の結果をタグで絞り込んでから値を取得する構成です。",
+     "パラメータのタグは、コスト配分や検索など、パラメータを分類して扱いたいときに使います。",
+     "本問では他の環境の値を読めないようにする必要があります。この構成はアプリが自分で絞り込むだけで、権限としては全環境の値を読めてしまうため、アクセス制御になりません。",
+     "階層とパスを使えば、ロールの権限そのものを自分の環境のパスに限定し、他の環境の値の取得を IAM で拒否できます。"
+    ],
+    "1": [
+     "本番は SecureString、検証は StringList、開発は String のように、環境ごとにパラメータの種類を変える構成です。",
+     "パラメータの種類は、値が文字列か、カンマ区切りのリストか、KMS で暗号化する秘密の値かという形式を選ぶときに使います。",
+     "種類は値の形式と暗号化の有無を表すもので、IAM の権限の境界にはなりません。種類で読み分けても、他の環境の値を読めないようにすることはできません。",
+     "階層を使えば、/prod/ のような環境別のパスに対して権限を書けるため、種類に関係なく環境ごとに読み取りを分けられます。"
+    ],
+    "3": [
+     "すべての環境の値を 1 つの JSON にまとめて高度なパラメータに保存し、アプリが自分の環境のキーだけを使う構成です。",
+     "関連する少数の設定値を 1 つのパラメータにまとめると、1 回の取得で読み込め、値の更新も 1 か所で済む場合に使います。",
+     "1 つのパラメータを読めれば全環境の値が見えるため、読めるかどうかを環境ごとに分けられません。他の環境の値を読めないようにするという要件を満たしません。",
+     "環境別の階層に分ければ、各環境のロールは自分のパス配下だけを読め、新しい値もそのパスに作るだけで権限の範囲に入ります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S215": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "最新 AMI の自動参照：起動テンプレートの resolve:ssm",
+  "q": "ある企業の運用チームは、Amazon EC2 Auto Scaling グループの起動テンプレートで Amazon Linux 2023 の AMI ID を直接指定しており、新しい AMI が公開されるたびに担当者が ID を調べてテンプレートの新しいバージョンを作っています。この手作業をなくし、インスタンスが起動するときに最新の AMI が使われるようにしたいと考えています。自作のスクリプトやスケジュール実行は増やしたくありません。この要件を満たす方法を選択してください。",
+  "o": [
+   "Lambda 関数を毎日実行して DescribeImages で最新の AMI を探し、起動テンプレートの新しいバージョンを作成して既定に設定します。",
+   "起動テンプレートの AMI ID を空欄にし、Auto Scaling グループの設定でリージョンの最新 Amazon Linux を自動選択するよう指定します。",
+   "EC2 Image Builder のパイプラインで毎週 AMI を作成し、配布の設定で作成した AMI ID を担当者にメールで通知します。",
+   "起動テンプレートの AMI ID に、resolve:ssm: に続けて AWS が公開している最新 AMI のパブリックパラメータ名を指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) テンプレート更新の手作業をなくす、(2) 起動時に最新の AMI を使う、(3) 自作のスクリプトやスケジュール実行を増やさない、の 3 点です。AWS は、各リージョンの最新の Amazon Linux などの AMI ID を Systems Manager Parameter Store のパブリックパラメータとして公開しています。起動テンプレートの AMI ID に resolve:ssm: に続けてパラメータ名を書くと、インスタンスを起動するたびにパラメータが解決され、その時点の最新 AMI が使われます。テンプレートを書き換える処理が不要になることが決め手です。Lambda 関数で探して更新する方法は動きますが、自作のコードとスケジュールを増やします。Auto Scaling グループに最新 AMI を選ぶ設定はありません。Image Builder で作った AMI を通知する方法は、担当者による更新が残ります。反実仮想として、自社で作ったゴールデン AMI を使う場合も、Image Builder の配布でその ID を自前のパラメータに書き込み、起動テンプレートでそのパラメータを参照すれば同じように自動化できます。",
+  "why": {
+   "0": {
+    "why": "自作の関数とスケジュール実行を増やすことになり、制約に反します。",
+    "mark": [
+     "Lambda 関数を毎日実行して"
+    ]
+   },
+   "1": {
+    "why": "Auto Scaling グループに最新の AMI を自動選択する設定はありません。",
+    "mark": [
+     "最新 Amazon Linux を自動選択するよう指定します"
+    ]
+   },
+   "2": {
+    "why": "通知を受けた担当者がテンプレートを更新する手作業が残ります。",
+    "mark": [
+     "AMI ID を担当者にメールで通知します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/using-systems-manager-parameters.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-public-parameters-ami.html"
+  ],
+  "x": {
+   "axis": "テンプレートを書き換えずに最新 AMI を使う方法",
+   "reqs": [
+    "手作業なし",
+    "起動時に最新",
+    "自作なし"
+   ],
+   "choices": [
+    {
+     "label": "Lambda で更新",
+     "cells": [
+      "手作業なし",
+      "毎日更新",
+      "関数を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "更新関数"
+      },
+      {
+       "id": "lt",
+       "svc": null,
+       "label": "起動テンプレート"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "Auto Scaling"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "lt",
+       "label": "新バージョン",
+       "style": "solid"
+      },
+      {
+       "from": "lt",
+       "to": "asg",
+       "label": "起動設定",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "ec2a",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数と日次実行を自作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ASG で自動選択",
+     "cells": [
+      "設定がない",
+      "実現しない",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "lt",
+       "svc": null,
+       "label": "起動テンプレート"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "Auto Scaling"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lt",
+       "to": "asg",
+       "label": "AMI 空欄",
+       "style": "dashed"
+      },
+      {
+       "from": "asg",
+       "to": "ec2a",
+       "label": "起動",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "asg",
+       "tone": "ng",
+       "text": "自動選択の設定はない"
+      }
+     ],
+     "cross": [
+      "lt>asg"
+     ]
+    },
+    {
+     "label": "Image Builder 通知",
+     "cells": [
+      "更新は手作業",
+      "手作業後のみ",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "lt",
+       "svc": null,
+       "label": "起動テンプレート"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "Auto Scaling"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "op",
+       "label": "ID を通知",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "lt",
+       "label": "手で更新",
+       "style": "solid"
+      },
+      {
+       "from": "lt",
+       "to": "asg",
+       "label": "起動設定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "担当者の更新が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "resolve:ssm で参照",
+     "cells": [
+      "手作業なし",
+      "起動ごとに解決",
+      "自作なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パブリックパラメータ"
+      },
+      {
+       "id": "lt",
+       "svc": null,
+       "label": "起動テンプレート"
+      },
+      {
+       "id": "asg",
+       "svc": "asg",
+       "label": "Auto Scaling"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lt",
+       "to": "ps",
+       "label": "名前で参照",
+       "style": "solid"
+      },
+      {
+       "from": "lt",
+       "to": "asg",
+       "label": "起動設定",
+       "style": "solid"
+      },
+      {
+       "from": "asg",
+       "to": "ec2a",
+       "label": "最新で起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "起動のたびに最新を解決"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "AWS は最新の AMI ID をどこで公開しているでしょうか?",
+    "「自作のスクリプトやスケジュール実行」を増やす選択肢はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数を毎日実行して DescribeImages で最新の AMI を探し、起動テンプレートの新しいバージョンを既定にする構成です。",
+     "Lambda とスケジュールによる更新は、AMI の選び方に独自の条件があり、公開されているパラメータでは表せない場合に使います。",
+     "本問では自作のスクリプトやスケジュール実行は増やしたくないとしています。この構成は関数のコードと毎日の実行を新たに作って保守することになり、制約に反します。",
+     "resolve:ssm でパブリックパラメータを参照すれば、テンプレートを書き換える処理を作らずに、起動のたびに最新の AMI が使われます。"
+    ],
+    "1": [
+     "起動テンプレートの AMI ID を空欄にし、Auto Scaling グループに最新の Amazon Linux を自動で選ばせようとする構成です。",
+     "Auto Scaling グループの設定は、台数の上限と下限、サブネット、ヘルスチェックなど、グループとしての起動と置き換えの動きを決めるときに使います。",
+     "Auto Scaling グループには、リージョンの最新 AMI を自動で選ぶ設定はありません。存在しない設定に頼るため、起動するときに最新の AMI が使われる状態は作れません。",
+     "起動テンプレートの AMI ID に resolve:ssm: とパラメータ名を書けば、起動時にその時点の最新 AMI ID が解決されます。"
+    ],
+    "2": [
+     "EC2 Image Builder のパイプラインで毎週 AMI を作り、配布の設定で新しい AMI ID を担当者にメールで通知する構成です。",
+     "Image Builder は、パッチや自社のソフトウェアを入れたゴールデン AMI を定期的に作り、配布するときに使います。",
+     "本問の要件は、担当者が ID を調べてテンプレートを更新する手作業をなくすことです。通知を受けた担当者が更新する流れが残るため、手作業はなくなりません。",
+     "パブリックパラメータを起動テンプレートから参照すれば、担当者が介在せず、起動のたびに最新の AMI が自動で使われます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S216": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Run Command が 1 時間で止まる：executionTimeout",
+  "q": "ある企業の運用チームは、AWS Systems Manager Run Command の AWS-RunShellScript で、Linux インスタンス 15 台のデータ再集計スクリプトを毎月実行しています。データ量が増えてから、スクリプトが開始から 1 時間ほどで打ち切られ、コマンドのステータスが実行のタイムアウトになるようになりました。コマンドは全台に正常に配信され、スクリプト自体はエラーなく動作しており、処理にはおよそ 2 時間かかります。最小の変更でスクリプトを最後まで実行させる方法を選択してください。",
+  "o": [
+   "Run Command の配信のタイムアウト(TimeoutSeconds)を 7200 秒に延ばし、インスタンスがコマンドを受け取るまでの待ち時間を長くします。",
+   "AWS-RunShellScript のパラメータ executionTimeout を 10800 秒などに延ばし、スクリプトの実行時間の上限を引き上げます。",
+   "Run Command のレート制御で同時実行数を 1 に下げ、1 台ずつ順番に実行させて各インスタンスの処理時間を短くします。",
+   "スクリプトを AWS Lambda 関数に移し、EventBridge Scheduler から毎月呼び出して同じ再集計の処理を実行させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 約 2 時間かかるスクリプトを最後まで実行する、(2) 最小の変更で済ませる、の 2 点です。Run Command には 2 種類のタイムアウトがあります。1 つはインスタンスがコマンドを受け取るまでの配信のタイムアウト、もう 1 つはドキュメントのパラメータとして渡す実行のタイムアウトです。AWS-RunShellScript の executionTimeout は既定で 3600 秒で、これを超えるとスクリプトは打ち切られ、ステータスが実行のタイムアウトになります。executionTimeout を処理時間より長い値に延ばすことが決め手です。問題文の、全台に正常に配信され、開始から 1 時間で打ち切られる、という記述から、配信ではなく実行のタイムアウトだと分かります。配信のタイムアウトを延ばしても実行時間の上限は変わりません。レート制御は台数の進め方を変えるだけで、1 台あたりの処理時間は同じです。Lambda は最大 15 分のため 2 時間の処理には向きません。反実仮想として、ステータスが配信のタイムアウトになっていたなら、エージェントの稼働やネットワーク、配信のタイムアウトの値を確認します。",
+  "why": {
+   "0": {
+    "why": "配信のタイムアウトはコマンドを受け取るまでの待ち時間で、実行中のスクリプトの打ち切りには関係しません。",
+    "mark": [
+     "配信のタイムアウト(TimeoutSeconds)を 7200 秒に延ばし"
+    ]
+   },
+   "2": {
+    "why": "同時に実行する台数を減らしても、1 台あたりの処理時間は短くならず、上限の 1 時間を超えます。",
+    "mark": [
+     "同時実行数を 1 に下げ"
+    ]
+   },
+   "3": {
+    "why": "Lambda 関数の実行時間は最大 15 分のため、2 時間かかる処理は完了できません。",
+    "mark": [
+     "スクリプトを AWS Lambda 関数に移し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/monitor-commands.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/running-commands-console.html"
+  ],
+  "x": {
+   "axis": "1 時間で打ち切られるのはどのタイムアウトか",
+   "reqs": [
+    "2 時間実行",
+    "最小の変更"
+   ],
+   "choices": [
+    {
+     "label": "配信のタイムアウト",
+     "cells": [
+      "打ち切られる",
+      "設定変更のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "配信は成功",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "配信は成功",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "1 時間で打ち切りのまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "executionTimeout",
+     "cells": [
+      "上限を超えない",
+      "パラメータのみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "上限を延長",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "上限を延長",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ok",
+       "text": "実行の上限を延ばす"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "レート制御",
+     "cells": [
+      "打ち切られる",
+      "設定変更のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "1 台ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "順番待ち",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "1 台の処理時間は同じ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda へ移行",
+     "cells": [
+      "15 分が上限",
+      "作り直し"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "毎月起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "最大 15 分で止まる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "「全台に正常に配信され」という記述はどちらのタイムアウトを除外するでしょうか?",
+    "AWS-RunShellScript の実行の上限は既定で何秒でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Run Command の配信のタイムアウトを 7200 秒に延ばし、インスタンスがコマンドを受け取るまでの待ち時間を長くする構成です。",
+     "配信のタイムアウトは、エージェントの接続が不安定なノードなどに、コマンドが届くまで長めに待ちたいときに使います。",
+     "本問ではコマンドが全台に正常に配信され、開始から 1 時間で打ち切られています。配信のタイムアウトは受け取るまでの待ち時間で、実行中のスクリプトを止める上限は既定の 3600 秒のままです。",
+     "executionTimeout を処理時間より長く設定すれば、実行のタイムアウトそのものが延び、2 時間の処理が最後まで動きます。"
+    ],
+    "2": [
+     "レート制御で同時実行数を 1 に下げ、15 台を 1 台ずつ順番に実行させる構成です。",
+     "レート制御は、多数のインスタンスへの実行で同時に動く台数やエラーの許容数を決め、影響を段階的に広げたいときに使います。",
+     "同時実行数を下げても、1 台あたりの処理はおよそ 2 時間のままです。各インスタンスで実行のタイムアウトの 1 時間を超えるため、スクリプトは同じように打ち切られます。",
+     "executionTimeout を延ばせば、台数の進め方を変えずに、各インスタンスの実行時間の上限を処理時間より長くできます。"
+    ],
+    "3": [
+     "再集計のスクリプトを Lambda 関数に移し、EventBridge Scheduler から毎月呼び出す構成です。",
+     "Lambda 関数は、短時間で終わるイベント駆動の処理を、サーバーを管理せずに実行したいときに使います。",
+     "Lambda 関数の実行時間は最大 15 分で、およそ 2 時間かかる再集計は完了できません。スクリプトを作り直すことにもなり、最小の変更という条件にも合いません。",
+     "executionTimeout の値を変えるだけなら、今の Run Command の実行方法とスクリプトをそのまま使えます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S217": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Automation の aws:executeScript で Python を実行",
+  "q": "ある企業の運用チームは、AWS Systems Manager Automation のカスタムランブックで EBS スナップショットを作成したあと、作成日時とタグを検査して条件に合わないスナップショットを一覧にする処理を追加したいと考えています。この検査は Python で 50 行ほどのロジックになります。運用チームは、ランブックとは別に AWS Lambda 関数をデプロイして管理することを避けたいと考えています。ランブックに追加するステップとして適切なものを選択してください。",
+  "o": [
+   "aws:executeScript アクションのステップを追加し、Python のランタイムを指定して検査のスクリプトをランブックの中に記述します。",
+   "aws:invokeLambdaFunction アクションのステップを追加し、新しく作成した Lambda 関数に検査のロジックを実装します。",
+   "aws:runCommand アクションのステップを追加し、任意の EC2 インスタンス上で AWS-RunShellScript から Python を実行します。",
+   "aws:executeAwsApi アクションのステップを追加し、API の応答を Python の条件式で絞り込むよう Selector に記述します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) ランブックの中に Python のロジックを追加する、(2) 別の Lambda 関数をデプロイして管理しない、の 2 点です。Automation の aws:executeScript アクションは、Python または PowerShell のスクリプトをランブックの中で実行します。ランタイムとハンドラーを指定し、スクリプトを直接記述するか添付ファイルとして渡すと、Automation の実行環境で動き、前のステップの出力を入力として受け取り、結果を出力として次のステップへ渡せます。AWS API は Automation の実行に使うロールの権限で呼び出されます。Lambda 関数を別に作らずに済むことが決め手です。aws:invokeLambdaFunction は既存の関数を呼ぶアクションで、関数のデプロイと保守が必要になります。aws:runCommand は EC2 などのマネージドノードでコマンドを実行するため、検査用のノードを用意しなければなりません。aws:executeAwsApi は API を 1 回呼び出すアクションで、Selector は応答から値を取り出すための JSONPath です。反実仮想として、検査が API を 1 回呼んで値を取り出すだけで済むなら、aws:executeAwsApi だけで足ります。",
+  "why": {
+   "1": {
+    "why": "ランブックとは別に Lambda 関数をデプロイして管理することになり、制約に反します。",
+    "mark": [
+     "新しく作成した Lambda 関数に検査のロジックを実装します"
+    ]
+   },
+   "2": {
+    "why": "検査を実行するためだけの EC2 インスタンスを用意して管理する必要が生じます。",
+    "mark": [
+     "任意の EC2 インスタンス上で"
+    ]
+   },
+   "3": {
+    "why": "Selector は出力から値を取り出す JSONPath の指定で、Python の処理は書けません。",
+    "mark": [
+     "Python の条件式で絞り込むよう Selector に記述します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-action-executeScript.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-actions.html"
+  ],
+  "x": {
+   "axis": "別の関数を持たずにランブックで Python を動かす方法",
+   "reqs": [
+    "Python 実行",
+    "関数を持たない"
+   ],
+   "choices": [
+    {
+     "label": "aws:executeScript",
+     "cells": [
+      "中で実行",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "snap",
+       "label": "Python で検査",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ok",
+       "text": "スクリプトを中に記述"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda の呼び出し",
+     "cells": [
+      "関数で実行",
+      "関数を管理"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査関数"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "snap",
+       "label": "検査",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "別に関数を管理"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws:runCommand",
+     "cells": [
+      "EC2 で実行",
+      "EC2 を管理"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "検査用 EC2"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "ec2",
+       "label": "コマンド",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "snap",
+       "label": "検査",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "検査用のノードが必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws:executeAwsApi",
+     "cells": [
+      "書けない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "ランブック"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rb",
+       "to": "snap",
+       "label": "API 1 回",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "Selector は値の取得用"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Automation で Python を直接実行できるアクションはどれでしょうか?",
+    "Selector に書けるのはどんな内容でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "aws:invokeLambdaFunction のステップを追加し、新しく作った Lambda 関数に検査のロジックを実装する構成です。",
+     "aws:invokeLambdaFunction は、すでに運用している Lambda 関数をランブックの手順の一部として呼び出したいときに使います。",
+     "本問ではランブックとは別に Lambda 関数をデプロイして管理することを避けたいとしています。新しい関数を作ると、そのデプロイと保守が増え、制約に反します。",
+     "aws:executeScript なら、Python のスクリプトをランブックの中に書き、Automation の実行環境でそのまま動かせます。"
+    ],
+    "2": [
+     "aws:runCommand のステップを追加し、任意の EC2 インスタンス上の AWS-RunShellScript から Python を実行する構成です。",
+     "aws:runCommand は、ランブックの途中でマネージドノードの OS の中でコマンドを実行したいときに使います。",
+     "本問の検査はスナップショットの作成日時とタグを見るもので、インスタンスの中で動かす必要はありません。検査のためだけに EC2 インスタンスを用意して管理する負担が増えます。",
+     "aws:executeScript は Automation の実行環境でスクリプトを動かすため、検査用のノードも別の関数も要りません。"
+    ],
+    "3": [
+     "aws:executeAwsApi のステップを追加し、API の応答を Python の条件式で絞り込むよう Selector に書く構成です。",
+     "aws:executeAwsApi は、AWS の API を 1 回呼び出し、応答から必要な値を取り出して次のステップに渡すときに使います。",
+     "Selector は応答から値を取り出すための JSONPath の指定で、Python の処理は書けません。本問の検査は 50 行ほどの Python のロジックで、このアクションでは表せません。",
+     "aws:executeScript なら、50 行ほどの Python のロジックをそのままランブックに記述して実行できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S218": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "ソフトウェアの変更履歴：Config で Inventory を記録",
+  "q": "ある企業の運用チームは、AWS Systems Manager Inventory で Amazon EC2 インスタンス 60 台のインストール済みアプリケーションを 30 分ごとに収集しています。監査担当者から、特定のインスタンスで、いつどのアプリケーションのバージョンが変わったかを過去にさかのぼって確認できるようにしてほしいと依頼されました。Inventory では収集した最新の状態は確認できますが、変更の履歴は残っていません。自作のスクリプトを増やさずに変更履歴を残す方法を選択してください。",
+  "o": [
+   "Inventory の収集間隔を 5 分に短くし、Fleet Manager の画面で各インスタンスのアプリケーションを担当者が定期的に記録します。",
+   "Run Command で毎日パッケージの一覧を出力するスクリプトを実行し、結果を S3 に保存して日ごとの差分を確認します。",
+   "AWS Config でマネージドインスタンスのインベントリのリソースタイプを記録対象にし、設定タイムラインで変更を確認します。",
+   "AWS CloudTrail の管理イベントで Systems Manager の API 呼び出しを記録し、イベント履歴からアプリケーションの変更を確認します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) インスタンスごとのアプリケーションのバージョン変更を過去にさかのぼって確認する、(2) 自作のスクリプトを増やさない、の 2 点です。AWS Config は、Systems Manager Inventory が収集したデータを AWS::SSM::ManagedInstanceInventory というリソースタイプとして記録できます。記録対象に加えると、インベントリが更新されるたびに構成項目が作られ、設定タイムラインでアプリケーションの追加、削除、バージョンの変化を時系列で確認できます。既存の Inventory の収集をそのまま使い、コードなしで履歴を残せることが決め手です。問題文の、Inventory の収集はすでに 30 分ごとに動いている、という記述が前提条件を満たしていることを示します。収集間隔を短くしても履歴は残りません。Run Command で一覧を保存する方法は動きますが自作の処理になります。CloudTrail は誰がどの API を呼んだかを記録するもので、インストール済みソフトウェアの差分は残りません。反実仮想として、全インスタンスのデータを横断して SQL で集計したいなら、リソースデータの同期で S3 に集めて Athena で分析します。",
+  "why": {
+   "0": {
+    "why": "収集を頻繁にしても履歴は残らず、担当者が記録する手作業が増えます。",
+    "mark": [
+     "担当者が定期的に記録します"
+    ]
+   },
+   "1": {
+    "why": "自作のスクリプトで履歴を作ることになり、制約に反します。",
+    "mark": [
+     "パッケージの一覧を出力するスクリプトを実行し"
+    ]
+   },
+   "3": {
+    "why": "CloudTrail は API の呼び出しを記録するもので、インストール済みアプリケーションの差分は記録されません。",
+    "mark": [
+     "イベント履歴からアプリケーションの変更を確認します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-inventory.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/resource-config-reference.html"
+  ],
+  "x": {
+   "axis": "収集済みの Inventory に変更の履歴を残す方法",
+   "reqs": [
+    "変更の履歴",
+    "自作なし"
+   ],
+   "choices": [
+    {
+     "label": "収集間隔を短縮",
+     "cells": [
+      "最新状態のみ",
+      "手作業が増える"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "Inventory"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "inv",
+       "label": "5 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "inv",
+       "label": "5 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "inv",
+       "label": "画面で記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inv",
+       "tone": "ng",
+       "text": "履歴は残らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Run Command で出力",
+     "cells": [
+      "差分を作れる",
+      "スクリプト自作"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "rc",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "一覧の保存先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rc",
+       "to": "ec2a",
+       "label": "一覧を出力",
+       "style": "solid"
+      },
+      {
+       "from": "rc",
+       "to": "ec2b",
+       "label": "一覧を出力",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rc",
+       "tone": "ng",
+       "text": "スクリプトを自作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config で記録",
+     "cells": [
+      "タイムライン",
+      "コードなし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "Inventory"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "AWS Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "inv",
+       "label": "30 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "inv",
+       "label": "30 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "inv",
+       "to": "cfg",
+       "label": "構成項目",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "変更を時系列で記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail",
+     "cells": [
+      "API のみ",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "inv",
+       "svc": "ssm",
+       "label": "Inventory"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "inv",
+       "label": "収集",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "inv",
+       "label": "収集",
+       "style": "solid"
+      },
+      {
+       "from": "inv",
+       "to": "ct",
+       "label": "API 呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "ソフトの差分は残らない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Inventory のデータを構成項目として記録できるサービスはどれでしょうか?",
+    "API の呼び出しの記録とソフトウェアの差分はどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Inventory の収集間隔を 5 分に縮め、Fleet Manager の画面で担当者が各インスタンスのアプリケーションを記録する構成です。",
+     "収集間隔を短くするのは、インストール済みソフトウェアの状態を、より新しい情報で確認したいときに使います。",
+     "Inventory で確認できるのは収集した最新の状態で、間隔を短くしても変更の履歴は残りません。担当者が画面を見て記録する手作業が増え、過去にさかのぼって確認する仕組みにもなりません。",
+     "AWS Config で Inventory を記録すれば、更新のたびに構成項目が作られ、設定タイムラインで変更を自動で残せます。"
+    ],
+    "1": [
+     "Run Command で毎日パッケージの一覧を出力するスクリプトを実行し、結果を S3 に保存して差分を見る構成です。",
+     "Run Command によるスクリプト実行は、既存の機能では取れない独自の情報を、多数のインスタンスから一括で集めたいときに使います。",
+     "本問では自作のスクリプトを増やさずに履歴を残す必要があります。一覧の出力と差分の確認をスクリプトで作ることになり、制約に反します。",
+     "AWS Config は、すでに動いている Inventory の収集結果を記録するだけで、コードを書かずに変更履歴を残せます。"
+    ],
+    "3": [
+     "CloudTrail の管理イベントで Systems Manager の API 呼び出しを記録し、イベント履歴から変更を確認する構成です。",
+     "CloudTrail は、誰がいつどの API を呼び出したかを記録し、操作の監査や変更の調査をするときに使います。",
+     "CloudTrail に残るのは API の呼び出しで、インストール済みアプリケーションの差分は記録されません。いつどのアプリケーションのバージョンが変わったかは確認できません。",
+     "AWS Config で Inventory のリソースタイプを記録すれば、アプリケーションの追加や削除、バージョンの変化が時系列で残ります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S219": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "夏時間に合わせた定期実行：Scheduler のタイムゾーン",
+  "q": "ある企業は、米国東部の拠点の業務時間に合わせて、Amazon EventBridge のスケジュールルールで毎朝 7 時に AWS Lambda 関数を起動し、検証環境のインスタンスを開始しています。ルールの cron 式は UTC で書くため、夏時間の開始と終了のたびに担当者が式を書き換えており、切り替え忘れで 1 時間ずれる事故が起きました。切り替えの作業をなくし、現地時刻の毎朝 7 時に起動させる必要があります。この要件を満たす方法を選択してください。",
+  "o": [
+   "スケジュールルールを夏時間用と標準時用の 2 つ作って両方を有効にし、Lambda 関数のコードで現地時刻を判定して片方を無視します。",
+   "スケジュールルールの cron 式の末尾に America/New_York を追加し、ルールの評価を UTC から現地時刻に切り替えます。",
+   "EventBridge Scheduler でタイムゾーンを America/New_York にした cron 式のスケジュールを作成し、関数をターゲットにします。",
+   "Lambda 関数の環境変数 TZ に America/New_York を設定し、スケジュールルールの cron 式が現地時刻で評価されるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 現地時刻の毎朝 7 時に起動する、(2) 夏時間の切り替えに伴う手作業をなくす、の 2 点です。EventBridge のスケジュールルールの cron 式は常に UTC で評価されるため、夏時間のある地域では年 2 回の書き換えが必要になります。EventBridge Scheduler は、スケジュールごとに IANA 形式のタイムゾーンを指定でき、夏時間の切り替えも自動で反映して現地時刻で起動します。America/New_York を指定して 7 時の cron 式を作り、Lambda 関数をターゲットにすることが決め手です。Scheduler には実行ロールが必要で、そのロールに関数の呼び出しを許可します。問題文の、切り替えの作業をなくす、という要件が、UTC のままのルールを使う方法を除外します。ルールを 2 つ作る方法は動きますが、余分な起動と関数の改修が必要です。cron 式にタイムゾーンを書く書式はルールにはありません。環境変数 TZ は関数の中の時刻に影響するだけです。反実仮想として、夏時間のない UTC 基準の運用であれば、既存のスケジュールルールのままでも問題ありません。",
+  "why": {
+   "0": {
+    "why": "動作はしますが、毎日余分な起動が発生し、関数のコードに判定処理を追加する必要があります。",
+    "mark": [
+     "Lambda 関数のコードで現地時刻を判定して片方を無視します"
+    ]
+   },
+   "1": {
+    "why": "EventBridge のスケジュールルールの cron 式は UTC で評価され、タイムゾーンを付け加える書式はありません。",
+    "mark": [
+     "cron 式の末尾に America/New_York を追加し"
+    ]
+   },
+   "3": {
+    "why": "関数の環境変数は関数内の時刻表示に影響するだけで、ルールの評価時刻は変わりません。",
+    "mark": [
+     "Lambda 関数の環境変数 TZ に America/New_York を設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-rule-schedule.html"
+  ],
+  "x": {
+   "axis": "夏時間の切り替えを自動で反映して起動する方法",
+   "reqs": [
+    "現地 7 時",
+    "切り替え不要"
+   ],
+   "choices": [
+    {
+     "label": "ルールを 2 つ",
+     "cells": [
+      "現地 7 時",
+      "関数を改修"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "r1",
+       "svc": "eventbridge",
+       "label": "夏時間ルール"
+      },
+      {
+       "id": "r2",
+       "svc": "eventbridge",
+       "label": "標準時ルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起動用関数"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "r1",
+       "to": "fn",
+       "label": "毎日起動",
+       "style": "solid"
+      },
+      {
+       "from": "r2",
+       "to": "fn",
+       "label": "毎日起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ec2a",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "判定処理と余分な起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "cron にゾーンを追記",
+     "cells": [
+      "書式がない",
+      "書き換えが残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "スケジュールルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起動用関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "fn",
+       "label": "UTC で評価",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ng",
+       "text": "ルールは常に UTC"
+      }
+     ],
+     "cross": [
+      "rule>fn"
+     ]
+    },
+    {
+     "label": "Scheduler のゾーン",
+     "cells": [
+      "現地 7 時",
+      "自動で反映"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起動用関数"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "検証用 EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "現地 7 時",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ec2a",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ok",
+       "text": "夏時間を自動で調整"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "環境変数 TZ",
+     "cells": [
+      "UTC のまま",
+      "書き換えが残る"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "スケジュールルール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起動用関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "fn",
+       "label": "UTC で起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数内の時刻だけ変わる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "スケジュールごとにタイムゾーンを指定できるのはどちらの機能でしょうか?",
+    "関数の中の時刻と、起動のタイミングを決める時刻はどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "夏時間用と標準時用のスケジュールルールを 2 つ有効にし、関数のコードで現地時刻を判定して片方の起動を無視する構成です。",
+     "複数のルールで同じ関数を起動するのは、曜日や時間帯ごとに異なる時刻や入力で処理を動かしたいときに使います。",
+     "現地時刻の 7 時に開始できますが、毎日余分な起動が発生し、関数のコードに判定処理を加える改修が必要です。書き換えの作業はなくなっても、仕組みが複雑になります。",
+     "EventBridge Scheduler なら、America/New_York を指定した 1 つのスケジュールで、夏時間の切り替えも自動で反映されます。"
+    ],
+    "1": [
+     "スケジュールルールの cron 式の末尾に America/New_York を書き足し、ルールを現地時刻で評価させようとする構成です。",
+     "スケジュールルールの cron 式は、UTC を基準にした決まった時刻や間隔で、ターゲットを定期的に起動するときに使います。",
+     "スケジュールルールの cron 式は常に UTC で評価され、タイムゾーンを書き足す書式はありません。この方法では現地時刻の毎朝 7 時に起動させることはできません。",
+     "EventBridge Scheduler はスケジュールごとにタイムゾーンを持てるため、現地時刻の cron 式をそのまま書けます。"
+    ],
+    "3": [
+     "Lambda 関数の環境変数 TZ に America/New_York を設定し、ルールの cron 式を現地時刻で評価させようとする構成です。",
+     "関数の環境変数 TZ は、関数の中で時刻を表示したり計算したりするときのタイムゾーンを変えたいときに使います。",
+     "TZ が影響するのは関数の中の時刻だけで、ルールがいつ関数を起動するかは UTC の cron 式で決まったままです。夏時間のたびに式を書き換える作業は残ります。",
+     "EventBridge Scheduler でタイムゾーンを指定すれば、起動のタイミングそのものが現地時刻で決まり、書き換えが不要になります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S220": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "EBS スナップショットの定期作成と世代管理：DLM",
+  "q": "ある企業の運用チームは、Backup=daily タグが付いた EBS ボリューム約 80 個のスナップショットを、自作の Lambda 関数で毎晩作成し、14 世代より古いものを削除しています。最近、関数の削除処理の不具合で古いスナップショットが残り、ストレージ料金が増えました。運用チームはコードの保守をやめ、タグで対象を選んで作成と保持を自動化したいと考えています。最も運用効率のよい方法を選択してください。",
+  "o": [
+   "Data Lifecycle Manager でターゲットタグを Backup=daily にしたポリシーを作成し、毎日の作成と保持数 14 を設定します。",
+   "Lambda 関数の削除処理を修正し、CloudWatch アラームで関数のエラーを監視して、失敗時に担当者へメールで通知します。",
+   "S3 ライフサイクルルールを作成し、スナップショットが保存されているバケットで作成から 14 日後に削除するよう設定します。",
+   "AWS Config のルールでスナップショットの数を評価し、自作の Automation ランブックによる自動修復で 14 世代を超えたものを削除します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) Backup=daily タグの EBS ボリュームのスナップショットを毎日作成する、(2) 14 世代を保持して古いものを削除する、(3) 自作のコードの保守をやめる、の 3 点です。Amazon Data Lifecycle Manager は、EBS スナップショットと EBS 対応 AMI の作成、保持、削除を自動化するマネージドの機能です。ポリシーでターゲットタグ、作成の頻度と時刻、保持数か保持期間を指定すると、タグが付いたボリュームを対象に作成し、保持数を超えた古いスナップショットを自動で削除します。タグで対象を選ぶ点と、コードなしで作成と削除の両方を扱える点が決め手です。関数を直してアラームを付ける方法は、保守の負担が残ります。EBS スナップショットは AWS が管理する領域に保存され、利用者の S3 バケットには見えないため、S3 のライフサイクルは使えません。Config の修復で削除する方法は、作成の仕組みが別に必要で、ランブックの自作も残ります。反実仮想として、EBS に加えて RDS や DynamoDB もまとめて保護したいなら、AWS Backup のバックアッププランを使います。",
+  "why": {
+   "1": {
+    "why": "自作のコードの保守が続き、コードの保守をやめたいという要件を満たしません。",
+    "mark": [
+     "Lambda 関数の削除処理を修正し"
+    ]
+   },
+   "2": {
+    "why": "EBS スナップショットは利用者のバケットに置かれないため、S3 のライフサイクルルールでは管理できません。",
+    "mark": [
+     "スナップショットが保存されているバケットで"
+    ]
+   },
+   "3": {
+    "why": "作成の仕組みは別に必要で、削除のためのランブックも自作して保守することになります。",
+    "mark": [
+     "自作の Automation ランブックによる自動修復で"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/ebs/latest/userguide/snapshot-lifecycle.html"
+  ],
+  "x": {
+   "axis": "タグで選んだボリュームの作成と保持をコードなしで回す方法",
+   "reqs": [
+    "毎日作成",
+    "14 世代保持",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "DLM ポリシー",
+     "cells": [
+      "タグで作成",
+      "保持数 14",
+      "コードなし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dlm",
+       "svc": "dlm",
+       "label": "DLM ポリシー"
+      },
+      {
+       "id": "vola",
+       "svc": "ebs",
+       "label": "ボリュームA"
+      },
+      {
+       "id": "volb",
+       "svc": "ebs",
+       "label": "ボリュームB"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dlm",
+       "to": "vola",
+       "label": "タグで選択",
+       "style": "solid"
+      },
+      {
+       "from": "dlm",
+       "to": "volb",
+       "label": "タグで選択",
+       "style": "solid"
+      },
+      {
+       "from": "vola",
+       "to": "snap",
+       "label": "毎日作成",
+       "style": "solid"
+      },
+      {
+       "from": "volb",
+       "to": "snap",
+       "label": "毎日作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dlm",
+       "tone": "ok",
+       "text": "作成と削除を自動化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関数を修正",
+     "cells": [
+      "作成できる",
+      "修正しだい",
+      "保守が残る"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "自作関数"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "vola",
+       "svc": "ebs",
+       "label": "ボリュームA"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "vola",
+       "label": "毎晩",
+       "style": "solid"
+      },
+      {
+       "from": "vola",
+       "to": "snap",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "fn",
+       "label": "エラー監視",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コードの保守が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 ライフサイクル",
+     "cells": [
+      "作成しない",
+      "適用できない",
+      "コードなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vola",
+       "svc": "ebs",
+       "label": "ボリュームA"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vola",
+       "to": "snap",
+       "label": "作成なし",
+       "style": "dashed"
+      },
+      {
+       "from": "s3",
+       "to": "snap",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "スナップショットはない"
+      }
+     ],
+     "cross": [
+      "s3>snap"
+     ]
+    },
+    {
+     "label": "Config の修復",
+     "cells": [
+      "別の仕組み",
+      "修復で削除",
+      "ランブック自作"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "自作ランブック"
+      },
+      {
+       "id": "snap",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "rb",
+       "label": "自動修復",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "snap",
+       "label": "超過を削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "ランブックの保守が残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "EBS スナップショットの作成と保持をポリシーで管理できる機能はどれでしょうか?",
+    "EBS スナップショットは利用者の S3 バケットに見えるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Lambda 関数の削除処理を直し、CloudWatch アラームで関数のエラーを監視して失敗時に担当者へ通知する構成です。",
+     "関数の修正と監視は、マネージドの機能では表せない独自のバックアップ処理を、自社のコードで続けていく場合に使います。",
+     "本問の運用チームはコードの保守をやめたいと考えています。関数を直しても作成と削除のコードは残り、今後の不具合への対応も続くため、要件を満たしません。",
+     "Data Lifecycle Manager なら、ポリシーにタグと頻度、保持数を書くだけで、作成と古い世代の削除を自動で行います。"
+    ],
+    "2": [
+     "S3 ライフサイクルルールで、スナップショットが保存されているバケットのオブジェクトを 14 日後に削除する構成です。",
+     "S3 ライフサイクルルールは、利用者のバケットにあるオブジェクトを、一定期間後に別のストレージクラスへ移したり削除したりするときに使います。",
+     "EBS スナップショットは AWS が管理する領域に保存され、利用者の S3 バケットには見えません。ライフサイクルルールの対象にできず、毎日の作成も行えません。",
+     "Data Lifecycle Manager はスナップショット自体を対象に、作成から保持数 14 を超えた分の削除までを管理します。"
+    ],
+    "3": [
+     "AWS Config のルールでスナップショットの数を評価し、自作の Automation ランブックによる自動修復で超過分を削除する構成です。",
+     "Config の自動修復は、設定が規則から外れたリソースを検出し、ランブックで決まった状態に戻したいときに使います。",
+     "この構成は削除しか扱わず、毎日の作成には別の仕組みが必要です。削除のランブックも自作して保守することになり、コードの保守をやめる要件を満たしません。",
+     "Data Lifecycle Manager は 1 つのポリシーで作成と保持の両方を扱い、コードを書く必要がありません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S221": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "15 分を超える定期バッチ：Scheduler から ECS タスク",
+  "q": "ある企業は、毎晩 2 時に EventBridge Scheduler から AWS Lambda 関数を起動し、前日分のログを集計して Amazon S3 に書き出しています。データ量の増加で処理時間が 20 分を超えるようになり、関数が途中で打ち切られるようになりました。処理はすでにコンテナイメージにまとめられており、常時稼働のサーバーは持ちたくありません。処理を最後まで完了させる方法を選択してください。",
+  "o": [
+   "Lambda 関数のタイムアウトを 30 分に設定し、メモリも最大の値に増やして集計の処理が時間内に終わるようにします。",
+   "Lambda 関数の予約済み同時実行数を増やし、同じ関数を並列に起動することで 1 回あたりの処理時間を延ばします。",
+   "Amazon EC2 インスタンスを常時起動しておき、OS の cron で毎晩 2 時に集計用のコンテナイメージを実行するよう設定します。",
+   "EventBridge Scheduler のターゲットを ECS の RunTask にし、Fargate で集計用のコンテナを毎晩起動します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 20 分を超える集計を最後まで完了させる、(2) 毎晩 2 時に定期実行する、(3) 常時稼働のサーバーを持たない、の 3 点です。Lambda 関数の実行時間の上限は 15 分で、それを超える処理は打ち切られます。処理がすでにコンテナイメージになっているので、EventBridge Scheduler のターゲットに Amazon ECS の RunTask を指定し、Fargate の起動タイプでタスクを毎晩起動するのが決め手です。タスクは処理が終わると停止し、サーバーの管理も不要です。Scheduler の実行ロールには ecs:RunTask と、タスクのロールを渡す iam:PassRole を許可します。問題文の、20 分を超える、という数値が Lambda の上限を超えていることを示します。タイムアウトの 30 分は設定できません。同時実行数は 1 回の実行時間を延ばしません。EC2 の cron は動きますが、常時稼働のサーバーを持たないという制約に反します。反実仮想として、処理を小さな単位に分けて 15 分以内に収められるなら、Step Functions の Map 状態で Lambda を並列に呼び出す構成も選べます。",
+  "why": {
+   "0": {
+    "why": "Lambda 関数のタイムアウトの上限は 15 分で、30 分には設定できません。",
+    "mark": [
+     "タイムアウトを 30 分に設定し"
+    ]
+   },
+   "1": {
+    "why": "同時実行数は並列に動く数の設定で、1 回の実行時間の上限は延びません。",
+    "mark": [
+     "1 回あたりの処理時間を延ばします"
+    ]
+   },
+   "2": {
+    "why": "常時稼働のサーバーを持つことになり、制約に反します。",
+    "mark": [
+     "EC2 インスタンスを常時起動しておき"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-targets-templated.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html"
+  ],
+  "x": {
+   "axis": "15 分を超える処理をサーバーなしで定期実行する方法",
+   "reqs": [
+    "20 分超",
+    "毎晩 2 時",
+    "常時稼働なし"
+   ],
+   "choices": [
+    {
+     "label": "タイムアウト延長",
+     "cells": [
+      "15 分が上限",
+      "起動できる",
+      "サーバーなし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "集計結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "毎晩 2 時",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "30 分は設定できない"
+      }
+     ],
+     "cross": [
+      "fn>s3"
+     ]
+    },
+    {
+     "label": "同時実行数を増加",
+     "cells": [
+      "延びない",
+      "起動できる",
+      "サーバーなし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "並列の関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "集計結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "毎晩 2 時",
+       "style": "solid"
+      },
+      {
+       "from": "sch",
+       "to": "fn2",
+       "label": "並列起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "1 回の上限は 15 分"
+      }
+     ],
+     "cross": [
+      "fn>s3"
+     ]
+    },
+    {
+     "label": "EC2 の cron",
+     "cells": [
+      "完了できる",
+      "cron で起動",
+      "常時稼働"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "常時の EC2"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "集計結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "書き出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "常時稼働のサーバー"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ECS RunTask",
+     "cells": [
+      "完了できる",
+      "毎晩 2 時",
+      "終わると停止"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "集計タスク"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "集計結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "task",
+       "label": "RunTask",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "s3",
+       "label": "書き出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ok",
+       "text": "処理後に停止しサーバー不要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Lambda 関数の実行時間の上限は何分でしょうか?",
+    "「常時稼働のサーバーは持ちたくありません」に当てはまらない選択肢はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数のタイムアウトを 30 分に設定し、メモリも最大に増やして時間内に終わらせようとする構成です。",
+     "タイムアウトとメモリの調整は、15 分の上限以内で終わる処理が、設定値の不足で打ち切られたり遅かったりするときに使います。",
+     "Lambda 関数のタイムアウトの上限は 15 分で、30 分には設定できません。本問の処理は 20 分を超えるため、メモリを増やしても 15 分の上限は変わらず、打ち切りは続きます。",
+     "Scheduler から ECS の RunTask で Fargate のタスクを起動すれば、Lambda の 15 分の上限に縛られずに集計を最後まで実行できます。"
+    ],
+    "1": [
+     "Lambda 関数の予約済み同時実行数を増やし、同じ関数を並列に起動して 1 回あたりの処理時間を延ばそうとする構成です。",
+     "予約済み同時実行数は、関数が同時に動ける数を確保したり、使われすぎないように制限したりするときに使います。",
+     "同時実行数は並列に動く数の設定で、1 回の実行時間の上限である 15 分は延びません。20 分を超える集計は、同じように途中で打ち切られます。",
+     "ECS の RunTask で Fargate のタスクを起動すれば、1 回の実行で 20 分を超える集計も最後まで完了できます。"
+    ],
+    "2": [
+     "EC2 インスタンスを常時起動しておき、OS の cron で毎晩 2 時に集計用のコンテナイメージを実行する構成です。",
+     "常時稼働の EC2 と cron は、ほかの処理も同じサーバーで動かしていて、OS を自分で管理する前提の場合に使います。",
+     "処理は完了できますが、本問では常時稼働のサーバーは持ちたくないとしています。1 日のうち短時間しか使わないサーバーを持ち続けることになり、制約に反します。",
+     "Fargate のタスクは処理が終わると停止するため、サーバーを持たずに毎晩の集計を実行できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-S222": {
+  "d": 3,
+  "t": "リソース管理の自動化",
+  "lv": 2,
+  "tier": "standard",
+  "c": "S3 パブリック設定の自動是正：Config の自動修復",
+  "q": "ある企業は、AWS Config のマネージドルール s3-bucket-public-read-prohibited で、パブリックに読み取りできる Amazon S3 バケットを検出しています。現在は非準拠の通知を受けた担当者が手作業で設定を戻しており、対応までに数時間かかることがあります。非準拠を検出したら数分以内に自動で公開設定を取り消したいと考えています。修正処理のコードは自作したくありません。この要件を満たす方法を選択してください。",
+  "o": [
+   "ルールの評価頻度を 1 時間ごとの定期評価に変更し、非準拠のバケットを担当者へより早く通知できるようにして対応を急がせます。",
+   "ルールに AWS-DisableS3BucketPublicReadWrite の修復アクションを設定し、自動修復を有効にして再試行回数を指定します。",
+   "Amazon EventBridge で非準拠の評価結果のイベントを受け取り、自作の Lambda 関数でバケットのポリシーと ACL を書き換えます。",
+   "ルールに手動修復のアクションを設定し、非準拠の通知を受けた担当者が AWS Config のコンソールで修復の実行を選択できるようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 非準拠を検出したら数分以内に公開設定を取り消す、(2) 自動で行う、(3) 修正処理のコードを自作しない、の 3 点です。AWS Config のルールには、Systems Manager Automation のランブックを修復アクションとして関連付けられます。AWS が用意する AWS-DisableS3BucketPublicReadWrite を選び、バケット名のパラメータに非準拠のリソース ID を渡し、ランブックが使う AutomationAssumeRole を指定します。自動修復を有効にすると、非準拠と評価されたときに Config がランブックを実行し、失敗した場合も指定した回数まで再試行します。AWS 管理のランブックでコードを書かずに済むことが決め手です。評価頻度を上げても、取り消すのは担当者のままです。EventBridge と Lambda の組み合わせは動きますが、コードの自作と保守が必要です。手動修復は担当者がボタンを押すまで実行されません。反実仮想として、アカウント全体で新たな公開そのものを防ぎたいなら、アカウントレベルの S3 ブロックパブリックアクセスを有効にします。",
+  "why": {
+   "0": {
+    "why": "通知が早まるだけで、担当者が手作業で戻すことは変わらず、自動で取り消せません。",
+    "mark": [
+     "評価頻度を 1 時間ごとの定期評価に変更し"
+    ]
+   },
+   "2": {
+    "why": "修正処理のコードを自作することになり、制約に反します。",
+    "mark": [
+     "自作の Lambda 関数でバケットのポリシーと ACL を書き換えます"
+    ]
+   },
+   "3": {
+    "why": "担当者の操作を待つため、検出から数分以内に自動で取り消す要件を満たしません。",
+    "mark": [
+     "手動修復のアクションを設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/remediation.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html"
+  ],
+  "x": {
+   "axis": "コードを書かずに数分で公開設定を戻す方法",
+   "reqs": [
+    "数分で是正",
+    "自動",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "評価頻度の変更",
+     "cells": [
+      "数時間かかる",
+      "手作業のまま",
+      "コードなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "op",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "s3",
+       "label": "手で戻す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "担当者の作業が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自動修復",
+     "cells": [
+      "検出後に実行",
+      "自動で実行",
+      "AWS 管理"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "AWS のランブック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "rb",
+       "label": "自動修復",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "s3",
+       "label": "公開を取消",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ok",
+       "text": "コードなしで自動是正"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EventBridge と Lambda",
+     "cells": [
+      "数分で是正",
+      "自動",
+      "コードを自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "自作関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "書き換え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コードの自作と保守"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "手動修復",
+     "cells": [
+      "操作を待つ",
+      "手作業",
+      "コードなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "op",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "rb",
+       "svc": "ssm",
+       "label": "AWS のランブック"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "op",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "rb",
+       "label": "実行を選択",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "s3",
+       "label": "公開を取消",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "押すまで実行されない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Config ルールに関連付けられる修復アクションの実体は何でしょうか?",
+    "自動修復と手動修復で、実行のきっかけはどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ルールの評価を 1 時間ごとの定期評価に変え、非準拠を担当者へ早く通知して対応を急がせる構成です。",
+     "評価頻度の調整は、ルールがどのくらいの間隔で準拠状況を確かめるかを決めたいときに使います。",
+     "評価や通知が早まっても、公開設定を戻すのは担当者のままです。数分以内に自動で公開設定を取り消したいという要件は満たせず、対応の遅れは残ります。",
+     "自動修復を有効にすれば、非準拠と評価されたときに Config が AWS 管理のランブックを実行し、公開設定を取り消します。"
+    ],
+    "2": [
+     "EventBridge で非準拠の評価結果のイベントを受け、自作の Lambda 関数でバケットのポリシーと ACL を書き換える構成です。",
+     "EventBridge と Lambda の組み合わせは、用意されたランブックにない独自の是正処理を組み込みたいときに使います。",
+     "数分以内に自動で是正できますが、本問では修正処理のコードは自作したくないとしています。関数のコードを書いて保守することになり、制約に反します。",
+     "AWS-DisableS3BucketPublicReadWrite は AWS が用意するランブックで、修復アクションに選ぶだけでコードを書かずに是正できます。"
+    ],
+    "3": [
+     "ルールに手動修復のアクションを設定し、通知を受けた担当者が Config のコンソールで修復の実行を選ぶ構成です。",
+     "手動修復は、是正の前に人が影響を確認したい場合に使います。",
+     "手動修復は担当者が実行を選ぶまで動きません。検出から修正までの時間は担当者の対応しだいで、数分以内に自動で取り消すという要件を満たしません。",
+     "自動修復を有効にすれば、非準拠の検出をきっかけに Config がランブックを実行し、失敗しても指定した回数まで再試行します。"
+    ]
+   }
+  }
+ }
+}
