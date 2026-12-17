@@ -1,0 +1,4870 @@
+{
+ "SOA-C03-A001": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ALB の応答時間アラーム：p99 統計で末尾の遅延を捉える",
+  "q": "ある EC サイトの運用チームは、Application Load Balancer の背後で EC2 インスタンス 12 台を運用し、TargetResponseTime の Average 統計が 0.3 秒を超えたら通知するアラームを設定しています。利用者の一部から決済画面が数秒止まるという問い合わせが続いていますが、アラームは一度も ALARM になっていません。調べると、全リクエストのうち約 1% が 3 秒前後かかっていました。アプリケーションとロードバランサーの設定は変えずに、遅いリクエストの割合が増えたことを検知したいと考えています。最も適切なアラームの設定を選択してください。",
+  "o": [
+   "TargetResponseTime の統計を Maximum に変えてしきい値を 3 秒にし、遅いリクエストが 1 件でもあった期間を ALARM にします。",
+   "TargetResponseTime の統計を p99 に変えてしきい値を 2 秒にし、1 分間隔の 3 期間で評価して末尾の遅延の増加を検知します。",
+   "TargetResponseTime の Average のしきい値を 0.1 秒に下げ、1 分間隔の 3 期間で評価して平均値の小さな変化に敏感にします。",
+   "RequestCount の Sum 統計にアラームを設定し、1 分あたりのリクエスト数が通常より増えた期間を遅延の兆候として通知します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 全体の約 1% にあたる遅いリクエストの増加を捉える、(2) アプリケーションとロードバランサーの設定は変えない、(3) 一時的な 1 件の外れ値ではなく割合の増加を検知する、の 3 つです。Average は 99% を占める速いリクエストに引っ張られるため、1% が 3 秒かかっても平均はほとんど動かず、問い合わせがあってもアラームが鳴らなかったのはこのためです。CloudWatch はロードバランサーのメトリクスにパーセンタイル統計を使えるので、p99 にすると「遅いほうから 1% の境目」の値を監視できます。現状は約 1% が 3 秒なので p99 は境目付近にあり、遅いリクエストの割合が 1% を超えて増えると p99 が 2 秒を大きく上回ります。1 分間隔の 3 期間で評価すれば一瞬の揺れでは鳴りません。Maximum は 1 件の外れ値でも 3 秒に達するため、割合の増加ではなく単発の遅延で鳴り続けます。Average のしきい値を下げると通常時の揺れで誤報が増えます。RequestCount は件数で、遅延そのものを測りません。反実仮想として、全リクエストがまんべんなく遅くなる障害だけを検知したいなら、Average のしきい値でも十分に捉えられます。",
+  "why": {
+   "0": {
+    "why": "Maximum は 1 件の外れ値でもしきい値に達するため、割合の増加ではなく単発の遅延で誤報が続きます。",
+    "mark": [
+     "統計を Maximum に変えてしきい値を 3 秒"
+    ]
+   },
+   "2": {
+    "why": "1% の遅いリクエストは平均をほとんど動かさず、しきい値を下げると通常の揺れで誤報が増えるだけです。",
+    "mark": [
+     "Average のしきい値を 0.1 秒に下げ"
+    ]
+   },
+   "3": {
+    "why": "RequestCount はリクエスト件数で、応答の遅さそのものは測れません。",
+    "mark": [
+     "RequestCount の Sum 統計にアラームを設定"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html"
+  ],
+  "x": {
+   "axis": "1% の遅いリクエストの増加を捉える統計はどれか",
+   "reqs": [
+    "末尾の遅延",
+    "割合で判定",
+    "設定変更なし"
+   ],
+   "choices": [
+    {
+     "label": "Maximum 3 秒",
+     "cells": [
+      "1 件で反応",
+      "外れ値で鳴る",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "応答時間",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "単発の遅延で誤報"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "p99 2 秒",
+     "cells": [
+      "境目を監視",
+      "3 期間で評価",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "応答時間",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "末尾の遅延を捉える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Average 0.1 秒",
+     "cells": [
+      "平均に埋もれる",
+      "揺れで誤報",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "応答時間",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "1% は平均を動かさない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RequestCount Sum",
+     "cells": [
+      "遅延を測らない",
+      "件数のみ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2a",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "alb",
+       "label": "応答",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "件数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "遅さは測れない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Average が 1% の遅いリクエストでほとんど動かないのはなぜでしょうか?",
+    "単発の外れ値と割合の増加を区別できる統計はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "TargetResponseTime の統計を Maximum にし、しきい値 3 秒で遅いリクエストが 1 件でもあった期間を ALARM にする設定です。",
+     "Maximum は、期間内で最も遅い 1 件を見て、上限を一度でも超えたかどうかを知りたいときに使う統計です。",
+     "本問で検知したいのは一時的な 1 件の外れ値ではなく「遅いリクエストの割合が増えたこと」です。Maximum は 1 件の外れ値でもしきい値に達するため、単発の遅延で誤報が続きます。",
+     "p99 は遅いほうから 1% の境目の値を見るため、遅いリクエストの割合が 1% を超えて増えたときにしきい値を大きく上回ります。"
+    ],
+    "2": [
+     "TargetResponseTime の Average のまま、しきい値を 0.1 秒に下げて平均値の小さな変化に敏感にする設定です。",
+     "Average は、全リクエストがまんべんなく遅くなる障害を捉えたいときに使う統計です。",
+     "Average は 99% を占める速いリクエストに引っ張られ、1% が 3 秒かかっても平均はほとんど動きません。しきい値を下げても遅いリクエストの増加は捉えにくく、通常時の揺れで誤報が増えるだけです。",
+     "p99 は平均に埋もれる末尾の遅延そのものを監視するため、速いリクエストの多さに左右されずに増加を検知できます。"
+    ],
+    "3": [
+     "RequestCount の Sum にアラームを設定し、1 分あたりのリクエスト数の増加を遅延の兆候として通知する設定です。",
+     "RequestCount の Sum は、ロードバランサーが処理したリクエストの件数を見て、アクセスの急増を検知したいときに使います。",
+     "RequestCount はリクエストの件数で、応答の遅さそのものは測りません。遅いリクエストの割合が増えても件数が変わらなければ鳴らず、決済画面の遅延の増加を捉えられません。",
+     "p99 は TargetResponseTime の末尾を直接見るため、遅いリクエストの割合の変化をそのまま捉えられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A002": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "RequestCount のアラーム：Sum 統計と期間に合わせたしきい値",
+  "q": "ある予約サービスの運用チームは、Application Load Balancer の RequestCount を使って急なアクセス増を検知するアラームを作ります。業務部門からは「1 分あたり 9,000 件を超える状態が 3 分続いたら通知してほしい」と依頼されています。ロードバランサーのメトリクスは 1 分ごとに発行されています。通知は運用チームのメールに送ります。運用チームは期間を 60 秒にしたアラームで要件をそのまま表したいと考えています。統計、しきい値、評価期間の組み合わせとして適切なものを選択してください。",
+  "o": [
+   "統計を Average、期間を 60 秒、しきい値を 9,000 にして、評価期間 3 のうち 3 データポイントが超えたら ALARM にします。",
+   "統計を Sum、期間を 60 秒、しきい値を 150 にして、評価期間 3 のうち 3 データポイントが超えたら ALARM にします。",
+   "統計を SampleCount、期間を 60 秒、しきい値を 9,000 にして、評価期間 3 のうち 3 データポイントが超えたら ALARM にします。",
+   "統計を Sum、期間を 60 秒、しきい値を 9,000 にして、評価期間 3 のうち 3 データポイントが超えたら ALARM にします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 1 分あたりのリクエスト件数で判定する、(2) しきい値は 9,000 件、(3) その状態が 3 分続いたら通知する、の 3 つです。RequestCount はロードバランサーが処理したリクエストの件数を表すメトリクスで、意味のある統計は Sum です。期間を 60 秒にすれば、各データポイントがその 1 分間の合計件数になるので、しきい値は依頼どおり 9,000 をそのまま使えます。3 分続いたことは、評価期間 3 のうち 3 データポイント(3 out of 3)で表します。しきい値 150 は 9,000 を 60 で割った 1 秒あたりの値で、期間 60 秒の Sum と比べると単位がずれ、通常時でも鳴り続けます。Average や SampleCount は、ロードバランサーのノードから届いたデータポイントの平均値や個数を表すため、件数の合計とは一致しません。問題文の「1 分あたり」と「期間を 60 秒」が、Sum としきい値 9,000 の組を決めます。反実仮想として、期間を 300 秒にするなら、同じ要件でも 5 分間の合計としきい値を比べることになり、9,000 件の判定を 1 分単位で行えなくなります。",
+  "why": {
+   "0": {
+    "why": "Average は期間内のデータポイントの平均値で、1 分間に処理した件数の合計を表しません。",
+    "mark": [
+     "統計を Average"
+    ]
+   },
+   "1": {
+    "why": "150 は 1 秒あたりに換算した値で、期間 60 秒の合計件数と比べると単位が合いません。",
+    "mark": [
+     "しきい値を 150"
+    ]
+   },
+   "2": {
+    "why": "SampleCount は届いたデータポイントの個数で、リクエストの件数とは別の値です。",
+    "mark": [
+     "統計を SampleCount"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html"
+  ],
+  "x": {
+   "axis": "1 分あたりの件数を表す統計としきい値は何か",
+   "reqs": [
+    "件数の合計",
+    "単位の一致",
+    "3 分継続"
+   ],
+   "choices": [
+    {
+     "label": "Average 9,000",
+     "cells": [
+      "平均値を見る",
+      "単位は同じ",
+      "3/3 で評価"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "件数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "件数の合計ではない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Sum 150",
+     "cells": [
+      "合計を見る",
+      "秒あたりの値",
+      "3/3 で評価"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "件数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "単位がずれ鳴り続ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SampleCount 9,000",
+     "cells": [
+      "個数を見る",
+      "単位は同じ",
+      "3/3 で評価"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "件数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "件数とは別の値"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Sum 9,000",
+     "cells": [
+      "合計を見る",
+      "1 分の件数",
+      "3/3 で評価"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "cw",
+       "label": "件数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "1 分の合計と比較"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "期間 60 秒の Sum の 1 データポイントは何を表すでしょうか?",
+    "しきい値の単位は期間とどう合わせるべきでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "RequestCount の統計を Average にし、期間 60 秒・しきい値 9,000 で 3 期間連続の超過を判定する設定です。",
+     "Average は、期間内に届いたデータポイントの平均値を見たいときに使う統計です。",
+     "RequestCount で意味のある統計は Sum です。Average はロードバランサーのノードから届いたデータポイントの平均値で、「1 分あたり 9,000 件」という件数の合計とは一致せず、依頼どおりの判定になりません。",
+     "Sum にすれば各データポイントがその 1 分間の合計件数になり、しきい値 9,000 をそのまま比べられます。"
+    ],
+    "1": [
+     "統計を Sum、期間を 60 秒にしたうえで、しきい値を 1 秒あたりに換算した 150 にする設定です。",
+     "1 秒あたりの値で比べたい場合は、期間の長さに合わせて合計件数のしきい値を換算して考えます。",
+     "150 は 9,000 を 60 で割った 1 秒あたりの値です。期間 60 秒の Sum は 1 分間の合計件数なので、150 と比べると単位がずれ、通常時でもアラームが鳴り続けます。",
+     "期間 60 秒の Sum なら、依頼どおりの 1 分あたりの件数 9,000 をそのまましきい値に使えます。"
+    ],
+    "2": [
+     "RequestCount の統計を SampleCount にし、期間 60 秒・しきい値 9,000 で 3 期間連続の超過を判定する設定です。",
+     "SampleCount は、期間内に届いたデータポイントの個数を知りたいときに使う統計です。",
+     "SampleCount はロードバランサーのノードから届いたデータポイントの個数で、処理したリクエストの件数とは別の値です。9,000 と比べても「1 分あたり 9,000 件」の判定にはなりません。",
+     "Sum は期間内の件数の合計を表すため、1 分あたりのリクエスト件数としきい値 9,000 を直接比べられます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A003": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "エージェントの収集間隔 10 秒と 10 秒周期のアラーム",
+  "q": "あるオンラインゲームの運用チームは、EC2 インスタンス 30 台で CloudWatch エージェントを動かし、メモリ使用率を 60 秒間隔で収集しています。対戦開始の直後に数十秒だけメモリが急増してプロセスが強制終了される事象があり、1 分ごとのデータでは急増が平均に埋もれて見えません。急増を 30 秒以内に検知して通知する必要があります。対象のメトリクスは mem_used_percent で、高解像度メトリクスの追加料金は許容されています。エージェント以外の監視ツールは追加しません。最も適切な方法を選択してください。",
+  "o": [
+   "エージェント設定で mem の metrics_collection_interval を 10 にして高解像度で送り、期間 10 秒のアラームを作成します。",
+   "EC2 の詳細モニタリングを有効にして 1 分間隔にし、mem_used_percent に期間 10 秒のアラームを作成します。",
+   "エージェント設定は 60 秒のまま、アラームの統計を Maximum に変えて期間 10 秒で mem_used_percent を評価します。",
+   "エージェント設定で force_flush_interval を 10 にして送信を早め、期間 60 秒のアラームを Maximum 統計で評価します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 数十秒だけのメモリの急増を捉える、(2) 30 秒以内に検知して通知する、(3) エージェント以外のツールは追加しない、の 3 つです。CloudWatch エージェントは metrics_collection_interval に 60 未満の値を指定すると、そのメトリクスを高解像度メトリクスとして送ります。10 秒間隔で収集すれば急増がデータポイントとして残り、高解像度メトリクスには期間 10 秒または 30 秒のアラームを設定できるため、30 秒以内の検知が可能です。詳細モニタリングは EC2 の標準メトリクスを 1 分間隔にするもので、メモリはそもそも EC2 の標準メトリクスに含まれず、エージェントの値を高解像度にもしません。収集が 60 秒間隔のままなら、アラームの期間だけを 10 秒にしても評価するデータが 1 分に 1 点しかありません。force_flush_interval は送信のまとめ方で、収集の細かさは変わりません。問題文の「1 分ごとのデータでは平均に埋もれる」が、収集間隔そのものを細かくする必要を示しています。反実仮想として、数分続く高負荷だけを検知すればよいなら、60 秒間隔の標準解像度で十分で、高解像度アラームの追加料金もかかりません。",
+  "why": {
+   "1": {
+    "why": "詳細モニタリングは EC2 の標準メトリクスを 1 分間隔にするだけで、エージェントのメモリを高解像度にはしません。",
+    "mark": [
+     "EC2 の詳細モニタリングを有効にして 1 分間隔"
+    ]
+   },
+   "2": {
+    "why": "収集が 60 秒間隔のままでは 10 秒ごとのデータが存在せず、急増を捉えられません。",
+    "mark": [
+     "エージェント設定は 60 秒のまま"
+    ]
+   },
+   "3": {
+    "why": "force_flush_interval は送信の間隔で収集の細かさを変えず、60 秒のアラームでは 30 秒以内に検知できません。",
+    "mark": [
+     "force_flush_interval を 10 にして送信を早め"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html"
+  ],
+  "x": {
+   "axis": "数十秒の急増を 30 秒以内に捉える設定はどれか",
+   "reqs": [
+    "急増を記録",
+    "30 秒以内",
+    "ツール追加なし"
+   ],
+   "choices": [
+    {
+     "label": "10 秒で高解像度収集",
+     "cells": [
+      "10 秒ごと記録",
+      "10 秒の期間",
+      "設定変更のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ゲーム EC2"
+      },
+      {
+       "id": "agent",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "label": "10 秒収集",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cw",
+       "label": "高解像度",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "急増を 10 秒で記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "詳細モニタリング",
+     "cells": [
+      "メモリは対象外",
+      "1 分間隔",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ゲーム EC2"
+      },
+      {
+       "id": "agent",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "aws",
+       "svc": "cloudwatch",
+       "label": "AWS/EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "aws",
+       "label": "標準メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "agent",
+       "label": "60 秒収集",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cw",
+       "label": "標準解像度",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aws",
+       "tone": "ng",
+       "text": "メモリは高解像度にならない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "60 秒のまま Maximum",
+     "cells": [
+      "1 分に 1 点",
+      "評価できない",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ゲーム EC2"
+      },
+      {
+       "id": "agent",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "label": "60 秒収集",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cw",
+       "label": "1 分に 1 点",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "10 秒のデータがない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "force_flush 短縮",
+     "cells": [
+      "収集は 60 秒",
+      "60 秒の期間",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "ゲーム EC2"
+      },
+      {
+       "id": "agent",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "agent",
+       "label": "60 秒収集",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "cw",
+       "label": "早めに送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "送信を早めるだけ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "収集間隔とアラームの期間はどちらを先に細かくすべきでしょうか?",
+    "詳細モニタリングで間隔が変わるのはどのメトリクスでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "EC2 の詳細モニタリングを有効にして 1 分間隔にし、mem_used_percent に期間 10 秒のアラームを作成する設定です。",
+     "詳細モニタリングは、EC2 の標準メトリクスを 1 分間隔で記録したいときに使います。",
+     "メモリは EC2 の標準メトリクスに含まれず、詳細モニタリングはエージェントが送る値を高解像度にもしません。1 分ごとのデータでは数十秒の急増が平均に埋もれ、30 秒以内の検知もできません。",
+     "metrics_collection_interval を 10 にすれば、メモリが高解像度メトリクスとして 10 秒ごとに記録され、期間 10 秒のアラームで検知できます。"
+    ],
+    "2": [
+     "エージェントの収集間隔は 60 秒のまま、アラームの統計を Maximum、期間を 10 秒にして mem_used_percent を評価する設定です。",
+     "アラームの統計や期間の調整は、必要な細かさのデータがすでに記録されている場合に使う方法です。",
+     "収集が 60 秒間隔のままでは 10 秒ごとのデータが存在しません。アラームの期間だけを 10 秒にしても評価するデータは 1 分に 1 点で、数十秒の急増はデータポイントとして残りません。",
+     "収集間隔そのものを 10 秒にすれば急増がデータポイントとして残り、期間 10 秒のアラームで評価できます。"
+    ],
+    "3": [
+     "エージェントの force_flush_interval を 10 にして送信を早め、期間 60 秒のアラームを Maximum 統計で評価する設定です。",
+     "force_flush_interval は、収集した値をまとめて送る間隔を調整したいときに使う設定です。",
+     "force_flush_interval は送信のまとめ方で、収集の細かさは変わりません。60 秒間隔の値では急増が平均に埋もれ、期間 60 秒のアラームでは 30 秒以内に検知できません。",
+     "metrics_collection_interval を 10 にすると収集そのものが細かくなり、高解像度メトリクスに期間 10 秒のアラームを設定できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A004": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "高解像度データの保持：3 時間を過ぎると 1 分単位に集約",
+  "q": "ある決済代行会社では、カスタムアプリケーションが PutMetricData の StorageResolution を 1 にして、処理待ちキューの長さを 1 秒ごとに送っています。障害の 2 日後に、運用担当者が GetMetricData の期間を 1 秒にして障害時間帯のデータを取得しようとしましたが、値が返ってきませんでした。メトリクスは障害中も途切れずに送られていたことが確認できています。アプリケーションの変更は避けたいと考えています。障害時間帯の推移を確認する方法として適切なものを選択してください。",
+  "o": [
+   "メトリクスの保持期間設定を 15 日に延ばしてから、GetMetricData の期間を 1 秒のまま障害時間帯を再取得します。",
+   "GetMetricData の期間を 30 秒に変えて再取得し、高解像度のまま 30 秒単位に集約された値で障害時間帯を確認します。",
+   "GetMetricData の期間を 60 秒に変えて再取得し、1 分単位に集約された値で障害時間帯の推移を確認します。",
+   "PutMetricData の StorageResolution を 60 に戻してから、障害時間帯の 1 秒単位のデータを再集約させて取得します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 2 日前の障害時間帯の推移を確認する、(2) 送信は途切れていなかった、(3) アプリケーションは変えない、の 3 つです。CloudWatch は高解像度メトリクスの 60 秒未満の期間のデータポイントを 3 時間だけ保持し、その後は 1 分単位に集約して 15 日間、5 分単位で 63 日間、1 時間単位で 455 日間保持します。2 日前のデータには 1 秒や 30 秒の単位は残っておらず、期間を 60 秒以上にして取得すれば集約後の値で推移を確認できます。値が返らなかった原因は送信漏れではなく、要求した期間がすでに保持されていない細かさだったことです。CloudWatch のメトリクスの保持期間は利用者が変更できる設定ではありません。30 秒単位も 60 秒未満なので 3 時間を過ぎると残りません。StorageResolution を変えても過去のデータは再集約されません。問題文の「途切れずに送られていた」が送信側の原因を消します。反実仮想として、障害から 1 時間しか経っていなければ、期間 1 秒のままでも取得できました。秒単位の値を長く残す必要があるなら、メトリクスストリームなどで外部へ送る運用を別途検討します。",
+  "why": {
+   "0": {
+    "why": "メトリクスの保持期間は CloudWatch が決めるもので、利用者が延ばす設定はありません。",
+    "mark": [
+     "メトリクスの保持期間設定を 15 日に延ばして"
+    ]
+   },
+   "1": {
+    "why": "30 秒単位も 60 秒未満の期間なので、3 時間を過ぎると保持されていません。",
+    "mark": [
+     "期間を 30 秒に変えて再取得"
+    ]
+   },
+   "3": {
+    "why": "StorageResolution は今後送るデータの解像度で、過去のデータを再集約させる働きはありません。",
+    "mark": [
+     "StorageResolution を 60 に戻してから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html"
+  ],
+  "x": {
+   "axis": "2 日前の高解像度データはどの細かさで残るか",
+   "reqs": [
+    "2 日前の推移",
+    "アプリ変更なし"
+   ],
+   "choices": [
+    {
+     "label": "保持期間を延ばす",
+     "cells": [
+      "設定が存在しない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "決済アプリ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cw",
+       "label": "1 秒で取得",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "保持期間は変えられない"
+      }
+     ],
+     "cross": [
+      "ops>cw"
+     ]
+    },
+    {
+     "label": "期間 30 秒で取得",
+     "cells": [
+      "3 時間で消える",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "決済アプリ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cw",
+       "label": "30 秒で取得",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "30 秒単位は残らない"
+      }
+     ],
+     "cross": [
+      "ops>cw"
+     ]
+    },
+    {
+     "label": "期間 60 秒で取得",
+     "cells": [
+      "1 分単位で残る",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "決済アプリ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "1 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cw",
+       "label": "60 秒で取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "15 日間は 1 分単位"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "解像度を 60 に戻す",
+     "cells": [
+      "再集約されない",
+      "送信側を変更"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "決済アプリ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "解像度 60",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "cw",
+       "label": "1 秒で取得",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "過去は再集約されない"
+      }
+     ],
+     "cross": [
+      "ops>cw"
+     ]
+    }
+   ],
+   "review": [
+    "60 秒未満の期間のデータは何時間保持されるでしょうか?",
+    "「途切れずに送られていた」はどの原因を消すでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "メトリクスの保持期間設定を 15 日に延ばしてから、GetMetricData の期間を 1 秒のまま障害時間帯を再取得する方法です。",
+     "保持期間を利用者が延ばす発想は、保持の長さを自分で決められるデータを扱うときのものです。",
+     "CloudWatch のメトリクスの保持期間は利用者が変更できる設定ではありません。60 秒未満の期間のデータは 3 時間しか保持されないため、2 日前の 1 秒単位のデータはすでに残っていません。",
+     "期間を 60 秒にして取得すれば、15 日間保持される 1 分単位の集約値で障害時間帯の推移を確認できます。"
+    ],
+    "1": [
+     "GetMetricData の期間を 30 秒に変えて再取得し、高解像度のまま 30 秒単位に集約された値を見る方法です。",
+     "期間 30 秒での取得は、高解像度メトリクスを送ってから 3 時間以内のデータを細かく見たいときに使います。",
+     "30 秒単位も 60 秒未満の期間なので、3 時間を過ぎると保持されていません。障害から 2 日たった時点では、30 秒単位で要求しても値は返りません。",
+     "期間 60 秒で取得すれば、3 時間を過ぎた後も 15 日間保持される 1 分単位のデータを確認できます。"
+    ],
+    "3": [
+     "PutMetricData の StorageResolution を 60 に戻し、過去の 1 秒単位のデータを再集約させてから取得しようとする方法です。",
+     "StorageResolution は、これから送るメトリクスを高解像度にするか標準解像度にするかを決めるときに使います。",
+     "StorageResolution は今後送るデータの解像度で、過去のデータを再集約させる働きはありません。送信側の設定を変えることにもなり、アプリケーションの変更を避けたいという条件に合いません。",
+     "期間を 60 秒にして取得するだけなら、送信側に手を加えずに、すでに集約されたデータで推移を確認できます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A005": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "エージェントのカスタム名前空間とアラームの参照先",
+  "q": "ある物流会社の運用チームは、標準化されたテンプレートで CloudWatch エージェントの設定ファイルを全サーバーに配布しており、その metrics セクションには namespace として Logistics/Servers が書かれています。新しく作ったディスク使用率のアラームが、エージェントが起動してから 1 日たっても INSUFFICIENT_DATA のままです。エージェントのログにエラーはなく、IAM ロールにも必要なポリシーが付いています。アラームでは名前空間 CWAgent の disk_used_percent をインスタンス ID とパスのディメンションで指定していました。最も適切な対処を選択してください。",
+  "o": [
+   "エージェントの IAM ロールに CloudWatchFullAccess を追加し、CWAgent 名前空間への書き込みが拒否されないようにします。",
+   "アラームの対象を Logistics/Servers 名前空間の disk_used_percent に変え、ディメンションも送信値に合わせて指定し直します。",
+   "EC2 の詳細モニタリングを有効にし、AWS/EC2 名前空間に disk_used_percent が出るのを待ってからアラームを作り直します。",
+   "エージェント設定の metrics_collection_interval を 60 から 10 に下げ、CWAgent 名前空間にデータが届くまでの時間を短くします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、INSUFFICIENT_DATA のままのアラームにデータを届かせることです。問題文は、(1) エージェントのログにエラーがない、(2) IAM ロールの権限も正しい、(3) 設定ファイルの namespace が Logistics/Servers になっている、と正常な部分と設定値を示しています。CloudWatch エージェントが送るメトリクスの既定の名前空間は CWAgent ですが、metrics セクションに namespace を書くとその名前空間に送られます。この環境ではディスク使用率は Logistics/Servers に届いており、CWAgent の名前空間にはデータがないため、アラームが評価できずに INSUFFICIENT_DATA になっています。アラームの名前空間を送信先に合わせ、ディメンションも実際の送信値(append_dimensions で付けたものなど)と一致させれば評価が始まります。権限の追加は、エラーがなく送信できている状況では効果がありません。ディスク使用率は EC2 の標準メトリクスに含まれず、詳細モニタリングでは出ません。収集間隔を短くしても届く名前空間は変わりません。反実仮想として、namespace の指定がない設定ファイルなら、CWAgent のままで正しく、ディメンションの不一致を疑うことになります。",
+  "why": {
+   "0": {
+    "why": "エージェントのログにエラーはなく送信できているため、権限の追加では名前空間のずれは解消しません。",
+    "mark": [
+     "CloudWatchFullAccess を追加し"
+    ]
+   },
+   "2": {
+    "why": "ディスク使用率はゲスト OS 内の値で、詳細モニタリングでも AWS/EC2 には出ません。",
+    "mark": [
+     "AWS/EC2 名前空間に disk_used_percent が出る"
+    ]
+   },
+   "3": {
+    "why": "収集間隔を変えても送信先の名前空間は Logistics/Servers のままで、アラームの参照先と一致しません。",
+    "mark": [
+     "metrics_collection_interval を 60 から 10 に下げ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/troubleshooting-CloudWatch-Agent.html"
+  ],
+  "x": {
+   "axis": "アラームの参照先は送信先の名前空間と一致するか",
+   "reqs": [
+    "名前空間一致",
+    "ディメンション"
+   ],
+   "choices": [
+    {
+     "label": "権限を追加",
+     "cells": [
+      "CWAgent のまま",
+      "不一致のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam-role",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "ns1",
+       "svc": "cloudwatch",
+       "label": "Logistics"
+      },
+      {
+       "id": "ns2",
+       "svc": "cloudwatch",
+       "label": "CWAgent"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "cwa",
+       "label": "権限追加",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "ns1",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "ns2",
+       "label": "参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ng",
+       "text": "参照先は空のまま"
+      }
+     ],
+     "cross": [
+      "alarm>ns2"
+     ]
+    },
+    {
+     "label": "名前空間を合わせる",
+     "cells": [
+      "Logistics に変更",
+      "送信値に合わせる"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "ns1",
+       "svc": "cloudwatch",
+       "label": "Logistics"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cwa",
+       "to": "ns1",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "ns1",
+       "label": "参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ok",
+       "text": "届いた値を評価"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "詳細モニタリング",
+     "cells": [
+      "AWS/EC2 に出ない",
+      "不一致のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "サーバー"
+      },
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "ns1",
+       "svc": "cloudwatch",
+       "label": "Logistics"
+      },
+      {
+       "id": "aws",
+       "svc": "cloudwatch",
+       "label": "AWS/EC2"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "aws",
+       "label": "標準メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "ns1",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "aws",
+       "label": "参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aws",
+       "tone": "ng",
+       "text": "ディスク使用率は出ない"
+      }
+     ],
+     "cross": [
+      "alarm>aws"
+     ]
+    },
+    {
+     "label": "収集間隔を短縮",
+     "cells": [
+      "CWAgent のまま",
+      "不一致のまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "ns1",
+       "svc": "cloudwatch",
+       "label": "Logistics"
+      },
+      {
+       "id": "ns2",
+       "svc": "cloudwatch",
+       "label": "CWAgent"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cwa",
+       "to": "ns1",
+       "label": "10 秒で送信",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "ns2",
+       "label": "参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ns2",
+       "tone": "ng",
+       "text": "届く先は変わらない"
+      }
+     ],
+     "cross": [
+      "alarm>ns2"
+     ]
+    }
+   ],
+   "review": [
+    "エラーも権限不足もないとき、データはどこに届いているでしょうか?",
+    "設定ファイルの namespace は既定の何を置き換えるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エージェントの IAM ロールに CloudWatchFullAccess を追加し、CWAgent 名前空間への書き込みが拒否されないようにする方法です。",
+     "権限の追加は、エージェントのログに権限不足のエラーが出て送信が拒否されているときに使う対処です。",
+     "問題文では「エージェントのログにエラーはなく、IAM ロールにも必要なポリシーが付いています」。データは Logistics/Servers に届いており、権限を足してもアラームが参照する CWAgent にはデータが来ません。",
+     "アラームの名前空間を Logistics/Servers に変え、ディメンションも送信値に合わせれば、すでに届いているデータで評価が始まります。"
+    ],
+    "2": [
+     "EC2 の詳細モニタリングを有効にし、AWS/EC2 名前空間に disk_used_percent が出るのを待ってからアラームを作り直す方法です。",
+     "詳細モニタリングは、EC2 の標準メトリクスを 1 分間隔で記録したいときに使います。",
+     "ディスク使用率はゲスト OS 内の値で、EC2 の標準メトリクスに含まれません。詳細モニタリングを有効にしても AWS/EC2 には出ず、待っても参照先にデータは届きません。",
+     "エージェントはすでにディスク使用率を Logistics/Servers に送っているため、アラームの参照先をそこに合わせるだけで評価できます。"
+    ],
+    "3": [
+     "エージェント設定の metrics_collection_interval を 60 から 10 に下げ、CWAgent 名前空間にデータが届くまでの時間を短くしようとする方法です。",
+     "収集間隔の変更は、メトリクスをより細かい間隔で記録したいときに使います。",
+     "収集間隔を変えても、送信先の名前空間は設定ファイルの Logistics/Servers のままです。アラームが参照する CWAgent には届かず、INSUFFICIENT_DATA は解消しません。",
+     "アラームの名前空間とディメンションを実際の送信先に合わせれば、収集間隔はそのままでも評価が始まります。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A006": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "append-config で既存のエージェント設定を残して追加",
+  "q": "ある保険会社では、基盤チームが CloudWatch エージェントの共通設定でメモリとディスクのメトリクスを全サーバーから収集しています。アプリケーションチームは、自分たちのサーバーだけで業務アプリケーションのログファイルも収集したいと考えています。共通設定ファイルは基盤チームが管理しており、アプリケーションチームは編集できません。対象サーバーには基盤チームが Systems Manager でエージェントを導入済みです。共通設定の収集は止めずに、ログ収集の設定を別ファイルとして追加する必要があります。最も適切な方法を選択してください。",
+  "o": [
+   "ログ収集だけを書いた設定ファイルを作り、amazon-cloudwatch-agent-ctl の fetch-config で読み込ませてエージェントを再起動します。",
+   "共通設定ファイルの複製にログ収集を書き足し、アプリケーションチームのサーバーではその複製を fetch-config で読み込ませます。",
+   "ログ収集だけを書いた設定ファイルで 2 つ目のエージェントを別のディレクトリにインストールし、共通設定とは別に起動します。",
+   "ログ収集だけを書いた設定ファイルを作り、amazon-cloudwatch-agent-ctl の append-config で既存の設定に追加して読み込ませます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 共通設定のメトリクス収集を止めない、(2) 共通設定ファイルは編集しない、(3) ログ収集を別ファイルとして追加する、の 3 つです。amazon-cloudwatch-agent-ctl の -a append-config は、指定した設定ファイルをすでに読み込まれている設定に追加します。ログ収集だけを書いたファイル(ローカルのファイルまたは Parameter Store のパラメータ)を append-config で読み込ませれば、共通設定のメトリクス収集を残したまま、アプリケーションのログ収集が加わります。fetch-config は指定した設定で既存の設定を置き換えるため、ログ収集だけのファイルを読み込むと共通設定のメトリクス収集が止まります。共通設定の複製に書き足す方法は動きますが、基盤チームが共通設定を更新しても複製には反映されず、管理が二重になります。エージェントを 2 つ動かす構成は想定された使い方ではなく、更新や監視の手間が増えます。問題文の「共通設定ファイルは編集できない」と「別ファイルとして追加」が append-config を指しています。反実仮想として、共通設定ごと入れ替えてよいなら、統合した 1 つのファイルを fetch-config で読み込ませる方法でも構いません。",
+  "why": {
+   "0": {
+    "why": "fetch-config は既存の設定を置き換えるため、共通設定のメトリクス収集が止まります。",
+    "mark": [
+     "fetch-config で読み込ませてエージェントを再起動"
+    ]
+   },
+   "1": {
+    "why": "複製は基盤チームの更新に追従せず、共通設定を二重に管理することになります。",
+    "mark": [
+     "共通設定ファイルの複製にログ収集を書き足し"
+    ]
+   },
+   "2": {
+    "why": "エージェントを 2 つ動かすのは想定された使い方ではなく、更新と監視の手間が増えます。",
+    "mark": [
+     "2 つ目のエージェントを別のディレクトリにインストール"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-cloudwatch-agent-configuration-file.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-common-scenarios.html"
+  ],
+  "x": {
+   "axis": "共通設定を残してログ収集を加えるコマンドは何か",
+   "reqs": [
+    "共通設定を維持",
+    "共通は編集せず",
+    "別ファイル追加"
+   ],
+   "choices": [
+    {
+     "label": "fetch-config で読込",
+     "cells": [
+      "置き換わる",
+      "編集しない",
+      "別ファイル"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "base",
+       "svc": null,
+       "label": "共通設定"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "ログ設定"
+      },
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "アプリログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cwa",
+       "label": "置き換え",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "cw",
+       "label": "止まる",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "メトリクス収集が止まる"
+      }
+     ],
+     "cross": [
+      "cwa>cw"
+     ]
+    },
+    {
+     "label": "共通設定の複製",
+     "cells": [
+      "収集は続く",
+      "二重に管理",
+      "複製に追記"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "base",
+       "svc": null,
+       "label": "共通設定"
+      },
+      {
+       "id": "copy",
+       "svc": null,
+       "label": "複製"
+      },
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "アプリログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "base",
+       "to": "copy",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "copy",
+       "to": "cwa",
+       "label": "読込",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "copy",
+       "tone": "ng",
+       "text": "更新に追従しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エージェントを 2 つ",
+     "cells": [
+      "収集は続く",
+      "編集しない",
+      "別エージェント"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "base",
+       "svc": null,
+       "label": "共通設定"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "ログ設定"
+      },
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cwa2",
+       "svc": null,
+       "label": "2 つ目"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "アプリログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "base",
+       "to": "cwa",
+       "label": "読込",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "cwa2",
+       "label": "読込",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cwa2",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwa2",
+       "tone": "ng",
+       "text": "更新と監視の手間が増加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "append-config で追加",
+     "cells": [
+      "残したまま",
+      "編集しない",
+      "追加で読込"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "base",
+       "svc": null,
+       "label": "共通設定"
+      },
+      {
+       "id": "app",
+       "svc": null,
+       "label": "ログ設定"
+      },
+      {
+       "id": "cwa",
+       "svc": null,
+       "label": "CW エージェント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "アプリログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "base",
+       "to": "cwa",
+       "label": "読込済み",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "cwa",
+       "label": "追加",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "cwa",
+       "to": "logs",
+       "label": "ログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cwa",
+       "tone": "ok",
+       "text": "既存の設定に追加"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "fetch-config と append-config では既存の設定の扱いがどう違うでしょうか?",
+    "共通設定を複製すると基盤チームの更新はどう伝わるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ログ収集だけを書いた設定ファイルを amazon-cloudwatch-agent-ctl の fetch-config で読み込ませ、エージェントを再起動する方法です。",
+     "fetch-config は、エージェントの設定を指定したファイルで丸ごと入れ替えたいときに使います。",
+     "fetch-config は指定した設定で既存の設定を置き換えます。ログ収集だけのファイルを読み込むと共通設定のメモリとディスクの収集が止まり、「共通設定の収集は止めずに」を満たしません。",
+     "append-config はすでに読み込まれた設定にファイルを追加するため、共通設定の収集を残したままログ収集が加わります。"
+    ],
+    "1": [
+     "共通設定ファイルの複製にログ収集を書き足し、アプリケーションチームのサーバーではその複製を fetch-config で読み込ませる方法です。",
+     "設定を 1 つのファイルにまとめる方法は、共通設定ごと入れ替えてよい場合に使えます。",
+     "複製でも動きますが、基盤チームが共通設定を更新しても複製には反映されず、管理が二重になります。共通設定は基盤チームが管理するという前提に合いません。",
+     "append-config なら共通設定はそのまま読み込まれ、ログ収集のファイルだけを別に追加できるため、共通設定の更新もそのまま生きます。"
+    ],
+    "2": [
+     "ログ収集だけを書いた設定ファイルで 2 つ目のエージェントを別のディレクトリにインストールし、共通設定とは別に起動する方法です。",
+     "エージェントを分けて立てる発想は設定を独立させたい場合のものですが、CloudWatch エージェントの想定された使い方ではありません。",
+     "2 つのエージェントを動かすと、更新や監視の対象が増えて手間がかかります。1 つのエージェントに複数の設定ファイルを読み込ませる仕組みがあるのに、使い方から外れた構成を増やすことになります。",
+     "append-config なら 1 つのエージェントに共通設定とログ収集の設定を併せて読み込ませられ、運用の対象は増えません。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A007": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Parameter Store の設定配布：AmazonCloudWatch- で始まる名前",
+  "q": "ある製造業の運用チームは、CloudWatch エージェントの設定を Systems Manager Parameter Store に cwagent-linux-standard という名前で保存し、Run Command の AmazonCloudWatch-ManageAgent で 50 台に配布しようとしました。すべてのインスタンスで ssm:GetParameter の AccessDenied が記録され、エージェントは起動しませんでした。インスタンスのロールには AWS 管理ポリシーの CloudWatchAgentServerPolicy と AmazonSSMManagedInstanceCore だけが付いています。カスタムの IAM ポリシーは増やさない方針です。最も適切な対処を選択してください。",
+  "o": [
+   "設定を AmazonCloudWatch-linux-standard という名前のパラメータとして保存し直し、そのパラメータ名を指定して配布します。",
+   "パラメータを SecureString から String に変更し、KMS キーの復号権限がなくても設定を読み取れるようにして配布します。",
+   "インスタンスのロールに CloudWatchAgentAdminPolicy を追加し、パラメータへの書き込みと読み取りの権限を広げて配布します。",
+   "パラメータの層を Advanced に変更し、パラメータポリシーでインスタンスのロールからの読み取りを許可して配布します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) Parameter Store の設定を 50 台に配布する、(2) AccessDenied を解消する、(3) カスタムの IAM ポリシーは増やさない、の 3 つです。CloudWatchAgentServerPolicy は、エージェントが設定を読み取るための ssm:GetParameter を、名前が AmazonCloudWatch- で始まるパラメータに限って許可しています。cwagent-linux-standard はこの範囲に入らないため拒否されました。名前を AmazonCloudWatch-linux-standard にして保存し直せば、管理ポリシーのままで読み取れます。SecureString の問題であれば KMS のエラーになりますが、記録されているのは ssm:GetParameter の拒否で、String への変更では名前の範囲外であることは変わりません。CloudWatchAgentAdminPolicy は設定をパラメータに書き込む管理用の権限で、パラメータへの権限も AmazonCloudWatch- で始まる名前に限られるため拒否は解消せず、全台に付けると権限が過大になります。パラメータの層やパラメータポリシーは有効期限などを扱うもので、IAM の読み取り許可を与える仕組みではありません。反実仮想として、既存のパラメータ名を変えられない事情があるなら、その名前を対象にした読み取り許可のカスタムポリシーを追加することになります。",
+  "why": {
+   "1": {
+    "why": "拒否されているのは名前の範囲外による ssm:GetParameter で、型を変えても管理ポリシーの対象に入りません。",
+    "mark": [
+     "SecureString から String に変更し"
+    ]
+   },
+   "2": {
+    "why": "AdminPolicy もパラメータへの権限は AmazonCloudWatch- で始まる名前に限られ、全台に付けると権限が過大になります。",
+    "mark": [
+     "CloudWatchAgentAdminPolicy を追加し"
+    ]
+   },
+   "3": {
+    "why": "パラメータポリシーは有効期限などを扱うもので、IAM の読み取り許可を与える仕組みではありません。",
+    "mark": [
+     "パラメータポリシーでインスタンスのロールからの読み取りを許可"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/installing-cloudwatch-agent-ssm.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-iam-roles-for-cloudwatch-agent-commandline.html"
+  ],
+  "x": {
+   "axis": "管理ポリシーで読み取れるパラメータ名は何か",
+   "reqs": [
+    "読み取り許可",
+    "カスタム不要"
+   ],
+   "choices": [
+    {
+     "label": "名前を変えて保存",
+     "cells": [
+      "範囲内で許可",
+      "管理ポリシーのみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "run",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "run",
+       "to": "ec2a",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "run",
+       "to": "ec2b",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "ps",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "ps",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ok",
+       "text": "名前が許可の範囲内"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "String に変更",
+     "cells": [
+      "名前は範囲外",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "run",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "run",
+       "to": "ec2a",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "run",
+       "to": "ec2b",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "ps",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2b",
+       "to": "ps",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "型ではなく名前で拒否"
+      }
+     ],
+     "cross": [
+      "ec2a>ps",
+      "ec2b>ps"
+     ]
+    },
+    {
+     "label": "AdminPolicy を追加",
+     "cells": [
+      "名前は範囲外",
+      "権限が過大"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "run",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "run",
+       "to": "ec2a",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "run",
+       "to": "ec2b",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "ps",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2b",
+       "to": "ps",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "ec2a",
+       "label": "権限追加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "書き込みまで付き過大"
+      }
+     ],
+     "cross": [
+      "ec2a>ps",
+      "ec2b>ps"
+     ]
+    },
+    {
+     "label": "パラメータポリシー",
+     "cells": [
+      "許可にならない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "run",
+       "svc": "ssm",
+       "label": "Run Command"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "EC2 A"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "EC2 B"
+      },
+      {
+       "id": "ps",
+       "svc": "ssm",
+       "label": "パラメータ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "run",
+       "to": "ec2a",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "run",
+       "to": "ec2b",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "ec2a",
+       "to": "ps",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "ec2b",
+       "to": "ps",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ps",
+       "tone": "ng",
+       "text": "IAM の許可ではない"
+      }
+     ],
+     "cross": [
+      "ec2a>ps",
+      "ec2b>ps"
+     ]
+    }
+   ],
+   "review": [
+    "CloudWatchAgentServerPolicy が読めるパラメータ名の条件は何でしょうか?",
+    "記録された拒否は KMS と ssm:GetParameter のどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "パラメータを SecureString から String に変更し、KMS キーの復号権限がなくても設定を読み取れるようにして配布する方法です。",
+     "SecureString から String への変更は、KMS キーでの復号が拒否されて読み取れない場合に検討する対処です。",
+     "記録されているのは ssm:GetParameter の拒否で、KMS のエラーではありません。CloudWatchAgentServerPolicy が読めるのは名前が AmazonCloudWatch- で始まるパラメータだけで、型を変えても範囲外のままです。",
+     "名前を AmazonCloudWatch-linux-standard にして保存し直せば、管理ポリシーのままで読み取りが許可されます。"
+    ],
+    "2": [
+     "インスタンスのロールに CloudWatchAgentAdminPolicy を追加し、パラメータへの書き込みと読み取りの権限を広げて配布する方法です。",
+     "CloudWatchAgentAdminPolicy は、エージェントの設定をパラメータに書き込む管理用のインスタンスに付ける権限です。",
+     "AdminPolicy もパラメータへの権限は AmazonCloudWatch- で始まる名前に限られるため、拒否は解消しません。書き込みの権限を 50 台すべてのロールに付けることにもなり、権限が過大です。",
+     "名前を AmazonCloudWatch- で始まるものに変えれば、全台に付いている CloudWatchAgentServerPolicy だけで読み取れます。"
+    ],
+    "3": [
+     "パラメータの層を Advanced に変え、パラメータポリシーでインスタンスのロールからの読み取りを許可しようとする方法です。",
+     "パラメータポリシーは、Advanced のパラメータに有効期限などを設定したいときに使います。",
+     "パラメータポリシーは有効期限などを扱うもので、IAM の読み取り許可を与える仕組みではありません。ロールの権限は変わらず、名前が範囲外のまま ssm:GetParameter は拒否されます。",
+     "名前を変えて保存し直すだけで、カスタムの IAM ポリシーを増やさずに管理ポリシーの範囲で読み取れます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A008": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Logs Insights の parse と stats：非構造化ログから応答時間を集計",
+  "q": "ある旅行会社の Web アプリケーションは、1 行に日時、URL パス、ステータス、処理時間(ミリ秒)を空白区切りで書いたテキスト形式のログを CloudWatch Logs に出力しています。昨日の 14 時から 16 時に遅延の報告があり、運用担当者はこの時間帯の URL パスごとの平均処理時間を 5 分刻みで確認したいと考えています。ロググループには 30 日分のログが保持されています。ログの形式やアプリケーションは変更できません。追加の集計基盤は作らず、すでに取り込まれたログを調べる必要があります。最も適切な方法を選択してください。",
+  "o": [
+   "処理時間を値にするメトリクスフィルターを作成し、URL パスをディメンションにして昨日の時間帯のメトリクスを 5 分間隔で表示します。",
+   "CloudWatch Logs の Live Tail を開き、URL パスで絞り込んだうえで昨日の 14 時から 16 時のログを順に流して処理時間を確認します。",
+   "Logs Insights で parse により URL パスと処理時間を取り出し、stats の avg と bin(5m) で URL パスごとに集計します。",
+   "Logs Insights で filter により処理時間が 1,000 ミリ秒を超える行を抽出し、sort で新しい順に並べて URL パスを確認します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 昨日のすでに取り込まれたログを調べる、(2) URL パスごとの平均処理時間を 5 分刻みで出す、(3) ログ形式は変えず、集計基盤も作らない、の 3 つです。CloudWatch Logs Insights は、非構造化のテキストでも parse コマンドで空白区切りなどのパターンから一時的なフィールドを取り出せます。取り出した処理時間を stats avg(処理時間) by bin(5m), パス のように集計すれば、時間帯を指定するだけで URL パス別・5 分刻みの平均が得られます。メトリクスフィルターは作成後に取り込まれたログだけを処理するため、昨日の時間帯にはさかのぼれません。Live Tail は今流れているログをリアルタイムに見る機能で、過去の時間帯の集計には使えません。filter と sort では遅い行の一覧は得られますが、パスごとの平均や 5 分刻みの推移という要件を満たしません。問題文の「すでに取り込まれたログ」と「平均を 5 分刻み」が Logs Insights の集計を指しています。反実仮想として、今後継続して監視しアラームを出したいなら、メトリクスフィルターを作成して以後のログから値を作るのが適しています。",
+  "why": {
+   "0": {
+    "why": "メトリクスフィルターは作成後に取り込まれたログだけを処理し、昨日のログにはさかのぼりません。",
+    "mark": [
+     "昨日の時間帯のメトリクスを 5 分間隔で表示"
+    ]
+   },
+   "1": {
+    "why": "Live Tail はリアルタイムのログを見る機能で、過去の時間帯の集計はできません。",
+    "mark": [
+     "Live Tail を開き"
+    ]
+   },
+   "3": {
+    "why": "遅い行の一覧は得られますが、パスごとの平均を 5 分刻みで出す要件を満たしません。",
+    "mark": [
+     "sort で新しい順に並べて URL パスを確認"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Parse.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html"
+  ],
+  "x": {
+   "axis": "取り込み済みのログをパス別・5 分刻みで集計できるか",
+   "reqs": [
+    "過去のログ",
+    "パス別の平均",
+    "基盤を作らない"
+   ],
+   "choices": [
+    {
+     "label": "メトリクスフィルター",
+     "cells": [
+      "作成後のみ",
+      "昨日は出ない",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "Web アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "作成後から",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "mf",
+       "label": "昨日を表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mf",
+       "tone": "ng",
+       "text": "昨日にさかのぼらない"
+      }
+     ],
+     "cross": [
+      "ops>mf"
+     ]
+    },
+    {
+     "label": "Live Tail",
+     "cells": [
+      "今のログのみ",
+      "集計できない",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "Web アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "tail",
+       "svc": "cwlogs",
+       "label": "Live Tail"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "tail",
+       "label": "今のログ",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "tail",
+       "label": "目視",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tail",
+       "tone": "ng",
+       "text": "過去の集計はできない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "parse と stats",
+     "cells": [
+      "取り込み済み",
+      "avg と bin(5m)",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "Web アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "q",
+       "svc": "cwlogs",
+       "label": "Insights"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "logs",
+       "label": "parse",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "q",
+       "label": "時間帯を指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ok",
+       "text": "パス別に 5 分で平均"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "filter と sort",
+     "cells": [
+      "取り込み済み",
+      "一覧だけ",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "Web アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "q",
+       "svc": "cwlogs",
+       "label": "Insights"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "logs",
+       "label": "filter",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "q",
+       "label": "時間帯を指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "平均と推移が出ない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "メトリクスフィルターはいつ以降に取り込まれたログを処理するでしょうか?",
+    "非構造化のログからフィールドを取り出すコマンドは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "処理時間を値にするメトリクスフィルターを作り、URL パスをディメンションにして昨日の時間帯を 5 分間隔で表示しようとする方法です。",
+     "メトリクスフィルターは、これから取り込まれるログから継続して値を作り、アラームで監視したいときに使います。",
+     "メトリクスフィルターは作成後に取り込まれたログだけを処理します。「すでに取り込まれた」昨日の 14 時から 16 時のログにはさかのぼれず、その時間帯のメトリクスは存在しません。",
+     "Logs Insights は時間帯を指定して取り込み済みのログを直接集計するため、昨日の時間帯もそのまま調べられます。"
+    ],
+    "1": [
+     "CloudWatch Logs の Live Tail を開き、URL パスで絞り込んで昨日の時間帯のログを順に流しながら処理時間を確認する方法です。",
+     "Live Tail は、今流れているログをリアルタイムに見て、直近の動きを確かめたいときに使います。",
+     "Live Tail は今流れているログを見る機能で、昨日の 14 時から 16 時のログを集計できません。URL パスごとの平均を 5 分刻みで出すこともできません。",
+     "Logs Insights の parse と stats なら、過去の時間帯を指定してパス別・5 分刻みの平均を一度に出せます。"
+    ],
+    "3": [
+     "Logs Insights の filter で処理時間が 1,000 ミリ秒を超える行を抽出し、sort で新しい順に並べて URL パスを確認する方法です。",
+     "filter と sort は、条件に合う個々のログ行を探して中身を確かめたいときに使います。",
+     "遅い行の一覧は得られますが、URL パスごとの平均処理時間を 5 分刻みで出すという要件を満たしません。一覧から平均や推移を読み取るには人の手で数える必要があります。",
+     "parse で URL パスと処理時間を取り出し、stats の avg と bin(5m) で集計すれば、パス別の平均を 5 分刻みで得られます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A009": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "メトリクスフィルターのディメンションで店舗別にエラー数を集計",
+  "q": "ある小売チェーンの POS 連携システムは、storeId、status、latencyMs のフィールドを持つ JSON 形式のログを CloudWatch Logs に出力しており、店舗は 40 か所あります。運用チームは、status が ERROR のログの件数を店舗ごとのメトリクスとして記録し、店舗別にアラームを設定したいと考えています。ログの形式とアプリケーションは変更できません。メトリクスはログの取り込みに合わせて自動で更新される必要があります。必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "フィルターパターンを { $.status = \"ERROR\" } としたメトリクスフィルターを作成し、メトリクスの値を 1 にします。",
+   "フィルターパターンを [storeId, status=ERROR, latencyMs] とした空白区切り用のメトリクスフィルターを作成します。",
+   "Logs Insights の stats count(*) by storeId をダッシュボードのウィジェットに追加し、店舗ごとの件数を表示させます。",
+   "メトリクスフィルターのディメンションに storeId をキーとして $.storeId の値を割り当てて店舗ごとに記録します。",
+   "店舗ごとに 40 個のロググループを作り、それぞれにメトリクスフィルターを作成して別々のメトリクス名で記録します。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) status が ERROR のログ件数を数える、(2) 店舗ごとのメトリクスにする、(3) ログ形式は変えずに取り込みに合わせて自動更新する、の 3 つです。JSON 形式のログには { $.status = \"ERROR\" } のような JSON 用のフィルターパターンを使い、一致した行ごとにメトリクスの値 1 を記録すれば件数になります。メトリクスフィルターには JSON や空白区切りのフィールドから値を取ってディメンションとして付ける機能があり、storeId をキー、$.storeId を値にすれば店舗ごとの時系列が作られ、店舗別にアラームを設定できます。ディメンションは 1 つのフィルターに 3 つまでで、値の種類が多すぎると料金が増えるため、40 店舗程度に収まるフィールドを選ぶのが適切です。空白区切りのパターンは JSON のログには一致しません。Logs Insights のクエリをダッシュボードに置いても結果が表示されるだけで、店舗ごとのメトリクスとしては記録されません。店舗ごとにロググループを分けるにはアプリケーションの出力先を変える必要があり、制約に反します。反実仮想として、ログが JSON でなく空白区切りであれば、角括弧のパターンでフィールドを名付け、そのフィールドをディメンションに使います。",
+  "why": {
+   "1": {
+    "why": "角括弧のパターンは空白区切りのログ用で、JSON 形式のログには一致しません。",
+    "mark": [
+     "[storeId, status=ERROR, latencyMs]"
+    ]
+   },
+   "2": {
+    "why": "クエリの結果をウィジェットに表示するだけで、店舗ごとのメトリクスとしては記録されません。",
+    "mark": [
+     "ダッシュボードのウィジェットに追加し"
+    ]
+   },
+   "4": {
+    "why": "店舗ごとにロググループを分けるにはアプリケーションの出力先を変える必要があり、制約に反します。",
+    "mark": [
+     "店舗ごとに 40 個のロググループを作り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringPolicyExamples.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html"
+  ],
+  "x": {
+   "axis": "店舗別の件数メトリクスを自動で作る設定はどれか",
+   "reqs": [
+    "ERROR を数える",
+    "店舗ごと",
+    "アプリ変更なし"
+   ],
+   "choices": [
+    {
+     "label": "JSON パターンで一致",
+     "cells": [
+      "値 1 で数える",
+      "分けない",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pos",
+       "svc": null,
+       "label": "POS 連携"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "店舗 A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pos",
+       "to": "logs",
+       "label": "JSON ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "ERROR 一致",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m1",
+       "label": "値 1",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mf",
+       "tone": "ok",
+       "text": "ERROR の行で 1 を記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "空白区切りパターン",
+     "cells": [
+      "JSON に不一致",
+      "分けられない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pos",
+       "svc": null,
+       "label": "POS 連携"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "店舗 A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pos",
+       "to": "logs",
+       "label": "JSON ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "一致しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mf",
+       "tone": "ng",
+       "text": "JSON ログに一致しない"
+      }
+     ],
+     "cross": [
+      "logs>mf"
+     ]
+    },
+    {
+     "label": "Insights をダッシュボードに",
+     "cells": [
+      "数えられる",
+      "表示だけ",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pos",
+       "svc": null,
+       "label": "POS 連携"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "q",
+       "svc": "cwlogs",
+       "label": "Insights"
+      },
+      {
+       "id": "db",
+       "svc": "cloudwatch",
+       "label": "ダッシュボード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pos",
+       "to": "logs",
+       "label": "JSON ログ",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "logs",
+       "label": "stats",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "db",
+       "label": "表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "メトリクスに残らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "storeId をディメンションに",
+     "cells": [
+      "数え方は別設定",
+      "storeId で分割",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pos",
+       "svc": null,
+       "label": "POS 連携"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "店舗 A"
+      },
+      {
+       "id": "m2",
+       "svc": "cloudwatch",
+       "label": "店舗 B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pos",
+       "to": "logs",
+       "label": "JSON ログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "一致",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m1",
+       "label": "storeId",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m2",
+       "label": "storeId",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mf",
+       "tone": "ok",
+       "text": "店舗ごとの時系列"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "店舗ごとのロググループ",
+     "cells": [
+      "数えられる",
+      "店舗ごと",
+      "出力先を変更"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pos",
+       "svc": null,
+       "label": "POS 連携"
+      },
+      {
+       "id": "lg1",
+       "svc": "cwlogs",
+       "label": "店舗 A ログ"
+      },
+      {
+       "id": "lg2",
+       "svc": "cwlogs",
+       "label": "店舗 B ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pos",
+       "to": "lg1",
+       "label": "出力先変更",
+       "style": "solid"
+      },
+      {
+       "from": "pos",
+       "to": "lg2",
+       "label": "出力先変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pos",
+       "tone": "ng",
+       "text": "アプリの変更が必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "JSON 形式のログに一致するフィルターパターンはどちらの書き方でしょうか?",
+    "メトリクスを店舗ごとに分けるのはパターンと設定のどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "フィルターパターンを [storeId, status=ERROR, latencyMs] とした空白区切り用のメトリクスフィルターを作成する設定です。",
+     "角括弧のパターンは、空白区切りのログでフィールドに名前を付け、条件や値に使いたいときに使います。",
+     "本問のログは storeId、status、latencyMs を持つ JSON 形式です。角括弧のパターンは空白区切りのログ用で、JSON のログには一致せず、ERROR の件数を数えられません。",
+     "JSON 用の { $.status = \"ERROR\" } なら JSON のフィールドを直接見て一致し、ディメンションで店舗ごとに分けられます。"
+    ],
+    "2": [
+     "Logs Insights の stats count(*) by storeId をダッシュボードのウィジェットに追加し、店舗ごとの件数を表示させる設定です。",
+     "Logs Insights のウィジェットは、取り込まれたログを集計した結果を画面で確かめたいときに使います。",
+     "クエリの結果をウィジェットに表示するだけで、店舗ごとのメトリクスとしては記録されません。「店舗ごとのメトリクスとして記録し、店舗別にアラームを設定」という要件を満たしません。",
+     "メトリクスフィルターなら取り込みに合わせて ERROR の件数をメトリクスに記録し、storeId のディメンションで店舗別の時系列にできます。"
+    ],
+    "4": [
+     "店舗ごとに 40 個のロググループを作り、それぞれにメトリクスフィルターを作成して別々のメトリクス名で記録する設定です。",
+     "ロググループを分ける方法は、出力元ごとにログの置き場所を分けたい場合に使います。",
+     "店舗ごとにロググループを分けるには、アプリケーションの出力先を変える必要があります。問題文の「ログの形式とアプリケーションは変更できません」に反し、40 個のフィルターの管理も増えます。",
+     "1 つのロググループのままディメンションに storeId を割り当てれば、アプリケーションを変えずに店舗ごとのメトリクスが作られます。"
+    ]
+   },
+   "alone": {
+    "0": "JSON パターンと値 1 だけでは ERROR の件数は数えられても店舗ごとに分かれず、「storeId のディメンション」が店舗別の時系列を補います。",
+    "3": "ディメンションだけでは何を数えるかが決まらず、「JSON パターンと値 1」が ERROR の行を 1 件として記録する部分を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "ERROR を数える",
+     "該当なし",
+     "該当なし",
+     "店舗別に分ける",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A010": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "メトリクスフィルターの既定値 0：一致しない期間も値を記録",
+  "q": "ある教育サービスでは、CloudWatch Logs のメトリクスフィルターで認証失敗のログ件数を数え、そのメトリクスにアラームを設定しています。認証失敗が起きない時間帯はメトリクスのデータポイントが記録されず、グラフが途切れ、平均を使ったダッシュボードの値も実態より高く見えます。ログ自体は利用者のアクセスがある限り継続して取り込まれています。メトリクスフィルターにディメンションは設定しておらず、アプリケーションは変更しない方針です。アラームの欠落データの扱いに頼らず、認証失敗がない期間は 0 として記録したいと考えています。最も適切な方法を選択してください。",
+  "o": [
+   "アラームの欠落データの扱いを notBreaching にし、認証失敗がない期間を正常として評価させてグラフを補完します。",
+   "メトリクスフィルターの既定値を 0 に設定し、ログは取り込まれたが一致する行がなかった期間に 0 を記録させます。",
+   "アプリケーションを変更し、認証が成功するたびに値 0 の認証失敗ログを出力してメトリクスフィルターに一致させます。",
+   "メトリクスフィルターのメトリクスの値を 0 にして、一致した行と一致しない行の両方でデータポイントを記録させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 認証失敗がない期間を 0 として記録する、(2) アラームの欠落データの扱いには頼らない、(3) ログは継続して取り込まれている、の 3 つです。メトリクスフィルターは一致する行があったときだけ値を記録するため、一致しない期間はデータポイントが欠けます。フィルターの既定値(default value)を 0 に設定すると、ログが取り込まれたのに一致する行がなかった期間に 0 が記録され、グラフが途切れず、平均や合計も実態に合います。問題文の「ログ自体は継続して取り込まれている」は、既定値が働く前提(取り込みはあるが一致がない)を満たしていることを示します。notBreaching はアラームの評価方法を変えるだけで、メトリクスのデータポイントは作られず、ダッシュボードの値も直りません。成功時にダミーのログを出す方法はアプリケーションの変更が必要で、ログ量も増えます。メトリクスの値を 0 にすると、一致した認証失敗のたびに 0 が記録され、件数が数えられなくなります。反実仮想として、ログの取り込みそのものが止まる夜間などは既定値も記録されないため、その期間はアラームの欠落データの扱いで補う必要があります。",
+  "why": {
+   "0": {
+    "why": "notBreaching はアラームの評価方法を変えるだけで、データポイントは作られずダッシュボードも直りません。",
+    "mark": [
+     "欠落データの扱いを notBreaching にし"
+    ]
+   },
+   "2": {
+    "why": "アプリケーションの変更が必要で、ダミーのログを出すためログの量も増えます。",
+    "mark": [
+     "アプリケーションを変更し"
+    ]
+   },
+   "3": {
+    "why": "メトリクスの値を 0 にすると一致した認証失敗も 0 として記録され、件数を数えられません。",
+    "mark": [
+     "メトリクスの値を 0 にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateMetricFilterProcedure.html"
+  ],
+  "x": {
+   "axis": "一致しない期間に 0 を記録する設定はどれか",
+   "reqs": [
+    "0 を記録",
+    "欠落扱いに頼らない",
+    "アプリ変更なし"
+   ],
+   "choices": [
+    {
+     "label": "notBreaching",
+     "cells": [
+      "記録されない",
+      "アラーム頼み",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "失敗件数"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "dash",
+       "svc": "cloudwatch",
+       "label": "ダッシュボード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "取り込み",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m",
+       "label": "一致時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "al",
+       "label": "欠落",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "dash",
+       "label": "途切れる",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dash",
+       "tone": "ng",
+       "text": "グラフは直らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定値 0",
+     "cells": [
+      "一致なしで 0",
+      "フィルターで対応",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "失敗件数"
+      },
+      {
+       "id": "dash",
+       "svc": "cloudwatch",
+       "label": "ダッシュボード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "取り込み",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m",
+       "label": "一致なしで 0",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "dash",
+       "label": "途切れない",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mf",
+       "tone": "ok",
+       "text": "取り込みがあれば 0"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "成功時にダミーログ",
+     "cells": [
+      "0 を記録できる",
+      "頼らない",
+      "アプリを変更"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "教育サービス"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "失敗件数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "ダミーログ",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "取り込み",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m",
+       "label": "値 0",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "アプリ変更とログ増"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メトリクスの値を 0",
+     "cells": [
+      "件数が数えられない",
+      "頼らない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cwlogs",
+       "label": "フィルター"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "失敗件数"
+      },
+      {
+       "id": "dash",
+       "svc": "cloudwatch",
+       "label": "ダッシュボード"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "mf",
+       "label": "取り込み",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "m",
+       "label": "失敗でも 0",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "m",
+       "tone": "ng",
+       "text": "失敗も 0 として記録"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既定値が記録されるには、その期間にログの何が必要でしょうか?",
+    "notBreaching が変えるのはメトリクスとアラームのどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "アラームの欠落データの扱いを notBreaching にし、認証失敗がない期間を正常として評価させる設定です。",
+     "notBreaching は、データが届かない期間をアラームの評価で正常とみなしたいときに使います。",
+     "notBreaching はアラームの評価方法を変えるだけで、メトリクスのデータポイントは作られません。グラフは途切れたままで、平均を使ったダッシュボードの値も直らず、「欠落データの扱いに頼らず 0 として記録」を満たしません。",
+     "既定値 0 なら、ログの取り込みがあって一致がない期間にメトリクスそのものへ 0 が記録され、グラフも平均も実態に合います。"
+    ],
+    "2": [
+     "アプリケーションを変更し、認証が成功するたびに値 0 の認証失敗ログを出力してメトリクスフィルターに一致させる方法です。",
+     "ログに出す内容を変える方法は、アプリケーションに手を入れられる場合の選択肢です。",
+     "この方法はアプリケーションの変更が必要で、ダミーのログを出すためログの量も増えます。アプリケーションは変更しない方針という問題文の条件に反します。",
+     "既定値はメトリクスフィルターの設定だけで働くため、アプリケーションやログに手を加えずに 0 を記録できます。"
+    ],
+    "3": [
+     "メトリクスフィルターのメトリクスの値を 0 にし、一致した行と一致しない行の両方でデータポイントを記録させようとする設定です。",
+     "メトリクスの値は、一致した 1 行ごとに記録する数を決めるときに使い、件数を数えるなら 1 にします。",
+     "メトリクスの値は一致した行に対して記録されます。0 にすると一致した認証失敗のたびに 0 が記録されて件数を数えられず、一致しない期間に値が記録されるわけでもありません。",
+     "既定値 0 は一致がない期間だけに 0 を記録し、一致した行では従来どおり件数を数え続けます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A011": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "欠落データの ignore：実行時だけ送るメトリクスで状態を保つ",
+  "q": "ある証券会社の夜間バッチは、実行中の約 2 時間だけ 1 分ごとに JobLagSeconds というカスタムメトリクスを送ります。このメトリクスに 600 秒を超えたら ALARM にするアラームを設定したところ、バッチが終わるとアラームが毎回 INSUFFICIENT_DATA に変わり、夜間に ALARM になったことに朝の担当者が気付けませんでした。ALARM になった場合は、次の実行で値が回復するまで ALARM のままにしておく必要があります。バッチのプログラムは変更しません。最も適切な設定を選択してください。",
+  "o": [
+   "欠落データの扱いを breaching にし、メトリクスが送られない時間帯をしきい値超過とみなしてアラームを評価させます。",
+   "欠落データの扱いを notBreaching にし、メトリクスが送られない時間帯を正常とみなしてアラームを評価させます。",
+   "欠落データの扱いを ignore にし、メトリクスが送られない時間帯は評価を行わずに現在のアラームの状態を保たせます。",
+   "バッチが動かない時間帯に値 0 の JobLagSeconds を送る cron ジョブを別のサーバーに作り、データの欠落をなくします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) バッチの実行中だけ届くメトリクスでアラームを評価する、(2) ALARM になったら次の実行で回復するまで ALARM を保つ、(3) バッチのプログラムは変えない、の 3 つです。欠落データの扱い(TreatMissingData)には missing、notBreaching、breaching、ignore の 4 つがあります。既定の missing では、評価範囲のデータがすべて欠けるとアラームは INSUFFICIENT_DATA に移るため、夜間の ALARM が朝には消えていました。ignore を指定すると、データが欠けている間は評価をせず現在の状態を保つので、ALARM はそのまま残り、次の実行で値が 600 秒以下に戻ったときに OK になります。breaching は欠落を超過とみなすため、バッチがない日中は毎日 ALARM になります。notBreaching は欠落を正常とみなすため、バッチが終わると OK に戻り、ALARM が残りません。値 0 を送る cron はデータを作れますが、0 は正常値なので終了後に OK へ戻り、さらに別のサーバーの運用が増えます。反実仮想として、バッチが予定どおり始まらないこと自体を検知したいなら、実行予定の時間帯に欠落を breaching とする別のハートビート用アラームを組み合わせます。",
+  "why": {
+   "0": {
+    "why": "欠落を超過とみなすため、バッチが動かない日中は毎日 ALARM になります。",
+    "mark": [
+     "欠落データの扱いを breaching にし"
+    ]
+   },
+   "1": {
+    "why": "欠落を正常とみなすため、バッチ終了後に OK へ戻り、ALARM が保たれません。",
+    "mark": [
+     "欠落データの扱いを notBreaching にし"
+    ]
+   },
+   "3": {
+    "why": "値 0 は正常値なので終了後に OK へ戻り、別サーバーの cron という運用も増えます。",
+    "mark": [
+     "値 0 の JobLagSeconds を送る cron ジョブ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/AlarmThatSendsEmail.html"
+  ],
+  "x": {
+   "axis": "データが欠けた間に状態を保つ扱いはどれか",
+   "reqs": [
+    "ALARM を保持",
+    "日中の誤報なし",
+    "運用を増やさない"
+   ],
+   "choices": [
+    {
+     "label": "breaching",
+     "cells": [
+      "保持される",
+      "日中も ALARM",
+      "増えない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": null,
+       "label": "夜間バッチ"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "JobLag"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "朝の担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "m",
+       "label": "実行中のみ",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "al",
+       "label": "欠落は超過",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "ops",
+       "label": "毎日通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "日中も毎日 ALARM"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "notBreaching",
+     "cells": [
+      "OK に戻る",
+      "誤報なし",
+      "増えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": null,
+       "label": "夜間バッチ"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "JobLag"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "朝の担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "m",
+       "label": "実行中のみ",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "al",
+       "label": "欠落は正常",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "ops",
+       "label": "OK を表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "終了後に OK へ戻る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ignore",
+     "cells": [
+      "状態を保つ",
+      "誤報なし",
+      "増えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": null,
+       "label": "夜間バッチ"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "JobLag"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "朝の担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "m",
+       "label": "実行中のみ",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "al",
+       "label": "欠落は評価せず",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "ops",
+       "label": "ALARM を確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ok",
+       "text": "回復まで ALARM のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "値 0 を送る cron",
+     "cells": [
+      "OK に戻る",
+      "誤報なし",
+      "別サーバー運用"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "batch",
+       "svc": null,
+       "label": "夜間バッチ"
+      },
+      {
+       "id": "cron",
+       "svc": "ec2",
+       "label": "cron サーバー"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "JobLag"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "朝の担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "batch",
+       "to": "m",
+       "label": "実行中のみ",
+       "style": "solid"
+      },
+      {
+       "from": "cron",
+       "to": "m",
+       "label": "値 0",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "al",
+       "label": "正常値",
+       "style": "solid"
+      },
+      {
+       "from": "al",
+       "to": "ops",
+       "label": "OK を表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cron",
+       "tone": "ng",
+       "text": "0 で OK に戻る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既定の missing では、データがすべて欠けるとどの状態に移るでしょうか?",
+    "値 0 は正常値と超過値のどちらとして評価されるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "欠落データの扱いを breaching にし、メトリクスが送られない時間帯をしきい値超過とみなしてアラームを評価させる設定です。",
+     "breaching は、データが届かないこと自体を異常として扱いたい、ハートビートのような監視で使います。",
+     "バッチが動かない日中もデータは欠けるため、毎日 ALARM になります。夜間に本当に遅延したかどうかを区別できず、朝の担当者が実際の ALARM に気付くという目的を果たせません。",
+     "ignore はデータが欠けている間は評価をせず現在の状態を保つため、夜間の ALARM だけが次の実行まで残ります。"
+    ],
+    "1": [
+     "欠落データの扱いを notBreaching にし、メトリクスが送られない時間帯を正常とみなしてアラームを評価させる設定です。",
+     "notBreaching は、データが届かない時間帯を問題のない状態として扱ってよい監視で使います。",
+     "欠落を正常とみなすため、バッチが終わるとアラームは OK に戻ります。「次の実行で値が回復するまで ALARM のままにしておく」という要件を満たしません。",
+     "ignore なら欠落の間は状態が変わらず、次の実行で値が 600 秒以下に戻ったときに初めて OK になります。"
+    ],
+    "3": [
+     "バッチが動かない時間帯に値 0 の JobLagSeconds を送る cron ジョブを別のサーバーに作り、データの欠落をなくす方法です。",
+     "値を補って送る方法は、メトリクスを途切れずに記録したい場合の選択肢です。",
+     "値 0 は正常値なので、バッチ終了後に 0 が届くとアラームは OK に戻り、ALARM が残りません。さらに cron を動かす別のサーバーの運用も増えます。",
+     "ignore はアラームの設定を変えるだけで、データを足さずに ALARM の状態を次の実行まで保てます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A012": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "複合アラームのアクション抑制：延長期間でデプロイ後も抑える",
+  "q": "ある Web メディアの運用チームは、5XX エラー数と応答時間の 2 つのアラームがどちらも ALARM のときに通知する複合アラームを使っています。平日のデプロイ中は一時的にエラーが増えて通知が飛ぶため、デプロイ中に ALARM になる DeployInProgress というアラームをすでに用意しています。デプロイ中と、デプロイ終了後の 10 分間は複合アラームの通知を止めたいと考えています。担当者の手作業によるアクションの無効化と再有効化は避ける必要があります。最も適切な設定を選択してください。",
+  "o": [
+   "複合アラームのアクション抑制アラームに DeployInProgress を指定し、ActionsSuppressorExtensionPeriod を 600 秒に設定します。",
+   "複合アラームのアクション抑制アラームに DeployInProgress を指定し、ActionsSuppressorWaitPeriod を 600 秒に設定します。",
+   "複合アラームのルール式に AND NOT ALARM(DeployInProgress) を加え、デプロイ中は複合アラームが ALARM にならないようにします。",
+   "デプロイパイプラインの最初で disable-alarm-actions を、最後で enable-alarm-actions を実行する手順を担当者が実施します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) デプロイ中は複合アラームの通知を止める、(2) デプロイ終了後の 10 分間も止める、(3) 手作業による無効化と再有効化は避ける、の 3 つです。複合アラームにはアクション抑制の仕組みがあり、抑制用のアラーム(ActionsSuppressor)が ALARM の間は複合アラームの状態が変わってもアクションを実行しません。ActionsSuppressorExtensionPeriod は、抑制用のアラームが ALARM から抜けた後も抑制を続ける秒数で、600 秒にすればデプロイ終了後の 10 分間も通知が止まります。ActionsSuppressorWaitPeriod は、複合アラームが ALARM になったときに抑制用のアラームが ALARM になるのを待つ秒数で、終了後の猶予ではありません。ルール式に NOT ALARM(DeployInProgress) を加える方法でもデプロイ中は止まりますが、デプロイが終わった瞬間に評価が戻るため、終了後 10 分の猶予を作れません。デプロイの前後に担当者が disable と enable を実行する方法は、手作業を避ける制約に反し、戻し忘れの危険もあります。反実仮想として、デプロイ中だけ止めればよく終了後の猶予が不要なら、ルール式に NOT 条件を加える方法でも要件を満たします。",
+  "why": {
+   "1": {
+    "why": "WaitPeriod は複合アラームが ALARM になった後に抑制アラームを待つ時間で、終了後の猶予ではありません。",
+    "mark": [
+     "ActionsSuppressorWaitPeriod を 600 秒に設定"
+    ]
+   },
+   "2": {
+    "why": "デプロイ終了と同時に評価が戻るため、終了後 10 分間の抑制を実現できません。",
+    "mark": [
+     "AND NOT ALARM(DeployInProgress) を加え"
+    ]
+   },
+   "3": {
+    "why": "担当者による手作業の無効化と再有効化で、制約に反し戻し忘れの危険もあります。",
+    "mark": [
+     "手順を担当者が実施します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create_Composite_Alarm.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-suppression.html"
+  ],
+  "x": {
+   "axis": "抑制アラームが戻った後も止め続ける設定は何か",
+   "reqs": [
+    "デプロイ中停止",
+    "終了後 10 分",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "ExtensionPeriod 600",
+     "cells": [
+      "抑制する",
+      "600 秒延長",
+      "自動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "e5x",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      },
+      {
+       "id": "lat",
+       "svc": "cloudwatch",
+       "label": "応答時間"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "dep",
+       "svc": "cloudwatch",
+       "label": "デプロイ中"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "e5x",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "lat",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "dep",
+       "to": "comp",
+       "label": "抑制",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "止める",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ok",
+       "text": "終了後 10 分も抑制"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "WaitPeriod 600",
+     "cells": [
+      "抑制する",
+      "猶予にならない",
+      "自動"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "e5x",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      },
+      {
+       "id": "lat",
+       "svc": "cloudwatch",
+       "label": "応答時間"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "dep",
+       "svc": "cloudwatch",
+       "label": "デプロイ中"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "e5x",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "lat",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "dep",
+       "to": "comp",
+       "label": "抑制",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "終了後に通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ng",
+       "text": "抑制の開始を待つ時間"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ルール式に NOT",
+     "cells": [
+      "止まる",
+      "すぐ戻る",
+      "自動"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "e5x",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      },
+      {
+       "id": "lat",
+       "svc": "cloudwatch",
+       "label": "応答時間"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "dep",
+       "svc": "cloudwatch",
+       "label": "デプロイ中"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "e5x",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "lat",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "dep",
+       "to": "comp",
+       "label": "NOT 条件",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "終了後に通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "comp",
+       "tone": "ng",
+       "text": "終了と同時に評価再開"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "手作業で無効化",
+     "cells": [
+      "止まる",
+      "人が戻す",
+      "手作業"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "e5x",
+       "svc": "cloudwatch",
+       "label": "5XX アラーム"
+      },
+      {
+       "id": "lat",
+       "svc": "cloudwatch",
+       "label": "応答時間"
+      },
+      {
+       "id": "comp",
+       "svc": "cloudwatch",
+       "label": "複合アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "e5x",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "lat",
+       "to": "comp",
+       "label": "ALARM",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "comp",
+       "label": "無効と有効",
+       "style": "solid"
+      },
+      {
+       "from": "comp",
+       "to": "sns",
+       "label": "止める",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "戻し忘れの危険"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ExtensionPeriod はいつから数え始めるでしょうか?",
+    "ルール式の NOT 条件では止められないのはどの時間帯でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "複合アラームのアクション抑制アラームに DeployInProgress を指定し、ActionsSuppressorWaitPeriod を 600 秒に設定する方法です。",
+     "WaitPeriod は、複合アラームが ALARM になった後、抑制アラームが ALARM になるのが遅れる場合に待つ時間として使います。",
+     "WaitPeriod は複合アラームが ALARM になったときに抑制アラームを待つ秒数で、デプロイ終了後の猶予ではありません。DeployInProgress が ALARM から抜けた後の 10 分間は通知が止まりません。",
+     "ExtensionPeriod は抑制アラームが ALARM から抜けた後も抑制を続ける秒数で、600 秒にすれば終了後 10 分も止められます。"
+    ],
+    "2": [
+     "複合アラームのルール式に AND NOT ALARM(DeployInProgress) を加え、デプロイ中は複合アラームが ALARM にならないようにする方法です。",
+     "ルール式の NOT 条件は、デプロイ中だけ通知を止めればよく、終了後の猶予が不要な場合に使えます。",
+     "デプロイ中は止まりますが、デプロイが終わった瞬間にルール式の評価が戻ります。「デプロイ終了後の 10 分間」も止めるという要件を満たせません。",
+     "ActionsSuppressorExtensionPeriod を 600 秒にすれば、抑制アラームが ALARM から抜けた後も 10 分間はアクションを実行しません。"
+    ],
+    "3": [
+     "デプロイパイプラインの最初で disable-alarm-actions を、最後で enable-alarm-actions を実行する手順を担当者が実施する方法です。",
+     "アラームのアクションを一時的に無効にする操作は、予定外の作業の間に通知を止めたい場合などに使います。",
+     "担当者の手作業による無効化と再有効化で、「手作業によるアクションの無効化と再有効化は避ける」という制約に反します。戻し忘れると通知が止まったままになる危険もあります。",
+     "アクション抑制なら DeployInProgress の状態に合わせて自動で止まり、ExtensionPeriod で終了後 10 分も自動で抑制されます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A013": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "異常検出モデルの学習から負荷試験の期間を除外",
+  "q": "ある動画配信サービスでは、ALB の RequestCount に CloudWatch の異常検出アラームを設定し、曜日と時間帯による変動を学習させています。先週、計画した負荷試験で 3 時間だけ通常の 10 倍のリクエストが発生し、その後は予測バンドが大きく広がって、本番の急増を検知できなくなりました。負荷試験を行った日時は記録に残っています。異常検出の仕組みは使い続け、しきい値を人が日ごとに調整する運用は避けたいと考えています。負荷試験の影響を取り除き、検知の感度を元に戻す必要があります。最も適切な方法を選択してください。",
+  "o": [
+   "異常検出アラームのバンドのしきい値(標準偏差の数)を 2 から 4 に増やし、広がった予測バンドに合わせて評価させます。",
+   "異常検出モデルを削除して同じメトリクスと統計で作り直し、作成した時点から改めて過去 2 週間のデータを学習させます。",
+   "異常検出アラームを静的しきい値のアラームに置き換え、曜日と時間帯ごとのしきい値を担当者が週ごとに見直して設定します。",
+   "異常検出モデルの設定で負荷試験の時間帯を学習から除外する期間に指定し、その期間を除いてモデルを再学習させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 負荷試験の 3 時間の影響を取り除く、(2) 異常検出を使い続ける、(3) しきい値を人が調整する運用は避ける、の 3 つです。CloudWatch の異常検出モデルは過去のデータから通常の範囲を学習するため、負荷試験のような計画的な異常値が混ざると、予測バンドが広がって感度が下がります。モデルの設定(Configuration)で除外する時間範囲(ExcludedTimeRanges)を指定すると、その期間を学習に使わずにモデルが更新されるため、負荷試験の影響だけを取り除いて元の感度に戻せます。バンドのしきい値は予測バンドの幅を決める標準偏差の数で、増やすとバンドがさらに広がり、感度はもっと下がります。モデルを作り直しても、学習には同じ過去のデータが使われるため、負荷試験の期間が再び含まれます。静的しきい値に置き換えて人が見直す方法は、異常検出を使い続けることと手作業を避ける制約の両方に反します。反実仮想として、毎月決まった日に計画的なピークが来るなら、それは学習させるべき通常の変動で、除外せずにモデルに含めておきます。",
+  "why": {
+   "0": {
+    "why": "標準偏差の数を増やすとバンドがさらに広がり、検知の感度はもっと下がります。",
+    "mark": [
+     "標準偏差の数)を 2 から 4 に増やし"
+    ]
+   },
+   "1": {
+    "why": "作り直しても同じ過去のデータを学習するため、負荷試験の期間が再び含まれます。",
+    "mark": [
+     "異常検出モデルを削除して同じメトリクスと統計で作り直し"
+    ]
+   },
+   "2": {
+    "why": "異常検出をやめ、しきい値を人が見直す運用になるため、2 つの制約に反します。",
+    "mark": [
+     "静的しきい値のアラームに置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_AnomalyDetectorConfiguration.html"
+  ],
+  "x": {
+   "axis": "負荷試験の期間を学習から外す方法はどれか",
+   "reqs": [
+    "影響を除く",
+    "異常検出を継続",
+    "人の調整なし"
+   ],
+   "choices": [
+    {
+     "label": "バンドを 4 に広げる",
+     "cells": [
+      "残ったまま",
+      "継続",
+      "調整なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "model",
+       "svc": "cloudwatch",
+       "label": "異常検出モデル"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "m",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "model",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "model",
+       "to": "al",
+       "label": "予測バンド",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "感度がさらに下がる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "モデルを作り直す",
+     "cells": [
+      "再び含まれる",
+      "継続",
+      "調整なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "model",
+       "svc": "cloudwatch",
+       "label": "異常検出モデル"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "m",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "model",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "model",
+       "to": "al",
+       "label": "予測バンド",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ng",
+       "text": "同じ過去データを学習"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "静的しきい値",
+     "cells": [
+      "影響しない",
+      "やめる",
+      "人が見直す"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "m",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "al",
+       "label": "固定値と比較",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "al",
+       "label": "しきい値",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "週ごとの手作業"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "除外期間を指定",
+     "cells": [
+      "試験を除外",
+      "継続",
+      "調整なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "m",
+       "svc": "cloudwatch",
+       "label": "RequestCount"
+      },
+      {
+       "id": "model",
+       "svc": "cloudwatch",
+       "label": "異常検出モデル"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "alb",
+       "to": "m",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "m",
+       "to": "model",
+       "label": "学習",
+       "style": "solid"
+      },
+      {
+       "from": "model",
+       "to": "al",
+       "label": "予測バンド",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ok",
+       "text": "試験の 3 時間を除外"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "計画した異常値が学習に混ざると予測バンドはどうなるでしょうか?",
+    "作り直したモデルはどの期間のデータを学習するでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "異常検出アラームのバンドのしきい値(標準偏差の数)を 2 から 4 に増やし、広がった予測バンドに合わせて評価させる設定です。",
+     "標準偏差の数は、予測バンドの幅を調整して誤報を減らしたいときに使います。",
+     "標準偏差の数を増やすとバンドがさらに広がり、検知の感度はもっと下がります。負荷試験の影響は学習に残ったままで、「検知の感度を元に戻す」ことと逆の結果になります。",
+     "除外する時間範囲を指定すれば、負荷試験の 3 時間を学習に使わずにモデルが更新され、元の感度に戻ります。"
+    ],
+    "1": [
+     "異常検出モデルを削除し、同じメトリクスと統計で作り直して、作成時点から過去 2 週間のデータを改めて学習させる方法です。",
+     "モデルの作り直しは、対象のメトリクスや統計を変えたい場合に使います。",
+     "作り直しても学習には同じ過去のデータが使われるため、負荷試験の期間が再び含まれます。予測バンドは広いままで、本番の急増を検知できない状態は変わりません。",
+     "モデルの設定で除外する期間を指定すれば、その期間だけを学習から外し、残りのデータで通常の範囲を学習し直せます。"
+    ],
+    "2": [
+     "異常検出アラームを静的しきい値のアラームに置き換え、曜日と時間帯ごとのしきい値を担当者が週ごとに見直して設定する方法です。",
+     "静的しきい値は、通常の範囲がほぼ一定で、固定の値で超過を判定できるメトリクスに使います。",
+     "異常検出をやめることになり「異常検出の仕組みは使い続け」に反します。しきい値を人が見直す運用にもなり、手作業を避けるという制約にも反します。",
+     "除外期間の指定なら、異常検出のまま負荷試験の影響だけを取り除き、曜日と時間帯の変動は自動で学習され続けます。"
+    ]
+   }
+  }
+ },
+ "SOA-C03-A014": {
+  "d": 1,
+  "t": "モニタリングとアラーム",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "メトリクス数式の FILL で欠損を 0 埋めしてエラー率を計算",
+  "q": "ある会員制サイトのアプリケーションは、1 分ごとのリクエスト数を Requests というカスタムメトリクスで常に送り、エラーが起きた分だけ Errors というカスタムメトリクスを送ります。両方のメトリクスは同じ名前空間とディメンションで送られています。運用チームはエラー率が 5% を超えたら通知するアラームを作りたいと考えています。Errors が送られない分は数式の結果が欠けてしまい、グラフでエラー率が 0% と表示されません。アプリケーションは変更できません。アラームを作成するために必要な設定を選択してください。(2 つ選択してください。)",
+  "o": [
+   "Errors と Requests の統計を Average、期間を 60 秒にして、1 分ごとの平均値どうしを割り算に使います。",
+   "Errors と Requests の統計を Sum、期間を 60 秒にして、それぞれ m1 と m2 として数式から参照できるようにします。",
+   "SEARCH 式で Errors と Requests を名前空間から動的に取り出し、その結果を割り算した式にアラームを設定します。",
+   "RATE(m1) / m2 という数式を作り、Errors の 1 秒あたりの変化量をリクエスト数で割った値にアラームを設定します。",
+   "100 * FILL(m1, 0) / m2 という数式を作り、Errors の欠損を 0 で埋めたエラー率の式にしきい値 5 のアラームを設定します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) エラー率 = エラー数 ÷ リクエスト数 を 1 分ごとに計算する、(2) Errors が送られない分は 0% として扱う、(3) アプリケーションは変えない、の 3 つです。まず、両方のメトリクスを統計 Sum、期間 60 秒で取得し、m1 と m2 として数式から参照します。件数の比を取るには合計どうしの割り算が必要です。次に、FILL(m1, 0) は m1 のデータポイントが欠けている時刻を 0 で埋める関数で、100 * FILL(m1, 0) / m2 にすれば、エラーのない分も 0% として計算され、グラフもアラームの評価も途切れません。この数式をアラームの対象にし、しきい値を 5 にします。Average は 1 分間に届いた値の平均で、送り方によっては件数の合計と一致しません。CloudWatch では SEARCH 式を含む数式にアラームを設定できません。RATE は値の時間あたりの変化率を返す関数で、欠損を埋める働きはなく、エラー率にもなりません。反実仮想として、アプリケーションがエラーのない分も Errors に 0 を送っていれば、FILL は不要で 100 * m1 / m2 だけで計算できます。",
+  "why": {
+   "0": {
+    "why": "Average は届いた値の平均で、件数の比を求めるのに必要な合計と一致しないことがあります。",
+    "mark": [
+     "統計を Average"
+    ]
+   },
+   "2": {
+    "why": "SEARCH 式を含む数式にはアラームを設定できません。",
+    "mark": [
+     "SEARCH 式で Errors と Requests を名前空間から動的に取り出し"
+    ]
+   },
+   "3": {
+    "why": "RATE は時間あたりの変化率を返す関数で、欠損を埋めずエラー率にもなりません。",
+    "mark": [
+     "RATE(m1) / m2 という数式を作り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/using-metric-math.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Create-alarm-on-metric-math-expression.html"
+  ],
+  "x": {
+   "axis": "欠損を 0 で埋めたエラー率の式はどれか",
+   "reqs": [
+    "合計で取得",
+    "欠損を 0%",
+    "アラーム可能"
+   ],
+   "choices": [
+    {
+     "label": "Average で取得",
+     "cells": [
+      "平均で取得",
+      "埋めない",
+      "設定できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "会員サイト"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "Errors"
+      },
+      {
+       "id": "m2",
+       "svc": "cloudwatch",
+       "label": "Requests"
+      },
+      {
+       "id": "ex",
+       "svc": "cloudwatch",
+       "label": "数式"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "m1",
+       "label": "エラー時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "m2",
+       "label": "毎分",
+       "style": "solid"
+      },
+      {
+       "from": "m1",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "m2",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "ex",
+       "to": "al",
+       "label": "評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ex",
+       "tone": "ng",
+       "text": "件数の比にならない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Sum で m1・m2",
+     "cells": [
+      "Sum で取得",
+      "埋めない",
+      "参照できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "会員サイト"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "Errors"
+      },
+      {
+       "id": "m2",
+       "svc": "cloudwatch",
+       "label": "Requests"
+      },
+      {
+       "id": "ex",
+       "svc": "cloudwatch",
+       "label": "数式"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "m1",
+       "label": "エラー時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "m2",
+       "label": "毎分",
+       "style": "solid"
+      },
+      {
+       "from": "m1",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "m2",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "ex",
+       "to": "al",
+       "label": "評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ex",
+       "tone": "ok",
+       "text": "件数の合計を参照"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SEARCH 式",
+     "cells": [
+      "検索で取得",
+      "埋めない",
+      "設定できない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "会員サイト"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "Errors"
+      },
+      {
+       "id": "m2",
+       "svc": "cloudwatch",
+       "label": "Requests"
+      },
+      {
+       "id": "ex",
+       "svc": "cloudwatch",
+       "label": "数式"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "m1",
+       "label": "エラー時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "m2",
+       "label": "毎分",
+       "style": "solid"
+      },
+      {
+       "from": "m1",
+       "to": "ex",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "m2",
+       "to": "ex",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "ex",
+       "to": "al",
+       "label": "評価",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "SEARCH は対象外"
+      }
+     ],
+     "cross": [
+      "ex>al"
+     ]
+    },
+    {
+     "label": "RATE の式",
+     "cells": [
+      "変化率になる",
+      "埋めない",
+      "設定できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "会員サイト"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "Errors"
+      },
+      {
+       "id": "m2",
+       "svc": "cloudwatch",
+       "label": "Requests"
+      },
+      {
+       "id": "ex",
+       "svc": "cloudwatch",
+       "label": "数式"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "m1",
+       "label": "エラー時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "m2",
+       "label": "毎分",
+       "style": "solid"
+      },
+      {
+       "from": "m1",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "m2",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "ex",
+       "to": "al",
+       "label": "評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ex",
+       "tone": "ng",
+       "text": "率ではなく変化率"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FILL の式",
+     "cells": [
+      "m1・m2 を参照",
+      "FILL で 0",
+      "しきい値 5"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "会員サイト"
+      },
+      {
+       "id": "m1",
+       "svc": "cloudwatch",
+       "label": "Errors"
+      },
+      {
+       "id": "m2",
+       "svc": "cloudwatch",
+       "label": "Requests"
+      },
+      {
+       "id": "ex",
+       "svc": "cloudwatch",
+       "label": "数式"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "m1",
+       "label": "エラー時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "m2",
+       "label": "毎分",
+       "style": "solid"
+      },
+      {
+       "from": "m1",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "m2",
+       "to": "ex",
+       "label": "参照",
+       "style": "solid"
+      },
+      {
+       "from": "ex",
+       "to": "al",
+       "label": "評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ex",
+       "tone": "ok",
+       "text": "欠損を 0 で埋める"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "件数の比を取るときに使う統計は何でしょうか?",
+    "エラーが送られない分を 0% にするには欠損を何で埋めるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Errors と Requests の統計を Average、期間を 60 秒にして、1 分ごとの平均値どうしを割り算に使う設定です。",
+     "Average は、期間内に届いた値の平均を見たいときに使う統計です。",
+     "エラー率はエラー数をリクエスト数で割った値で、件数の比には合計どうしの割り算が必要です。Average は 1 分間に届いた値の平均で、送り方によっては件数の合計と一致しません。",
+     "Sum・期間 60 秒で取得すれば、m1 と m2 がそれぞれ 1 分間の件数の合計になり、その比がエラー率になります。"
+    ],
+    "2": [
+     "SEARCH 式で Errors と Requests を名前空間から動的に取り出し、その結果を割り算した式にアラームを設定する方法です。",
+     "SEARCH 式は、条件に合う複数のメトリクスを動的に集めてグラフに表示したいときに使います。",
+     "CloudWatch では SEARCH 式を含む数式にアラームを設定できません。Errors の欠損を 0 で埋める働きもなく、エラーのない分を 0% として扱うこともできません。",
+     "Sum で取得した m1 と m2 を参照し、100 * FILL(m1, 0) / m2 の式にすれば、その式にアラームを設定できます。"
+    ],
+    "3": [
+     "RATE(m1) / m2 という数式を作り、Errors の 1 秒あたりの変化量をリクエスト数で割った値にアラームを設定する方法です。",
+     "RATE は、値の時間あたりの変化率を求めたいときに使う関数です。",
+     "RATE は時間あたりの変化率を返す関数で、欠損を埋める働きはなく、エラー数をリクエスト数で割ったエラー率にもなりません。Errors が送られない分は欠けたままです。",
+     "FILL(m1, 0) は m1 が欠けた時刻を 0 で埋めるため、100 * FILL(m1, 0) / m2 でエラーのない分も 0% として計算されます。"
+    ]
+   },
+   "alone": {
+    "1": "統計と期間をそろえるだけでは Errors の欠損が残って式が途切れ、「FILL を使ったエラー率の式」が欠損の 0 埋めとアラームを補います。",
+    "4": "数式だけでは m1 と m2 が何の値かが決まらず、「Sum・期間 60 秒の m1 と m2」が件数の合計を参照する部分を補います。"
+   },
+   "role": {
+    "head": "分担",
+    "cells": [
+     "該当なし",
+     "参照を用意",
+     "該当なし",
+     "該当なし",
+     "式とアラーム"
+    ]
+   }
+  }
+ }
+}
