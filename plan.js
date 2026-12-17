@@ -2,7 +2,7 @@
 // 資格問題演習の回答履歴から、日ごとの回答数・正答率・計画の達成度を集計する。
 // 保存キー aaa.plan.v1 は学習データとしてアカウントに同期される（account.js の KEYS）。
 import { store } from "./storage.js";
-import { questions } from "./data/questions.js?v=20261217pool";
+import { questions } from "./data/questions.js?v=20261217sep";
 import { EXAMS, examByCode } from "./data/exams.js";
 import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261211layout";
 import { studyMinutes } from "./report.js?v=20261211layout";

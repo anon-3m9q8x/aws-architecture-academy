@@ -7,7 +7,8 @@ const imp = p => import(pathToFileURL(path.resolve(__dirname, "..", p)).href);
 test("上位資格追加: ID・分野・選択数・解説・出典の整合性", async () => {
   const { ADVANCED_ENTRIES, ADVANCED_CORRECTION } = await imp("data/bank/advanced-readiness.js");
   const { BANK } = await imp("data/bank/index.js");
-  const { questions } = await imp("data/questions.js");
+  const { questions: examQuestions, poolQuestions } = await imp("data/questions.js");
+  const questions = [...examQuestions, ...poolQuestions]; // 新規問題(別枠)も bank の行なので含めて照合する
   assert.equal(Object.values(ADVANCED_ENTRIES).flat().length, 47);
   const byId = new Map(questions.map(q => [q.id, q]));
   assert.equal(byId.size, questions.length);

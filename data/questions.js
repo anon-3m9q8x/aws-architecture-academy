@@ -66,7 +66,7 @@ function replacePrompt(q,from,to){
   ]);
   return {...q,prompt:q.prompt.replace(from,to),lines};
 }
-export const questions = [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
+const bankQuestions = [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
     // 論点の重み(出題確率の推定に使う): 基礎・標準は中心の論点、応用は標準の論点
@@ -110,3 +110,8 @@ export const questions = [...BANK.flatMap(({ code, topics, q, sources, verified,
   if(q.id==="SAP-C03-005") return {...replacePrompt(q,"注文確定の可用性を高めるとともに","業務上は注文の受付後に在庫引き当て等を非同期処理し、失敗時は注文状態を補償処理することが許容されています。注文受付の可用性を高めるとともに"),choices:q.choices.map(c=>c.correct?{...c,text:c.text.replace("注文確定時に","注文受付時に").replace("注文確定のイベント","注文受付のイベント")}:c),explanation:q.explanation.replace("注文確定の応答","注文受付の応答")+" なお、受付と確定を区別し、イベント発行失敗（PutEventsの部分失敗等）への再試行・必要な補償・冪等処理を設計します。"};
   return q;
 });
+
+// 新規問題(data/pool の SAA・SAP・SOA。ID 末尾が S/A/X + 3 桁)は、資格試験の問題とは別枠で出題する(kind: "pool")
+export const isPoolId = (id) => /^(SAA|SAP|SOA)-C03-[SAX]\d{3}$/.test(id);
+export const questions = bankQuestions.filter((q) => !isPoolId(q.id));
+export const poolQuestions = bankQuestions.filter((q) => isPoolId(q.id)).map((q) => ({ ...q, kind: "pool" }));
