@@ -1,4 +1,6 @@
-# data/pool — 保管中の新規問題(まだ演習の問題データに組み込んでいない)
+# data/pool — 保管中の新規問題
+
+2026-12-17 から SAA-C03・SAP-C03・SOA-C03 の <段階>.json は演習に出している(tools/apply-added.mjs の POOL_LIVE。補強データは tools/build-pool-qx.mjs が data/qx/pool/ に書き出す)。ほかの資格はまだ演習に組み込んでいない。
 
 `data/pool/<試験コード>/<段階>.json` に、通常(standard)・上級(advanced)・最高難易度(expert)の 3 段階で保管する。
 作業中は `parts/<段階>-NN.json` に分けて書き、`node tools/merge-pool.mjs <試験コード>` で段階ごとの 1 ファイルにまとめる。

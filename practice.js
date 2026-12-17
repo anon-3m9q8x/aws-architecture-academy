@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { questions, DIFFICULTY } from "./data/questions.js?v=20261211audit";
+import { questions, DIFFICULTY } from "./data/questions.js?v=20261217pool";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
@@ -15,23 +15,12 @@ import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./d
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261210b";
 const expertQuestions=[...existingExpertQuestions,...specialistQuestions];
-import { COMPOSITE_COUNTS, loadComposite } from "./data/composite-questions.js?v=20261208b";
 import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
 import { BUILD } from "./data/build.js";
 import { LAB_QUESTIONS } from "./data/command-lab/index.js";
-// 複合演習(資格を選んだときに読み込む)。回答履歴・お気に入り・中断中の演習にある複合演習の資格は、先に読み込んでおく(履歴を失わないため)
+// 複合演習(学習用)は公開を終了した(問題はすべて削除)。履歴に残る kind:"composite" の記録は問題が見つからないものとして扱う
 const compositeQuestions = [];
-{
-  const codes = new Set();
-  const scan = (k) => {
-    try {
-      const raw = JSON.stringify(store.get(k, null));
-      if (raw) for (const m of raw.matchAll(/"([A-Z]{3}-C\d\d)-EXP-\d{4}"/g)) codes.add(m[1]);
-    } catch {}
-  };
-  ["aaa.practice.attempts.v1", "aaa.practice.favs.v1", "aaa.practice.last.v1", "aaa.practice.paused.v1"].forEach(scan);
-  for (const list of await Promise.all([...codes].map((c) => loadComposite(c).catch(() => [])))) compositeQuestions.push(...list);
-}
+const COMPOSITE_NOTICE = "複合演習の問題はすべて削除しました。資格試験の問題・上級チャレンジをご利用ください。";
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
 import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261209commands";
@@ -132,7 +121,7 @@ import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261211au
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
-import { fillQx } from "./qx.js?v=20261211exp5";
+import { fillQx } from "./qx.js?v=20261217pool";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -159,28 +148,6 @@ expertQuestions.forEach((q) => Object.keys(q.exams).forEach((c) => (expertQs.get
 /** 選択中の種類での、資格ごとの問題(通常の問題 / 上級チャレンジ) */
 const qsOf = (code) => (kind === "expert" ? expertQs : kind === "composite" ? compositeQs : examQs).get(code) || [];
 const compositeQs = new Map();
-const compositeLoaded = new Set();
-function addComposite(list) {
-  for (const q of list) {
-    if (questionMap.has(q.id)) continue;
-    if (!compositeQuestions.includes(q)) compositeQuestions.push(q);
-    allQuestions.push(q);
-    questionMap.set(q.id, q);
-  }
-  for (const q of list) Object.keys(q.exams).forEach((c) => compositeLoaded.add(c));
-  compositeQs.clear();
-  compositeQuestions.forEach((q) => Object.keys(q.exams).forEach((c) => (compositeQs.get(c) || compositeQs.set(c, []).get(c)).push(q)));
-}
-/** 複合演習の資格を読み込む(読み込み済みなら何もしない)。読み込んだら true */
-async function ensureComposite(codes) {
-  const need = codes.filter((c) => COMPOSITE_COUNTS[c] && !compositeLoaded.has(c));
-  if (!need.length) return false;
-  const pill = document.getElementById("practice-type-pill");
-  if (pill) pill.textContent = "複合演習を読み込み中…";
-  for (const list of await Promise.all(need.map((c) => loadComposite(c).catch(() => [])))) addComposite(list);
-  return true;
-}
-addComposite([...compositeQuestions]);
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -818,6 +785,7 @@ function updatePool() {
   const real = $("quiz-limit").value === "real" && count ? ` → 本番形式で ${Math.min(count, realCount())} 問をランダムに出題(制限時間 ${realMinutes()} 分・解説は終了後に表示)` : "";
   $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : " — 条件を変更してください"}${real}`);
   $("quiz-start").disabled = !count;
+  if (kind === "composite" && !presetIds) $("pool-count").replaceChildren("複合演習は公開を終了しました");
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
   renderSvcFocus();
@@ -1167,29 +1135,8 @@ function renderOverview() {
     return;
   }
   if (kind === "composite") {
-    // 複合演習: 資格ごとの問題数(読み込みは資格を選んだとき)
-    const grid = el("div", "exam-chips");
-    const only = code === "goal" ? goalCodes() : code !== "all" ? [code] : null;
-    EXAMS.forEach((e) => {
-      const n = COMPOSITE_COUNTS[e.code] || 0;
-      if (!n || (only && !only.includes(e.code))) return;
-      const list = compositeQs.get(e.code) || [];
-      const done = list.filter((q) => lastMap.has(q.id));
-      const ok = done.filter((q) => lastMap.get(q.id).correct).length;
-      const b = el("button", "exam-chip expert-chip");
-      b.type = "button";
-      b.append(el("b", "", e.code), el("span", "", `${n}問`), el("span", "exam-chip-done", !list.length ? "選ぶと読み込み" : done.length ? `実施 ${done.length} · 正解 ${ok}` : "未実施"));
-      b.title = e.name;
-      b.addEventListener("click", () => {
-        $("quiz-cert").value = e.code;
-        $("quiz-cert").dispatchEvent(new Event("change"));
-      });
-      grid.append(b);
-    });
-    box.append(
-      el("p", "exam-ov-h", "複合演習は、既存の問題を「ケース甲・乙・丙」として組み合わせ、ケースごとに正しい選択肢を選ぶ学習用の問題です(2 つ選択・3 つ選択が中心)。元の問題と知識が共通するため、初見の模試には向きません。実試験とは形式が異なり、本番形式・学習計画・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題を読み込みます。"),
-      grid,
-    );
+    // 複合演習は公開終了: お知らせだけを表示する
+    box.append(el("p", "exam-ov-h composite-notice", COMPOSITE_NOTICE));
     return;
   }
   if (kind === "expert") {
@@ -1358,7 +1305,7 @@ function syncKind() {
   list.forEach((q) => byCount.set(formatOf(q), (byCount.get(formatOf(q)) || 0) + 1));
   const fmtName = (n) => n === "matching" ? "対応付け" : n === "ordering" ? "並べ替え" : n === "1" ? "単一" : `${n}つ選択`;
   const types = [...byCount.keys()].sort().map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
-  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "composite" ? (list.length ? `複合演習 ${list.length}問(読み込み済み) · ${types}` : "複合演習 · 資格を選ぶと読み込みます") : types;
+  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "composite" ? "複合演習 · 公開を終了しました" : types;
   $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(o.value) || 0}問）`));
   syncReal();
 }
@@ -1372,29 +1319,14 @@ document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
     renderOverview();
     syncKind();
     updatePool();
-    loadCompositeForCert();
   }),
 );
-/** 複合演習を選んでいるとき、選択中の資格(目標の資格)の問題を読み込んでから表示し直す */
-function loadCompositeForCert() {
-  if (kind !== "composite") return;
-  const code = $("quiz-cert").value;
-  const codes = code === "goal" ? goalCodes() : code === "all" ? [] : [code];
-  ensureComposite(codes).then((changed) => {
-    if (!changed || kind !== "composite") return;
-    fillDomains();
-    renderOverview();
-    syncKind();
-    updatePool();
-  });
-}
-$("quiz-cert")?.addEventListener("change", loadCompositeForCert);
 {
   const b = $("quiz-kind");
   b?.querySelector('[data-kind="exam"] small')?.replaceChildren(`${questions.length}問`);
   b?.querySelector('[data-kind="service"] small')?.replaceChildren(`${serviceQuestions.length}問`);
   b?.querySelector('[data-kind="expert"] small')?.replaceChildren(`${expertQuestions.length}問`);
-  b?.querySelector('[data-kind="composite"] small')?.replaceChildren(`${Object.values(COMPOSITE_COUNTS).reduce((a, n) => a + n, 0)}問`);
+  b?.querySelector('[data-kind="composite"] small')?.replaceChildren("公開を終了しました");
 }
 fillDomains();
 renderOverview();
@@ -2044,6 +1976,7 @@ function beginPractice(candidates, { mode, label, planDay = null, lookup = false
 }
 $("quiz-start").addEventListener("click", () => {
   if (readPaused()?.readiness) { window.dispatchEvent(new CustomEvent("toast",{detail:"中断中の専用・初回診断を先に再開または破棄してください。"})); return; }
+  if (kind === "composite" && !presetIds) return; // 複合演習は公開終了
   const candidates = pool();
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -2068,23 +2001,9 @@ $("question-lookup").addEventListener("submit", async (event) => {
   }
   const find = () => questionMap.get(number) || [...questionMap.values()].find((q) => q.id.toUpperCase() === number);
   let question = find();
-  const compositeExam = /^([A-Z]{3}-C\d{2})-EXP-\d+$/.exec(number)?.[1];
-  if (!question && compositeExam && COMPOSITE_COUNTS[compositeExam] && !compositeLoaded.has(compositeExam)) {
-    button.disabled = true;
-    status.textContent = "問題を読み込んでいます…";
-    try {
-      addComposite(await loadComposite(compositeExam));
-      question = find();
-    } catch {
-      status.textContent = "問題を読み込めませんでした。時間をおいて再度お試しください。";
-      return;
-    } finally {
-      button.disabled = false;
-    }
-    if (input.value !== value || document.body.dataset.route !== "practice" || $("practice-setup").hidden) {
-      status.textContent = "";
-      return;
-    }
+  if (!question && /^[A-Z]{3}-C\d{2}-EXP-\d{4}$/.test(number)) {
+    status.textContent = COMPOSITE_NOTICE; // 複合演習の問題番号(公開終了)
+    return;
   }
   if (!question) {
     status.textContent = "その番号の問題が見つかりません。問題番号を確認してください。";

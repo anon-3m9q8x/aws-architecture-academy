@@ -10,6 +10,18 @@ import { root } from "./rewrite-lib.mjs";
 
 const bankDir = path.join(root, "data/bank");
 const addDir = path.join(root, "data/added");
+// 保管問題(data/pool/<試験>/<段階>.json)のうち、演習に出す資格。補強データ x・4 段落 w は tools/build-pool-qx.mjs が data/qx/pool/ に書き出す
+export const POOL_LIVE = ["SAA-C03", "SAP-C03", "SOA-C03"];
+const POOL_TIERS = ["standard", "advanced", "expert"];
+const poolOf = (code) => {
+  if (!POOL_LIVE.includes(code)) return {};
+  const out = {};
+  for (const t of POOL_TIERS) {
+    const f = path.join(root, "data/pool", code, `${t}.json`);
+    if (fs.existsSync(f)) Object.assign(out, JSON.parse(fs.readFileSync(f, "utf8")));
+  }
+  return out;
+};
 const files = fs.readdirSync(bankDir).filter((f) => /^[A-Z]{3}-C\d\d\.js$/.test(f)).sort();
 const banks = files.map((f) => {
   const file = path.join(bankDir, f);
@@ -37,8 +49,9 @@ for (const b of banks) {
   b.data.q = b.data.q.filter((r) => !prev[r[0]]);
   delete b.data.added;
   const f = path.join(addDir, `${b.data.code}.json`);
-  if (!fs.existsSync(f)) continue;
-  const add = JSON.parse(fs.readFileSync(f, "utf8"));
+  const pool = poolOf(b.data.code);
+  if (!fs.existsSync(f) && !Object.keys(pool).length) continue;
+  const add = { ...(fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {}), ...Object.fromEntries(Object.entries(pool).map(([id, w]) => [id, { ...w, date: w.date ?? "2026-12-17" }])) };
   b.data.added = {};
   for (const [id, w] of Object.entries(add).sort(([a], [c]) => a.localeCompare(c))) {
     const ti = b.data.topics.indexOf(w.t);
@@ -55,3 +68,4 @@ for (const b of banks) {
 }
 console.log(`新規問題 ${n} 問・既存問題の改良 ${nr} 問を反映`);
 await import("./build-why.mjs");
+await import("./build-pool-qx.mjs");

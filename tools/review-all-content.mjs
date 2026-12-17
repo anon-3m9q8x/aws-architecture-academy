@@ -8,7 +8,6 @@ import {specialistQuestions} from "../data/mock/specialist-cases.js";
 import {expertQuestions} from "../data/expert-questions.js";
 import {reservedQuestions} from "../data/readiness-cases.js";
 import {dedicatedQuestions} from "../data/mock/current-forms.js";
-import {loadComposite,COMPOSITE_COUNTS} from "../data/composite-questions.js";
 import {BUILD} from "../data/build.js";
 
 import {LAB_QUESTIONS} from "../data/command-lab/index.js";
@@ -20,8 +19,7 @@ export const digest=q=>createHash("sha256").update(JSON.stringify(q)).digest("he
 export function isOfficial(u){try{const x=new URL(u);return x.protocol==="https:"&&["docs.aws.amazon.com","aws.amazon.com","repost.aws"].includes(x.hostname)&&!x.username&&!x.password;}catch{return false;}}
 const urls=xs=>[...new Set(xs.flat(Infinity).map(x=>typeof x==="string"?x:x?.url).filter(isOfficial))];
 export async function inventory(){
- const composite=(await Promise.all(Object.keys(COMPOSITE_COUNTS).map(loadComposite))).flat();
- const groups={qualification:questions,service:serviceQuestions,expert:[...expertQuestions,...specialistQuestions],reserved:reservedQuestions,mock:dedicatedQuestions,composite,build:BUILD,command:LAB_QUESTIONS};
+ const groups={qualification:questions,service:serviceQuestions,expert:[...expertQuestions,...specialistQuestions],reserved:reservedQuestions,mock:dedicatedQuestions,build:BUILD,command:LAB_QUESTIONS};
  const ids=new Set(),items=[];
  for(const [group,qs] of Object.entries(groups))for(const q of qs){
   if(ids.has(q.id))throw Error("duplicate ID "+q.id);ids.add(q.id);

@@ -1,8 +1,8 @@
 // 資格問題演習の問題: AWS 全資格 オリジナル問題集 v2(13 資格・3320 問。うち「3 つ選択」70 問は bank の verified に照合した公式 URL を持つ)。
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { makeQualityQuestions } from "./quality-questions.js";
-import { BANK } from "./bank/index.js";
-import BASE_WHY from "./why/index.js?v=20261211r5";
+import { BANK } from "./bank/index.js?v=20261217pool";
+import BASE_WHY from "./why/index.js?v=20261217pool";
 import { ADVANCED_WHY } from "./bank/advanced-readiness.js";
 const WHY = { ...BASE_WHY, ...ADVANCED_WHY };
 
@@ -45,7 +45,7 @@ const AREA = {
   },
 };
 const FAMILY = (code) => code.split("-")[0];
-/** 試験 × トピック → 学習領域(複合演習の展開でも使う) */
+/** 試験 × トピック → 学習領域 */
 export const areaOf = (code, topic) => AREA[code]?.[topic] || AREA[code]?.["*"] || "その他";
 // 旧版の試験にも出題する(分野の並びが同じもの): DVA-C02 は DVA-C03 と同じ分野構成
 const ALSO = { "DVA-C03": ["DVA-C02"] };

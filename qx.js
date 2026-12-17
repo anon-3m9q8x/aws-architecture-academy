@@ -5,14 +5,21 @@ import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261211audit";
 import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.js?v=20261211unify";
 
-const VER = "20261211exp5";
+const VER = "20261217pool";
 const cache = new Map();
+const poolCache = new Map();
+const POOL_LIVE = new Set(["SAA-C03", "SAP-C03", "SOA-C03"]);
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 // 補強データ(<試験>.json)と、不正解解説の 4 段落型・複数選択の分担(<試験>.exp.json)をまとめて読む
 function loadQx(qid) {
   const code = codeOf(qid);
   if (!/^[A-Z]{3}-C\d\d$/.test(code)) return Promise.resolve([null, null]);
+  // 保管問題(ID が S/A/X で始まる。tools/build-pool-qx.mjs)は data/qx/pool/ を必要なときだけ読む
+  if (POOL_LIVE.has(code) && /-[SAX]\d{3}$/.test(qid)) {
+    if (!poolCache.has(code)) poolCache.set(code, Promise.all([getJson(`data/qx/pool/${code}.json?v=${VER}`), getJson(`data/qx/pool/${code}.exp.json?v=${VER}`)]));
+    return poolCache.get(code).then(([d, e]) => [d[qid] || null, e[qid] || null]);
+  }
   if (!cache.has(code)) cache.set(code, Promise.all([getJson(`data/qx/${code}.json?v=${VER}`), getJson(`data/qx/${code}.exp.json?v=${VER}`)]));
   return cache.get(code).then(([d, e]) => [d[qid] || null, e[qid] || null]);
 }

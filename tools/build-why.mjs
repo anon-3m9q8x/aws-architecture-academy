@@ -48,6 +48,21 @@ if (!only.length) {
   }
   }
 }
+// 演習に出す保管問題(data/pool/<試験>/<段階>.json、tools/apply-added.mjs の POOL_LIVE と同じ)の理由
+if (!only.length) {
+  for (const code of ["SAA-C03", "SAP-C03", "SOA-C03"])
+    for (const t of ["standard", "advanced", "expert"]) {
+      const f = path.join(root, "data/pool", code, `${t}.json`);
+      if (!fs.existsSync(f)) continue;
+      for (const [id, w] of Object.entries(JSON.parse(fs.readFileSync(f, "utf8")))) {
+        out[id] = {};
+        for (const [i, { why, mark }] of Object.entries(w.why || {})) {
+          out[id][i] = [why, mark];
+          n++;
+        }
+      }
+    }
+}
 fs.writeFileSync(
   path.join(root, "data/why/index.js"),
   `// 自動生成: tools/build-why.mjs(${Object.keys(out).length} 問・${n} 選択肢)。{ 問題id: { 不正解の選択肢の番号: [なぜ間違いか, [間違いに直結する部分...]] } }\n` +
