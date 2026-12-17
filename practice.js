@@ -347,7 +347,6 @@ function stats() {
   // 資格の選択肢に、各資格で今までに解いた問題数を表示する
   $("quiz-cert").querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base} · ${progressText(o.value)}`));
   if (typeof renderOverview === "function" && $("exam-overview") && !$("practice-setup").hidden) renderOverview();
-  if ($("qb-list") && !$("practice-setup").hidden) { try { renderBrowser(); } catch {} }
   const history = $("practice-history") || document.createElement("div");
   history.replaceChildren(
     el("span", "eyebrow", "PRACTICE INSIGHTS"),
@@ -791,8 +790,6 @@ function updatePool() {
   if (chip) chip.hidden = !presetIds;
   renderSvcFocus();
   renderMoreState();
-  qbPage = 0;
-  renderBrowser();
 }
 /* ---------- 詳しい条件: 既定から変えている条件の数 ---------- */
 function renderMoreState() {
@@ -802,92 +799,6 @@ function renderMoreState() {
   box.textContent = n ? `${n} 件を指定中` : "難易度・重要度・形式・出題対象";
   box.classList.toggle("on", !!n);
 }
-/* ---------- 問題一覧: 今の条件に合う問題をすべて並べ、押すとその 1 問を開く ---------- */
-const QB_PAGE = 12;
-let qbPage = 0, qbFilter = "all";
-function renderBrowser() {
-  const list = $("qb-list");
-  if (!list) return;
-  const last = latest();
-  const favs = favSet();
-  const words = ($("qb-search")?.value || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const all = pool().filter((q) => {
-    const a = last.get(q.id);
-    if (qbFilter === "unseen" ? a : qbFilter === "wrong" ? !a || a.correct : qbFilter === "ok" ? !a || !a.correct : false) return false;
-    if (!words.length) return true;
-    const hay = `${questionNumber(q.id)} ${q.id} ${q.prompt || ""}`.toLowerCase();
-    return words.every((w) => hay.includes(w));
-  });
-  const pages = Math.max(1, Math.ceil(all.length / QB_PAGE));
-  qbPage = Math.min(qbPage, pages - 1);
-  $("qb-count").textContent = `${all.length}問`;
-  list.replaceChildren();
-  list.scrollTop = 0;
-  all.slice(qbPage * QB_PAGE, (qbPage + 1) * QB_PAGE).forEach((q) => {
-    const a = last.get(q.id);
-    const li = el("li", a ? (a.correct ? "ok" : "ng") : "");
-    const b = el("button", "qb-row");
-    b.type = "button";
-    const mark = el("span", "qb-mark", a ? (a.correct ? "○" : "×") : "·");
-    mark.title = a ? (a.correct ? "直近の回答は正解" : "直近の回答は不正解") : "未回答";
-    const text = String(q.prompt || "").replace(/\s+/g, " ");
-    b.append(mark, el("code", "qb-no", questionNumber(q.id)), el("span", "qb-dom", q.domain || ""), el("span", "qb-text", text.length > 90 ? text.slice(0, 90) + "…" : text));
-    if (favs.has(q.id)) b.append(el("span", "qb-fav", "★"));
-    b.addEventListener("click", () => {
-      if (readPaused()?.readiness) {
-        window.dispatchEvent(new CustomEvent("toast", { detail: "中断中の専用模試・初回診断を再開するか、終了してから問題を開いてください。" }));
-        return;
-      }
-      beginPractice([q], { mode: "study", label: questionNumber(q.id), lookup: true });
-    });
-    li.append(b);
-    list.append(li);
-  });
-  if (!all.length) list.append(el("li", "qb-empty", "この条件に合う問題はありません。"));
-  const pager = $("qb-pager");
-  pager.replaceChildren();
-  if (pages > 1) {
-    const btn = (label, step) => {
-      const to = qbPage + step;
-      const x = el("button", "", label);
-      x.type = "button";
-      x.disabled = to < 0 || to >= pages;
-      x.addEventListener("click", () => {
-        qbPage = to;
-        renderBrowser();
-        (pager.querySelector(step > 0 ? "button:last-child:not(:disabled)" : "button:first-child:not(:disabled)") || pager.querySelector("select")).focus({ preventScroll: true });
-      });
-      return x;
-    };
-    pager.append(btn("← 前", -1));
-    const sel = el("select");
-    sel.setAttribute("aria-label", "ページ");
-    for (let i = 0; i < pages; i++) {
-      const o = el("option", "", `${i + 1} / ${pages}ページ(${i * QB_PAGE + 1}〜${Math.min(all.length, (i + 1) * QB_PAGE)}問目)`);
-      o.value = i;
-      sel.append(o);
-    }
-    sel.value = qbPage;
-    sel.addEventListener("change", () => {
-      qbPage = Number(sel.value);
-      renderBrowser();
-      pager.querySelector("select").focus({ preventScroll: true });
-    });
-    pager.append(sel, btn("次 →", 1));
-  }
-}
-$("qb-search")?.addEventListener("input", () => {
-  qbPage = 0;
-  renderBrowser();
-});
-document.querySelectorAll("#question-browser [data-qb]").forEach((b) =>
-  b.addEventListener("click", () => {
-    qbFilter = b.dataset.qb;
-    document.querySelectorAll("#question-browser [data-qb]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    qbPage = 0;
-    renderBrowser();
-  }),
-);
 /* ---------- 学習の記録: タブで 1 つずつ表示 ---------- */
 {
   const tabs = [...document.querySelectorAll(".rec-tabs [role=tab]")];
