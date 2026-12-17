@@ -5,7 +5,7 @@ import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261211audit";
 import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.js?v=20261211unify";
 
-const VER = "20261217pool";
+const VER = "20261217sapfig";
 const cache = new Map();
 const poolCache = new Map();
 const POOL_LIVE = new Set(["SAA-C03", "SAP-C03", "SOA-C03"]);

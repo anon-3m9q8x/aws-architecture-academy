@@ -26,7 +26,7 @@ let n = 0;
 const seenStem = [];
 const bigrams = (s) => { const a = new Set(); s = s.replace(/\s+/g, ""); for (let i = 0; i < s.length - 1; i++) a.add(s.slice(i, i + 2)); return a; };
 const jac = (a, b) => { let k = 0; for (const x of a) if (b.has(x)) k++; return k / (a.size + b.size - k); };
-const bankStems = bank.q.map((r) => [r[0], bigrams(r[5])]);
+const bankStems = bank.q.filter((r) => !/-[SAX]\d{3}$/.test(r[0])).map((r) => [r[0], bigrams(r[5])]); // 演習に組み込んだ保管問題自身は比べない
 for (const file of files) {
   const tierName = path.basename(file).replace(/(-[0-9a-z-]+)?\.json$/, "");
   const T = TIER[tierName];
