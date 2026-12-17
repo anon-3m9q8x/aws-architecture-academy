@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { questions, poolQuestions, DIFFICULTY } from "./data/questions.js?v=20261217sep";
+import { questions, poolQuestions, DIFFICULTY } from "./data/questions.js?v=20261217diff";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
@@ -138,6 +138,9 @@ let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = 
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
 const isPool = (q) => q?.kind === "pool";
+// 新規問題の難易度の呼び名(難易度 2 / 3 / 4 = 通常 / 上級 / 最高)
+const POOL_DIFF = ["", "", "通常", "上級", "最高"];
+const diffName = (q) => (isPool(q) ? POOL_DIFF[q.difficulty] : DIFFICULTY[q.difficulty]);
 /** 資格ごとの実施数・定着度・学習計画に含めない別枠の問題(上級チャレンジ・新規問題) */
 const isExtra = (q) => isExpert(q) || isPool(q) || q?.kind === "reserved";
 const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : kind === "pool" ? poolQuestions : questions);
@@ -1153,7 +1156,7 @@ function renderOverview() {
     });
     box.append(
       el("p", "exam-ov-h", kind === "pool"
-        ? "新規問題は、SAA・SAP・SOA の各資格に通常 400・上級 350・最高難易度 200 問(計 950 問)を新しく作った問題です。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格試験の問題・学習計画・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題に絞り込みます。"
+        ? "新規問題は、SAA・SAP・SOA の各資格に通常 400・上級 350・最高 200 問(計 950 問)を新しく作った問題です。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格試験の問題・学習計画・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題に絞り込みます。"
         : "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・学習計画・成績の集計とは別枠で記録されます。"),
       grid,
     );
@@ -1301,6 +1304,14 @@ function syncKind() {
   const fmtName = (n) => n === "matching" ? "対応付け" : n === "ordering" ? "並べ替え" : n === "1" ? "単一" : `${n}つ選択`;
   const types = [...byCount.keys()].sort().map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
   $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "pool" ? `新規問題 ${list.length}問` : types;
+  // 難易度の選択肢: 新規問題は 通常・上級・最高(難易度 2〜4)、ほかは 基礎・標準・応用・高難度
+  const pd = kind === "pool";
+  $("quiz-difficulty")?.querySelectorAll("option:not([value=all])").forEach((o) => {
+    o.dataset.base ||= o.textContent;
+    o.hidden = pd && o.value === "1";
+    o.textContent = pd ? POOL_DIFF[o.value] : o.dataset.base;
+  });
+  if (pd && $("quiz-difficulty")?.value === "1") $("quiz-difficulty").value = "all";
   $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(o.value) || 0}問）`));
   syncReal();
 }
@@ -1802,8 +1813,8 @@ function render() {
   const imp = importanceOf(q, code);
   const pr = el("span", `pill prob-pill importance-pill band-${band} imp-${imp}`, `学習重要度 ${imp || "—"}`);
   pr.title = importanceReason(q, code);
-  const lv = el("span", `pill diff-pill lv${q.difficulty}`, `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(Math.max(0, 3 - q.difficulty))} ${DIFFICULTY[q.difficulty]}`);
-  lv.title = DIFFICULTY[q.difficulty];
+  const lv = el("span", `pill diff-pill lv${q.difficulty}`, isPool(q) ? `難易度 ${diffName(q)}` : `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(Math.max(0, 3 - q.difficulty))} ${DIFFICULTY[q.difficulty]}`);
+  lv.title = diffName(q);
   const tp = el("span", "pill topic-pill", q.topic || "");
   // この問題の正答率: 演習を始めた時点までの全回答(今回の演習中の回答は含めない)から計算する
   const pv = prevResults.get(q.id);
@@ -1831,8 +1842,7 @@ function render() {
     why.hidden = !q.why;
     meta.replaceChildren(prev, xp, xl, tp, why);
   } else if (isPool(q)) {
-    const tier = /-S\d{3}$/.test(q.id) ? "通常" : /-A\d{3}$/.test(q.id) ? "上級" : "最高難易度";
-    const np = el("span", "pill expert-pill pool-pill", `新規問題 · ${tier}`);
+    const np = el("span", "pill expert-pill pool-pill", "新規問題");
     np.title = "SAA・SAP・SOA の新規問題(AI 作成・独立した査読の前)。資格試験の問題とは別枠で、資格ごとの実施数・学習計画には含めません。";
     meta.replaceChildren(prev, np, lv, tp);
   } else meta.replaceChildren(prev, pr, lv, tp);
@@ -2428,7 +2438,7 @@ function showResult() {
       el("span", "q", `${String(i + 1).padStart(2, "0")}. ${questionNumber(q.id)} · ${q.prompt}`),
       isSvc(q)
         ? el("span", "sum-tag", `サービス知識 · ${q.domain} · ${DIFFICULTY[q.difficulty]}`)
-        : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
+        : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":diffName(q)} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
       el("span", "go", "見直す →"),
     );
     btn.addEventListener("click", () => {
