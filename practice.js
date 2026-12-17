@@ -404,6 +404,26 @@ function stats() {
 
 /* ---------- 間違えた問題の一覧(誤答回数つき・個別にピックアップ) ---------- */
 let weakPicked = new Set();
+// 復習で一度に解く問題数(0 = すべて)。端末に保存する
+const REVIEW_COUNTS = [5, 10, 20, 30];
+let reviewCount = Number(store.get("aaa.review.count.v1", 0));
+if (!REVIEW_COUNTS.includes(reviewCount)) reviewCount = 0;
+const takeCount = (ids) => (reviewCount ? ids.slice(0, reviewCount) : ids);
+function reviewCountSelect() {
+  const lab = el("label", "review-count");
+  lab.append(document.createTextNode("問題数"));
+  const sel = el("select");
+  REVIEW_COUNTS.forEach((n) => sel.append(new Option(`${n}問`, String(n))));
+  sel.append(new Option("すべて", "0"));
+  sel.value = String(reviewCount);
+  sel.addEventListener("change", () => {
+    reviewCount = Number(sel.value);
+    store.set("aaa.review.count.v1", reviewCount);
+    renderWeak();
+  });
+  lab.append(sel);
+  return lab;
+}
 // 一覧の絞り込み: min = 誤答回数の下限 / open = 直近も不正解のみ / exam = 資格(all / 試験コード / service)
 const weakFilter = { min: 1, open: false, exam: "all" };
 let weakShown = 40; // 一度に表示する件数(「さらに表示」で増やす)
@@ -465,7 +485,7 @@ function masteryPanel() {
       if (!mc[k]) b.disabled = true;
       else
         b.addEventListener("click", () => {
-          const ids = [...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && !isSvc(q) && !isExtra(q) && mastery(id) === k; });
+          const ids = takeCount(shuffle([...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && !isSvc(q) && !isExtra(q) && mastery(id) === k; })));
           startWith(ids, `定着度「${MASTERY[k][0]}」の問題(${ids.length}問)`);
         });
       grid.append(b);
@@ -483,6 +503,11 @@ function renderWeak() {
   weakPicked = new Set([...weakPicked].filter((id) => list.some((x) => x.q.id === id)));
   box.replaceChildren();
   const mp = masteryPanel();
+  if (mp || everything.length) {
+    const bar = el("div", "review-count-bar");
+    bar.append(reviewCountSelect(), el("small", "muted", "定着度のカードと「解き直す」で一度に出題する問題数"));
+    box.append(bar);
+  }
   if (mp) box.append(mp);
   const head = el("div", "weak-head");
   const title = el("div");
@@ -551,9 +576,10 @@ function renderWeak() {
     return;
   }
   const tools = el("div", "weak-tools");
-  const all = el("button", "", `表示中をすべて解き直す(${list.length}問)`);
+  const n = reviewCount ? Math.min(reviewCount, list.length) : list.length;
+  const all = el("button", "", n < list.length ? `表示中の上から ${n} 問を解き直す` : `表示中をすべて解き直す(${list.length}問)`);
   all.type = "button";
-  all.addEventListener("click", () => startWith(list.map((x) => x.q.id), "間違えた問題"));
+  all.addEventListener("click", () => startWith(takeCount(list.map((x) => x.q.id)), `間違えた問題(${n}問)`));
   const picked = el("button", "primary", "選んだ問題を解く");
   picked.type = "button";
   picked.disabled = !weakPicked.size;

@@ -209,14 +209,14 @@ export function startReview(limit) {
   const ids = rest.length ? rest : set.ids;
   startIds(limit > 0 ? ids.slice(0, limit) : ids, `前日の復習（${mdw(set.from)} の問題から）`);
 }
-const PICKS = [5, 10, 15, 20, 30];
-/** 出題数の選択（残り全部・5〜30 問）。選んだ数は aaa.review.v1 の pick に保存（0 = 残り全部） */
+const PICKS = [5, 10, 20, 30];
+/** 出題数の選択（5・10・20・30 問・すべて）。選んだ数は aaa.review.v1 の pick に保存（0 = すべて）。残りより多い数は残り全部を出題する */
 function pickSelect(set, left) {
   const sel = el("select", "plan-pick");
   sel.setAttribute("aria-label", "出題数");
-  sel.append(new Option(`残り全部（${left} 問）`, "0"));
-  PICKS.filter((n) => n < left).forEach((n) => sel.append(new Option(`${n} 問`, String(n))));
-  sel.value = set.pick > 0 && set.pick < left && PICKS.includes(set.pick) ? String(set.pick) : "0";
+  PICKS.forEach((n) => sel.append(new Option(n < left ? `${n} 問` : `${n} 問（残り ${left} 問すべて）`, String(n))));
+  sel.append(new Option(`すべて（${left} 問）`, "0"));
+  sel.value = PICKS.includes(set.pick) ? String(set.pick) : "0";
   sel.addEventListener("change", () => {
     const cur = store.get(KEY, null);
     if (cur && cur.date === set.date) store.set(KEY, { ...cur, pick: Number(sel.value) });

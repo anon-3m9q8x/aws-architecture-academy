@@ -4,7 +4,7 @@
 import { store } from "./storage.js";
 import { questions } from "./data/questions.js?v=20261217sep";
 import { EXAMS, examByCode } from "./data/exams.js";
-import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261211layout";
+import { recordList, reviewSet, reviewProgress, startReview } from "./review.js?v=20261217pick";
 import { studyMinutes } from "./report.js?v=20261211layout";
 import { goalCodes, goalDate, haveCodes, setGoal, openGoalDialog, MAX_GOALS } from "./goal.js?v=20261117c";
 
