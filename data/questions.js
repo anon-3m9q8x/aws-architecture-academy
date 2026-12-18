@@ -2,9 +2,10 @@
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { makeQualityQuestions } from "./quality-questions.js";
 import { BANK } from "./bank/index.js?v=20261217pool";
-import BASE_WHY from "./why/index.js?v=20261217pool";
 import { ADVANCED_WHY } from "./bank/advanced-readiness.js";
-const WHY = { ...BASE_WHY, ...ADVANCED_WHY };
+// 選択肢ごとの「なぜ間違い」(data/why、約 5MB)は回答後にしか使わないため、起動時には読み込まない。
+// loadWhy() で後から読み込み、作成済みの選択肢に書き込む(先に回答した場合は why-ready で表示し直す)。
+const WHY = { ...ADVANCED_WHY };
 
 // 成績表示・「すべての資格」での分野の絞り込みに使う学習領域(試験 × トピック → 領域)
 const AREA = {
@@ -115,3 +116,22 @@ const bankQuestions = [...BANK.flatMap(({ code, topics, q, sources, verified, pa
 export const isPoolId = (id) => /^(SAA|SAP|SOA)-C03-[SAX]\d{3}$/.test(id);
 export const questions = bankQuestions.filter((q) => !isPoolId(q.id));
 export const poolQuestions = bankQuestions.filter((q) => isPoolId(q.id)).map((q) => ({ ...q, kind: "pool" }));
+
+let whyLoad = null;
+/** 選択肢ごとの理由(data/why)を読み込み、問題の選択肢に書き込む。読み終えたら window に why-ready を送る */
+export function loadWhy() {
+  return (whyLoad ||= import("./why/index.js?v=20261217pool").then(({ default: base }) => {
+    for (const q of [...questions, ...poolQuestions]) {
+      const w = base[q.id];
+      if (!w || ADVANCED_WHY[q.id]) continue;
+      q.choices.forEach((c, i) => {
+        if (!w[i]) return;
+        if (!c.explanation) c.explanation = w[i][0] || "";
+        if (!c.marks?.length) c.marks = w[i][1] || [];
+      });
+    }
+    globalThis.window?.dispatchEvent(new CustomEvent("why-ready"));
+  }).catch((err) => { whyLoad = null; console.error(err); }));
+}
+// ブラウザ以外(Node のツール・テスト)では、従来どおり読み込み時点で理由を揃えておく
+if (typeof window === "undefined") await loadWhy();

@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { questions, poolQuestions, DIFFICULTY } from "./data/questions.js?v=20261218home";
+import { questions, poolQuestions, DIFFICULTY, loadWhy } from "./data/questions.js?v=20261218why";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
@@ -1778,6 +1778,7 @@ function renderStructured(q,s) {
   });
 }
 function render() {
+  loadWhy(); // 問題を表示したら、選択肢ごとの理由の読み込みを始める(1 回だけ)
   const q = session[position];
   $("quiz-question-number").textContent = questionNumber(q.id);
   const s = cur();
@@ -2972,3 +2973,7 @@ function updateSvcMarks() {
   }
 }
 updateSvcMarks();
+// 選択肢ごとの理由は最初の問題を表示したときに読み込む。回答済みの問題を表示中なら、読み終えたときに表示し直す
+window.addEventListener("why-ready", () => {
+  if (!$("quiz-workspace")?.hidden && session[position] && cur()?.submitted) render();
+});
