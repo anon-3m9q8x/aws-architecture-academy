@@ -109,6 +109,32 @@ if (sideLabel) sideHead.after(sideLabel);
   new ResizeObserver(align).observe(sidebar);
   window.addEventListener("resize", align);
 }
+// スマホ: メニュー(サイドバー)は上部バーの「☰ メニュー」で左から引き出す。項目を選ぶ・外側を押す・Esc で閉じる
+{
+  const btn = topbar.querySelector(".mnav-btn");
+  const mobile = matchMedia("(max-width: 760px)");
+  const setOpen = (on) => {
+    document.body.classList.toggle("mnav-open", on);
+    btn?.setAttribute("aria-expanded", String(on));
+    btn?.setAttribute("aria-label", on ? "メニューを閉じる" : "メニューを開く");
+    if (on) sidebar.querySelector("nav a[aria-current='page'], nav a")?.focus({ preventScroll: true });
+  };
+  btn?.addEventListener("click", () => setOpen(!document.body.classList.contains("mnav-open")));
+  sidebar.addEventListener("click", (e) => e.target.closest("nav a, .side-book") && setOpen(false));
+  document.addEventListener("pointerdown", (e) => {
+    if (!document.body.classList.contains("mnav-open") || sidebar.contains(e.target) || btn?.contains(e.target)) return;
+    if (e.target.closest(".account-menu, dialog")) return;
+    setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("mnav-open")) {
+      setOpen(false);
+      btn?.focus();
+    }
+  });
+  window.addEventListener("route-change", () => setOpen(false));
+  mobile.addEventListener("change", () => setOpen(false));
+}
 // 以前は「☰」でサイドバーを閉じられたが廃止した。閉じた状態が保存されていても常に開いて表示する
 shell.classList.remove("side-collapsed");
 document.body.classList.remove("side-collapsed");
