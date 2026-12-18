@@ -1142,7 +1142,18 @@ function renderOverview() {
     const only = code === "goal" ? goalCodes() : code !== "all" ? [code] : null;
     EXAMS.forEach((e) => {
       const list = (kind === "pool" ? poolQs : expertQs).get(e.code) || [];
-      if (!list.length || (only && !only.includes(e.code))) return;
+      if (only && !only.includes(e.code)) return;
+      if (!list.length) {
+        // 新規問題: まだ問題を作っていない資格も、資格試験の問題と同じ並びで「準備中」として見せる(押せない)
+        if (kind !== "pool" || retired(e) || !examQs.get(e.code)?.length) return;
+        const soon = el("button", "exam-chip expert-chip exam-chip-soon");
+        soon.type = "button";
+        soon.disabled = true;
+        soon.append(el("b", "", e.code), el("span", "", "準備中"));
+        soon.title = `${e.name}（新規問題は準備中）`;
+        grid.append(soon);
+        return;
+      }
       const done = list.filter((q) => lastMap.has(q.id));
       const ok = done.filter((q) => lastMap.get(q.id).correct).length;
       const b = el("button", "exam-chip expert-chip");
