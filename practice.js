@@ -2055,7 +2055,7 @@ $("answer-form").addEventListener("submit", (event) => {
   window.dispatchEvent(new Event("learning-update"));
   render();
   if (hideAnswers()) return void $("quiz-next").focus({ preventScroll: true });
-  $("quiz-feedback").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  // 回答後に解説の位置へ自動でスクロールはしない(画面はその場に留める)
   $("quiz-next").focus({ preventScroll: true });
   // 成績・間違えた問題の一覧・出題数は設定画面に戻ったときにまとめて更新する(回答ごとの再描画をしない)
 });
