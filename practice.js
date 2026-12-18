@@ -2462,7 +2462,7 @@ function showResult() {
   actions.append(back);
   const wrongIds = session.filter((q, i) => states[i].submitted && !states[i].correct).map((q) => q.id);
   if (wrongIds.length && !privateReadiness() && !sessionLookup) {
-    const review = el("button", "", "復習");
+    const review = el("button", "", "解き直し");
     review.title = `間違えた${wrongIds.length}問をもう一度解く`;
     review.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: wrongIds, label: "前回間違えた問題" } }));
