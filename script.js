@@ -1,11 +1,6 @@
 // AWS Architecture Academy — テーマ・ルーティング・ホーム
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
-import { SERVICES, serviceCount } from "./services.js";
-import { BUILD } from "./data/build.js";
-import "./explorer.js?v=20261218marks";
-import "./command-lab.js?v=20261211layout";
-import { refreshRec } from "./build.js?v=20261209lookup";
-import "./academy.js?v=20261218mnav";
+import "./academy.js?v=20261218lazy";
 import "./memopad.js?v=20261218zoom";
 import "./home.js?v=20261218lazy";
 import "./certs.js?v=20261205a";
@@ -41,11 +36,6 @@ if ("theme" in preferences) {
   save(uiKey, preferences);
 }
 
-/* ---------- ホーム ---------- */
-document.querySelectorAll("[data-service-count]").forEach((x) => (x.textContent = serviceCount));
-document.querySelectorAll("[data-build-count]").forEach((x) => (x.textContent = BUILD.length));
-// 構築問題の記録はアカウント同期で入れ替わるので読み直す
-window.addEventListener("learning-update", refreshRec);
 
 /* ---------- ルーティング ---------- */
 let lastPage = null;
@@ -106,8 +96,42 @@ function loadPractice() {
   return practiceLoad;
 }
 window.addEventListener("route-change", (e) => e.detail?.page === "practice" && loadPractice());
+/* サービス図鑑・構築問題・コマンド演習も、データが合わせて数 MB あるため、そのページを開いたときに読み込む(スマホでの初回表示を軽くする)。
+ * 読み込み後は各モジュールが route-change を待ち受けるので、いまそのページなら改めて知らせる。 */
+const LAZY = {
+  services: () => import("./explorer.js?v=20261218marks"),
+  build: () => import("./build.js?v=20261218lazy").then((m) => window.addEventListener("learning-update", m.refreshRec)),
+  "command-lab": () => import("./command-lab.js?v=20261211layout"),
+};
+const lazyLoad = {};
+function loadPage(page) {
+  if (!LAZY[page]) return;
+  if (lazyLoad[page]) return lazyLoad[page];
+  const sec = $(page);
+  sec?.classList.add("is-loading");
+  sec?.setAttribute("aria-busy", "true");
+  const done = () => { sec?.classList.remove("is-loading"); sec?.removeAttribute("aria-busy"); };
+  return (lazyLoad[page] = LAZY[page]()
+    .then(() => {
+      done();
+      if (lastPage === page) window.dispatchEvent(new CustomEvent("route-change", { detail: { page, id: location.hash.slice(1).split("/")[1] } }));
+    })
+    .catch((err) => {
+      delete lazyLoad[page];
+      done();
+      console.error(err);
+      window.dispatchEvent(new CustomEvent("toast", { detail: "データを読み込めませんでした。通信状況を確認して、もう一度開いてください" }));
+    }));
+}
+window.addEventListener("route-change", (e) => loadPage(e.detail?.page));
 for (const type of ["pointerenter", "touchstart", "focusin"])
-  document.addEventListener(type, (e) => e.target.closest?.('a[href^="#practice"]') && loadPractice(), { capture: true, passive: true });
+  document.addEventListener(type, (e) => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a) return;
+    const page = a.getAttribute("href").slice(1).split("/")[0];
+    if (page === "practice") loadPractice();
+    else loadPage(page);
+  }, { capture: true, passive: true });
 window.addEventListener("hashchange", route);
 route();
 // 初回表示: URL の #ページ名 と同じ id の要素へ、ブラウザが読み込み完了の直後に自動スクロールすることがある。
@@ -120,4 +144,3 @@ route();
   const later = () => { reset(); requestAnimationFrame(reset); setTimeout(reset, 150); setTimeout(reset, 450); };
   if (document.readyState === "complete") later(); else window.addEventListener("load", later, { once: true });
 }
-export { SERVICES };
