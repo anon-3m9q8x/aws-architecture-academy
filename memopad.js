@@ -661,13 +661,21 @@ function drawPick() {
  * 「メモ」ボタンはそのままドラッグ、パネルは見出し部分をドラッグして動かせる。位置は端末ごとに保存し(aaa.memo.ui の fab / pos)、
  * 画面の外にはみ出さないように収める。見出しをダブルクリックすると元の位置(右下)に戻る。
  */
-const clampXY = (x, y, w, h) => [Math.min(Math.max(8, x), Math.max(8, innerWidth - w - 8)), Math.min(Math.max(8, y), Math.max(8, innerHeight - h - 8))];
+/* PC 幅では html に zoom(.8) を掛けているため、getBoundingClientRect / innerWidth / clientX は画面上の大きさ、
+ * style.left などは zoom 前の CSS px になる。両者を混ぜると右端・下端まで動かせないので、すべて CSS px にそろえる。 */
+const zoom = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+const vw = () => innerWidth / zoom(), vh = () => innerHeight / zoom();
+function rectOf(elm) {
+  const r = elm.getBoundingClientRect(), z = zoom();
+  return { left: r.left / z, top: r.top / z, right: r.right / z, bottom: r.bottom / z, width: r.width / z, height: r.height / z };
+}
+const clampXY = (x, y, w, h) => [Math.min(Math.max(8, x), Math.max(8, vw() - w - 8)), Math.min(Math.max(8, y), Math.max(8, vh() - h - 8))];
 function place(elm, pos) {
   if (!pos) {
     elm.style.left = elm.style.top = elm.style.right = elm.style.bottom = "";
     return;
   }
-  const r = elm.getBoundingClientRect();
+  const r = rectOf(elm);
   const [x, y] = clampXY(pos.x, pos.y, r.width, r.height);
   Object.assign(elm.style, { left: x + "px", top: y + "px", right: "auto", bottom: "auto" });
 }
@@ -677,12 +685,12 @@ function placePanel() {
   if (pos) return place(panel, pos);
   if (opener() === tbBtn) {
     // ツールバーのボタンの真下に、右端をそろえて出す
-    const t = tbBtn.getBoundingClientRect(), r = panel.getBoundingClientRect();
+    const t = rectOf(tbBtn), r = rectOf(panel);
     return place(panel, { x: t.right - r.width, y: t.bottom + 8 });
   }
   const fp = uiGet().fab;
   if (!fp) return place(panel, null);
-  const f = fab.getBoundingClientRect(), r = panel.getBoundingClientRect();
+  const f = rectOf(fab), r = rectOf(panel);
   const y = f.top - r.height - 10 >= 8 ? f.top - r.height - 10 : f.bottom + 10;
   place(panel, { x: f.right - r.width, y });
 }
@@ -691,14 +699,14 @@ function draggable(handle, target, key, { onTap } = {}) {
   handle.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     if (handle !== target && e.target.closest("select,button,input,textarea,a")) return; // 見出しの中の操作部品はドラッグしない
-    const r = target.getBoundingClientRect();
-    start = { px: e.clientX, py: e.clientY, x: r.left, y: r.top, w: r.width, h: r.height };
+    const r = rectOf(target);
+    start = { px: e.clientX / zoom(), py: e.clientY / zoom(), x: r.left, y: r.top, w: r.width, h: r.height };
     moved = false;
     handle.setPointerCapture(e.pointerId);
   });
   handle.addEventListener("pointermove", (e) => {
     if (!start) return;
-    const dx = e.clientX - start.px, dy = e.clientY - start.py;
+    const dx = e.clientX / zoom() - start.px, dy = e.clientY / zoom() - start.py;
     if (!moved && Math.hypot(dx, dy) < 5) return;
     moved = true;
     document.body.classList.add("mp-dragging");
@@ -711,7 +719,7 @@ function draggable(handle, target, key, { onTap } = {}) {
     start = null;
     document.body.classList.remove("mp-dragging");
     if (moved) {
-      const r = target.getBoundingClientRect();
+      const r = rectOf(target);
       uiSet({ [key]: { x: Math.round(r.left), y: Math.round(r.top) } });
       if (target === fab) handle.dataset.dragged = "1"; // 直後の click を開閉にしない
     } else onTap?.(e);
@@ -738,7 +746,7 @@ function applySize() {
     return;
   }
   // 右下の定位置(ボタンの上)に出すときは、ボタンの分だけ高さを控える
-  const w = Math.min(sz.w, innerWidth - 16), h = Math.min(sz.h, innerHeight - (uiGet().pos || uiGet().fab ? 16 : 92));
+  const w = Math.min(sz.w, vw() - 16), h = Math.min(sz.h, vh() - (uiGet().pos || uiGet().fab ? 16 : 92));
   Object.assign(panel.style, { width: w + "px", height: h + "px", maxHeight: "none" });
   btn.title = `大きさを切り替え（いまは${sz.step != null ? SIZES[sz.step][0] : "自由な大きさ"}。小→中→大→特大）`;
 }
@@ -756,25 +764,25 @@ panel.querySelector(".mp-size").addEventListener("click", () => {
   grip.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const r = panel.getBoundingClientRect();
+    const r = rectOf(panel);
     // 左上を固定して右下へ広げる(位置を左上基準にそろえる)
     Object.assign(panel.style, { left: r.left + "px", top: r.top + "px", right: "auto", bottom: "auto" });
     uiSet({ pos: { x: Math.round(r.left), y: Math.round(r.top) } });
-    st = { px: e.clientX, py: e.clientY, w: r.width, h: r.height, x: r.left, y: r.top };
+    st = { px: e.clientX / zoom(), py: e.clientY / zoom(), w: r.width, h: r.height, x: r.left, y: r.top };
     grip.setPointerCapture(e.pointerId);
     document.body.classList.add("mp-resizing");
   });
   grip.addEventListener("pointermove", (e) => {
     if (!st) return;
-    const w = Math.max(280, Math.min(innerWidth - st.x - 8, st.w + e.clientX - st.px));
-    const h = Math.max(260, Math.min(innerHeight - st.y - 8, st.h + e.clientY - st.py));
+    const w = Math.max(280, Math.min(vw() - st.x - 8, st.w + e.clientX / zoom() - st.px));
+    const h = Math.max(260, Math.min(vh() - st.y - 8, st.h + e.clientY / zoom() - st.py));
     Object.assign(panel.style, { width: w + "px", height: h + "px", maxHeight: "none" });
   });
   const end = () => {
     if (!st) return;
     st = null;
     document.body.classList.remove("mp-resizing");
-    const r = panel.getBoundingClientRect();
+    const r = rectOf(panel);
     uiSet({ size: { w: Math.round(r.width), h: Math.round(r.height), step: null } });
     applySize();
   };
