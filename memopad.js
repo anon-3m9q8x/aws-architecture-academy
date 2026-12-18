@@ -630,6 +630,9 @@ panel.innerHTML = `<div class="mp-ph" title="ドラッグで移動・ダブル�
   <div class="mp-pf"><span class="mp-status" data-memo-status></span><button type="button" class="mp-pdel" title="このメモを削除">削除</button><a href="#memo" class="mp-all">メモ一覧を開く →</a></div>
   <span class="mp-resize" title="ドラッグで大きさを変更" aria-hidden="true"></span>`;
 document.body.append(fab, panel);
+// 演習中は、画面右下の浮いたボタンではなく、問題のツールバー(「問題一覧」の隣)の「メモ」ボタンで開く
+const tbBtn = document.getElementById("quiz-memo");
+const opener = () => (tbBtn && !tbBtn.closest("[hidden]") ? tbBtn : fab);
 let panelId = null;
 const ped = editor(panel.querySelector(".mp-ped"), { getId: () => panelId, setId: (id) => { panelId = id; uiSet({ last: id }); drawPick(); }, ctx: ctxNow });
 const pick = panel.querySelector(".mp-pick");
@@ -672,6 +675,11 @@ function place(elm, pos) {
 function placePanel() {
   const pos = uiGet().pos;
   if (pos) return place(panel, pos);
+  if (opener() === tbBtn) {
+    // ツールバーのボタンの真下に、右端をそろえて出す
+    const t = tbBtn.getBoundingClientRect(), r = panel.getBoundingClientRect();
+    return place(panel, { x: t.right - r.width, y: t.bottom + 8 });
+  }
   const fp = uiGet().fab;
   if (!fp) return place(panel, null);
   const f = fab.getBoundingClientRect(), r = panel.getBoundingClientRect();
@@ -803,6 +811,7 @@ function openPanel() {
   applySize();
   placePanel();
   fab.setAttribute("aria-expanded", "true");
+  tbBtn?.setAttribute("aria-expanded", "true");
   document.body.classList.add("memo-open");
   drawPick();
   ped.load();
@@ -813,15 +822,17 @@ function closePanel(keepFocus) {
   if (timer) persist();
   panel.hidden = true;
   fab.setAttribute("aria-expanded", "false");
+  tbBtn?.setAttribute("aria-expanded", "false");
   document.body.classList.remove("memo-open");
-  if (!keepFocus) fab.focus({ preventScroll: true });
+  if (!keepFocus) opener().focus({ preventScroll: true });
 }
 // メモ以外の場所を触ったら閉じる(書きかけの内容は保存してから閉じる。触った先の操作やフォーカスはそのまま生かす)
 document.addEventListener("pointerdown", (e) => {
-  if (panel.hidden || panel.contains(e.target) || fab.contains(e.target)) return;
+  if (panel.hidden || panel.contains(e.target) || fab.contains(e.target) || tbBtn?.contains(e.target)) return;
   closePanel(true);
 }, true);
 fab.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
+tbBtn?.addEventListener("click", () => (panel.hidden ? openPanel() : closePanel()));
 panel.querySelector(".mp-x").addEventListener("click", () => closePanel());
 const pdel = panel.querySelector(".mp-pdel");
 pdel.addEventListener("click", () => {
@@ -855,11 +866,12 @@ window.addEventListener("memo-change", () => {
   drawPick();
   ped.load();
 });
-// 「メモ」ボタンは資格問題演習で問題を解いている間(#quiz-workspace が表示中)だけ出す。それ以外の画面では隠し、開いていたパネルも閉じる
+// メモは資格問題演習で問題を解いている間(#quiz-workspace が表示中)だけ、ツールバーの「メモ」ボタンから開く。
+// 右下の浮いたボタンは出さない。演習以外の画面に移ったら、開いていたパネルも閉じる
 function syncFab(page = document.body.dataset.route) {
   const ws = document.getElementById("quiz-workspace");
   const on = page === "practice" && !!ws && !ws.hidden;
-  fab.hidden = !on;
+  fab.hidden = !!tbBtn || !on;
   if (!on && !panel.hidden) closePanel(true);
 }
 window.addEventListener("route-change", (e) => syncFab(e.detail?.page));
