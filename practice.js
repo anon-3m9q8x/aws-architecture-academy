@@ -320,12 +320,50 @@ function masteryCounts() {
   const n = { solid: 0, almost: 0, shaky: 0, weak: 0, pending: 0 };
   for (const id of histMap.keys()) {
     const q = questionMap.get(id);
-    if (!q || isSvc(q) || isExtra(q)) continue;
+    if (!q || !kindOfQ(q) || !inReviewKind(q)) continue;
     n[mastery(id)]++;
   }
   return n;
 }
 const DOMAINS = [...new Set(questions.map((q) => q.domain)), "サービス知識(試験外)"];
+/* ---------- 問題の種類(資格試験・サービス知識・上級チャレンジ・新規問題) ---------- */
+const KIND_LIST = [["exam", "資格試験の問題"], ["service", "サービス知識"], ["expert", "上級チャレンジ"], ["pool", "新規問題"]];
+const kindOfQ = (q) => (!q ? "" : isSvc(q) ? "service" : isExpert(q) ? "expert" : isPool(q) ? "pool" : q.kind === "reserved" ? "" : "exam");
+const kindBank = { exam: () => questions, service: () => serviceQuestions, expert: () => expertQuestions, pool: () => poolQuestions };
+/** 種類ごとに、用意されている問題のうち 1 回以上解いた問題の数 */
+function kindSolved() {
+  const n = { exam: 0, service: 0, expert: 0, pool: 0 };
+  for (const id of lastMap.keys()) {
+    const k = kindOfQ(questionMap.get(id));
+    if (k) n[k]++;
+  }
+  return n;
+}
+/** 設定画面の「問題の種類」カードに、問題数と解いた数(割合・帯グラフ)を表示する */
+function renderKindProgress() {
+  const box = $("quiz-kind");
+  if (!box) return;
+  const solved = kindSolved();
+  KIND_LIST.forEach(([k]) => {
+    const b = box.querySelector(`[data-kind="${k}"]`);
+    if (!b) return;
+    const total = kindBank[k]().length, done = Math.min(solved[k], total);
+    const r = total ? (done / total) * 100 : 0;
+    const pct = r > 0 && r < 10 ? (Math.floor(r * 10) / 10).toFixed(1) : String(Math.floor(r));
+    b.querySelector("small")?.replaceChildren(`${total.toLocaleString()}問`);
+    let p = b.querySelector(".kind-prog");
+    if (!p) {
+      p = el("span", "kind-prog");
+      b.append(p);
+    }
+    const bar = el("i", "kind-prog-bar");
+    const fill = el("i");
+    fill.style.width = `${(total ? (done / total) * 100 : 0).toFixed(1)}%`;
+    bar.append(fill);
+    p.replaceChildren(el("span", "kind-prog-t", `解いた ${done.toLocaleString()} 問・${pct}%`), bar);
+    b.title = `${total} 問のうち ${done} 問を 1 回以上解いた`;
+  });
+}
 function stats() {
   const last = latest();
   let wrong = 0, examAnswered = 0, svcAnswered = 0;
@@ -344,6 +382,7 @@ function stats() {
   let firstOk = 0;
   for (const a of firstSeen.values()) if (a.correct) firstOk++;
   const firstRate = firstSeen.size ? Math.round((firstOk / firstSeen.size) * 100) + "%" : "未回答";
+  renderKindProgress();
   // 資格の選択肢に、各資格で今までに解いた問題数を表示する
   $("quiz-cert").querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base} · ${progressText(o.value)}`));
   if (typeof renderOverview === "function" && $("exam-overview") && !$("practice-setup").hidden) renderOverview();
@@ -424,6 +463,35 @@ function reviewCountSelect() {
   lab.append(sel);
   return lab;
 }
+// 復習で扱う問題の種類(all / exam / service / expert / pool)。端末に保存する
+let reviewKind = store.get("aaa.review.kind.v1", "all");
+if (!["all", ...KIND_LIST.map(([k]) => k)].includes(reviewKind)) reviewKind = "all";
+const inReviewKind = (q) => reviewKind === "all" || kindOfQ(q) === reviewKind;
+/** 復習の種類タブ(種類ごとの不正解の問題数つき) */
+function reviewKindTabs(wrongs) {
+  const nav = el("div", "review-kind");
+  nav.setAttribute("role", "group");
+  nav.setAttribute("aria-label", "復習する問題の種類");
+  const count = (k) => wrongs.filter((x) => k === "all" || kindOfQ(x.q) === k).length;
+  [["all", "すべて"], ...KIND_LIST].forEach(([k, label]) => {
+    const b = el("button", "");
+    b.type = "button";
+    b.dataset.kind = k;
+    b.setAttribute("aria-pressed", String(reviewKind === k));
+    b.append(el("b", "", label), el("small", "", `不正解 ${count(k)}問`));
+    b.addEventListener("click", () => {
+      if (reviewKind === k) return;
+      reviewKind = k;
+      store.set("aaa.review.kind.v1", k);
+      weakFilter.exam = "all";
+      weakShown = 40;
+      weakPicked = new Set();
+      renderWeak();
+    });
+    nav.append(b);
+  });
+  return nav;
+}
 // 一覧の絞り込み: min = 誤答回数の下限 / open = 直近も不正解のみ / exam = 資格(all / 試験コード / service)
 const weakFilter = { min: 1, open: false, exam: "all" };
 let weakShown = 40; // 一度に表示する件数(「さらに表示」で増やす)
@@ -455,6 +523,7 @@ function wrongAll() {
 function weakList() {
   return wrongAll().filter(
     (x) =>
+      inReviewKind(x.q) &&
       x.n >= weakFilter.min &&
       (!weakFilter.open || !x.lastOk) &&
       (weakFilter.exam === "all" || (weakFilter.exam === "service" ? isSvc(x.q) : !isSvc(x.q) && !!x.q.exams?.[weakFilter.exam])),
@@ -479,23 +548,25 @@ function masteryPanel() {
       if (!mc[k]) b.disabled = true;
       else
         b.addEventListener("click", () => {
-          const ids = takeCount(shuffle([...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && !isSvc(q) && !isExtra(q) && mastery(id) === k; })));
+          const ids = takeCount(shuffle([...histMap.keys()].filter((id) => { const q = questionMap.get(id); return q && kindOfQ(q) && inReviewKind(q) && mastery(id) === k; })));
           startWith(ids, `定着度「${MASTERY[k][0]}」の問題(${ids.length}問)`);
         });
       grid.append(b);
     });
     const wrap = el("div", "mastery-box");
-    wrap.append(el("p", "mastery-h", "定着度(2 回以上解いた資格問題を判定。直近 3 回連続正解で「定着」。押すとその問題を解けます)"), grid);
+    wrap.append(el("p", "mastery-h", `定着度(${reviewKind === "all" ? "" : `${KIND_LIST.find(([k]) => k === reviewKind)[1]}のうち、`}2 回以上解いた問題を判定。直近 3 回連続正解で「定着」。押すとその問題を解けます)`), grid);
     return wrap;
   }
 }
 function renderWeak() {
   const box = $("weak-box");
   if (!box) return;
-  const everything = wrongAll();
+  const allWrong = wrongAll();
+  const everything = allWrong.filter((x) => inReviewKind(x.q));
   const list = weakList();
   weakPicked = new Set([...weakPicked].filter((id) => list.some((x) => x.q.id === id)));
   box.replaceChildren();
+  if (histMap.size) box.append(reviewKindTabs(allWrong));
   const mp = masteryPanel();
   if (mp || everything.length) {
     const bar = el("div", "review-count-bar");
@@ -561,6 +632,7 @@ function renderWeak() {
     weakShown = 40;
     renderWeak();
   });
+  sel.hidden = reviewKind === "service";
   filters.append(seg, sel, el("span", "weak-count", `${list.length} 問を表示`));
   box.append(filters);
 
@@ -1252,13 +1324,7 @@ document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
     updatePool();
   }),
 );
-{
-  const b = $("quiz-kind");
-  b?.querySelector('[data-kind="exam"] small')?.replaceChildren(`${questions.length}問`);
-  b?.querySelector('[data-kind="service"] small')?.replaceChildren(`${serviceQuestions.length}問`);
-  b?.querySelector('[data-kind="expert"] small')?.replaceChildren(`${expertQuestions.length}問`);
-  b?.querySelector('[data-kind="pool"] small')?.replaceChildren(`${poolQuestions.length}問`);
-}
+renderKindProgress();
 fillDomains();
 renderOverview();
 syncKind();

@@ -855,13 +855,19 @@ window.addEventListener("memo-change", () => {
   drawPick();
   ped.load();
 });
-// ワークスペース「メモ」ではパネルの代わりにページで書くので、ボタンを隠す
-window.addEventListener("route-change", (e) => {
-  const onMemo = e.detail?.page === "memo";
-  fab.hidden = onMemo;
-  if (onMemo && !panel.hidden) closePanel();
-});
-fab.hidden = document.body.dataset.route === "memo";
+// 「メモ」ボタンは資格問題演習で問題を解いている間(#quiz-workspace が表示中)だけ出す。それ以外の画面では隠し、開いていたパネルも閉じる
+function syncFab(page = document.body.dataset.route) {
+  const ws = document.getElementById("quiz-workspace");
+  const on = page === "practice" && !!ws && !ws.hidden;
+  fab.hidden = !on;
+  if (!on && !panel.hidden) closePanel(true);
+}
+window.addEventListener("route-change", (e) => syncFab(e.detail?.page));
+{
+  const ws = document.getElementById("quiz-workspace");
+  if (ws) new MutationObserver(() => syncFab()).observe(ws, { attributes: true, attributeFilter: ["hidden"] });
+}
+syncFab();
 
 // サイドバーの「メモ」に件数を表示
 function paintBadge() {
