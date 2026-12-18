@@ -330,24 +330,26 @@ const DOMAINS = [...new Set(questions.map((q) => q.domain)), "サービス知識
 const KIND_LIST = [["exam", "資格試験の問題"], ["service", "サービス知識"], ["expert", "上級チャレンジ"], ["pool", "新規問題"]];
 const kindOfQ = (q) => (!q ? "" : isSvc(q) ? "service" : isExpert(q) ? "expert" : isPool(q) ? "pool" : q.kind === "reserved" ? "" : "exam");
 const kindBank = { exam: () => questions, service: () => serviceQuestions, expert: () => expertQuestions, pool: () => poolQuestions };
-/** 種類ごとに、用意されている問題のうち 1 回以上解いた問題の数 */
-function kindSolved() {
-  const n = { exam: 0, service: 0, expert: 0, pool: 0 };
-  for (const id of lastMap.keys()) {
-    const k = kindOfQ(questionMap.get(id));
-    if (k) n[k]++;
-  }
-  return n;
+/** 選択中の資格(すべて / 目標の資格 / 試験コード)に含まれる問題か。サービス知識は資格に属さないので常に含める */
+function inSelectedCert(q) {
+  const code = $("quiz-cert")?.value || "all";
+  if (code === "all" || isSvc(q)) return true;
+  const codes = code === "goal" ? goalCodes() : [code];
+  return codes.some((c) => q.exams?.[c]);
 }
-/** 設定画面の「問題の種類」カードに、問題数と解いた数(割合・帯グラフ)を表示する */
+/** 設定画面の「問題の種類」カードに、問題数と解いた数(割合・帯グラフ)を表示する。
+ *  母数は、選択中の資格に用意されている、その種類の問題の数 */
 function renderKindProgress() {
   const box = $("quiz-kind");
   if (!box) return;
-  const solved = kindSolved();
+  const code = $("quiz-cert")?.value || "all";
+  const scope = code === "all" ? "" : code === "goal" ? "目標の資格" : code;
   KIND_LIST.forEach(([k]) => {
     const b = box.querySelector(`[data-kind="${k}"]`);
     if (!b) return;
-    const total = kindBank[k]().length, done = Math.min(solved[k], total);
+    const list = kindBank[k]().filter(inSelectedCert);
+    const total = list.length;
+    const done = list.reduce((n, q) => n + (lastMap.has(q.id) ? 1 : 0), 0);
     const r = total ? (done / total) * 100 : 0;
     const pct = r > 0 && r < 10 ? (Math.floor(r * 10) / 10).toFixed(1) : String(Math.floor(r));
     b.querySelector("small")?.replaceChildren(`${total.toLocaleString()}問`);
@@ -358,10 +360,11 @@ function renderKindProgress() {
     }
     const bar = el("i", "kind-prog-bar");
     const fill = el("i");
-    fill.style.width = `${(total ? (done / total) * 100 : 0).toFixed(1)}%`;
+    fill.style.width = `${r.toFixed(1)}%`;
     bar.append(fill);
-    p.replaceChildren(el("span", "kind-prog-t", `解いた ${done.toLocaleString()} 問・${pct}%`), bar);
-    b.title = `${total} 問のうち ${done} 問を 1 回以上解いた`;
+    const sc = k === "service" ? "" : scope;
+    p.replaceChildren(el("span", "kind-prog-t", `${sc ? `${sc} · ` : ""}解いた ${done.toLocaleString()} 問・${pct}%`), bar);
+    b.title = `${sc || (k === "service" ? "サービス知識" : "すべての資格")}の ${total} 問のうち ${done} 問を 1 回以上解いた`;
   });
 }
 function stats() {
@@ -1242,6 +1245,7 @@ $("quiz-cert").addEventListener("change", () => {
   fillDomains();
   renderOverview();
   syncKind();
+  renderKindProgress();
 });
 /* ---------- 実試験と同じ問題数 ---------- */
 /** 選択中の試験の実試験の問題数(すべての資格のときは 65 問) */
