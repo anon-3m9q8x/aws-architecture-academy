@@ -3,6 +3,7 @@ import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";
+import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
 import { normalizeScene, serviceScene, problemScene } from "./flow.js";
 import { ArchPlayer } from "./arch-player.js?v=20261130l";
 import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130k";
@@ -31,6 +32,9 @@ let player = null;
 let mode = "list"; // list | learning | patterns | compare | scenes | terms
 let cat = "all";
 let query = "";
+// 演習のマーク順に並べる: std = 標準 / ng = ✗ が多い順 / good = 正答率が高い順
+let markSort = ["ng", "good"].includes(store.get("aaa.ex.markSort", "std")) ? store.get("aaa.ex.markSort", "std") : "std";
+let marks = readMarks();
 const host = $("services");
 
 /* ---------- 共通部品 ---------- */
@@ -76,7 +80,27 @@ const catCount = Object.fromEntries(CATS.map(([c]) => [c, SERVICES.filter((s) =>
   b.append(document.createTextNode(t), el("small", "", String(n)));
   chips.append(b);
 });
-tools.append(search, chips);
+// 資格問題演習のマーク(✗ 不正解 / ◎ 正答率がよい)の凡例と並び替え
+const markBar = el("div", "ex-markbar");
+const markLegend = el("p", "ex-mark-legend");
+const markSeg = el("div", "ex-mark-sort");
+markSeg.setAttribute("role", "group");
+markSeg.setAttribute("aria-label", "演習のマークで並び替え");
+[["std", "標準の並び"], ["ng", "✗ が多い順"], ["good", "正答率が高い順"]].forEach(([v, t]) => {
+  const b = el("button", "ex-mark-sort-btn", t);
+  b.type = "button";
+  b.dataset.v = v;
+  markSeg.append(b);
+});
+markSeg.addEventListener("click", (e) => {
+  const b = e.target.closest(".ex-mark-sort-btn");
+  if (!b) return;
+  markSort = b.dataset.v;
+  store.set("aaa.ex.markSort", markSort);
+  renderList();
+});
+markBar.append(markLegend, markSeg);
+tools.append(search, chips, markBar);
 searchClear(search);
 const countLine = el("p", "ex-count muted");
 countLine.setAttribute("role", "status");
@@ -141,6 +165,25 @@ function card(s) {
   top.append(glyph(s), el("span", "ex-card-cat", s.foundation ? "AWS基礎知識 · 概念" : s.cat));
   if (memo.isDone(s.id)) top.append(el("span", "ex-done", "✓ 学習済み"));
   else if (memo.get(s.id)) top.append(el("span", "ex-done memo", "✎ メモ"));
+  // 資格問題演習のマーク: ✗ は不正解だった回答の数(多いほど濃く・太く)、◎ は正答率のよいサービス
+  const m = marks[s.id];
+  if (m) {
+    const lv = ngLevel(m.ng);
+    const row = el("span", "ex-marks");
+    if (lv) {
+      a.classList.add("has-ng", `ng-${lv}`);
+      const ng = el("span", `ex-mark ex-mark-ng ng-${lv}`, `✗ ${m.ng}`);
+      ng.title = `資格問題演習で、このサービスが登場する問題を ${m.ng} 回間違えました(正解 ${m.ok} 回・正答率 ${rateOf(m)}%)`;
+      row.append(ng);
+    }
+    if (isGood(m)) {
+      a.classList.add("is-good");
+      const good = el("span", "ex-mark ex-mark-good", `◎ ${rateOf(m)}%`);
+      good.title = `資格問題演習で、このサービスが登場する問題の正答率 ${rateOf(m)}%(正解 ${m.ok} 回・不正解 ${m.ng} 回)`;
+      row.append(good);
+    }
+    if (row.childElementCount) a.append(row);
+  }
   a.append(top, el("h3", "", s.name), el("p", "", s.purpose || s.summary));
   const n = relsOf(s.id).length;
   const np = patternsOf(s.id).length;
@@ -197,7 +240,34 @@ function renderLearning() {
   learningGrid.replaceChildren(fragment);
 }
 
+/** マークの凡例と並び替えボタン(マークがまだ無いときは説明だけ) */
+function paintMarkBar() {
+  const any = Object.keys(marks).length > 0;
+  markSeg.hidden = !any;
+  markSeg.querySelectorAll(".ex-mark-sort-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === markSort)));
+  markLegend.replaceChildren();
+  if (!any) {
+    markLegend.append("資格問題演習で問題を解くと、問題に登場したサービスにマークが付きます(", el("span", "ex-mark ex-mark-ng ng-1", "✗"), " 間違えた回数 / ", el("span", "ex-mark ex-mark-good", "◎"), " 正答率がよい)。");
+    return;
+  }
+  const svcs = Object.values(marks);
+  const nNg = svcs.filter((m) => m.ng).length, nGood = svcs.filter(isGood).length;
+  markLegend.append(
+    "演習のマーク: ",
+    el("span", "ex-mark ex-mark-ng ng-1", "✗ 1〜2"), " ", el("span", "ex-mark ex-mark-ng ng-2", "✗ 3〜5"), " ", el("span", "ex-mark ex-mark-ng ng-3", "✗ 6〜9"), " ", el("span", "ex-mark ex-mark-ng ng-4", "✗ 10〜"),
+    ` 間違えた回数(${nNg} サービス) · `,
+    el("span", "ex-mark ex-mark-good", "◎"), ` 正答率 ${Math.round(GOOD_RATE * 100)}% 以上・${GOOD_MIN} 回以上(${nGood} サービス)`,
+  );
+  if (marksStale()) markLegend.append(el("small", "ex-mark-stale", " ※ 別の端末で解いた回答は、資格問題演習を開くとマークに反映されます"));
+}
+const refreshMarks = () => {
+  marks = readMarks();
+  if (mode === "list" && !grid.hidden && location.hash.split("/")[0] === "#services" && !location.hash.split("/")[1]) renderList();
+};
+window.addEventListener("svc-marks-change", refreshMarks);
+window.addEventListener("learning-update", refreshMarks);
 function renderList() {
+  marks = readMarks();
   modeSeg.querySelectorAll(".seg-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === mode)));
   modeSlide();
   intro.hidden = mode !== "list";
@@ -241,7 +311,14 @@ function renderList() {
     : "0 件 — キーワードやカテゴリを変えてみてください。";
   // 件数の数字だけ <b> で囲む(文言は数字と固定文のみ)
   countLine.innerHTML = countLine.textContent.replace(/\d+/g, "<b>$&</b>");
-  const ordered = [...list.filter(s=>s.foundation).sort((a,b)=>LEARNING_POSITION.get(a.id)-LEARNING_POSITION.get(b.id)), ...list.filter(s=>!s.foundation)];
+  let ordered = [...list.filter(s=>s.foundation).sort((a,b)=>LEARNING_POSITION.get(a.id)-LEARNING_POSITION.get(b.id)), ...list.filter(s=>!s.foundation)];
+  paintMarkBar();
+  if (markSort === "ng") ordered = ordered.map((s, i) => [s, i]).sort(([a, i], [b, j]) => (marks[b.id]?.ng || 0) - (marks[a.id]?.ng || 0) || i - j).map(([s]) => s);
+  else if (markSort === "good") {
+    // 回答のあるサービスを正答率の高い順(同率なら回答の多い順)、回答のないサービスは後ろに元の順で
+    const key = (s) => { const m = marks[s.id]; const n = m ? m.ok + m.ng : 0; return n ? [1, m.ok / n, n] : [0, 0, 0]; };
+    ordered = ordered.map((s, i) => [s, i, key(s)]).sort(([, i, a], [, j, b]) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2] || i - j).map(([s]) => s);
+  }
   grid.replaceChildren(...ordered.map(card));
 }
 modeSeg.addEventListener("click", (e) => {

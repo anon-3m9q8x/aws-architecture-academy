@@ -2,7 +2,7 @@
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
 import { SERVICES, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
-import "./explorer.js?v=20261209commands";
+import "./explorer.js?v=20261218marks";
 import "./command-lab.js?v=20261211layout";
 import { refreshRec } from "./build.js?v=20261209lookup";
 import "./academy.js?v=20261218mnav";
@@ -89,7 +89,7 @@ function loadPractice() {
   const sec = $("practice");
   sec?.classList.add("is-loading");
   sec?.setAttribute("aria-busy", "true");
-  practiceLoad = import("./practice.js?v=20261218lazysoon")
+  practiceLoad = import("./practice.js?v=20261218marks")
     .then(() => {
       sec?.classList.remove("is-loading");
       sec?.removeAttribute("aria-busy");

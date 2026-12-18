@@ -120,6 +120,7 @@ import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
 import { fillQx } from "./qx.js?v=20261217sapfig";
+import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -2050,6 +2051,7 @@ $("answer-form").addEventListener("submit", (event) => {
   } catch {
     $("storage-warning").hidden = false;
   }
+  updateSvcMarks();
   window.dispatchEvent(new Event("learning-update"));
   render();
   if (hideAnswers()) return void $("quiz-next").focus({ preventScroll: true });
@@ -2723,7 +2725,7 @@ function finalizeDeferred() {
     const a = { id:q.id, correct:s.correct, chosen:[...s.sel], at:now.toISOString(), exam:examFor(q), mode:"mock", firstTime:s.first!==false, dayFirst };
     attempts.push(a); indexAttempt(a); results.push(a);
   }
-  if (results.length) { store.set(key,attempts); setupDirty=true; window.dispatchEvent(new Event("learning-update")); }
+  if (results.length) { store.set(key,attempts); updateSvcMarks(); setupDirty=true; window.dispatchEvent(new Event("learning-update")); }
 }
 function renderValidationExport(box,history) {
   const panel=el("details","rd-history");panel.append(el("summary","","難易度・合格実績の検証データ（任意）"));
@@ -2954,3 +2956,16 @@ renderReadiness();
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) close(); });
   }
 }
+
+/* ---------- サービス図鑑のマーク(✗ 不正解 / ○ 正解)を回答履歴から作り直す(svc-marks.js) ---------- */
+function updateSvcMarks() {
+  try {
+    rebuildMarks(attempts, (id) => {
+      const q = questionMap.get(id);
+      return q ? svcIdsOf(q) : null;
+    });
+  } catch (err) {
+    console.error(err);
+  }
+}
+updateSvcMarks();
