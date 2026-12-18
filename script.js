@@ -89,7 +89,7 @@ function loadPractice() {
   const sec = $("practice");
   sec?.classList.add("is-loading");
   sec?.setAttribute("aria-busy", "true");
-  practiceLoad = import("./practice.js?v=20261218lazy")
+  practiceLoad = import("./practice.js?v=20261218lazysoon")
     .then(() => {
       sec?.classList.remove("is-loading");
       sec?.removeAttribute("aria-busy");
