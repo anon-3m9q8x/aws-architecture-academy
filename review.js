@@ -9,7 +9,7 @@
 //   「その日の 1 回目」は、同じ日・同じ問題の回答のうち at が最も早いもの。新しい回答には dayFirst（true / false）も保存しているが、
 //   過去の履歴や端末間の同期でも結果が変わらないよう、集計は常に at から導出する（at が同時刻のときだけ dayFirst: true を優先）。
 import { store } from "./storage.js";
-import { questions, poolQuestions } from "./data/questions.js?v=20261217sep";
+import { questions, poolQuestions } from "./data/questions.js?v=20261218home";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { servicesIn } from "./data/service-terms.js";
 import { primaryExam } from "./data/exams.js";
@@ -233,7 +233,7 @@ export function reviewSummary(set) {
   return Object.entries(c).filter(([, n]) => n).map(([k, n]) => `${label[k]} ${n}`).join("・");
 }
 
-/** 前日の復習のカード（資格問題演習の設定画面・学習計画で使う） */
+/** 前日の復習のカード（資格問題演習の設定画面で使う） */
 export function reviewCard(cls = "") {
   const set = reviewSet();
   const box = el("div", `review-card ${cls}`);

@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { questions, poolQuestions, DIFFICULTY } from "./data/questions.js?v=20261217diff";
+import { questions, poolQuestions, DIFFICULTY } from "./data/questions.js?v=20261218home";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
@@ -141,7 +141,7 @@ const isPool = (q) => q?.kind === "pool";
 // 新規問題の難易度の呼び名(難易度 2 / 3 / 4 = 通常 / 上級 / 最高)
 const POOL_DIFF = ["", "", "通常", "上級", "最高"];
 const diffName = (q) => (isPool(q) ? POOL_DIFF[q.difficulty] : DIFFICULTY[q.difficulty]);
-/** 資格ごとの実施数・定着度・学習計画に含めない別枠の問題(上級チャレンジ・新規問題) */
+/** 資格ごとの実施数・定着度に含めない別枠の問題(上級チャレンジ・新規問題) */
 const isExtra = (q) => isExpert(q) || isPool(q) || q?.kind === "reserved";
 const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : kind === "pool" ? poolQuestions : questions);
 const expertQs = new Map();
@@ -440,22 +440,16 @@ function okSinceMiss(id) {
   for (let i = h.length - 1; i >= 0 && h[i][1]; i--) n++;
   return n;
 }
-/** 学習計画に設定している資格(計画が無ければ "") */
-function planExam() {
-  const c = store.get("aaa.plan.v1", null)?.exam;
-  return typeof c === "string" && examByCode.has(c) ? c : "";
-}
-/** 不正解だった問題(誤答回数・回答回数・直近の結果つき)。学習計画の資格の問題だけにし、間違えたあと 3 回正解した問題は除く */
+/** 不正解だった問題(誤答回数・回答回数・直近の結果つき)。間違えたあと 3 回正解した問題は除く */
 function wrongAll() {
   const last = latest();
   const total = totalMap;
-  const plan = planExam();
   return [...wrongCounts()]
     .map(([id, n]) => {
       const l = last.get(id);
       return { q: questionMap.get(id), n, total: total.get(id) || n, lastOk: !!l?.correct, at: l?.at || "", ok: okSinceMiss(id) };
     })
-    .filter((x) => x.q && x.ok < CLEAR_AFTER && (!plan || (!isSvc(x.q) && !!x.q.exams?.[plan])))
+    .filter((x) => x.q && x.ok < CLEAR_AFTER)
     .sort((a, b) => b.n - a.n || (a.lastOk === b.lastOk ? b.at.localeCompare(a.at) : a.lastOk ? 1 : -1));
 }
 function weakList() {
@@ -512,11 +506,10 @@ function renderWeak() {
   const head = el("div", "weak-head");
   const title = el("div");
   const wrongTotal = everything.reduce((s, x) => s + x.n, 0);
-  const plan = planExam();
   title.append(
     el("p", "eyebrow orange", "REVIEW · 間違えた問題"),
     el("h3", "", `不正解だった問題 · ${everything.length} 問(誤答 合計 ${wrongTotal} 回)`),
-    el("p", "muted weak-scope", `${plan ? `学習計画の資格(${plan})の問題だけを表示しています。` : "学習計画を作ると、計画の資格の問題だけを表示します。"}間違えたあと ${CLEAR_AFTER} 回正解すると、この欄から消えます。`),
+    el("p", "muted weak-scope", `間違えたあと ${CLEAR_AFTER} 回正解すると、この欄から消えます。`),
   );
   head.append(title);
   box.append(head);
@@ -779,7 +772,6 @@ function renderSvcFocus() {
 function focusService(id, code) {
   settings();
   presetIds = null;
-  presetPlanDay = null;
   const sel = $("quiz-cert");
   if ([...sel.options].some((o) => o.value === code)) sel.value = code;
   fillDomains();
@@ -803,8 +795,6 @@ $("quiz-svc")?.addEventListener("change", (e) => {
 });
 $("quiz-svc-clear")?.addEventListener("click", () => setSvcFilter(null));
 let presetIds = null;
-// 学習計画の「取り戻す」(過去の日の課題)から始めた演習は、回答をその日の実施として数える(planDay = YYYY-MM-DD)
-let presetPlanDay = null, sessionPlanDay = null;
 /** 演習を始めた時点の、問題ごとの前回の結果(今回の回答で上書きしない) */
 let prevResults = new Map();
 function updatePool() {
@@ -995,7 +985,6 @@ $("goal-card")?.addEventListener("click", (e) => {
   $("quiz-cert").value = a.dataset.goal;
   $("quiz-cert").dispatchEvent(new Event("change"));
 });
-window.addEventListener("plan-change", () => renderWeak());
 window.addEventListener("goal-change", () => {
   buildCert();
   $("quiz-cert").value = defaultCert();
@@ -1093,8 +1082,8 @@ function renderOverview() {
     });
     box.append(
       el("p", "exam-ov-h", kind === "pool"
-        ? "新規問題は、SAA・SAP・SOA の各資格に通常 400・上級 350・最高 200 問(計 950 問)を新しく作った問題です。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格試験の問題・学習計画・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題に絞り込みます。"
-        : "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・学習計画・成績の集計とは別枠で記録されます。"),
+        ? "新規問題は、SAA・SAP・SOA の各資格に通常 400・上級 350・最高 200 問(計 950 問)を新しく作った問題です。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格試験の問題・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題に絞り込みます。"
+        : "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・成績の集計とは別枠で記録されます。"),
       grid,
     );
     return;
@@ -1257,8 +1246,7 @@ document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
     if (kind === b.dataset.kind) return;
     kind = b.dataset.kind;
     presetIds = null;
-    presetPlanDay = null;
-    fillDomains();
+      fillDomains();
     renderOverview();
     syncKind();
     updatePool();
@@ -1281,7 +1269,6 @@ syncKind();
 window.addEventListener("practice-preset", (e) => {
   const ids = e.detail?.ids || [];
   presetIds = ids.length ? new Set(ids) : null;
-  presetPlanDay = presetIds && /^\d{4}-\d{2}-\d{2}$/.test(e.detail?.planDay || "") ? e.detail.planDay : null;
   svcFilter = null;
   if ($("quiz-svc")) $("quiz-svc").value = "";
   $("preset-label").textContent = e.detail?.label || "";
@@ -1294,7 +1281,6 @@ window.addEventListener("practice-preset", (e) => {
 });
 $("preset-clear")?.addEventListener("click", () => {
   presetIds = null;
-  presetPlanDay = null;
   updatePool();
 });
 
@@ -1780,7 +1766,7 @@ function render() {
     meta.replaceChildren(prev, xp, xl, tp, why);
   } else if (isPool(q)) {
     const np = el("span", "pill expert-pill pool-pill", "新規問題");
-    np.title = "SAA・SAP・SOA の新規問題(AI 作成・独立した査読の前)。資格試験の問題とは別枠で、資格ごとの実施数・学習計画には含めません。";
+    np.title = "SAA・SAP・SOA の新規問題(AI 作成・独立した査読の前)。資格試験の問題とは別枠で、資格ごとの実施数には含めません。";
     meta.replaceChildren(prev, np, lv, tp);
   } else meta.replaceChildren(prev, pr, lv, tp);
   if (hideAnswers()) { meta.replaceChildren(); $("quiz-domain-label").textContent = `${code || "試験"} · 本番形式`; }
@@ -1886,7 +1872,7 @@ function jumpMissing() {
   lastJump = t;
   goTo(t);
 }
-function beginPractice(candidates, { mode, label, planDay = null, lookup = false, count = null }) {
+function beginPractice(candidates, { mode, label, lookup = false, count = null }) {
   prevResults = new Map(latest());
   if (!lookup) candidates.sort((a, b) => Number(prevResults.has(a.id)) - Number(prevResults.has(b.id)));
   const selected = lookup ? candidates : mode === "mock" ? pickReal(candidates, realCount()) : candidates.slice(0, count ?? Number($("quiz-limit").value));
@@ -1900,7 +1886,6 @@ function beginPractice(candidates, { mode, label, planDay = null, lookup = false
   sessionMode = mode;
   deferredMock = sessionMode === "mock";
   mockDeadline = sessionMode === "mock" ? Date.now() + realMinutes() * 60000 : null;
-  sessionPlanDay = planDay;
   position = 0;
   maxVisited = -1;
   sessionId++;
@@ -1925,7 +1910,7 @@ $("quiz-start").addEventListener("click", () => {
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
   const label = presetIds ? $("preset-label").textContent : [$("quiz-cert").selectedOptions[0]?.textContent.replace(/ · .*$/, ""), $("quiz-domain").value !== "all" ? $("quiz-domain").selectedOptions[0]?.textContent.replace(/ · .*$/, "") : ""].filter(Boolean).join(" / ");
-  beginPractice(candidates, { mode: $("quiz-limit").value === "real" ? "mock" : "study", label, planDay: presetIds ? presetPlanDay : null });
+  beginPractice(candidates, { mode: $("quiz-limit").value === "real" ? "mock" : "study", label });
 });
 
 $("question-lookup").addEventListener("submit", async (event) => {
@@ -1974,7 +1959,7 @@ $("answer-form").addEventListener("submit", (event) => {
   const now = new Date();
   const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const dayFirst = !attempts.some((a) => a && a.id === q.id && Date.parse(a.at) >= day0);
-  const attempt = { id: q.id, correct, chosen: [...selections], at: now.toISOString(), exam: examFor(q), mode: sessionMode, firstTime: s.first !== false, dayFirst, ...(sessionPlanDay ? { planDay: sessionPlanDay } : {}) };
+  const attempt = { id: q.id, correct, chosen: [...selections], at: now.toISOString(), exam: examFor(q), mode: sessionMode, firstTime: s.first !== false, dayFirst };
   attempts.push(attempt);
   indexAttempt(attempt);
   setupDirty = true;
@@ -2074,7 +2059,6 @@ function savePaused() {
     maxVisited,
     mode: sessionMode,
     deadline: mockDeadline,
-    planDay: sessionPlanDay,
     readiness: sessionReadiness, deferredMock,
     states: states.map((s) => ({ sel: [...s.sel], submitted: s.submitted, correct: s.correct, visited: s.visited, order: s.order || null, ms: s.ms ?? null, first: s.first !== false, flagged: !!s.flagged })),
   });
@@ -2095,7 +2079,6 @@ function resumePaused() {
   finalizedMock = false;
   sessionReadiness = deferredMock && p.readiness && readinessCodes.includes(p.readiness.exam) ? p.readiness : null;
   mockDeadline = sessionMode === "mock" && Number.isFinite(p.deadline) ? p.deadline : null;
-  sessionPlanDay = /^\d{4}-\d{2}-\d{2}$/.test(p.planDay || "") ? p.planDay : null;
   position = Math.min(session.length - 1, Math.max(0, p.position || 0));
   finished=false;
   const restoredSection=activeAssessmentSection();
@@ -2656,7 +2639,7 @@ function finalizeDeferred() {
     const s = states[i];
     if (!s.submitted) continue;
     const dayFirst = !attempts.some(a=>a.id===q.id && Date.parse(a.at)>=day0);
-    const a = { id:q.id, correct:s.correct, chosen:[...s.sel], at:now.toISOString(), exam:examFor(q), mode:"mock", firstTime:s.first!==false, dayFirst, ...(sessionPlanDay ? {planDay:sessionPlanDay}: {}) };
+    const a = { id:q.id, correct:s.correct, chosen:[...s.sel], at:now.toISOString(), exam:examFor(q), mode:"mock", firstTime:s.first!==false, dayFirst };
     attempts.push(a); indexAttempt(a); results.push(a);
   }
   if (results.length) { store.set(key,attempts); setupDirty=true; window.dispatchEvent(new Event("learning-update")); }
@@ -2824,7 +2807,7 @@ function startReadiness(type,setNo,examOperation=false) {
   sessionLabel=rdCode+" · "+(type==="reserved"?"専用実務診断":(examOperation?"本番操作模試":"専用模試 V4")+" 第"+setNo+"回（"+(type==="dedicated-first"?(priorRelated?"初回・参考評価":"初回"):"再受験")+"）");
   sessionMode="mock"; deferredMock=true; finalizedMock=false;
   mockDeadline=Date.now()+(type==="reserved"?session.length*3:ex.real[1])*60000;
-  sessionPlanDay=null;prevResults=new Map(latest());
+  prevResults=new Map(latest());
   states=session.map(()=>({sel:new Set(),submitted:false,correct:false,visited:false,first:type!=="dedicated-retry"}));
   position=0;maxVisited=-1;sessionId++;results=[];finished=false;lastJump=-1;
   recordExposure(session);
