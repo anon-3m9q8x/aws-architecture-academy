@@ -121,6 +121,8 @@ import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDi
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
 import { fillQx } from "./qx.js?v=20261217sapfig";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
+// 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
+import "./review.js?v=20261218days";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
