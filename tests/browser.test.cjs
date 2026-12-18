@@ -23,7 +23,9 @@ const attemptCount = pg => pg.evaluate(()=>{try{return (window.AcademyAccount.ge
 async function acct(page, name) {
   const item = page.locator(`#accountBar [data-account="${name}"]`);
   for (let i = 0; i < 100 && !(await item.isVisible()); i++) {
-    if (await item.count() && !(await page.locator('#accountBar .account-menu').isVisible())) await page.locator('#accountBar [data-account-menu]').click();
+    // スマホ幅ではアカウントは「☰ メニュー」の引き出しの中にあるので、先に引き出しを開く
+    if (await page.locator('.mnav-btn').isVisible() && !(await page.evaluate(() => document.body.classList.contains('mnav-open')))) { await page.locator('.mnav-btn').click(); await sleep(300); }
+    else if (await item.count() && !(await page.locator('#accountBar .account-menu').isVisible())) await page.locator('#accountBar [data-account-menu]').click();
     else await sleep(100);
   }
   return item;
@@ -157,12 +159,12 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     assert.equal(await b.page.locator('.bd-pi[aria-pressed="true"]').count(),1);
     await home(b.page);
     // Let page-navigation writes settle before syncing the other device.
-    await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
+    await eventually(async()=> (await b.page.locator('#accountBar').textContent()).includes('同期済み'));
     await (await acct(a.page,'refresh')).click();
     await a.page.waitForFunction(()=>(document.getElementById('home-dash')?.childElementCount ?? 0)>0);
     // A real edited memo, persisted while offline, survives reload.
     await openService(b.page);
-    await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
+    await eventually(async()=> (await b.page.locator('#accountBar').textContent()).includes('同期済み'));
     b.state.online=false;
     await b.page.locator('.memo-text').fill('オフラインの追記');
     await sleep(800);
@@ -186,7 +188,7 @@ test('browser: learning records, migration, two-device sync, isolation, conflict
     await (await acct(a.page,'refresh')).click();
     await eventually(async()=>await a.page.locator('.memo-text').inputValue()==='オフラインの追記');
     await home(b.page);
-    await eventually(async()=> (await b.page.locator('#accountBar').innerText()).includes('同期済み'));
+    await eventually(async()=> (await b.page.locator('#accountBar').textContent()).includes('同期済み'));
     await (await acct(b.page,'logout')).click();
     await eventually(async()=> (await b.page.locator('.account-email').textContent())==='ゲスト');
     assert.equal(await b.page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('aaa.account.'))),false);
