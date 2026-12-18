@@ -380,6 +380,8 @@ function renderPractice() {
   if (!holder) return;
   const retry = reviewCard().querySelector(".review-retry");
   holder.replaceChildren(...(retry ? [retry] : []));
+  // 日ごとに解いた問題(資格問題演習の「日ごとの記録」タブ)
+  $("days-box")?.replaceChildren(recordList());
 }
 let dirty = true;
 window.addEventListener("learning-update", () => {
