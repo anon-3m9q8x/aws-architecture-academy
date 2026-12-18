@@ -661,7 +661,7 @@ function drawPick() {
  * 「メモ」ボタンはそのままドラッグ、パネルは見出し部分をドラッグして動かせる。位置は端末ごとに保存し(aaa.memo.ui の fab / pos)、
  * 画面の外にはみ出さないように収める。見出しをダブルクリックすると元の位置(右下)に戻る。
  */
-/* PC 幅では html に zoom(.8) を掛けているため、getBoundingClientRect / innerWidth / clientX は画面上の大きさ、
+/* PC 幅では html に zoom(.88) を掛けているため、getBoundingClientRect / innerWidth / clientX は画面上の大きさ、
  * style.left などは zoom 前の CSS px になる。両者を混ぜると右端・下端まで動かせないので、すべて CSS px にそろえる。 */
 const zoom = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 const vw = () => innerWidth / zoom(), vh = () => innerHeight / zoom();
