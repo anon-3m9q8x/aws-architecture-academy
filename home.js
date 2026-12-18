@@ -1,6 +1,6 @@
 // ホーム(#home): 受験票(受験日までの残り日数)・学習スタンプ(直近 5 週間)・この 7 日間に解いた問題の棒グラフ。(日ごとに解いた問題は資格問題演習の「日ごとの記録」タブ)
 // 学習計画は廃止した(旧データ aaa.plan.v1 は読まない)。数字はすべて資格問題演習の回答履歴(aaa.practice.attempts.v1)から集計する。
-import { readAttempts, ymd } from "./review.js?v=20261218days";
+import { store } from "./storage.js";
 import { goalCodes, goalDate, openGoalDialog } from "./goal.js?v=20261117c";
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +11,18 @@ const el = (tag, cls, text) => {
   return n;
 };
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
+// 回答履歴(aaa.practice.attempts.v1)は保存領域から直接読む。review.js 経由だと約 40MB の問題データまで読み込んでしまい、
+// スマホでホームの表示が大きく遅れるため。
+const pad2 = (n) => String(n).padStart(2, "0");
+const ymd = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+function readAttempts() {
+  try {
+    const a = store.get("aaa.practice.attempts.v1", []);
+    return Array.isArray(a) ? a.filter((x) => x && typeof x.id === "string" && typeof x.correct === "boolean" && Number.isFinite(Date.parse(x.at))) : [];
+  } catch {
+    return [];
+  }
+}
 const today = () => ymd(new Date());
 const addDays = (s, n) => {
   const d = new Date(s + "T00:00:00");

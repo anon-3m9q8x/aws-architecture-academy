@@ -2,13 +2,12 @@
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
 import { SERVICES, serviceCount } from "./services.js";
 import { BUILD } from "./data/build.js";
-import "./practice.js?v=20261218kcert";
 import "./explorer.js?v=20261209commands";
 import "./command-lab.js?v=20261211layout";
 import { refreshRec } from "./build.js?v=20261209lookup";
 import "./academy.js?v=20261218mnav";
 import "./memopad.js?v=20261218zoom";
-import "./home.js?v=20261218ticket";
+import "./home.js?v=20261218lazy";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
@@ -82,6 +81,33 @@ function route() {
   document.title = `${labels[page]} | AWS Architecture Academy`;
   window.dispatchEvent(new CustomEvent("route-change", { detail: { page, id } }));
 }
+/* 資格問題演習(practice.js)は問題データが約 40MB と大きいため、起動時には読み込まない。
+ * 演習のページを開いたとき(またはメニューの「資格問題演習」に触れたとき)に読み込み、読み終えたら今のページを知らせ直す。 */
+let practiceLoad = null;
+function loadPractice() {
+  if (practiceLoad) return practiceLoad;
+  const sec = $("practice");
+  sec?.classList.add("is-loading");
+  sec?.setAttribute("aria-busy", "true");
+  practiceLoad = import("./practice.js?v=20261218lazy")
+    .then(() => {
+      sec?.classList.remove("is-loading");
+      sec?.removeAttribute("aria-busy");
+      // practice.js は読み込み後に route-change を待ち受けるので、いま演習のページなら改めて知らせる
+      if (lastPage === "practice") window.dispatchEvent(new CustomEvent("route-change", { detail: { page: "practice", id: location.hash.slice(1).split("/")[1] } }));
+    })
+    .catch((err) => {
+      practiceLoad = null;
+      sec?.classList.remove("is-loading");
+      sec?.removeAttribute("aria-busy");
+      console.error(err);
+      window.dispatchEvent(new CustomEvent("toast", { detail: "問題データを読み込めませんでした。通信状況を確認して、もう一度開いてください" }));
+    });
+  return practiceLoad;
+}
+window.addEventListener("route-change", (e) => e.detail?.page === "practice" && loadPractice());
+for (const type of ["pointerenter", "touchstart", "focusin"])
+  document.addEventListener(type, (e) => e.target.closest?.('a[href^="#practice"]') && loadPractice(), { capture: true, passive: true });
 window.addEventListener("hashchange", route);
 route();
 // 初回表示: URL の #ページ名 と同じ id の要素へ、ブラウザが読み込み完了の直後に自動スクロールすることがある。
