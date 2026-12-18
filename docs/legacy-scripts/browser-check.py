@@ -31,7 +31,7 @@ with sync_playwright() as p:
   if c['correct']:page.locator('#quiz-choices input').nth(i).check()
  page.locator('#quiz-submit').click();assert page.locator('#quiz-feedback .feedback-correct').count()==1
  page.locator('#quiz-next').click();assert page.locator('#quiz-result').is_visible()
- page.get_by_role('button',name='設定に戻って学習を続ける').click();assert '0 問' in page.locator('#pool-count').inner_text();assert page.locator('#quiz-start').is_disabled()
+ page.get_by_role('button',name='戻る').click();assert '0 問' in page.locator('#pool-count').inner_text();assert page.locator('#quiz-start').is_disabled()
  page.locator('#quiz-mode').select_option('all');page.locator('#quiz-limit').select_option('1000');page.locator('#quiz-start').click()
  seen=set()
  for _ in range(60):

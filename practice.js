@@ -2456,12 +2456,14 @@ function showResult() {
   });
   box.append(list);
   const actions = el("div", "result-actions");
-  const back = el("button", "primary", "設定に戻って学習を続ける");
+  const back = el("button", "primary", "戻る");
+  back.title = "設定に戻って学習を続ける";
   back.addEventListener("click", settings);
   actions.append(back);
   const wrongIds = session.filter((q, i) => states[i].submitted && !states[i].correct).map((q) => q.id);
   if (wrongIds.length && !privateReadiness() && !sessionLookup) {
-    const review = el("button", "", `間違えた${wrongIds.length}問をもう一度`);
+    const review = el("button", "", "復習");
+    review.title = `間違えた${wrongIds.length}問をもう一度解く`;
     review.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("practice-preset", { detail: { ids: wrongIds, label: "前回間違えた問題" } }));
       $("quiz-start").click();
@@ -2471,7 +2473,8 @@ function showResult() {
   // 誤答を復習する: 今回間違えた問題だけを、解説付きの見直し画面で 1 問目から順に開く
   const wrongIdx = session.map((q, i) => (states[i].submitted && !states[i].correct ? i : -1)).filter((i) => i >= 0);
   if (wrongIdx.length && !privateReadiness()) {
-    const review2 = el("button", "", `誤答を復習する（${wrongIdx.length}問）`);
+    const review2 = el("button", "", "見直し");
+    review2.title = `誤答${wrongIdx.length}問を解説付きで見直す`;
     review2.addEventListener("click", () => {
       reviewWrong = { s: session, ids: wrongIdx };
       box.hidden = true;
