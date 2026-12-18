@@ -8,7 +8,7 @@ import "./command-lab.js?v=20261211layout";
 import { refreshRec } from "./build.js?v=20261209lookup";
 import "./academy.js?v=20261211layout";
 import "./memopad.js?v=20261211layout";
-import "./home.js?v=20261218days";
+import "./home.js?v=20261218ticket";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
