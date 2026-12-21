@@ -1,4 +1,4 @@
-// ホーム(#home): 日付と目標の資格・数字のタイル(受験日まで/今日/連続学習/正答率)・学習メニュー・学習スタンプ(直近 5 週間)・この 7 日間に解いた問題の棒グラフ。(日ごとに解いた問題は資格問題演習の「日ごとの記録」タブ)
+// ホーム(#home): 日付と目標の資格・数字のタイル(受験日まで/今日/連続学習/正答率)・学習メニュー・学習スタンプ(直近 5 週間)・この 7 日間に解いた問題の折れ線グラフ。(日ごとに解いた問題は資格問題演習の「日ごとの記録」タブ)
 // 学習計画は廃止した(旧データ aaa.plan.v1 は読まない)。数字はすべて資格問題演習の回答履歴(aaa.practice.attempts.v1)から集計する。
 import { store } from "./storage.js";
 import { goalCodes, goalDate, openGoalDialog } from "./goal.js?v=20261117c";
@@ -170,35 +170,65 @@ function stamps({ byDay }) {
   return box;
 }
 
-/* ---------- この 7 日間(棒グラフ) ---------- */
+/* ---------- この 7 日間(折れ線グラフ: 解いた問題数と正解数) ---------- */
+const SVG = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs) => {
+  const n = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+};
 function week({ byDay }) {
   const box = el("section", "hd-panel hd-week");
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6));
-  const max = Math.max(10, ...days.map((d) => byDay.get(d)?.n || 0));
-  const sum = days.reduce((a, d) => a + (byDay.get(d)?.n || 0), 0);
-  const ok = days.reduce((a, d) => a + (byDay.get(d)?.ok || 0), 0);
+  const t = today();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+  const vals = days.map((d) => byDay.get(d) || { n: 0, ok: 0 });
+  const max = Math.max(10, Math.ceil(Math.max(...vals.map((v) => v.n)) / 5) * 5);
+  const sum = vals.reduce((a, v) => a + v.n, 0);
+  const ok = vals.reduce((a, v) => a + v.ok, 0);
   const head = el("div", "hd-card-h");
   head.append(el("h2", "", "この 7 日間"), el("span", "hd-card-meta", sum ? `${sum} 問 · 正答率 ${pct(ok, sum)}%` : "まだ記録がありません"));
-  const chart = el("div", "hd-bars");
+
+  const chart = el("div", "hd-line");
   chart.setAttribute("role", "img");
-  chart.setAttribute("aria-label", days.map((d) => `${mdw(d)} ${byDay.get(d)?.n || 0}問`).join("、"));
-  days.forEach((d) => {
-    const s = byDay.get(d) || { n: 0, ok: 0 };
-    const col = el("div", `hd-bar${d === today() ? " is-today" : ""}`);
-    const track = el("div", "hd-bar-track");
-    const okH = (s.ok / max) * 100, ngH = ((s.n - s.ok) / max) * 100;
-    const ng = el("i", "ng");
-    ng.style.height = ngH + "%";
-    const good = el("i", "ok");
-    good.style.height = okH + "%";
-    track.append(ng, good);
-    col.title = `${mdw(d)} ${s.n} 問(正解 ${s.ok})`;
-    col.append(el("span", "hd-bar-n", s.n ? String(s.n) : ""), track, el("span", "hd-bar-d", d === today() ? "今日" : `${md(d)}`), el("span", "hd-bar-w", WD[new Date(d + "T00:00:00").getDay()]));
-    chart.append(col);
+  chart.setAttribute("aria-label", days.map((d, i) => `${mdw(d)} ${vals[i].n}問(正解 ${vals[i].ok})`).join("、"));
+  const plot = el("div", "hd-line-plot");
+  // 座標は 0〜100 の箱で描き、横に伸ばす(線の太さは non-scaling-stroke で保つ)。点と数は HTML で重ねる
+  const X = (i) => ((i + 0.5) / 7) * 100;
+  const Y = (n) => 100 - (n / max) * 100;
+  const svg = svgEl("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" });
+  [0, 0.25, 0.5, 0.75, 1].forEach((r) => svg.append(svgEl("line", { x1: 0, x2: 100, y1: 100 * r, y2: 100 * r, class: r === 1 ? "base" : "grid" })));
+  const pts = (key) => vals.map((v, i) => `${X(i)},${Y(v[key])}`).join(" ");
+  svg.append(
+    svgEl("polygon", { points: `${X(0)},100 ${pts("n")} ${X(6)},100`, class: "area" }),
+    svgEl("polyline", { points: pts("ok"), class: "line-ok" }),
+    svgEl("polyline", { points: pts("n"), class: "line-n" }),
+  );
+  plot.append(svg);
+  const ymax = el("span", "hd-line-ymax", `${max}`);
+  ymax.setAttribute("aria-hidden", "true");
+  plot.append(ymax);
+  vals.forEach((v, i) => {
+    const d = days[i];
+    const pt = el("span", `hd-pt${d === t ? " is-today" : ""}${v.n ? "" : " is-zero"}`);
+    pt.style.left = X(i) + "%";
+    pt.style.top = Y(v.n) + "%";
+    pt.title = `${mdw(d)} ${v.n} 問(正解 ${v.ok})`;
+    pt.append(el("b", "", String(v.n)));
+    const okp = el("i", "hd-pt-ok");
+    okp.style.left = X(i) + "%";
+    okp.style.top = Y(v.ok) + "%";
+    plot.append(okp, pt);
   });
+  if (!sum) plot.append(el("p", "hd-bars-empty", "資格問題演習で問題を解くと、日ごとの問題数がここに線で記録されます。"));
+  const xs = el("div", "hd-line-x");
+  days.forEach((d) => {
+    const c = el("span", d === t ? "is-today" : "");
+    c.append(el("span", "hd-bar-d", d === t ? "今日" : md(d)), el("span", "hd-bar-w", WD[new Date(d + "T00:00:00").getDay()]));
+    xs.append(c);
+  });
+  chart.append(plot, xs);
   const legend = el("p", "hd-legend");
-  legend.append(el("i", "ok"), "正解", el("i", "ng"), "不正解");
-  if (!sum) chart.append(el("p", "hd-bars-empty", "資格問題演習で問題を解くと、日ごとの問題数がここに積み上がります。"));
+  legend.append(el("i", "ln"), "解いた問題", el("i", "lok"), "正解");
   box.append(head, chart, legend);
   return box;
 }
