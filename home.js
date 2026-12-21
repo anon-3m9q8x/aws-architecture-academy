@@ -50,12 +50,12 @@ function collect() {
   return { atts, byDay, latest };
 }
 
-/* ---------- 上部: ページ名・今日の日付・目標の資格 ---------- */
+/* ---------- 上部: 今日の日付・目標の資格(ページ名「ホーム」は出さない) ---------- */
 function header() {
   const box = el("header", "hd-head");
   const t = today();
   const left = el("div", "hd-head-l");
-  left.append(el("p", "hd-date", `${t.slice(0, 4)}年${mdw(t).replace("/", "月").replace("(", "日(")}`), el("h2", "hd-title", "ホーム"));
+  left.append(el("p", "hd-date", `${t.slice(0, 4)}年${mdw(t).replace("/", "月").replace("(", "日(")}`));
   const right = el("div", "hd-head-r");
   const codes = goalCodes();
   const chips = el("ul", "hd-goal-codes");
@@ -106,9 +106,10 @@ function stats({ byDay }) {
 
 /* ---------- 学習メニュー: 各ページへの入口(資格問題演習だけ大きく) ---------- */
 const MENU = [
-  { href: "#practice", icon: "✓", name: "資格問題演習", desc: "13 資格の問題を解き、採点と解説を見る", tone: "red", main: true },
-  { href: "#services", icon: "▦", name: "サービス図鑑", desc: "サービスの目的・比較・関連", tone: "mint" },
-  { href: "#build", icon: "⬡", name: "構築問題", desc: "サービスを配置して構成を組む", tone: "sky" },
+  // 並びと色は左のメニュー(サイドバー)と同じ
+  { href: "#services", icon: "▦", name: "サービス図鑑", desc: "サービスの目的・比較・関連", tone: "sand" },
+  { href: "#practice", icon: "✓", name: "資格問題演習", desc: "13 資格の問題を解き、採点と解説を見る", tone: "sky", main: true },
+  { href: "#build", icon: "⬡", name: "構築問題", desc: "サービスを配置して構成を組む", tone: "mint" },
   { href: "#command-lab", icon: "⌘", name: "コマンド・ポリシー演習", desc: "CLI と IAM ポリシーを書く", tone: "pink" },
   { href: "#memo", icon: "✎", name: "メモ", desc: "学習メモの一覧と編集", tone: "sand" },
   { href: "#certs", icon: "◎", name: "資格ガイド", desc: "13 資格の範囲と難易度", tone: "sky" },
