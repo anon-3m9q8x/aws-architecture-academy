@@ -189,8 +189,6 @@ function week({ byDay }) {
   head.append(el("h2", "", "この 7 日間"), el("span", "hd-card-meta", sum ? `${sum} 問 · 正答率 ${pct(ok, sum)}%` : "まだ記録がありません"));
 
   const chart = el("div", "hd-line");
-  chart.setAttribute("role", "img");
-  chart.setAttribute("aria-label", days.map((d, i) => `${mdw(d)} ${vals[i].n}問(正解 ${vals[i].ok})`).join("、"));
   const plot = el("div", "hd-line-plot");
   // 座標は 0〜100 の箱で描き、横に伸ばす(線の太さは non-scaling-stroke で保つ)。点と数は HTML で重ねる
   const X = (i) => ((i + 0.5) / 7) * 100;
@@ -212,12 +210,34 @@ function week({ byDay }) {
     const pt = el("span", `hd-pt${d === t ? " is-today" : ""}${v.n ? "" : " is-zero"}`);
     pt.style.left = X(i) + "%";
     pt.style.top = Y(v.n) + "%";
-    pt.title = `${mdw(d)} ${v.n} 問(正解 ${v.ok})`;
     pt.append(el("b", "", String(v.n)));
     const okp = el("i", "hd-pt-ok");
     okp.style.left = X(i) + "%";
     okp.style.top = Y(v.ok) + "%";
     plot.append(okp, pt);
+  });
+  // 日ごとの当たり領域: カーソル・タップ・Tab で、縦のガイド線とその日の内訳を出す
+  vals.forEach((v, i) => {
+    const d = days[i];
+    const hit = el("button", `hd-hit${i === 0 ? " is-first" : i === 6 ? " is-last" : ""}`);
+    hit.type = "button";
+    hit.style.left = (i / 7) * 100 + "%";
+    hit.style.setProperty("--y", String(Y(v.n)));
+    if (Y(v.n) < 50) hit.classList.add("is-low-room");
+    const label = `${mdw(d)}${d === t ? "(今日)" : ""} 解いた問題 ${v.n} 問、正解 ${v.ok} 問${v.n ? `、正答率 ${pct(v.ok, v.n)}%` : ""}`;
+    hit.setAttribute("aria-label", label);
+    const tip = el("span", "hd-tip");
+    tip.setAttribute("aria-hidden", "true");
+    tip.append(el("b", "", `${mdw(d)}${d === t ? " 今日" : ""}`));
+    const row = (cls, name, val) => {
+      const r = el("span", `hd-tip-r ${cls}`);
+      r.append(el("i", ""), el("span", "", name), el("strong", "", val));
+      return r;
+    };
+    tip.append(row("is-n", "解いた問題", `${v.n} 問`), row("is-ok", "正解", `${v.ok} 問`));
+    if (v.n) tip.append(row("is-rate", "正答率", `${pct(v.ok, v.n)}%`));
+    hit.append(el("span", "hd-hit-guide"), el("span", "hd-hit-ring"), tip);
+    plot.append(hit);
   });
   if (!sum) plot.append(el("p", "hd-bars-empty", "資格問題演習で問題を解くと、日ごとの問題数がここに線で記録されます。"));
   const xs = el("div", "hd-line-x");
