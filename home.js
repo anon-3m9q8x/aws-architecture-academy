@@ -1,4 +1,4 @@
-// ホーム(#home): 受験票(受験日までの残り日数)・学習スタンプ(直近 5 週間)・この 7 日間に解いた問題の棒グラフ。(日ごとに解いた問題は資格問題演習の「日ごとの記録」タブ)
+// ホーム(#home): 日付と目標の資格・数字のタイル(受験日まで/今日/連続学習/正答率)・学習メニュー・学習スタンプ(直近 5 週間)・この 7 日間に解いた問題の棒グラフ。(日ごとに解いた問題は資格問題演習の「日ごとの記録」タブ)
 // 学習計画は廃止した(旧データ aaa.plan.v1 は読まない)。数字はすべて資格問題演習の回答履歴(aaa.practice.attempts.v1)から集計する。
 import { store } from "./storage.js";
 import { goalCodes, goalDate, openGoalDialog } from "./goal.js?v=20261117c";
@@ -50,43 +50,98 @@ function collect() {
   return { atts, byDay, latest };
 }
 
-/* ---------- 受験日まで: 切り取り線つきの受験票 ---------- */
-function hero() {
-  const end = goalDate();
-  const codes = goalCodes();
+/* ---------- 上部: ページ名・今日の日付・目標の資格 ---------- */
+function header() {
+  const box = el("header", "hd-head");
   const t = today();
-  const n = end ? diffDays(t, end) : null;
-  const box = el("section", `hd-ticket${n !== null && n >= 0 && n <= 14 ? " is-near" : ""}${end ? "" : " is-empty"}`);
-  box.setAttribute("aria-label", "受験日まで");
-  // 左の半券: 資格と受験日
-  const stub = el("div", "hd-stub");
-  stub.append(el("p", "hd-stub-h", "受験票"));
-  const ex = el("ul", "hd-stub-codes");
-  (codes.length ? codes : ["資格未選択"]).forEach((c) => ex.append(el("li", "", c)));
-  stub.append(ex, el("p", "hd-stub-date", end ? `${end.replaceAll("-", "/")}(${WD[new Date(end + "T00:00:00").getDay()]})` : "受験日 未設定"));
-  // 右の本券: 残り日数
-  const main = el("div", "hd-ticket-main");
-  main.append(el("p", "hd-kicker", `${mdw(t)} · 今日`));
-  const num = el("p", "hd-count");
-  if (n === null) num.append(el("b", "hd-count-text", "受験日を決めると、残り日数を印字します"));
-  else if (n > 0) num.append(el("span", "hd-count-pre", "受験日まで"), el("b", "", String(n)), el("span", "hd-count-unit", "日"));
-  else num.append(el("b", "hd-count-text", n === 0 ? "今日が受験日" : "受験日を過ぎました"));
-  const b = el("button", "hd-goal-btn", end ? "目標を変更" : "目標の資格と受験日を設定");
+  const left = el("div", "hd-head-l");
+  left.append(el("p", "hd-date", `${t.slice(0, 4)}年${mdw(t).replace("/", "月").replace("(", "日(")}`), el("h2", "hd-title", "ホーム"));
+  const right = el("div", "hd-head-r");
+  const codes = goalCodes();
+  const chips = el("ul", "hd-goal-codes");
+  chips.setAttribute("aria-label", "目標の資格");
+  (codes.length ? codes : ["目標の資格 未設定"]).forEach((c) => chips.append(el("li", codes.length ? "" : "is-empty", c)));
+  const b = el("button", "hd-goal-btn", goalDate() ? "目標を変更" : "目標を設定");
   b.type = "button";
   b.addEventListener("click", openGoalDialog);
-  main.append(num, b);
-  if (n !== null && n > 0) {
-    const stamp = el("span", "hd-stamp", n <= 14 ? "追い込み" : n <= 45 ? "仕上げ期" : "準備期");
-    stamp.setAttribute("aria-hidden", "true");
-    main.append(stamp);
+  right.append(chips, b);
+  box.append(left, right);
+  return box;
+}
+
+/* ---------- 数字のタイル: 受験日まで・今日・連続学習・この 7 日間の正答率 ---------- */
+function stats({ byDay }) {
+  const t = today();
+  const end = goalDate();
+  const n = end ? diffDays(t, end) : null;
+  // 連続学習日数: 今日(まだ解いていなければ昨日)からさかのぼって、問題を解いた日が続く日数
+  let streak = 0;
+  for (let d = byDay.has(t) ? t : addDays(t, -1); byDay.has(d); d = addDays(d, -1)) streak++;
+  const td = byDay.get(t) || { n: 0, ok: 0 };
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+  const wn = days.reduce((a, d) => a + (byDay.get(d)?.n || 0), 0);
+  const wok = days.reduce((a, d) => a + (byDay.get(d)?.ok || 0), 0);
+  const tile = (cls, label, value, unit, sub) => {
+    const c = el("div", `hd-stat ${cls}`);
+    const v = el("p", "hd-stat-v");
+    v.append(el("b", "", value));
+    if (unit) v.append(el("span", "", unit));
+    c.append(el("p", "hd-stat-l", label), v, el("p", "hd-stat-s", sub));
+    return c;
+  };
+  const box = el("section", "hd-stats");
+  box.setAttribute("aria-label", "学習の状況");
+  box.append(
+    n === null
+      ? tile("is-exam is-none", "受験日まで", "—", "", "受験日 未設定")
+      : n > 0
+        ? tile(`is-exam${n <= 14 ? " is-near" : ""}`, "受験日まで", String(n), "日", `${end.replaceAll("-", "/")}(${WD[new Date(end + "T00:00:00").getDay()]})`)
+        : tile("is-exam is-none", "受験日まで", n === 0 ? "当日" : "終了", "", `${end.replaceAll("-", "/")}`),
+    tile("is-today", "今日解いた問題", String(td.n), "問", td.n ? `正解 ${td.ok} 問` : "まだ解いていません"),
+    tile("is-streak", "連続学習", String(streak), "日", `直近 7 日で ${days.filter((d) => byDay.has(d)).length} 日`),
+    tile("is-rate", "7 日間の正答率", wn ? String(pct(wok, wn)) : "—", wn ? "%" : "", wn ? `${wok} / ${wn} 問` : "回答なし"),
+  );
+  return box;
+}
+
+/* ---------- 学習メニュー: 各ページへの入口(資格問題演習だけ大きく) ---------- */
+const MENU = [
+  { href: "#practice", icon: "✓", name: "資格問題演習", desc: "13 資格の問題を解き、採点と解説を見る", tone: "red", main: true },
+  { href: "#services", icon: "▦", name: "サービス図鑑", desc: "サービスの目的・比較・関連", tone: "mint" },
+  { href: "#build", icon: "⬡", name: "構築問題", desc: "サービスを配置して構成を組む", tone: "sky" },
+  { href: "#command-lab", icon: "⌘", name: "コマンド・ポリシー演習", desc: "CLI と IAM ポリシーを書く", tone: "pink" },
+  { href: "#memo", icon: "✎", name: "メモ", desc: "学習メモの一覧と編集", tone: "sand" },
+  { href: "#certs", icon: "◎", name: "資格ガイド", desc: "13 資格の範囲と難易度", tone: "sky" },
+  { href: "#exam", icon: "¥", name: "試験の予約・受験料", desc: "予約の手順と受験料", tone: "mint" },
+];
+function menu({ atts, latest }) {
+  const box = el("section", "hd-panel hd-menu");
+  const head = el("div", "hd-card-h");
+  head.append(el("h2", "", "学習メニュー"));
+  const grid = el("div", "hd-menu-grid");
+  const wrong = [...latest.values()].filter((a) => !a.correct).length;
+  for (const m of MENU) {
+    const a = el("a", `hd-tile tone-${m.tone}${m.main ? " is-main" : ""}`);
+    a.href = m.href;
+    const ic = el("span", "hd-tile-ic", m.icon);
+    ic.setAttribute("aria-hidden", "true");
+    const tx = el("span", "hd-tile-tx");
+    tx.append(el("b", "", m.name), el("small", "", m.desc));
+    a.append(ic, tx);
+    if (m.main) {
+      const meta = el("span", "hd-tile-meta");
+      meta.append(el("span", "", `回答 ${atts.length} 回`), el("span", "", `解いた問題 ${latest.size} 問`), el("span", wrong ? "is-bad" : "", `直近が不正解 ${wrong} 問`));
+      a.append(meta, el("span", "hd-tile-go", "演習を開く →"));
+    } else a.append(el("span", "hd-tile-arrow", "→"));
+    grid.append(a);
   }
-  box.append(stub, main);
+  box.append(head, grid);
   return box;
 }
 
 /* ---------- 学習スタンプ: 直近 5 週間(35 日)、解いた日にスタンプ ---------- */
 function stamps({ byDay }) {
-  const box = el("section", "hd-stamps");
+  const box = el("section", "hd-panel hd-stamps");
   const t = today();
   // 今週の土曜日で終わる 5 週間(日曜始まり)
   const endD = addDays(t, 6 - new Date(t + "T00:00:00").getDay());
@@ -115,19 +170,9 @@ function stamps({ byDay }) {
   return box;
 }
 
-/* ---------- 机の上の小物(飾り。読み上げない) ---------- */
-function deskProps() {
-  const w = el("div", "hd-props");
-  w.setAttribute("aria-hidden", "true");
-  w.innerHTML = `<svg class="hd-pencil" viewBox="0 0 240 28"><rect x="22" y="4" width="170" height="20" rx="2" fill="#ffd23f"/><rect x="22" y="4" width="170" height="7" fill="#ffe57a"/><rect x="192" y="4" width="22" height="20" fill="#e9a3a8"/><rect x="186" y="4" width="8" height="20" fill="#b8b8b0"/><path d="M22 4 L2 14 L22 24 Z" fill="#f3d9b1"/><path d="M8 11 L2 14 L8 17 Z" fill="#26302c"/></svg>
-<svg class="hd-eraser" viewBox="0 0 90 46"><rect x="2" y="6" width="86" height="36" rx="5" fill="#fbfbf7" stroke="#26302c" stroke-width="2"/><rect x="30" y="6" width="44" height="36" fill="#5b8fd6"/><text x="52" y="29" font-size="11" font-family="sans-serif" fill="#fff" text-anchor="middle" font-weight="700">ERASE</text></svg>`;
-  return w;
-}
-
 /* ---------- この 7 日間(棒グラフ) ---------- */
 function week({ byDay }) {
-  const box = el("section", "hd-card hd-week");
-  box.append(el("span", "hd-tape", ""));
+  const box = el("section", "hd-panel hd-week");
   const days = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6));
   const max = Math.max(10, ...days.map((d) => byDay.get(d)?.n || 0));
   const sum = days.reduce((a, d) => a + (byDay.get(d)?.n || 0), 0);
@@ -163,9 +208,9 @@ function render() {
   const page = $("home-dash");
   if (!page) return;
   const data = collect();
-  const top = el("div", "hd-top");
-  top.append(hero(), stamps(data));
-  page.replaceChildren(deskProps(), top, week(data));
+  const mid = el("div", "hd-mid");
+  mid.append(menu(data), stamps(data));
+  page.replaceChildren(header(), stats(data), mid, week(data));
 }
 let dirty = false;
 const visible = () => $("home") && !$("home").hidden;

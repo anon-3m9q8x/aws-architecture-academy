@@ -2,7 +2,7 @@
 // ページ単位のスクリプトには ?v= を付け、公開更新のたびに index.html の script.js?v= と一緒に上げる(古いキャッシュとの混在で動かなくなるのを防ぐ)
 import "./academy.js?v=20261218lazy";
 import "./memopad.js?v=20261218zoom";
-import "./home.js?v=20261218lazy";
+import "./home.js?v=20261221dash";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
