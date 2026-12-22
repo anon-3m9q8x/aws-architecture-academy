@@ -2,10 +2,10 @@
 // データは data/qx/<試験コード>.json(形式は data/qx/README.md、検査は tools/check-qx.mjs)。試験ごとに必要なときだけ読み込む。
 // 補強データが無い問題は、既存のデータ(決め手の記述・まずい度の理由)から比較表を作り、構成図は文章から自動で作る(qdiagram.js)。
 import { byId } from "./services.js";
-import { rateData } from "./choice-rate.js?v=20261222set300";
+import { rateData } from "./choice-rate.js?v=20261222pooltab";
 import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.js?v=20261211unify";
 
-const VER = "20261222set300";
+const VER = "20261222pooltab";
 const cache = new Map();
 const poolCache = new Map();
 const POOL_LIVE = new Set(["SAA-C03", "SAP-C03", "SOA-C03"]);
@@ -20,7 +20,13 @@ function loadQx(qid) {
   // 保管問題(ID が S/A/X で始まる。tools/build-pool-qx.mjs)は data/qx/pool/ を必要なときだけ読む
   if (isPoolQ(qid)) {
     if (!poolCache.has(code)) poolCache.set(code, Promise.all([getJson(`data/qx/pool/${code}.json?v=${VER}`), getJson(`data/qx/pool/${code}.exp.json?v=${VER}`)]));
-    return poolCache.get(code).then(([d, e]) => [d[qid] || null, e[qid] || null]);
+    return poolCache.get(code).then(([d, e]) => {
+      if (d[qid]) return [d[qid], e[qid] || null];
+      // 「新規問題」タブの問題は別ファイル(data/pool-web)
+      const rest = code + ".rest";
+      if (!poolCache.has(rest)) poolCache.set(rest, Promise.all([getJson(`data/pool-web/${code}.qx.json?v=${VER}`), getJson(`data/pool-web/${code}.exp.json?v=${VER}`)]));
+      return poolCache.get(rest).then(([x, w]) => [x[qid] || null, w[qid] || null]);
+    });
   }
   if (!cache.has(code)) cache.set(code, Promise.all([getJson(`data/qx/${code}.json?v=${VER}`), getJson(`data/qx/${code}.exp.json?v=${VER}`)]));
   return cache.get(code).then(([d, e]) => [d[qid] || null, e[qid] || null]);

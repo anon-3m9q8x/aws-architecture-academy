@@ -93,6 +93,7 @@ for (const b of banks) {
   fs.writeFileSync(b.file, b.head + `export default ${JSON.stringify(b.data)};\n`);
 }
 console.log(`新規問題 ${n} 問・既存問題の改良 ${nr} 問を反映`);
+await import("./build-pool-web.mjs");
 await import("./build-why.mjs");
 await import("./build-pool-qx.mjs");
 pruneAssets();

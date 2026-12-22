@@ -9,7 +9,7 @@
 //   「その日の 1 回目」は、同じ日・同じ問題の回答のうち at が最も早いもの。新しい回答には dayFirst（true / false）も保存しているが、
 //   過去の履歴や端末間の同期でも結果が変わらないよう、集計は常に at から導出する（at が同時刻のときだけ dayFirst: true を優先）。
 import { store } from "./storage.js";
-import { questions } from "./data/questions.js?v=20261222set300";
+import { questions } from "./data/questions.js?v=20261222pooltab";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
 import { servicesIn } from "./data/service-terms.js";
 import { primaryExam } from "./data/exams.js";
@@ -19,6 +19,11 @@ const ATT = "aaa.practice.attempts.v1";
 const MAX = 40;
 const all = [...questions, ...serviceQuestions];
 export const qById = new Map(all.map((q) => [q.id, q]));
+// 新規問題はあとから読み込まれる(data/pool-questions.js)。読み込まれたら記録・復習の対象に加える
+window.addEventListener("pool-ready", (e) => {
+  e.detail.list.forEach((q) => qById.set(q.id, q));
+  queueMicrotask(() => window.dispatchEvent(new Event("learning-update")));
+});
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);

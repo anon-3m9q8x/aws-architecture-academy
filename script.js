@@ -87,7 +87,7 @@ function loadPractice() {
     l.href = href;
     document.head.append(l);
   }
-  practiceLoad = import("./practice.js?v=20261222set300")
+  practiceLoad = import("./practice.js?v=20261222pooltab")
     .then(() => {
       sec?.classList.remove("is-loading");
       sec?.removeAttribute("aria-busy");

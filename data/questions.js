@@ -2,7 +2,7 @@
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { makeQualityQuestions } from "./quality-questions.js";
 // 画面用に解説を分けた data/bank-web(tools/build-web-data.mjs で生成)を読む。解説は loadExplanations() で後から書き込む。
-import { RAW, loadExp } from "./bank-web/index.js?v=20261222set300";
+import { RAW, loadExp } from "./bank-web/index.js?v=20261222pooltab";
 import { ADVANCED_WHY, withAdvancedBank } from "./bank/advanced-readiness.js";
 // 選択肢ごとの「なぜ間違い」(data/why、約 5MB)は回答後にしか使わないため、起動時には読み込まない。
 // loadWhy() で後から読み込み、作成済みの選択肢に書き込む(先に回答した場合は why-ready で表示し直す)。
@@ -68,8 +68,8 @@ function replacePrompt(q,from,to){
   ]);
   return {...q,prompt:q.prompt.replace(from,to),lines};
 }
-/** 問題データ(bank の配列)を演習画面の形式に展開する */
-export const expandBank = (BANK) => [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
+/** 問題データ(bank の配列)を演習画面の形式に展開する。extra: 全資格の bank をもとに作る追加問題も含める(新規問題の展開では含めない) */
+export const expandBank = (BANK, extra = true) => [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
     // 論点の重み(出題確率の推定に使う): 基礎・標準は中心の論点、応用は標準の論点
@@ -95,7 +95,7 @@ export const expandBank = (BANK) => [...BANK.flatMap(({ code, topics, q, sources
       ...(id === "SAP-C03-395" ? { verification: { status: "技術的な曖昧さを修正・独立査読前", date: "2026-12-08" } } : {}),
     };
   }),
-), ...makeQualityQuestions(BANK, areaOf)].map(q=>{
+), ...(extra ? makeQualityQuestions(BANK, areaOf) : [])].map(q=>{
   // Clarify three reviewed SAP cases without changing IDs or answer positions.
   // Verified follow-up: preserve IDs and answer positions; revise only affected items.
   if(q.id==="SAP-C03-006") return {...replacePrompt(q,"チームごとの分離も確保する必要があります。","チームごとの論理的な分離も確保する必要があります（相互に信頼する社内チームであり、物理的な強分離は不要です）。"),choices:q.choices.map(c=>c.correct?{...c,text:c.text+" Pod Identity等でワークロードのAWS権限も分け、ネットワークポリシー機能を有効にします。"}:c),explanation:q.explanation+" 名前空間だけは強いセキュリティ境界ではなく、AWS APIの権限はPod Identity等で分離する。Kubernetesのメジャー・マイナーバージョン更新計画や互換性確認は利用者側にも残る。"};
@@ -131,7 +131,7 @@ export function loadExplanations() {
 let whyLoad = null;
 /** 選択肢ごとの理由(data/why)を読み込み、問題の選択肢に書き込む。読み終えたら window に why-ready を送る */
 export function loadWhy() {
-  return (whyLoad ||= import("./why/index.js?v=20261222set300").then(({ default: base }) => {
+  return (whyLoad ||= import("./why/index.js?v=20261222pooltab").then(({ default: base }) => {
     for (const q of questions) {
       const w = base[q.id];
       if (!w || ADVANCED_WHY[q.id]) continue;

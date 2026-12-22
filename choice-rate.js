@@ -15,7 +15,7 @@ const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 function load(qid) {
   const code = codeOf(qid);
   if (!/^[A-Z]{3}-C\d\d$/.test(code)) return Promise.resolve({});
-  if (!cache.has(code)) cache.set(code, fetch(`data/badness/${code}.json?v=20261222set300`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  if (!cache.has(code)) cache.set(code, fetch(`data/badness/${code}.json?v=20261222pooltab`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
   return cache.get(code);
 }
 const el = (tag, cls, text) => {

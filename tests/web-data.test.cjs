@@ -34,3 +34,21 @@ test("どの資格もちょうど 300 問で、出題する問題は question-se
   assert.equal(ids.size, questions.length);
   for (const id of Object.values(set).flat()) assert.ok(ids.has(id), id);
 });
+
+test("新規問題: 資格試験の問題と重ならず、展開しても答え・解説・難易度がそろう", async () => {
+  const { POOL_COUNT, loadPool } = await import("../data/pool-questions.js");
+  const { questions } = await import("../data/questions.js");
+  const live = new Set(questions.map((q) => q.id));
+  assert.deepEqual(Object.keys(POOL_COUNT), ["SAA-C03", "SAP-C03", "SOA-C03"]);
+  for (const [code, n] of Object.entries(POOL_COUNT)) {
+    const list = await loadPool(code);
+    assert.equal(list.length, n, code);
+    assert.equal(new Set(list.map((q) => q.id)).size, n, code);
+    for (const q of list) {
+      assert.ok(!live.has(q.id), q.id);
+      assert.ok(q.kind === "pool" && [2, 3, 4].includes(q.difficulty) && q.exams[code], q.id);
+      assert.equal(q.choices.filter((c) => c.correct).length, q.selectCount, q.id);
+      assert.ok(q.explanation && q.choices.every((c) => c.correct || c.explanation), q.id);
+    }
+  }
+});

@@ -66,6 +66,7 @@ src/                   vendor/supabase.js のビルド元
 supabase/              Academy 用 SQL
 tools/                 教材の生成・検証スクリプト(npm run validate)
 data/question-set.json  出題する問題のID(各資格300問)。変えたら node tools/apply-added.mjs
+data/pool-web/          「新規問題」タブのデータ(tools/build-pool-web.mjs で生成)
 data/improve/           問題の改良(最後に反映される。node tools/apply-added.mjs)
 data/bank-web/          演習画面が読む問題データ(data/bank から node tools/build-web-data.mjs で生成。直接編集しない)
 tests/                 自動テスト(npm test)

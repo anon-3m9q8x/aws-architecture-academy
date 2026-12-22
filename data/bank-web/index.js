@@ -12,7 +12,7 @@ import e9 from "./SAA-C03.js?v=d6fb716118";
 import e10 from "./SAP-C03.js?v=53700fb7e5";
 import e11 from "./SCS-C03.js?v=336f62a009";
 import e12 from "./SOA-C03.js?v=92cb9ff63d";
-export { default as expertRaw } from "./expert.js?v=2adf4ddf87";
+export { default as expertRaw } from "./expert.js?v=906b56eaa4";
 export const RAW = [e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12];
 /** 解説 { 問題id: 解説 }。上級チャレンジは { 問題id: [解説, 選択肢ごとの理由] } */
 export const loadExp = () => Promise.all([
@@ -30,4 +30,4 @@ export const loadExp = () => Promise.all([
   import("./SCS-C03.exp.js?v=5e1a401af2"),
   import("./SOA-C03.exp.js?v=1ddcd0b302"),
 ]).then((m) => Object.assign({}, ...m.map((x) => x.default)));
-export const loadExpertExp = () => import("./expert.exp.js?v=ffd81521f5").then((m) => m.default);
+export const loadExpertExp = () => import("./expert.exp.js?v=d0c8260e80").then((m) => m.default);
