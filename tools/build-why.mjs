@@ -69,3 +69,5 @@ fs.writeFileSync(
     `export default ${JSON.stringify(out)};\n`,
 );
 console.log(`data/why/index.js: ${Object.keys(out).length} 問・${n} 選択肢`);
+// 演習画面が読む data/bank-web も更新する
+await import("./build-web-data.mjs");

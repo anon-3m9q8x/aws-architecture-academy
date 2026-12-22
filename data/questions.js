@@ -1,8 +1,9 @@
 // 資格問題演習の問題: AWS 全資格 オリジナル問題集 v2(13 資格・3320 問。うち「3 つ選択」70 問は bank の verified に照合した公式 URL を持つ)。
 // 問題データは data/bank/<試験コード>.js(tools/build-questions.mjs で生成)。ここで演習画面の形式に展開する。
 import { makeQualityQuestions } from "./quality-questions.js";
-import { BANK } from "./bank/index.js?v=20261217pool";
-import { ADVANCED_WHY } from "./bank/advanced-readiness.js";
+// 画面用に解説を分けた data/bank-web(tools/build-web-data.mjs で生成)を読む。解説は loadExplanations() で後から書き込む。
+import { RAW, loadExp } from "./bank-web/index.js?v=20261222split";
+import { ADVANCED_WHY, withAdvancedBank } from "./bank/advanced-readiness.js";
 // 選択肢ごとの「なぜ間違い」(data/why、約 5MB)は回答後にしか使わないため、起動時には読み込まない。
 // loadWhy() で後から読み込み、作成済みの選択肢に書き込む(先に回答した場合は why-ready で表示し直す)。
 const WHY = { ...ADVANCED_WHY };
@@ -67,7 +68,8 @@ function replacePrompt(q,from,to){
   ]);
   return {...q,prompt:q.prompt.replace(from,to),lines};
 }
-const bankQuestions = [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
+/** 問題データ(bank の配列)を演習画面の形式に展開する */
+export const expandBank = (BANK) => [...BANK.flatMap(({ code, topics, q, sources, verified, partial, added, revised, advanced }) =>
   q.map(([id, d, ti, lv, concept, prompt, options, answer, explanation, lines]) => {
     const topic = topics[ti];
     // 論点の重み(出題確率の推定に使う): 基礎・標準は中心の論点、応用は標準の論点
@@ -113,10 +115,22 @@ const bankQuestions = [...BANK.flatMap(({ code, topics, q, sources, verified, pa
 });
 
 // 新規問題(data/pool の SAA・SAP・SOA。ID 末尾が S/A/X + 3 桁)は、資格試験の問題とは別枠で出題する(kind: "pool")
+const bankQuestions = expandBank(RAW.map(withAdvancedBank));
 export const isPoolId = (id) => /^(SAA|SAP|SOA)-C03-[SAX]\d{3}$/.test(id);
 export const questions = bankQuestions.filter((q) => !isPoolId(q.id));
 export const poolQuestions = bankQuestions.filter((q) => isPoolId(q.id)).map((q) => ({ ...q, kind: "pool" }));
 
+let expLoad = null;
+/** 解説(data/bank-web/*.exp.js、約 2MB)を読み込み、問題に書き込む。読み終えたら window に exp-ready を送る */
+export function loadExplanations() {
+  return (expLoad ||= loadExp().then((exp) => {
+    const byId = new Map([...questions, ...poolQuestions].map((q) => [q.id, q]));
+    // 個別の補足(expandBank の中の追記・置き換え)も含めて同じ手順で展開し直し、解説だけを写す
+    const full = RAW.map((b) => withAdvancedBank({ ...b, q: b.q.map((r) => [...r.slice(0, 8), exp[r[0]] || "", ...r.slice(9)]) }));
+    for (const q of expandBank(full)) { const t = byId.get(q.id); if (t) t.explanation = q.explanation; }
+    globalThis.window?.dispatchEvent(new CustomEvent("exp-ready"));
+  }).catch((err) => { expLoad = null; console.error(err); }));
+}
 let whyLoad = null;
 /** 選択肢ごとの理由(data/why)を読み込み、問題の選択肢に書き込む。読み終えたら window に why-ready を送る */
 export function loadWhy() {
@@ -134,4 +148,4 @@ export function loadWhy() {
   }).catch((err) => { whyLoad = null; console.error(err); }));
 }
 // ブラウザ以外(Node のツール・テスト)では、従来どおり読み込み時点で理由を揃えておく
-if (typeof window === "undefined") await loadWhy();
+if (typeof window === "undefined") await Promise.all([loadWhy(), loadExplanations()]);

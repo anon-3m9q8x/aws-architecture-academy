@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { questions, poolQuestions, DIFFICULTY, loadWhy } from "./data/questions.js?v=20261218why";
+import { questions, poolQuestions, DIFFICULTY, loadWhy, loadExplanations } from "./data/questions.js?v=20261222split";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
@@ -13,7 +13,7 @@ import { judgePass, backtestJudgment, pct as judgePct } from "./pass-judgment.js
 import { specChangesFor, specChangesByDate } from "./data/spec-changes.js?v=20261211";
 import {formatOf, formatLabel, slotToken, slotChoice, complete, grade} from "./data/question-formats.js";
 import { serviceQuestions } from "./data/service-questions.js?v=20261209review2";
-import { expertQuestions as existingExpertQuestions } from "./data/expert-questions.js?v=20261210b";
+import { expertQuestions as existingExpertQuestions, loadExpertExplanations } from "./data/expert-questions.js?v=20261222split";
 const expertQuestions=[...existingExpertQuestions,...specialistQuestions];
 import { questionNumber, normalizeQuestionNumber } from "./data/question-number.js";
 import { BUILD } from "./data/build.js";
@@ -748,7 +748,8 @@ function pool() {
   );
 }
 /* ---------- サービス名で関連問題を絞り込む(苦手克服) ---------- */
-const svcIdCache = new WeakMap();
+let svcIdCache = new WeakMap();
+let svcReady = false; // 解説の読み込みと、全問題のサービス名の照合が済んだか(済むまでは候補・苦手の集計を出さない)
 /** 問題に登場するサービス(問題文・選択肢・解説) */
 function svcIdsOf(q) {
   let s = svcIdCache.get(q);
@@ -793,7 +794,7 @@ function renderSvcFocus() {
   if (box.hidden) return;
   const save = svcFilter;
   svcFilter = null;
-  const base = presetIds ? [] : pool();
+  const base = presetIds || (!svcReady && !save) ? [] : pool();
   svcFilter = save;
   const code = $("quiz-cert").value;
   const scope = code === "all" ? "すべての資格" : code === "goal" ? "目標の資格" : code;
@@ -1780,6 +1781,8 @@ function renderStructured(q,s) {
   });
 }
 function render() {
+  loadExplanations();
+  loadExpertExplanations();
   loadWhy(); // 問題を表示したら、選択肢ごとの理由の読み込みを始める(1 回だけ)
   const q = session[position];
   $("quiz-question-number").textContent = questionNumber(q.id);
@@ -2974,8 +2977,30 @@ function updateSvcMarks() {
     console.error(err);
   }
 }
-updateSvcMarks();
+/* 解説は画面を出したあとに読み込み、続けてサービス名の照合(全問題で数百ミリ秒)を手の空いた時間に少しずつ進める */
+{
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 30);
+  const warm = (list, done) => {
+    let i = 0;
+    const step = () => {
+      const end = performance.now() + 12;
+      while (i < list.length && performance.now() < end) svcIdsOf(list[i++]);
+      if (i < list.length) idle(step); else done();
+    };
+    idle(step);
+  };
+  // 通信に失敗しても、解説を除いた範囲で集計を出す(解説は問題を表示したときに読み込み直す)
+  Promise.all([loadExplanations(), loadExpertExplanations()]).then(() => {
+    svcIdCache = new WeakMap();
+    warm([...questions], () => {
+      svcReady = true;
+      updatePool();
+      updateSvcMarks();
+      warm([...poolQuestions, ...expertQuestions], () => {});
+    });
+  });
+}
 // 選択肢ごとの理由は最初の問題を表示したときに読み込む。回答済みの問題を表示中なら、読み終えたときに表示し直す
-window.addEventListener("why-ready", () => {
+for (const type of ["why-ready", "exp-ready"]) window.addEventListener(type, () => {
   if (!$("quiz-workspace")?.hidden && session[position] && cur()?.submitted) render();
 });

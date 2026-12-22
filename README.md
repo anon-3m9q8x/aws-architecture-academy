@@ -65,6 +65,7 @@ vendor/                同梱の Supabase SDK とライセンス
 src/                   vendor/supabase.js のビルド元
 supabase/              Academy 用 SQL
 tools/                 教材の生成・検証スクリプト(npm run validate)
+data/bank-web/          演習画面が読む問題データ(data/bank から node tools/build-web-data.mjs で生成。直接編集しない)
 tests/                 自動テスト(npm test)
 docs/reports/          要件・検証・品質などの記録
 docs/screenshots/      画面キャプチャ(旧デザインを含む)

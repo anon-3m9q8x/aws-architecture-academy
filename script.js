@@ -6,6 +6,7 @@ import "./home.js?v=20261221notitle";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
+import practiceModules from "./data/practice-modules.js?v=20261222fast";
 const $ = (id) => document.getElementById(id);
 // タブが裏に回っている間は CSS アニメーションを止める(style.css の html.is-hidden)
 const syncHidden = () => document.documentElement.classList.toggle("is-hidden", document.hidden);
@@ -79,7 +80,14 @@ function loadPractice() {
   const sec = $("practice");
   sec?.classList.add("is-loading");
   sec?.setAttribute("aria-busy", "true");
-  practiceLoad = import("./practice.js?v=20261222random")
+  // import を 1 段ずつたどって待つのを避けるため、使うモジュールを最初にまとめて先読みする(一覧は tools/build-web-data.mjs で生成)
+  for (const href of practiceModules) {
+    const l = document.createElement("link");
+    l.rel = "modulepreload";
+    l.href = href;
+    document.head.append(l);
+  }
+  practiceLoad = import("./practice.js?v=20261222fast")
     .then(() => {
       sec?.classList.remove("is-loading");
       sec?.removeAttribute("aria-busy");
