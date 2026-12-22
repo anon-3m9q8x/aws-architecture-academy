@@ -648,9 +648,9 @@ function renderWeak() {
   }
   const tools = el("div", "weak-tools");
   const n = reviewCount ? Math.min(reviewCount, list.length) : list.length;
-  const all = el("button", "", n < list.length ? `表示中の上から ${n} 問を解き直す` : `表示中をすべて解き直す(${list.length}問)`);
+  const all = el("button", "", n < list.length ? `表示中からランダムに ${n} 問を解き直す` : `表示中をすべて解き直す(${list.length}問)`);
   all.type = "button";
-  all.addEventListener("click", () => startWith(takeCount(list.map((x) => x.q.id)), `間違えた問題(${n}問)`));
+  all.addEventListener("click", () => startWith(takeCount(shuffle(list.map((x) => x.q.id))), `間違えた問題(${n}問)`));
   const picked = el("button", "primary", "選んだ問題を解く");
   picked.type = "button";
   picked.disabled = !weakPicked.size;
