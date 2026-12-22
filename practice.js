@@ -2535,6 +2535,8 @@ function showResult() {
       el("span", "q", `${String(i + 1).padStart(2, "0")}. ${questionNumber(q.id)} · ${q.prompt}`),
       isSvc(q)
         ? el("span", "sum-tag", `サービス知識 · ${q.domain} · ${DIFFICULTY[q.difficulty]}`)
+        : isPool(q)
+        ? el("span", "sum-tag", `${examFor(q)} · 新規問題 · 難易度 ${diffName(q)}`)
         : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
       el("span", "go", "見直す →"),
     );
