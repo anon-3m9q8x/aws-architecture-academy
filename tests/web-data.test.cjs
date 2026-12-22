@@ -8,8 +8,8 @@ test("演習画面用のデータと先読みの一覧が、元データと一�
 });
 test("分けて読み込んだ解説が、元データの解説と一致する", async () => {
   const { BANK } = await import("../data/bank/index.js");
-  const { questions, poolQuestions, expandBank } = await import("../data/questions.js");
-  const now = new Map([...questions, ...poolQuestions].map((q) => [q.id, q]));
+  const { questions, expandBank } = await import("../data/questions.js");
+  const now = new Map(questions.map((q) => [q.id, q]));
   for (const q of expandBank(BANK)) {
     const got = now.get(q.id);
     assert.ok(got && q.explanation, q.id);
@@ -23,4 +23,14 @@ test("分けて読み込んだ解説が、元データの解説と一致する",
     assert.equal(q.explanation, raw.get(q.id).explanation);
     assert.deepEqual(q.choices.map((c) => c.explanation), raw.get(q.id).choices.map((c) => c.explanation || ""));
   }
+});
+test("どの資格もちょうど 300 問で、出題する問題は question-set.json と一致する", async () => {
+  const { questions } = await import("../data/questions.js");
+  const set = JSON.parse(fs.readFileSync(path.join(root, "data/question-set.json"), "utf8"));
+  const n = {}, ids = new Set(questions.map((q) => q.id));
+  for (const q of questions) n[q.id.slice(0, 7)] = (n[q.id.slice(0, 7)] || 0) + 1;
+  assert.equal(Object.keys(n).length, 13);
+  for (const [code, c] of Object.entries(n)) assert.equal(c, 300, code);
+  assert.equal(ids.size, questions.length);
+  for (const id of Object.values(set).flat()) assert.ok(ids.has(id), id);
 });

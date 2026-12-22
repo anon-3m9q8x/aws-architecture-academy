@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { evidenceLines, buildIdf } from "./question-lines.mjs";
 import { root } from "./rewrite-lib.mjs";
+import { loadImproved, pruneAssets } from "./question-set.mjs";
 
 const bankDir = path.join(root, "data/bank");
 const addDir = path.join(root, "data/added");
@@ -29,6 +30,10 @@ const banks = files.map((f) => {
   const at = src.indexOf("export default ");
   return { file, head: src.slice(0, at), data: JSON.parse(src.slice(at + 15).trim().replace(/;$/, "")) };
 });
+// 出題する問題(各資格 300 問)。ここに無い問題は data/bank に入れない
+const SET = JSON.parse(fs.readFileSync(path.join(root, "data/question-set.json"), "utf8"));
+// 最後に反映する改良(data/improve/<試験>.json: { 問題id: { q, o, a, e, why, bad, src, w? } }。新規・既存を問わない)
+const IMPROVE = loadImproved();
 const KEYS = "ABCDEFGH";
 const toQ = (r) => ({ question: r[5], options: Object.fromEntries(r[6].map((o, i) => [KEYS[i], o])), answer: r[7].map((i) => KEYS[i]), explanation: r[8] });
 let n = 0, nr = 0;
@@ -36,7 +41,11 @@ const RV = {};
 for (const f of fs.existsSync(path.join(root, "data/revise")) ? fs.readdirSync(path.join(root, "data/revise")).filter((f) => f.endsWith(".json")).sort() : [])
   Object.assign(RV, JSON.parse(fs.readFileSync(path.join(root, "data/revise", f), "utf8")));
 for (const b of banks) {
+  const keep = new Set(SET[b.data.code]);
+  const old = new Map(b.data.q.map((r) => [r[0], [...r]]));
   delete b.data.revised;
+  b.data.q = b.data.q.filter((r) => keep.has(r[0]));
+  for (const k of ["sources", "verified", "partial"]) if (b.data[k]) b.data[k] = Object.fromEntries(Object.entries(b.data[k]).filter(([id]) => keep.has(id)));
   for (const r of b.data.q) {
     const w = RV[r[0]];
     if (!w) continue;
@@ -50,22 +59,40 @@ for (const b of banks) {
   delete b.data.added;
   const f = path.join(addDir, `${b.data.code}.json`);
   const pool = poolOf(b.data.code);
-  if (!fs.existsSync(f) && !Object.keys(pool).length) continue;
+  b.old = old;
+  if (!fs.existsSync(f) && !Object.keys(pool).length) { improve(b); continue; }
   const add = { ...(fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {}), ...Object.fromEntries(Object.entries(pool).map(([id, w]) => [id, { ...w, date: w.date ?? "2026-12-17" }])) };
   b.data.added = {};
   for (const [id, w] of Object.entries(add).sort(([a], [c]) => a.localeCompare(c))) {
+    if (!keep.has(id)) continue;
     const ti = b.data.topics.indexOf(w.t);
     if (ti < 0) throw new Error(`${id}: topic ${w.t}`);
     b.data.q.push([id, w.d, ti, Math.min(w.lv, 3), w.c, w.q, w.o, w.a, w.e, []]);
     b.data.added[id] = { lv: w.lv, src: w.src, ...(w.date ? { date: w.date } : {}) };
     n++;
   }
+  improve(b);
+}
+function improve(b) {
+  for (const r of b.data.q) {
+    const w = IMPROVE[r[0]];
+    if (!w) continue;
+    [r[5], r[6], r[7], r[8]] = [w.q, w.o, w.a, w.e];
+    (b.data.revised ||= {})[r[0]] = { src: w.src, date: "2026-12-22" };
+  }
+  const miss = SET[b.data.code].filter((id) => !b.data.q.some((r) => r[0] === id));
+  if (miss.length) throw new Error(`${b.data.code}: data/question-set.json の問題が見つからない: ${miss.slice(0, 5)}`);
 }
 const idf = buildIdf(banks.flatMap((b) => b.data.q.map(toQ)));
 for (const b of banks) {
-  for (const r of b.data.q) if (b.data.added?.[r[0]] || RV[r[0]]) r[9] = evidenceLines(toQ(r), idf);
+  // 根拠ラインは本文か解説が変わった問題だけ作り直す
+  for (const r of b.data.q) {
+    const o = b.old.get(r[0]);
+    r[9] = o && o[5] === r[5] && o[8] === r[8] ? o[9] : evidenceLines(toQ(r), idf);
+  }
   fs.writeFileSync(b.file, b.head + `export default ${JSON.stringify(b.data)};\n`);
 }
 console.log(`新規問題 ${n} 問・既存問題の改良 ${nr} 問を反映`);
 await import("./build-why.mjs");
 await import("./build-pool-qx.mjs");
+pruneAssets();

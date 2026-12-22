@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadRewrites } from "./rewrite-lib.mjs";
+import { inSet, loadImproved } from "./question-set.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dir = path.join(root, "data/why/parts");
@@ -62,6 +63,13 @@ if (!only.length) {
         }
       }
     }
+}
+// 改良(data/improve)の理由を最後に反映し、出題しない問題(data/question-set.json に無いもの)を除く
+if (!only.length) {
+  for (const [id, w] of Object.entries(loadImproved())) out[id] = Object.fromEntries(Object.entries(w.why).map(([i, { why, mark }]) => [i, [why, mark]]));
+  const keep = inSet();
+  for (const id of Object.keys(out)) if (!keep.has(id)) delete out[id];
+  n = Object.values(out).reduce((s, x) => s + Object.keys(x).length, 0);
 }
 fs.writeFileSync(
   path.join(root, "data/why/index.js"),

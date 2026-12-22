@@ -1,5 +1,7 @@
 # data/pool — 保管中の新規問題
 
+2026-12-22 から、演習に出すのは `data/question-set.json` に載せた問題だけ(各資格 300 問)。ここには外した問題も保管として残している。
+
 2026-12-17 から SAA-C03・SAP-C03・SOA-C03 の <段階>.json は演習に出している(tools/apply-added.mjs の POOL_LIVE。補強データは tools/build-pool-qx.mjs が data/qx/pool/ に書き出す)。ほかの資格はまだ演習に組み込んでいない。
 
 `data/pool/<試験コード>/<段階>.json` に、通常(standard)・上級(advanced)・最高難易度(expert)の 3 段階で保管する。

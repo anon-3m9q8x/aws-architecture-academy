@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
 import fs from "node:fs";
-import {questions,poolQuestions} from "../data/questions.js";
+import {questions} from "../data/questions.js";
 import {serviceQuestions} from "../data/service-questions.js";
 import {specialistQuestions} from "../data/mock/specialist-cases.js";
 import {expertQuestions} from "../data/expert-questions.js";
@@ -19,7 +19,7 @@ export const digest=q=>createHash("sha256").update(JSON.stringify(q)).digest("he
 export function isOfficial(u){try{const x=new URL(u);return x.protocol==="https:"&&["docs.aws.amazon.com","aws.amazon.com","repost.aws"].includes(x.hostname)&&!x.username&&!x.password;}catch{return false;}}
 const urls=xs=>[...new Set(xs.flat(Infinity).map(x=>typeof x==="string"?x:x?.url).filter(isOfficial))];
 export async function inventory(){
- const groups={qualification:[...questions,...poolQuestions],service:serviceQuestions,expert:[...expertQuestions,...specialistQuestions],reserved:reservedQuestions,mock:dedicatedQuestions,build:BUILD,command:LAB_QUESTIONS};
+ const groups={qualification:questions,service:serviceQuestions,expert:[...expertQuestions,...specialistQuestions],reserved:reservedQuestions,mock:dedicatedQuestions,build:BUILD,command:LAB_QUESTIONS};
  const ids=new Set(),items=[];
  for(const [group,qs] of Object.entries(groups))for(const q of qs){
   if(ids.has(q.id))throw Error("duplicate ID "+q.id);ids.add(q.id);

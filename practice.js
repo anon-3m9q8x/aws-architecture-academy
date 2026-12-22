@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { questions, poolQuestions, DIFFICULTY, loadWhy, loadExplanations } from "./data/questions.js?v=20261222split";
+import { questions, DIFFICULTY, loadWhy, loadExplanations } from "./data/questions.js?v=20261222set300";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
 import {chooseScored,simulationScore,readinessEvidence} from "./data/mock/exam-operation.js?v=20261209exp";
@@ -115,14 +115,14 @@ function contentMeta(q) {
   box.append(rep);
   return box;
 }
-import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261211audit";
+import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222set300";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
 import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261209commands";
-import { fillQx } from "./qx.js?v=20261217sapfig";
+import { fillQx } from "./qx.js?v=20261222set300";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
-import "./review.js?v=20261218days";
+import "./review.js?v=20261222set300";
 const $ = (id) => document.getElementById(id);
 const key = "aaa.practice.attempts.v1";
 const LETTERS = "12345678"; // 選択肢の番号(1 から)
@@ -131,28 +131,22 @@ document
   .forEach((n) => (n.textContent = questions.length));
 // 資格試験の問題と、サービス知識問題(別枠)。回答履歴は両方まとめて保存する
 // 上級チャレンジ(試験より難しい問題)も別枠として同じ仕組みで出題する
-const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions, ...poolQuestions];
+const allQuestions = [...questions, ...serviceQuestions, ...expertQuestions];
 const questionMap = new Map([...allQuestions, ...reservedQuestions, ...legacyQuestions, ...dedicatedQuestions].map((q) => [q.id, q]));
 const otherQuestionRoutes = new Map([
   ...BUILD.map((q) => [normalizeQuestionNumber(q.id), `build/${q.id}`]),
   ...LAB_QUESTIONS.map((q) => [normalizeQuestionNumber(q.id), `command-lab/${q.id}`]),
 ]);
-let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / pool = 新規問題(SAA・SAP・SOA)
+let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい)
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
-const isPool = (q) => q?.kind === "pool";
-// 新規問題の難易度の呼び名(難易度 2 / 3 / 4 = 通常 / 上級 / 最高)
-const POOL_DIFF = ["", "", "通常", "上級", "最高"];
-const diffName = (q) => (isPool(q) ? POOL_DIFF[q.difficulty] : DIFFICULTY[q.difficulty]);
-/** 資格ごとの実施数・定着度に含めない別枠の問題(上級チャレンジ・新規問題) */
-const isExtra = (q) => isExpert(q) || isPool(q) || q?.kind === "reserved";
-const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : kind === "pool" ? poolQuestions : questions);
+/** 資格ごとの実施数・定着度に含めない別枠の問題(上級チャレンジなど) */
+const isExtra = (q) => isExpert(q) || q?.kind === "reserved";
+const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : questions);
 const expertQs = new Map();
 expertQuestions.forEach((q) => Object.keys(q.exams).forEach((c) => (expertQs.get(c) || expertQs.set(c, []).get(c)).push(q)));
 /** 選択中の種類での、資格ごとの問題(通常の問題 / 上級チャレンジ) */
-const qsOf = (code) => (kind === "expert" ? expertQs : kind === "pool" ? poolQs : examQs).get(code) || [];
-const poolQs = new Map();
-poolQuestions.forEach((q) => Object.keys(q.exams).forEach((c) => (poolQs.get(c) || poolQs.set(c, []).get(c)).push(q)));
+const qsOf = (code) => (kind === "expert" ? expertQs : examQs).get(code) || [];
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -160,9 +154,13 @@ const el = (tag, cls, text) => {
   return n;
 };
 let attempts = [];
+// 出題から外した問題(data/question-set.json に無いもの)の回答は集計に使わないが、履歴としてはそのまま残す
+let retiredAttempts = [];
+const saveAttempts = () => store.set(key, retiredAttempts.length ? [...retiredAttempts, ...attempts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) : attempts);
 try {
   const data = store.get(key, []);
-  if (Array.isArray(data))
+  if (Array.isArray(data)) {
+    retiredAttempts = data.filter((a) => a && typeof a.id === "string" && !questionMap.has(a.id) && typeof a.correct === "boolean" && Number.isFinite(Date.parse(a.at)));
     attempts = data.filter(
       (a) =>
         a &&
@@ -170,6 +168,7 @@ try {
         typeof a.correct === "boolean" &&
         Number.isFinite(Date.parse(a.at)),
     );
+  }
 } catch {
   $("storage-warning").hidden = false;
 }
@@ -195,7 +194,7 @@ function indexAttempt(a) {
   totalMap.set(a.id, (totalMap.get(a.id) || 0) + 1);
   if (a.correct) correctTotal++;
   else wrongMap.set(a.id, (wrongMap.get(a.id) || 0) + 1);
-  if (isExtra(q)) return; // 上級チャレンジ・新規問題は資格ごとの実施数に含めない(別枠)
+  if (isExtra(q)) return; // 上級チャレンジは資格ごとの実施数に含めない(別枠)
   for (const c of Object.keys(q?.exams || {})) {
     examAnswers.set(c, (examAnswers.get(c) || 0) + 1);
     if (first) examDone.set(c, (examDone.get(c) || 0) + 1);
@@ -329,10 +328,10 @@ function masteryCounts() {
   return n;
 }
 const DOMAINS = [...new Set(questions.map((q) => q.domain)), "サービス知識(試験外)"];
-/* ---------- 問題の種類(資格試験・サービス知識・上級チャレンジ・新規問題) ---------- */
-const KIND_LIST = [["exam", "資格試験の問題"], ["service", "サービス知識"], ["expert", "上級チャレンジ"], ["pool", "新規問題"]];
-const kindOfQ = (q) => (!q ? "" : isSvc(q) ? "service" : isExpert(q) ? "expert" : isPool(q) ? "pool" : q.kind === "reserved" ? "" : "exam");
-const kindBank = { exam: () => questions, service: () => serviceQuestions, expert: () => expertQuestions, pool: () => poolQuestions };
+/* ---------- 問題の種類(資格試験・サービス知識・上級チャレンジ) ---------- */
+const KIND_LIST = [["exam", "資格試験の問題"], ["service", "サービス知識"], ["expert", "上級チャレンジ"]];
+const kindOfQ = (q) => (!q ? "" : isSvc(q) ? "service" : isExpert(q) ? "expert" : q.kind === "reserved" ? "" : "exam");
+const kindBank = { exam: () => questions, service: () => serviceQuestions, expert: () => expertQuestions };
 /** 選択中の資格(すべて / 目標の資格 / 試験コード)に含まれる問題か。サービス知識は資格に属さないので常に含める */
 function inSelectedCert(q) {
   const code = $("quiz-cert")?.value || "all";
@@ -423,7 +422,7 @@ function stats() {
   const agg = new Map();
   for (const a of attempts) {
     const q = questionMap.get(a.id);
-    const d = isSvc(q) ? "サービス知識(試験外)" : isExpert(q) ? "上級チャレンジ" : isPool(q) ? "新規問題" : q.domain;
+    const d = isSvc(q) ? "サービス知識(試験外)" : isExpert(q) ? "上級チャレンジ" : q.domain;
     const r = agg.get(d) || agg.set(d, [0, 0]).get(d);
     r[0]++;
     if (a.correct) r[1]++;
@@ -469,7 +468,7 @@ function reviewCountSelect() {
   lab.append(sel);
   return lab;
 }
-// 復習で扱う問題の種類(all / exam / service / expert / pool)。端末に保存する
+// 復習で扱う問題の種類(all / exam / service / expert)。端末に保存する
 let reviewKind = store.get("aaa.review.kind.v1", "all");
 if (!["all", ...KIND_LIST.map(([k]) => k)].includes(reviewKind)) reviewKind = "all";
 const inReviewKind = (q) => reviewKind === "all" || kindOfQ(q) === reviewKind;
@@ -716,7 +715,7 @@ function pool() {
   const base = presetIds
     ? allQuestions.filter((q) => presetIds.has(q.id))
     : !svc && goalSel
-      ? kind === "expert" || kind === "pool"
+      ? kind === "expert"
         ? bankQ().filter((q) => goalCodes().some((c) => q.exams[c]))
         : goalQuestions()
       : !svc && code !== "all"
@@ -729,7 +728,7 @@ function pool() {
       (fmt === "all" || formatOf(q) === fmt) &&
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
       (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
-      (presetIds || svc || kind === "expert" || kind === "pool" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
+      (presetIds || svc || kind === "expert" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
       (diff === "all" || q.difficulty === Number(diff)) &&
       (mode === "all" ||
         (mode === "weak"
@@ -1140,24 +1139,14 @@ function renderOverview() {
     );
     return;
   }
-  if (kind === "expert" || kind === "pool") {
+  if (kind === "expert") {
     // 上級チャレンジ: 資格ごとの問題数と、解いた数・正答率
     const grid = el("div", "exam-chips");
     const only = code === "goal" ? goalCodes() : code !== "all" ? [code] : null;
     EXAMS.forEach((e) => {
-      const list = (kind === "pool" ? poolQs : expertQs).get(e.code) || [];
+      const list = expertQs.get(e.code) || [];
       if (only && !only.includes(e.code)) return;
-      if (!list.length) {
-        // 新規問題: まだ問題を作っていない資格も、資格試験の問題と同じ並びで「準備中」として見せる(押せない)
-        if (kind !== "pool" || retired(e) || !examQs.get(e.code)?.length) return;
-        const soon = el("button", "exam-chip expert-chip exam-chip-soon");
-        soon.type = "button";
-        soon.disabled = true;
-        soon.append(el("b", "", e.code), el("span", "", "準備中"));
-        soon.title = `${e.name}（新規問題は準備中）`;
-        grid.append(soon);
-        return;
-      }
+      if (!list.length) return;
       const done = list.filter((q) => lastMap.has(q.id));
       const ok = done.filter((q) => lastMap.get(q.id).correct).length;
       const b = el("button", "exam-chip expert-chip");
@@ -1171,9 +1160,7 @@ function renderOverview() {
       grid.append(b);
     });
     box.append(
-      el("p", "exam-ov-h", kind === "pool"
-        ? "新規問題は、SAA・SAP・SOA の各資格に通常 400・上級 350・最高 200 問(計 950 問)を新しく作った問題です。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格試験の問題・成績の集計とは別枠で記録されます。資格を選ぶと、その資格の問題に絞り込みます。"
-        : "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・成績の集計とは別枠で記録されます。"),
+      el("p", "exam-ov-h", "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・成績の集計とは別枠で記録されます。"),
       grid,
     );
     return;
@@ -1310,7 +1297,7 @@ function syncKind() {
   const svc = kind === "service";
   document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
   $("quiz-cert").closest("label").hidden = svc;
-  $("quiz-prob").closest("label").hidden = svc || kind === "expert" || kind === "pool";
+  $("quiz-prob").closest("label").hidden = svc || kind === "expert";
   $("quiz-domain").closest("label").firstChild.textContent = svc ? "カテゴリ" : "分野";
   const code = $("quiz-cert").value;
   $("practice-exam-pill").textContent = svc ? "サービス知識(試験外)" : code === "all" ? "全資格対応" : code === "goal" ? "目標の資格" : code;
@@ -1320,15 +1307,7 @@ function syncKind() {
   list.forEach((q) => byCount.set(formatOf(q), (byCount.get(formatOf(q)) || 0) + 1));
   const fmtName = (n) => n === "matching" ? "対応付け" : n === "ordering" ? "並べ替え" : n === "1" ? "単一" : `${n}つ選択`;
   const types = [...byCount.keys()].sort().map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
-  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "pool" ? `新規問題 ${list.length}問` : types;
-  // 難易度の選択肢: 新規問題は 通常・上級・最高(難易度 2〜4)、ほかは 基礎・標準・応用・高難度
-  const pd = kind === "pool";
-  $("quiz-difficulty")?.querySelectorAll("option:not([value=all])").forEach((o) => {
-    o.dataset.base ||= o.textContent;
-    o.hidden = pd && o.value === "1";
-    o.textContent = pd ? POOL_DIFF[o.value] : o.dataset.base;
-  });
-  if (pd && $("quiz-difficulty")?.value === "1") $("quiz-difficulty").value = "all";
+  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : types;
   $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(o.value) || 0}問）`));
   syncReal();
 }
@@ -1824,8 +1803,8 @@ function render() {
   const imp = importanceOf(q, code);
   const pr = el("span", `pill prob-pill importance-pill band-${band} imp-${imp}`, `学習重要度 ${imp || "—"}`);
   pr.title = importanceReason(q, code);
-  const lv = el("span", `pill diff-pill lv${q.difficulty}`, isPool(q) ? `難易度 ${diffName(q)}` : `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(Math.max(0, 3 - q.difficulty))} ${DIFFICULTY[q.difficulty]}`);
-  lv.title = diffName(q);
+  const lv = el("span", `pill diff-pill lv${q.difficulty}`, `難易度 ${"★".repeat(q.difficulty)}${"☆".repeat(Math.max(0, 3 - q.difficulty))} ${DIFFICULTY[q.difficulty]}`);
+  lv.title = DIFFICULTY[q.difficulty];
   const tp = el("span", "pill topic-pill", q.topic || "");
   // この問題の正答率: 演習を始めた時点までの全回答(今回の演習中の回答は含めない)から計算する
   const pv = prevResults.get(q.id);
@@ -1852,10 +1831,6 @@ function render() {
     const why = el("span", "pill why-pill", q.why ? `ポイント：${q.why}` : "");
     why.hidden = !q.why;
     meta.replaceChildren(prev, xp, xl, tp, why);
-  } else if (isPool(q)) {
-    const np = el("span", "pill expert-pill pool-pill", "新規問題");
-    np.title = "SAA・SAP・SOA の新規問題(AI 作成・独立した査読の前)。資格試験の問題とは別枠で、資格ごとの実施数には含めません。";
-    meta.replaceChildren(prev, np, lv, tp);
   } else meta.replaceChildren(prev, pr, lv, tp);
   if (hideAnswers()) { meta.replaceChildren(); $("quiz-domain-label").textContent = `${code || "試験"} · 本番形式`; }
   $("quiz-type").textContent = formatLabel(q);
@@ -2053,7 +2028,7 @@ $("answer-form").addEventListener("submit", (event) => {
   setupDirty = true;
   results.push(attempt);
   try {
-    store.set(key, attempts);
+    saveAttempts();
   } catch {
     $("storage-warning").hidden = false;
   }
@@ -2249,7 +2224,8 @@ function favSet() {
   return new Set(readFavs().map((x) => x.id));
 }
 function toggleFav(id) {
-  const l = readFavs();
+  const raw = store.get("aaa.practice.favs.v1", []);
+  const l = Array.isArray(raw) ? raw.filter((x) => x?.id) : []; // 出題から外した問題の登録も消さずに残す
   const on = l.some((x) => x.id === id);
   store.set("aaa.practice.favs.v1", on ? l.filter((x) => x.id !== id) : [{ id, at: new Date().toISOString() }, ...l]);
   return !on;
@@ -2302,7 +2278,7 @@ function renderFavs() {
     const q = questionMap.get(it.id);
     const li = el("li", "");
     const code = examFor(q);
-    li.append(el("span", "fav-code", isSvc(q) ? "知識" : q.kind === "expert" ? `${code} 上級` : q.kind === "pool" ? `${code} 新規` : code || ""));
+    li.append(el("span", "fav-code", isSvc(q) ? "知識" : q.kind === "expert" ? `${code} 上級` : code || ""));
     const b = el("button", "last-q", (q.concept || q.topic ? `${q.concept || q.topic} — ` : "") + q.prompt.replace(/\s+/g, " ").slice(0, 80));
     b.type = "button";
     b.title = q.prompt.slice(0, 140);
@@ -2447,7 +2423,7 @@ function showResult() {
       el("span", "q", `${String(i + 1).padStart(2, "0")}. ${questionNumber(q.id)} · ${q.prompt}`),
       isSvc(q)
         ? el("span", "sum-tag", `サービス知識 · ${q.domain} · ${DIFFICULTY[q.difficulty]}`)
-        : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":diffName(q)} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
+        : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
       el("span", "go", "見直す →"),
     );
     btn.addEventListener("click", () => {
@@ -2717,7 +2693,7 @@ function recordExposure(qs) {
   // Always read the latest account snapshot; write only when a new ID was shown.
   const r = readinessRecord(), set = new Set(r.seen), size = set.size;
   for (const q of qs) {
-    if (!isSvc(q) && !isExpert(q) && !isPool(q)) set.add(q.id);
+    if (!isSvc(q) && !isExpert(q)) set.add(q.id);
     for (const id of q.sourceIds || []) set.add(id);
   }
   if(set.size!==size) store.set(RD_KEY,{...r,seen:[...set]});
@@ -2734,7 +2710,7 @@ function finalizeDeferred() {
     const a = { id:q.id, correct:s.correct, chosen:[...s.sel], at:now.toISOString(), exam:examFor(q), mode:"mock", firstTime:s.first!==false, dayFirst };
     attempts.push(a); indexAttempt(a); results.push(a);
   }
-  if (results.length) { store.set(key,attempts); updateSvcMarks(); setupDirty=true; window.dispatchEvent(new Event("learning-update")); }
+  if (results.length) { saveAttempts(); updateSvcMarks(); setupDirty=true; window.dispatchEvent(new Event("learning-update")); }
 }
 function renderValidationExport(box,history) {
   const panel=el("details","rd-history");panel.append(el("summary","","難易度・合格実績の検証データ（任意）"));
@@ -2788,7 +2764,7 @@ function renderPassJudgment() {
   const cert = $("quiz-cert")?.value;
   if (!codes.includes(pjCode)) pjCode = codes.includes(cert) ? cert : (goalsWithQs().find((c) => codes.includes(c)) || codes[0]);
   const ex = examByCode.get(pjCode);
-  const qs = (examQs.get(pjCode) || []).filter((q) => !isSvc(q) && !isExpert(q) && !isPool(q));
+  const qs = (examQs.get(pjCode) || []).filter((q) => !isSvc(q) && !isExpert(q));
   const mocks = readinessRecord().history.filter((r) => r.exam === pjCode && r.type === "dedicated-first" && !r.priorRelated && Array.isArray(r.domains));
   const j = judgePass({ exam: ex, questions: qs, attempts, mocks, mockAvailable: readinessCodes.includes(pjCode) });
   box.append(el("p", "eyebrow orange", "PASS CHECK · 全資格"), el("h2", "", "合格判定"));
@@ -2996,7 +2972,7 @@ function updateSvcMarks() {
       svcReady = true;
       updatePool();
       updateSvcMarks();
-      warm([...poolQuestions, ...expertQuestions], () => {});
+      warm([...expertQuestions], () => {});
     });
   });
 }

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { root, TARGET, levelOf } from "./rewrite-lib.mjs";
 import { examByCode } from "../data/exams.js";
+import { inSet } from "./question-set.mjs";
 
 const L = (s) => [...s].length;
 const args = process.argv.slice(2).map((f) => path.resolve(f));
@@ -17,6 +18,7 @@ const files = args.length
 const { BANK } = await import(path.join(root, "data/bank/index.js"));
 const bankBy = new Map(BANK.map((b) => [b.code, b]));
 const errors = [];
+const active = inSet(); // 出題から外した問題は検査しない
 let n = 0;
 for (const file of files) {
   const f = path.basename(file);
@@ -26,6 +28,7 @@ for (const file of files) {
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
   const origIds = new Set(bank.q.filter((r) => !bank.added?.[r[0]]).map((r) => r[0]));
   for (const [id, w] of Object.entries(data)) {
+    if (!active.has(id)) continue;
     n++;
     const E = (m) => errors.push(`${id}: ${m}`);
     const t = TARGET[levelOf(code)];
