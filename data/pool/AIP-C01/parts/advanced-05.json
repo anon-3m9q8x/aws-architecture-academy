@@ -1,0 +1,858 @@
+{
+ "AIP-C01-A063": {
+  "d": 1,
+  "t": "モデル選定とカスタマイズ",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Converse API の停止シーケンスで閉じタグの後の生成を止める",
+  "q": "ある物流企業は、配送伝票の記述から品目と数量を抜き出す処理を Amazon Bedrock の Converse API で実装しています。プロンプトでは結果を <result> タグで囲んで出力するよう指示していますが、モデルは閉じタグの後にも補足の説明を続けて書くことが多く、出力トークンの料金と応答時間が想定より大きくなっています。伝票によって品目数が大きく異なるため、結果そのものが途中で切れることは避ける必要があります。アプリケーション側の解析処理は変更せずに対処したいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "Converse API の inferenceConfig の stopSequences に閉じタグの </result> を指定し、モデルがその文字列を生成した時点で出力を終了させます。",
+   "Converse API の inferenceConfig の maxTokens を現在の半分程度に下げ、閉じタグの後に続く補足の説明が生成される前に出力を打ち切らせます。",
+   "Converse API の inferenceConfig の temperature を 0 に設定し、出力の揺らぎを抑えることで閉じタグの後に補足の説明を書かないようにします。",
+   "Converse API の inferenceConfig の topP を 0.1 に下げ、確率の高い語だけを選ばせることで閉じタグの後に続く補足の説明を減らします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "停止シーケンスは、指定した文字列をモデルが生成した時点で出力を終了させる推論パラメータで、Converse API では inferenceConfig の stopSequences で指定します。閉じタグの </result> を指定すれば、結果の長さに関係なく閉じタグまでは出力され、その後の補足の説明だけが生成されないため、出力トークンと応答時間を減らしつつ結果が途中で切れる事態も避けられます。maxTokens を下げる方法は品目数の多い伝票で結果自体を切ってしまいます。temperature や topP は語の選び方のばらつきを調整するだけで、どこで出力を終えるかは制御しません。",
+  "why": {
+   "1": {
+    "why": "上限を下げると品目数の多い伝票で結果自体が途中で切れます。",
+    "mark": [
+     "maxTokens を現在の半分程度に下げ"
+    ]
+   },
+   "2": {
+    "why": "temperature は出力のばらつきを調整するだけで、出力の終わる位置は決めません。",
+    "mark": [
+     "temperature を 0 に設定し"
+    ]
+   },
+   "3": {
+    "why": "topP は候補の語の範囲を絞るだけで、閉じタグの後の生成を止める仕組みではありません。",
+    "mark": [
+     "topP を 0.1 に下げ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-parameters.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InferenceConfiguration.html"
+  ],
+  "x": {
+   "axis": "出力の終わる位置を文字列で決められるか",
+   "reqs": [
+    "補足を出さない",
+    "結果を切らない",
+    "解析は変更なし"
+   ],
+   "choices": [
+    {
+     "label": "停止シーケンス",
+     "cells": [
+      "閉じタグで終了",
+      "長さに依存しない",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "res",
+       "svc": "bedrock",
+       "label": "結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "停止文字列",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "res",
+       "label": "閉じタグまで",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "res",
+       "tone": "ok",
+       "text": "閉じタグで止まる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "上限トークン",
+     "cells": [
+      "途中で打ち切り",
+      "多い伝票で切れる",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "res",
+       "svc": "bedrock",
+       "label": "結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "maxTokens",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "res",
+       "label": "上限で切断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "res",
+       "tone": "ng",
+       "text": "結果が途中で切れる"
+      }
+     ],
+     "cross": [
+      "br>res"
+     ]
+    },
+    {
+     "label": "温度を 0",
+     "cells": [
+      "補足は残る",
+      "切れない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "res",
+       "svc": "bedrock",
+       "label": "結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "温度 0",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "res",
+       "label": "補足も出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "終わる位置は不変"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "topP を下げる",
+     "cells": [
+      "補足は残る",
+      "切れない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "res",
+       "svc": "bedrock",
+       "label": "結果"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "topP",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "res",
+       "label": "補足も出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "語の範囲を絞るだけ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "出力をどこで終えるかを決めるパラメータはどれでしょうか?",
+    "上限トークンを下げたとき、品目数の多い伝票では何が起きるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "出力トークンの上限である maxTokens を下げ、補足の説明が始まる前に生成を打ち切らせようとする構成です。",
+     "長すぎる応答による料金や応答時間の上振れを抑え、出力量に上限を設けたい場合に向いています。",
+     "上限はトークン数で一律に切るため、品目数が多い伝票では閉じタグより前の結果そのものが途中で切れます。結果を切らないという条件に反し、解析処理も失敗します。",
+     "正解の停止シーケンスは、長さではなく閉じタグという文字列で終了を決めるため、結果の長さに関係なく閉じタグまでは出力されます。"
+    ],
+    "2": [
+     "temperature を 0 にして出力のばらつきを抑え、決まった書き方に近づけることで補足の説明を減らそうとする構成です。",
+     "抽出や分類など、同じ入力に対して毎回近い出力を得たい用途で、応答のばらつきを抑えたい場合に向いています。",
+     "temperature は次の語を選ぶ確率の分布を調整するだけで、どこで生成を終えるかは決めません。モデルが補足を書く傾向があれば、ばらつきが小さいまま補足も出力されます。",
+     "正解の停止シーケンスは、閉じタグを生成した時点で出力を終了させるため、補足の説明が生成される余地がありません。"
+    ],
+    "3": [
+     "topP を小さくして累積確率の高い候補の語だけを選ばせ、余分な説明が出にくくなることを期待する構成です。",
+     "出力に珍しい語が混じるのを抑え、表現を安定させたい場合に temperature と並んで調整されるパラメータです。",
+     "topP は候補となる語の範囲を絞るだけで、出力を終える位置は制御しません。閉じタグの後に補足を書く傾向は残り、出力トークンと応答時間は減りません。",
+     "正解の停止シーケンスは、出力の内容ではなく終了の条件を指定するため、閉じタグの後の生成を確実に止められます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A064": {
+  "d": 1,
+  "t": "モデル選定とカスタマイズ",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Converse API でモデル固有の top_k を追加のリクエスト項目で渡す",
+  "q": "ある出版社は、書籍の紹介文の下書きを Amazon Bedrock の Anthropic Claude で生成しており、呼び出しには Converse API を使っています。編集部の検証では、候補の語を上位の一定数に限る top_k を指定したときに表現の質が安定することがわかりました。しかし Converse API の inferenceConfig には top_k に当たる項目がありません。将来ほかのモデルへ切り替えやすいように、Converse API を使う構成は維持したいと考えています。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "Converse API の呼び出しをやめて InvokeModel API に切り替え、Anthropic Claude のネイティブの要求本文に top_k を含めてモデルへ送信します。",
+   "Converse API の inferenceConfig に topK という名前の項目を追加し、temperature や topP と同じ階層に値を指定してモデルへ送信します。",
+   "Converse API の additionalModelRequestFields に top_k を指定し、Anthropic Claude 固有のパラメータとしてモデルへ渡します。",
+   "Converse API の system に top_k の値を書いた指示文を加え、システムプロンプトを通じて候補の語の数をモデルに守らせるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API は複数のモデルに共通する推論パラメータを inferenceConfig で受け取り、それ以外のモデル固有のパラメータは additionalModelRequestFields に指定してそのままモデルへ渡します。Anthropic Claude の top_k はこの方法で指定できるため、Converse API を使う構成を維持したまま検証で効果のあったパラメータを使えます。InvokeModel に切り替える方法は指定はできますが、モデルごとの要求本文に依存し、切り替えやすさという条件に反します。inferenceConfig に独自の項目は追加できず、システムプロンプトに数値を書いてもサンプリングの設定は変わりません。",
+  "why": {
+   "0": {
+    "why": "モデル固有の要求本文に依存するため、Converse API を維持する条件に反します。",
+    "mark": [
+     "InvokeModel API に切り替え"
+    ]
+   },
+   "1": {
+    "why": "inferenceConfig は決められた共通の項目だけを受け付け、独自の項目は追加できません。",
+    "mark": [
+     "inferenceConfig に topK という名前の項目を追加し"
+    ]
+   },
+   "3": {
+    "why": "指示文に数値を書いてもサンプリングのパラメータは設定されません。",
+    "mark": [
+     "system に top_k の値を書いた指示文を加え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html"
+  ],
+  "x": {
+   "axis": "モデル固有の項目を共通 API のまま渡せるか",
+   "reqs": [
+    "top_k を指定",
+    "共通 API 維持",
+    "切り替えやすい"
+   ],
+   "choices": [
+    {
+     "label": "InvokeModel",
+     "cells": [
+      "指定できる",
+      "維持しない",
+      "本文がモデル依存"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cl",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "固有の本文",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cl",
+       "label": "top_k",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "共通 API を手放す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "共通項目に追加",
+     "cells": [
+      "受け付けない",
+      "維持する",
+      "切り替えやすい"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cl",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "独自の項目",
+       "style": "dashed"
+      },
+      {
+       "from": "br",
+       "to": "cl",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "共通項目にない"
+      }
+     ],
+     "cross": [
+      "app>br"
+     ]
+    },
+    {
+     "label": "追加の項目",
+     "cells": [
+      "指定できる",
+      "維持する",
+      "共通部分はそのまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cl",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "追加の項目",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cl",
+       "label": "top_k",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ok",
+       "text": "固有の値が届く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "指示文に記載",
+     "cells": [
+      "設定されない",
+      "維持する",
+      "切り替えやすい"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cl",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "指示文",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cl",
+       "label": "設定は不変",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cl",
+       "tone": "ng",
+       "text": "サンプリング不変"
+      }
+     ],
+     "cross": [
+      "br>cl"
+     ]
+    }
+   ],
+   "review": [
+    "Converse API で共通の項目にないパラメータはどこに書くでしょうか?",
+    "InvokeModel に切り替えると、モデルを替えるときに何が必要になるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Converse API をやめて InvokeModel API を使い、Anthropic Claude のネイティブ形式の要求本文に top_k を含めて送る構成です。",
+     "モデル固有の要求形式をそのまま使いたい場合や、Converse API が対応していない機能を呼び出したい場合に使われます。",
+     "要求本文の形式がモデルごとに異なるため、別のモデルへ替えるたびに本文を組み立てる処理を書き直す必要があります。Converse API を維持して切り替えやすくするという条件に反します。",
+     "正解の追加のリクエスト項目は、Converse API の共通部分を保ったまま、モデル固有のパラメータだけを別の場所で渡せます。"
+    ],
+    "1": [
+     "inferenceConfig に topK という項目を自分で追加し、temperature や topP と同じ場所で値を渡そうとする構成です。",
+     "inferenceConfig は maxTokens、temperature、topP、stopSequences など、多くのモデルに共通する推論パラメータを指定する場所です。",
+     "inferenceConfig が受け付けるのは決められた共通の項目だけで、定義にない項目を加えても top_k は指定できません。検証で効果のあったパラメータを使うという要件を満たしません。",
+     "正解の追加のリクエスト項目は、共通の項目にないモデル固有のパラメータを受け取り、モデルへそのまま渡すための場所です。"
+    ],
+    "3": [
+     "システムプロンプトに top_k の値を書いた指示を加え、モデル自身に候補の語の数を制限させようとする構成です。",
+     "システムプロンプトは、役割や口調、出力の形式など、モデルの振る舞いを文章で指示したい場合に使います。",
+     "top_k は生成時に語を選ぶ仕組みの設定で、指示文に数値を書いてもサンプリングの方法は変わりません。検証で確認した表現の安定は得られません。",
+     "正解の追加のリクエスト項目は、文章の指示ではなくパラメータとして top_k をモデルへ渡すため、サンプリングの設定に反映されます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A065": {
+  "d": 1,
+  "t": "モデル選定とカスタマイズ",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "ブランドの語調は自社の担当者による人間の評価ジョブで比べる",
+  "q": "ある化粧品メーカーは、商品の問い合わせに答える生成 AI アシスタントのモデルとして、Amazon Bedrock の 2 つの候補モデルを比べています。評価の基準は、回答が自社ブランドの語調に合っているかという主観的なもので、社内の広報担当者が判断することが決まっており、担当者には評価のための期間として 2 週間を確保しています。評価用のプロンプトは 200 件を用意して Amazon S3 に保存済みで、評価の画面や集計の仕組みは自作したくありません。これらの要件を満たすモデル評価の方法を選択してください。",
+  "o": [
+   "Amazon Bedrock の自動の評価ジョブを作成し、組み込みのデータセットとプログラムによる指標で 2 つのモデルの正確性と頑健性を比べます。",
+   "Amazon Bedrock の人間による評価ジョブを作成し、自社の作業チームに広報担当者を登録して、2 つのモデルの回答を語調の基準で評価させます。",
+   "Amazon Bedrock の LLM-as-a-judge の評価ジョブを作成し、評価者のモデルに 2 つのモデルの回答を語調の基準で採点させて比べます。",
+   "2 つのモデルを本番環境に半分ずつ割り当てて、Amazon CloudWatch で応答時間と呼び出し数を比べ、利用の多いほうのモデルを選びます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Amazon Bedrock のモデル評価には、自動の評価、LLM-as-a-judge、人間による評価があります。人間による評価ジョブでは、S3 に置いたプロンプトのデータセットに対する候補モデルの回答を、自社の作業チームが用意された画面で評価でき、結果も集計されます。広報担当者が判断するという条件と、画面や集計を自作しない条件を同時に満たします。プログラムによる指標は語調のような主観的な基準を測りません。LLM-as-a-judge は判断者が担当者ではなくモデルになります。本番の利用状況の比較は語調を評価しません。",
+  "why": {
+   "0": {
+    "why": "プログラムによる指標は正確性などを測り、ブランドの語調という主観的な基準を評価しません。",
+    "mark": [
+     "プログラムによる指標で 2 つのモデルの正確性と頑健性を比べます"
+    ]
+   },
+   "2": {
+    "why": "判断するのがモデルになり、広報担当者が判断するという条件に反します。",
+    "mark": [
+     "評価者のモデルに 2 つのモデルの回答を語調の基準で採点させて"
+    ]
+   },
+   "3": {
+    "why": "応答時間や呼び出し数は語調の評価にならず、担当者の判断も入りません。",
+    "mark": [
+     "CloudWatch で応答時間と呼び出し数を比べ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation-human.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation.html"
+  ],
+  "x": {
+   "axis": "誰がどの基準で回答を判断するか",
+   "reqs": [
+    "担当者が判断",
+    "語調の基準",
+    "画面を自作しない"
+   ],
+   "choices": [
+    {
+     "label": "自動の評価",
+     "cells": [
+      "指標で採点",
+      "正確性など",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "評価データ"
+      },
+      {
+       "id": "ev",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      },
+      {
+       "id": "mt",
+       "svc": "bedrock",
+       "label": "組み込み指標"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "ev",
+       "label": "プロンプト",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "mt",
+       "label": "採点",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mt",
+       "tone": "ng",
+       "text": "語調は測れない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "人間による評価",
+     "cells": [
+      "担当者が評価",
+      "語調で判定",
+      "用意された画面"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "評価データ"
+      },
+      {
+       "id": "ev",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      },
+      {
+       "id": "hu",
+       "svc": "user",
+       "label": "広報担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "ev",
+       "label": "プロンプト",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "hu",
+       "label": "回答を提示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hu",
+       "tone": "ok",
+       "text": "担当者が判断"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "LLM が採点",
+     "cells": [
+      "モデルが判断",
+      "語調で採点",
+      "自作なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "評価データ"
+      },
+      {
+       "id": "ev",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      },
+      {
+       "id": "jd",
+       "svc": "bedrock",
+       "label": "評価者モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "ev",
+       "label": "プロンプト",
+       "style": "solid"
+      },
+      {
+       "from": "ev",
+       "to": "jd",
+       "label": "採点を依頼",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "jd",
+       "tone": "ng",
+       "text": "担当者が判断しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "本番で比較",
+     "cells": [
+      "判断なし",
+      "利用状況のみ",
+      "集計を自作"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "cw",
+       "label": "応答時間",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "語調を評価しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "判断するのが人かモデルかで、評価の方法はどう分かれるでしょうか?",
+    "正確性や頑健性の指標は、語調の良し悪しを表すでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "自動の評価ジョブで、組み込みのデータセットとプログラムによる指標を使って 2 つのモデルを採点する構成です。",
+     "要約や質問応答などのタスクで、正確性や頑健性、有害性を決まった指標で手早く比べたい場合に向いています。",
+     "プログラムによる指標は正確性などを機械的に測るもので、回答がブランドの語調に合っているかは評価しません。広報担当者が判断するという条件も満たしません。",
+     "正解の人間による評価は、自社の作業チームの担当者が語調という主観的な基準で回答を評価します。"
+    ],
+    "2": [
+     "LLM-as-a-judge の評価ジョブで、評価者のモデルに語調の基準を与えて 2 つのモデルの回答を採点させる構成です。",
+     "人手をかけずに、有用性や文体などの主観的な観点を多くの回答に対して大量に評価したい場合に向いています。",
+     "判断を行うのが評価者のモデルになり、社内の広報担当者が判断するという決定事項を満たしません。担当者の感覚がどの程度反映されるかも確かめられません。",
+     "正解の人間による評価は、広報担当者自身が回答を見て判断し、その結果をジョブが集計します。"
+    ],
+    "3": [
+     "2 つのモデルを本番の利用者に半分ずつ割り当て、CloudWatch の応答時間や呼び出し数を見比べる構成です。",
+     "応答時間や利用状況など、運用面の違いを実際の利用量のもとで確かめたい場合に使われます。",
+     "応答時間や呼び出し数は語調の良し悪しを表さず、広報担当者の判断も入りません。比較のための集計も自分で組み立てることになります。",
+     "正解の人間による評価は、用意されたデータセットに対する回答を担当者が評価し、結果の集計もジョブが行います。"
+    ]
+   }
+  }
+ }
+}
