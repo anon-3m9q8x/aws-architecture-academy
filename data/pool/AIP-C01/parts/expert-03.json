@@ -1,0 +1,2257 @@
+{
+ "AIP-C01-X020": {
+  "d": 1,
+  "t": "セマンティック検索・ハイブリッド検索",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Kendra の関連度チューニングで更新日の新しい案内を上位に出す",
+  "q": "ある公共機関は、住民向けの手続き案内 約 8 万件を Amazon Kendra Enterprise Edition のインデックスに取り込み、Kendra の Query API で取得した上位 5 件の抜粋を Amazon Bedrock の Converse API に渡して回答を生成しています。同じ手続きについて旧年度と新年度の案内が両方残っており、上位 5 件に 2 年前の案内が先に並んで、古い手数料で回答する事例が月に 30 件ほど報告されています。旧年度の案内は経緯の説明に使うため、インデックスから削除せずに検索結果に残す必要があります。各文書には日付型の属性 _last_updated_at が入っています。アプリケーションのコードは変更せず、検索の後に独自の並べ替えの処理を追加することも避ける必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "Query API の呼び出しに AttributeFilter を加え、_last_updated_at が 1 年以内の文書だけを返す条件を指定して、旧年度の案内を検索結果から除外して回答を生成します。",
+   "AWS Lambda 関数で Query API の結果を受け取り、_last_updated_at の新しい順に並べ替えてから上位 5 件を Converse API に渡す処理を、アプリケーションの前段に追加します。",
+   "インデックスの検索設定で _last_updated_at の関連度チューニングを有効にし、Freshness を true、Importance を高い値に設定して、新しい案内ほど上位に並ぶように調整します。",
+   "旧年度の案内を別の Kendra インデックスに移して新年度の案内だけを検索の対象にし、経緯の説明が必要なときだけアプリケーションから旧インデックスも検索します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Amazon Kendra の関連度チューニングでは、インデックスの検索設定で日付型の属性に Freshness と Importance を指定でき、新しい文書ほど検索結果の上位に並ぶように重み付けできます。インデックス側の設定のため、Query API を呼ぶアプリケーションのコードを変えずに効果が出て、旧年度の案内も削除せずに結果に残せます。AttributeFilter で 1 年以内に絞ると旧年度の案内が結果から消え、Lambda 関数での並べ替えは独自の処理の追加になり、インデックスを分ける方法はアプリケーションの変更が必要です。",
+  "why": {
+   "0": {
+    "why": "旧年度の案内が結果から消え、Query API の呼び出しの変更も必要です。",
+    "mark": [
+     "旧年度の案内を検索結果から除外して"
+    ]
+   },
+   "1": {
+    "why": "検索の後に独自の並べ替えの処理を追加することになり、制約に反します。",
+    "mark": [
+     "新しい順に並べ替えてから上位 5 件を Converse API に渡す処理"
+    ]
+   },
+   "3": {
+    "why": "検索先の切り替えにアプリケーションの変更が必要で、通常の検索から旧年度の案内が消えます。",
+    "mark": [
+     "別の Kendra インデックスに移して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kendra/latest/dg/tuning.html",
+   "https://docs.aws.amazon.com/kendra/latest/APIReference/API_Relevance.html"
+  ],
+  "x": {
+   "axis": "古い案内を残したまま新しい案内を上位にできるか",
+   "reqs": [
+    "旧年度を残す",
+    "コード不変",
+    "独自処理なし"
+   ],
+   "choices": [
+    {
+     "label": "AttributeFilter で除外",
+     "cells": [
+      "結果から消える",
+      "呼び出しを変更",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kd",
+       "svc": "kendra",
+       "label": "Kendra 索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kd",
+       "label": "1 年以内に絞る",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上位 5 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kd",
+       "tone": "ng",
+       "text": "旧年度が消える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で並べ替え",
+     "cells": [
+      "残る",
+      "前段を追加",
+      "並べ替えを自作"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "sort",
+       "svc": "lambda",
+       "label": "並べ替え"
+      },
+      {
+       "id": "kd",
+       "svc": "kendra",
+       "label": "Kendra 索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kd",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "sort",
+       "label": "結果",
+       "style": "solid"
+      },
+      {
+       "from": "sort",
+       "to": "fm",
+       "label": "上位 5 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sort",
+       "tone": "ng",
+       "text": "独自の処理"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関連度チューニング",
+     "cells": [
+      "残る",
+      "変更なし",
+      "索引の設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kd",
+       "svc": "kendra",
+       "label": "Kendra 索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kd",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "新しい順で上位",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kd",
+       "tone": "ok",
+       "text": "Freshness で重み付け"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インデックスを分割",
+     "cells": [
+      "通常は消える",
+      "検索先を切替",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kd",
+       "svc": "kendra",
+       "label": "Kendra 索引"
+      },
+      {
+       "id": "old",
+       "svc": "kendra",
+       "label": "旧年度の索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kd",
+       "label": "新年度のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "old",
+       "label": "必要時のみ",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上位 5 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "アプリの変更が必要"
+      }
+     ],
+     "cross": [
+      "app>old"
+     ]
+    }
+   ],
+   "review": [
+    "検索結果から外すことと、順位を下げることは同じでしょうか?",
+    "新しさの重み付けはどこで設定できますか?",
+    "アプリケーションを変えずに効く設定はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Query API に AttributeFilter を付け、更新日が 1 年以内の文書だけを検索結果として返す構成です。",
+     "部署や期間など、条件に合わない文書を結果から確実に外したい場合に向いています。",
+     "フィルターは条件に合わない文書を結果から外すため、経緯の説明に使う旧年度の案内が検索結果から消えます。呼び出しに条件を足すため、アプリケーションのコードを変えないという制約にも反します。",
+     "正解の関連度チューニングは、旧年度の案内を残したまま新しい案内の順位を上げます。"
+    ],
+    "1": [
+     "Lambda 関数で検索結果を受け取り、更新日の新しい順に並べ替えてから上位 5 件を生成モデルに渡す構成です。",
+     "検索サービスに順位付けの設定がなく、独自の業務ルールで並べ替えたい場合に向いています。",
+     "検索の後に独自の並べ替えの処理を追加しないという制約に反し、関数の保守も増えます。新しさだけで並べると、質問との関連が薄い新しい案内が上位に来るおそれもあります。",
+     "正解の関連度チューニングは、関連度に新しさの重みを足す形でインデックス側だけで調整します。"
+    ],
+    "3": [
+     "旧年度の案内を別のインデックスに移し、通常は新年度の案内だけを検索して、必要なときだけ旧インデックスを検索する構成です。",
+     "保管期間や権限が異なる文書群を、検索の対象として明確に分けたい場合に向いています。",
+     "検索先を切り替える処理がアプリケーションに必要で、コードを変えない制約に反します。通常の検索結果から旧年度の案内が消え、インデックスを 2 つ運用する負担も増えます。",
+     "正解の関連度チューニングは、1 つのインデックスのまま設定だけで新しい案内を上位に出します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X021": {
+  "d": 1,
+  "t": "セマンティック検索・ハイブリッド検索",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "リランキングで評価するメタデータを SELECTIVE で選ぶ",
+  "q": "ある小売企業は、商品の Q&A 約 40 万件を Amazon Bedrock ナレッジベースに取り込み、Retrieve API で numberOfResults を 50 にして候補を取得し、Amazon Rerank モデルによるリランキングで上位 5 件に絞って回答を生成しています。チャンクには product_category と updated_by のメタデータがあり、現在は metadataConfiguration の selectionMode を ALL にして、すべてのメタデータをリランキングの評価に含めています。その結果、担当者名の updated_by が質問の語句と似ている候補が上位に来て、カテゴリ名を含む質問で別のカテゴリの回答が混ざっています。リランキングの処理を自前で実装せず、リランクモデルと上位 5 件の件数はそのまま使う必要があります。これらの要件を最も少ない開発労力で満たす設定を選択してください。",
+  "o": [
+   "リランキングの metadataConfiguration で selectionMode を SELECTIVE にし、fieldsToInclude に product_category だけを指定して、上位 5 件のまま検索します。",
+   "rerankingConfiguration を外して numberOfResults を 5 に減らし、質問から読み取ったカテゴリと product_category が等しい equals フィルターを、呼び出しのたびに組み立てて検索します。",
+   "リランキングの metadataConfiguration の selectionMode を ALL のまま、numberOfRerankedResults を 5 から 20 に増やして、生成モデルにより多くの候補を渡します。",
+   "Retrieve で得た 50 件の候補を AWS Lambda 関数に渡し、product_category と質問のカテゴリ名の一致に加点する独自の採点で並べ替えてから、上位 5 件を生成モデルに渡します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ナレッジベースのリランキングでは、rerankingConfiguration の metadataConfiguration で、評価に含めるメタデータを selectionMode の ALL か SELECTIVE で選べます。SELECTIVE にして fieldsToInclude に product_category だけを指定すると、カテゴリ名は評価に使われ、担当者名の updated_by は評価から外れます。リランクモデルと numberOfRerankedResults の 5 件はそのままで、設定の変更だけで済みます。件数を増やす方法は誤ったカテゴリの混入を減らさず、Lambda 関数での採点は自前の実装になります。",
+  "why": {
+   "1": {
+    "why": "リランキングを外すうえ、質問からカテゴリを読み取る処理を自前で持つ必要があります。",
+    "mark": [
+     "rerankingConfiguration を外して"
+    ]
+   },
+   "2": {
+    "why": "担当者名が評価に含まれたままで、誤ったカテゴリの候補も一緒に渡されます。",
+    "mark": [
+     "selectionMode を ALL のまま"
+    ]
+   },
+   "3": {
+    "why": "リランキングに当たる採点の処理を自前で実装することになり、制約に反します。",
+    "mark": [
+     "独自の採点で並べ替えてから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/rerank.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_MetadataConfigurationForReranking.html"
+  ],
+  "x": {
+   "axis": "評価に使うメタデータを設定だけで選べるか",
+   "reqs": [
+    "担当者名を除外",
+    "リランク維持",
+    "自前実装なし"
+   ],
+   "choices": [
+    {
+     "label": "SELECTIVE で選ぶ",
+     "cells": [
+      "評価から外れる",
+      "モデルと 5 件",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "rr",
+       "svc": "bedrock",
+       "label": "リランクモデル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "50 件を取得",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "rr",
+       "label": "カテゴリだけ評価",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "上位 5 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rr",
+       "tone": "ok",
+       "text": "評価項目を限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "equals で毎回絞る",
+     "cells": [
+      "対象外",
+      "リランクなし",
+      "カテゴリ抽出"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "rr",
+       "svc": "bedrock",
+       "label": "リランクモデル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "5 件を取得",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "rr",
+       "label": "使わない",
+       "style": "dashed"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "5 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "抽出を自作"
+      }
+     ],
+     "cross": [
+      "kb>rr"
+     ]
+    },
+    {
+     "label": "ALL のまま 20 件",
+     "cells": [
+      "評価に残る",
+      "件数を変更",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "rr",
+       "svc": "bedrock",
+       "label": "リランクモデル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "50 件を取得",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "rr",
+       "label": "全項目を評価",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "上位 20 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "誤りも渡る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で採点",
+     "cells": [
+      "使わない",
+      "モデルを外す",
+      "採点を自作"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "score",
+       "svc": "lambda",
+       "label": "採点関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "50 件を取得",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "score",
+       "label": "候補",
+       "style": "solid"
+      },
+      {
+       "from": "score",
+       "to": "fm",
+       "label": "上位 5 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "score",
+       "tone": "ng",
+       "text": "自前の実装"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "リランキングで評価に使う項目は、どこで選べますか?",
+    "候補の件数を増やすと、誤ったカテゴリは減るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "リランキングを外して取得件数を 5 にし、質問から読み取ったカテゴリで equals フィルターを毎回組み立てる構成です。",
+     "利用者が画面でカテゴリを選び、その値をそのまま検索条件に渡せる場合に向いています。",
+     "質問の文からカテゴリを読み取って条件を組み立てる処理を自前で持つことになります。リランクモデルを使い続けるという条件にも反し、50 件から関連度で絞る効果も失われます。",
+     "正解の SELECTIVE は、リランキングをそのまま使い、評価に含める項目だけを設定で選びます。"
+    ],
+    "2": [
+     "selectionMode を ALL のまま、リランキング後に渡す件数を 5 件から 20 件に増やす構成です。",
+     "回答に使う根拠が足りず、より多くの候補を生成モデルに渡したい場合に向いています。",
+     "担当者名の updated_by が評価に含まれたままなので、順位の乱れは直りません。件数を増やすと別のカテゴリの回答も多く渡り、上位 5 件を保つという条件にも反します。",
+     "正解の SELECTIVE は、評価から updated_by を外し、件数を変えずに順位そのものを直します。"
+    ],
+    "3": [
+     "Retrieve で得た 50 件を Lambda 関数に渡し、カテゴリの一致に加点する独自の採点で並べ替える構成です。",
+     "マネージドのリランキングでは表せない、独自の業務ルールで順位を決めたい場合に向いています。",
+     "リランキングに当たる採点の処理を自前で実装することになり、制約に反します。リランクモデルによる意味の関連度の評価も使われなくなり、関数の保守も増えます。",
+     "正解の SELECTIVE は、リランクモデルの評価を残したまま、使うメタデータを設定だけで選びます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X022": {
+  "d": 1,
+  "t": "セマンティック検索・ハイブリッド検索",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "andAll の中に orAll を入れて複数条件を 1 回の検索で絞る",
+  "q": "ある保険会社は、約 25 万件の約款と事務手順を Amazon Bedrock ナレッジベースに取り込み、Retrieve API で代理店向けの検索を提供しています。チャンクには region(地域名)と effective_year(施行年の数値)のメタデータが付いています。代理店の質問には、所属地域の文書と全国共通の文書(region が national)の両方から、2024 年以降に施行されたものだけを返す必要があります。現在は所属地域と全国共通で Retrieve を 2 回呼んで結果を結合しており、numberOfResults の 10 件が 20 件に膨らみ、両者のスコアの並びもそろっていません。1 回の Retrieve 呼び出しで条件を満たし、検索の後に独自の絞り込みの処理を持たないことが求められます。これらの要件を満たす filter の指定を選択してください。",
+  "o": [
+   "filter に orAll を指定し、region が所属地域と等しい条件、region が national と等しい条件、effective_year が 2024 以上の条件の 3 つを並べて 1 回で検索します。",
+   "filter に andAll を指定し、region が所属地域と等しい条件、region が national と等しい条件、effective_year が 2024 以上の条件の 3 つを並べて 1 回で検索します。",
+   "filter に in を指定して region が所属地域か national の文書に絞り、取得した結果から effective_year が 2024 未満のチャンクをアプリケーション側で取り除きます。",
+   "filter に andAll を指定し、その中に region の 2 つの equals 条件をまとめた orAll と、effective_year が 2024 以上の greaterThanOrEquals 条件を入れて 1 回で検索します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Retrieve API の filter では、andAll と orAll を組み合わせて条件を入れ子にでき、andAll はすべての条件を、orAll はいずれかの条件を満たすチャンクを返します。region の 2 つの equals 条件を orAll でまとめ、それを effective_year の greaterThanOrEquals 条件と andAll で結ぶと、所属地域か全国共通で、かつ 2024 年以降の文書だけが 1 回の呼び出しで返ります。3 つを orAll で並べると古い文書も返り、andAll で並べると region が 2 つの値を同時に満たせず結果が空になります。",
+  "why": {
+   "0": {
+    "why": "いずれか 1 つを満たせば返るため、2024 年より前の文書や他地域の新しい文書も混ざります。",
+    "mark": [
+     "filter に orAll を指定し"
+    ]
+   },
+   "1": {
+    "why": "region が所属地域と national を同時に満たすチャンクはなく、結果が空になります。",
+    "mark": [
+     "filter に andAll を指定し、region が所属地域と等しい条件、region が national と等しい条件"
+    ]
+   },
+   "2": {
+    "why": "施行年の条件を検索の後にアプリケーション側で処理することになり、制約に反します。",
+    "mark": [
+     "アプリケーション側で取り除きます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrievalFilter.html"
+  ],
+  "x": {
+   "axis": "地域の OR と施行年の AND を 1 回で表せるか",
+   "reqs": [
+    "地域の OR",
+    "2024 年以降",
+    "1 回で完結"
+   ],
+   "choices": [
+    {
+     "label": "orAll で 3 条件",
+     "cells": [
+      "表せる",
+      "古い文書も返る",
+      "1 回"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "orAll",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "いずれか一致",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "古い文書も混ざる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "andAll で 3 条件",
+     "cells": [
+      "両立しない",
+      "条件は入る",
+      "1 回"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "andAll",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "該当なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "結果が空になる"
+      }
+     ],
+     "cross": [
+      "kb>vs"
+     ]
+    },
+    {
+     "label": "in と後処理",
+     "cells": [
+      "表せる",
+      "後で取り除く",
+      "後処理が必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "post",
+       "svc": "lambda",
+       "label": "後処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "in で地域",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "post",
+       "label": "年で除外",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "post",
+       "tone": "ng",
+       "text": "独自の絞り込み"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "andAll に orAll",
+     "cells": [
+      "orAll で表す",
+      "gte で絞る",
+      "1 回"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "入れ子の条件",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "条件を満たす",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ok",
+       "text": "1 回で絞り込み"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じ項目に 2 つの値を同時に求める条件は成り立ちますか?",
+    "いずれかの条件と、すべての条件を 1 つの filter で組み合わせるには?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "orAll に地域の 2 条件と施行年の条件の 3 つを並べ、いずれかを満たすチャンクを 1 回で返す構成です。",
+     "複数の部署やカテゴリのどれかに当てはまる文書を、まとめて検索したい場合に向いています。",
+     "orAll はいずれか 1 つの条件を満たせば返すため、所属地域の 2024 年より前の文書や、他地域の 2024 年以降の文書まで混ざります。施行年で絞る要件を満たせません。",
+     "正解の入れ子の指定は、地域だけを orAll でまとめ、施行年は andAll で必ず満たさせます。"
+    ],
+    "1": [
+     "andAll に地域の 2 条件と施行年の条件の 3 つを並べ、すべてを満たすチャンクだけを返す構成です。",
+     "部署と年度と文書の種類など、別々の項目の条件をすべて満たす文書に絞りたい場合に向いています。",
+     "1 つのチャンクの region が所属地域と national の両方に等しいことはなく、条件を満たすチャンクがないため結果が空になります。地域のいずれかという OR の関係を表せていません。",
+     "正解の入れ子の指定は、地域の 2 条件を orAll でまとめてから施行年と andAll で結びます。"
+    ],
+    "2": [
+     "in で地域を所属地域か national に絞って検索し、施行年が 2024 年より前のチャンクを結果から取り除く構成です。",
+     "検索の filter では表せない複雑な業務ルールを、取得の後で適用したい場合に向いています。",
+     "施行年の条件を検索の後にアプリケーション側で処理するため、独自の絞り込みを持たないという制約に反します。取り除いた分だけ件数が 10 件を下回ることもあります。",
+     "正解の入れ子の指定は、施行年の条件も検索の中で適用し、10 件を条件に合う文書でそろえます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X023": {
+  "d": 1,
+  "t": "セマンティック検索・ハイブリッド検索",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "InvokeAgent の sessionState で検索の種類と絞り込みを要求ごとに渡す",
+  "q": "ある物流企業は、Amazon Bedrock Agents のエージェントに配送規程のナレッジベースを関連付け、InvokeAgent API で社内のチャットから呼び出しています。ベクトルストアは Amazon OpenSearch Serverless です。規程には WH-0412 のような倉庫コードが多く含まれ、セマンティック検索だけでは倉庫コードを含む質問で該当の規程が上位 5 件に入らないことがあります。また、12 か所ある拠点のうち利用者の拠点に応じて、メタデータの warehouse_site が一致するチャンクだけを検索に使う必要があります。拠点ごとにエージェントや指示を分けて作ることは避け、同じエージェントとエイリアスを使い続けます。これらの要件を最も少ない運用の手間で満たす方法を選択してください。",
+  "o": [
+   "拠点ごとに 12 個のエージェントを作成し、それぞれの指示に担当拠点の warehouse_site の値と倉庫コードの扱いを書き込んで、利用者の拠点に応じて呼び出すエージェントとエイリアスを切り替えます。",
+   "InvokeAgent の sessionState で検索設定を上書きし、overrideSearchType を HYBRID にして、filter に利用者の拠点の warehouse_site の equals 条件を渡します。",
+   "InvokeAgent の sessionState の promptSessionAttributes に warehouse_site の値を入れ、エージェントの指示でその拠点の規程だけを参照するように指定して検索させます。",
+   "InvokeAgent の sessionState で検索設定を上書きし、overrideSearchType を SEMANTIC にしたまま、numberOfResults を 5 から 30 に増やして検索させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "InvokeAgent API の sessionState には knowledgeBaseConfigurations を指定でき、関連付けたナレッジベースの retrievalConfiguration を呼び出しごとに上書きできます。overrideSearchType を HYBRID にすると OpenSearch Serverless のベクトルストアでキーワードの一致も検索に使われ、倉庫コードを含む規程が候補に入りやすくなります。同じ設定の filter に warehouse_site の equals 条件を拠点ごとに渡せば、1 つのエージェントとエイリアスのまま拠点別に絞れます。指示やセッション属性に値を書くだけでは検索の絞り込みにならず、件数を増やしても完全一致の弱さと絞り込みは解決しません。",
+  "why": {
+   "0": {
+    "why": "エージェントを拠点ごとに分けることになり、同じエージェントを使う条件に反します。",
+    "mark": [
+     "拠点ごとに 12 個のエージェントを作成し"
+    ]
+   },
+   "2": {
+    "why": "セッション属性は検索の filter にならず、倉庫コードの一致も改善しません。",
+    "mark": [
+     "promptSessionAttributes に warehouse_site の値を入れ"
+    ]
+   },
+   "3": {
+    "why": "倉庫コードの一致は使われず、拠点による絞り込みもありません。",
+    "mark": [
+     "overrideSearchType を SEMANTIC に"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-session-state.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_KnowledgeBaseConfiguration.html"
+  ],
+  "x": {
+   "axis": "1 つのエージェントのまま検索の設定を要求ごとに変えられるか",
+   "reqs": [
+    "コードの一致",
+    "拠点で絞る",
+    "同じエージェント"
+   ],
+   "choices": [
+    {
+     "label": "エージェントを 12 個",
+     "cells": [
+      "改善しない",
+      "指示で指定",
+      "12 個に分ける"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "ag2",
+       "svc": "bedrock",
+       "label": "拠点別の代理"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ag",
+       "label": "拠点 A",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ag2",
+       "label": "拠点 B",
+       "style": "solid"
+      },
+      {
+       "from": "ag",
+       "to": "kb",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "意味の類似",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ag2",
+       "tone": "ng",
+       "text": "構成が 12 倍"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "要求ごとに HYBRID",
+     "cells": [
+      "HYBRID",
+      "filter で絞る",
+      "そのまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ag",
+       "label": "拠点と質問",
+       "style": "solid"
+      },
+      {
+       "from": "ag",
+       "to": "kb",
+       "label": "条件を上書き",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "拠点の規程",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ok",
+       "text": "要求ごとに上書き"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セッション属性で指定",
+     "cells": [
+      "改善しない",
+      "指示頼み",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ag",
+       "label": "属性に拠点",
+       "style": "solid"
+      },
+      {
+       "from": "ag",
+       "to": "kb",
+       "label": "絞り込みなし",
+       "style": "dashed"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "全拠点を検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "filter にならない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SEMANTIC で 30 件",
+     "cells": [
+      "意味の類似のみ",
+      "絞り込みなし",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ag",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "ag",
+       "to": "kb",
+       "label": "30 件",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "全拠点を検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "他拠点も混ざる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エージェントのナレッジベースの検索設定は、呼び出しごとに変えられますか?",
+    "指示に書いた値は、検索の絞り込みとして働くでしょうか?",
+    "型番のような文字列の一致に強い検索の種類はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "拠点ごとに 12 個のエージェントを作り、それぞれの指示に拠点の値を書いて、利用者に応じて呼び分ける構成です。",
+     "拠点ごとに使うツールや役割そのものが大きく異なり、別の振る舞いが必要な場合に向いています。",
+     "拠点ごとにエージェントや指示を分けないという条件に反し、12 個の更新と版の管理が必要になります。指示に値を書くだけでは検索の絞り込みにならず、倉庫コードの一致も改善しません。",
+     "正解の sessionState の指定は、1 つのエージェントのまま検索の種類と絞り込みを要求ごとに渡します。"
+    ],
+    "2": [
+     "promptSessionAttributes に拠点の値を入れ、エージェントの指示でその拠点の規程だけを参照させる構成です。",
+     "利用者名や日付など、プロンプトの文脈として生成モデルに伝えたい値を渡す場合に向いています。",
+     "セッション属性はプロンプトに渡る値で、ナレッジベースの検索の filter にはなりません。全拠点の規程が候補に入り、セマンティック検索のままなので倉庫コードを含む規程も上位に入りません。",
+     "正解の sessionState の指定は、retrievalConfiguration の filter で検索そのものを拠点で絞ります。"
+    ],
+    "3": [
+     "sessionState で検索の種類を SEMANTIC にしたまま、取得件数を 5 件から 30 件に増やす構成です。",
+     "答えが複数のチャンクに分かれていて、根拠を多めに集めたい場合に向いています。",
+     "意味の類似だけで検索するため、倉庫コードの文字列の一致は使われません。拠点による絞り込みもないため、件数を増やすほど他の拠点の規程が多く混ざります。",
+     "正解の sessionState の指定は、HYBRID で文字列の一致を加え、filter で拠点の規程に限ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X024": {
+  "d": 1,
+  "t": "セマンティック検索・ハイブリッド検索",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "部品番号の取りこぼしと順位を HYBRID 検索とリランクで両方直す",
+  "q": "ある製造企業は、設備の保守マニュアル 約 6 万件を Amazon Bedrock ナレッジベースに取り込み、ベクトルストアには Amazon OpenSearch Serverless を使っています。Retrieve API で numberOfResults を 30 にして候補を取得し、上位 3 件を生成モデルに渡しています。VLV-2207-K のような部品番号を含む質問では、該当の手順が 30 件の候補に入らないことがあります。さらに候補に入っても、関連の薄い一般的な注意事項が上位に並び、上位 3 件から手順が外れています。検索と並べ替えのコードを自前で持たず、チャンキングの設定と既存のデータソースは変更しない必要があります。これらの要件を満たす設定の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "overrideSearchType を SEMANTIC のまま numberOfResults を 30 から 100 に増やし、部品番号を含む手順が候補に入る確率を上げて検索します。",
+   "vectorSearchConfiguration の overrideSearchType を HYBRID に設定し、ベクトルの類似度に加えて部品番号の文字列の一致でも候補を取得して検索します。",
+   "データソースのチャンキングを階層型に作り直し、親チャンクの最大トークン数を 1,500 に広げて、部品番号と手順の説明が同じチャンクに入るように取り込みを再同期します。",
+   "AWS Lambda 関数で質問から部品番号を正規表現で抜き出し、Retrieve の結果のうち部品番号を含むチャンクに加点して並べ替えてから、上位 3 件を生成モデルに渡します。",
+   "rerankingConfiguration を追加してリランクモデルを指定し、numberOfRerankedResults を 3 にして候補を関連度の順に並べ替えます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "OpenSearch Serverless のナレッジベースでは、overrideSearchType を HYBRID にするとベクトルの類似度と文字列の一致の両方で候補を取得でき、部品番号を含む手順が 30 件の候補に入りやすくなります。rerankingConfiguration でリランクモデルを指定すると、取得した候補を質問との関連度で並べ替え、numberOfRerankedResults の 3 件だけを渡せます。取りこぼしはハイブリッド検索が、順位はリランキングが補い、どちらも検索の設定だけで済みます。件数を増やすだけでは順位が直らず、チャンキングの作り直しと Lambda 関数での加点は制約に反します。",
+  "why": {
+   "0": {
+    "why": "意味の類似だけでは部品番号の一致に弱く、上位 3 件の並びも直りません。",
+    "mark": [
+     "overrideSearchType を SEMANTIC のまま"
+    ]
+   },
+   "2": {
+    "why": "チャンキングの設定とデータソースを変えないという制約に反します。",
+    "mark": [
+     "データソースのチャンキングを階層型に作り直し"
+    ]
+   },
+   "3": {
+    "why": "並べ替えのコードを自前で持つことになり、制約に反します。",
+    "mark": [
+     "AWS Lambda 関数で質問から部品番号を正規表現で抜き出し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/rerank.html"
+  ],
+  "x": {
+   "axis": "候補の取りこぼしと順位を設定だけで直せるか",
+   "reqs": [
+    "番号の一致",
+    "上位 3 件",
+    "設定のみ"
+   ],
+   "choices": [
+    {
+     "label": "SEMANTIC で 100 件",
+     "cells": [
+      "意味の類似のみ",
+      "並びは同じ",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "保守担当"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "100 件",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "意味の類似",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上位 3 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "番号に弱い"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HYBRID 検索",
+     "cells": [
+      "文字列も一致",
+      "並びは同じ",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "保守担当"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "HYBRID",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "類似と一致",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上位 3 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ok",
+       "text": "番号の手順を取得"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "階層型に作り直し",
+     "cells": [
+      "改善しない",
+      "並びは同じ",
+      "データソース変更"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "保守担当"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "再同期",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上位 3 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "設定の変更が必要"
+      }
+     ],
+     "cross": [
+      "kb>vs"
+     ]
+    },
+    {
+     "label": "Lambda で加点",
+     "cells": [
+      "加点で補う",
+      "自作で並べる",
+      "コードを自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "保守担当"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "score",
+       "svc": "lambda",
+       "label": "加点関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "意味の類似",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "score",
+       "label": "候補",
+       "style": "solid"
+      },
+      {
+       "from": "score",
+       "to": "fm",
+       "label": "上位 3 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "score",
+       "tone": "ng",
+       "text": "自前の並べ替え"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リランキング",
+     "cells": [
+      "候補は同じ",
+      "関連度で並べる",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "保守担当"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "rr",
+       "svc": "bedrock",
+       "label": "リランクモデル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "30 件",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "rr",
+       "label": "並べ替え",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上位 3 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rr",
+       "tone": "ok",
+       "text": "関連度の順"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "候補に入らない問題と、順位が低い問題は同じ手段で直りますか?",
+    "部品番号のような文字列の一致に強い検索の種類はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "検索の種類を SEMANTIC のまま、取得する候補を 30 件から 100 件に増やす構成です。",
+     "答えが多くのチャンクに散らばり、意味の近い記述を広く集めたい場合に向いています。",
+     "意味の類似だけで検索するため、部品番号の文字列の一致は使われず、取りこぼしが残ります。候補が増えても並びは類似度の順のままで、上位 3 件から手順が外れる問題も直りません。",
+     "正解の 2 つは、HYBRID で番号の一致を加え、リランキングで上位 3 件の並びを直します。"
+    ],
+    "2": [
+     "データソースのチャンキングを階層型に作り直し、親チャンクを 1,500 トークンに広げて再同期する構成です。",
+     "新しくデータソースを作るときに、細かい検索と広い文脈の両方を回答に使いたい場合に向いています。",
+     "チャンキングの設定とデータソースを変更しないという制約に反します。チャンクを大きくしても検索は意味の類似のままで、部品番号の一致や上位の並びは改善しません。",
+     "正解の 2 つは、既存のデータソースのまま検索時の設定だけで取りこぼしと順位を直します。"
+    ],
+    "3": [
+     "Lambda 関数で質問から部品番号を抜き出し、番号を含む候補に加点して並べ替えてから上位 3 件を渡す構成です。",
+     "マネージドの検索では表せない独自の業務ルールで、順位を細かく決めたい場合に向いています。",
+     "並べ替えのコードを自前で持たないという制約に反し、正規表現と加点の保守も増えます。そもそも候補に入らない手順は加点の対象にならず、取りこぼしは残ります。",
+     "正解の 2 つは、候補の取得と並べ替えの両方をナレッジベースの設定だけで行います。"
+    ]
+   },
+   "alone": {
+    "1": "単独では部品番号を含む手順を候補に入れられるものの、上位 3 件の並びは一般的な注意事項に押されたままで、リランキングが補います。",
+    "4": "単独では候補の並びを関連度の順に直せるものの、部品番号を含む手順が候補に入らないことがあり、ハイブリッド検索が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "候補の取得",
+     "該当なし",
+     "該当なし",
+     "順位の補正"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X025": {
+  "d": 1,
+  "t": "セマンティック検索・ハイブリッド検索",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "startsWith で分類の接頭辞から下位の資料をまとめて絞る",
+  "q": "ある電機メーカーは、製品の技術資料 約 15 万件を Amazon Bedrock ナレッジベースに取り込み、ベクトルストアには Amazon OpenSearch Serverless を使っています。各チャンクには category_path という文字列のメタデータがあり、空調/業務用/天井埋込 のように最大 4 階層の分類が入っています。サポート担当者が 空調/業務用 を選ぶと、その下にある 30 以上の下位分類の資料をすべて検索の対象にする必要があります。下位分類は毎月追加されるため、値の一覧をアプリケーションで管理して条件に並べることは避けたいと考えています。メタデータの構造とデータソースは変更せず、Retrieve API の呼び出し 1 回で絞り込む必要があります。これらの要件を満たす filter の指定を選択してください。",
+  "o": [
+   "Retrieve の filter に in を指定し、空調/業務用 の下にある 30 以上の下位分類の値を一覧にして category_path の条件に並べ、毎月の追加に合わせて一覧を更新します。",
+   "Retrieve の filter に equals を指定し、category_path が 空調/業務用 と等しい条件を渡して、選ばれた分類に一致する資料をまとめて 1 回で検索します。",
+   "Retrieve の filter に startsWith を指定し、category_path が 空調/業務用/ で始まる条件を渡して、その下にある下位分類の資料を 1 つの条件でまとめて検索します。",
+   "Retrieve の filter に listContains を指定し、category_path に 空調/業務用 が要素として含まれる条件を渡して、その下の下位分類の資料をまとめて検索します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Retrieve API の filter の startsWith は、文字列のメタデータが指定した値で始まるチャンクを返す演算子で、OpenSearch Serverless のベクトルストアで使えます。category_path が 空調/業務用/ で始まる条件を 1 つ渡すだけで、毎月追加される下位分類も含めて 1 回で絞り込め、値の一覧をアプリケーションで管理する必要がありません。in は値の一覧の管理が必要になり、equals は完全一致のため下位分類の値に一致しません。listContains はリスト型のメタデータ向けで、文字列の category_path の接頭辞の判定には使えません。",
+  "why": {
+   "0": {
+    "why": "下位分類の値の一覧をアプリケーションで管理し続けることになり、制約に反します。",
+    "mark": [
+     "30 以上の下位分類の値を一覧にして"
+    ]
+   },
+   "1": {
+    "why": "完全一致のため、空調/業務用/天井埋込 のような下位分類の値に一致しません。",
+    "mark": [
+     "filter に equals を指定し"
+    ]
+   },
+   "3": {
+    "why": "リスト型のメタデータ向けの演算子で、文字列の接頭辞の判定には使えません。",
+    "mark": [
+     "filter に listContains を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrievalFilter.html"
+  ],
+  "x": {
+   "axis": "下位分類を一覧なしで 1 つの条件にまとめられるか",
+   "reqs": [
+    "下位分類を含む",
+    "一覧の管理なし",
+    "構造は不変"
+   ],
+   "choices": [
+    {
+     "label": "in で値を並べる",
+     "cells": [
+      "含められる",
+      "一覧の更新",
+      "不変"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "サポート"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "list",
+       "svc": "dynamodb",
+       "label": "分類の一覧"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "分類を選択",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "list",
+       "label": "一覧を取得",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "in で検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "list",
+       "tone": "ng",
+       "text": "毎月の更新が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "equals で一致",
+     "cells": [
+      "一致しない",
+      "管理なし",
+      "不変"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "サポート"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "分類を選択",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "equals",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "該当なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "完全一致のみ"
+      }
+     ],
+     "cross": [
+      "kb>vs"
+     ]
+    },
+    {
+     "label": "startsWith",
+     "cells": [
+      "接頭辞で含む",
+      "管理なし",
+      "不変"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "サポート"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "分類を選択",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "startsWith",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "下位分類も検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ok",
+       "text": "1 つの条件で絞る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "listContains",
+     "cells": [
+      "型が合わない",
+      "管理なし",
+      "不変"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "サポート"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "検索アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "分類を選択",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "要素で判定",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "文字列は対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "リスト型向け"
+      }
+     ],
+     "cross": [
+      "kb>vs"
+     ]
+    }
+   ],
+   "review": [
+    "階層を表す文字列の上位の部分だけで一致させる演算子はどれですか?",
+    "リスト型と文字列型のメタデータで、使える演算子は同じでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "空調/業務用 の下にある下位分類の値を一覧にして in の条件に並べ、その一覧を毎月更新する構成です。",
+     "候補の値が少なく固定されていて、そのいずれかに一致する文書に絞りたい場合に向いています。",
+     "30 以上の下位分類の値を一覧としてアプリケーションで管理し、毎月の追加に合わせて更新し続けることになり、制約に反します。更新が遅れると新しい下位分類の資料が検索から漏れます。",
+     "正解の startsWith は、上位の分類で始まる条件を 1 つ渡すだけで、追加された下位分類も含めます。"
+    ],
+    "1": [
+     "category_path が選ばれた分類と等しい条件を equals で渡し、一致する資料を検索する構成です。",
+     "分類が 1 階層だけで、値がそのまま一致する文書を絞り込みたい場合に向いています。",
+     "equals は値の完全一致を判定するため、空調/業務用/天井埋込 のような下位分類の値は 空調/業務用 に一致しません。下位分類の資料が検索の対象から外れ、結果がほとんど返りません。",
+     "正解の startsWith は、値の先頭部分で一致を判定し、下位分類の資料をまとめて含めます。"
+    ],
+    "3": [
+     "listContains で category_path に 空調/業務用 が要素として含まれる条件を渡し、資料を検索する構成です。",
+     "タグの一覧のように、リスト型のメタデータに特定の値が含まれる文書を絞りたい場合に向いています。",
+     "listContains はリスト型のメタデータの要素を判定する演算子で、文字列の category_path の接頭辞の判定には使えません。メタデータの構造をリスト型に変えないという条件にも合いません。",
+     "正解の startsWith は、文字列のメタデータのまま、上位の分類で始まる資料を 1 回で絞り込みます。"
+    ]
+   }
+  }
+ }
+}

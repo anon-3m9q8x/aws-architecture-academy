@@ -1,0 +1,2054 @@
+{
+ "AIP-C01-X030": {
+  "d": 1,
+  "t": "プロンプト管理・バージョニング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "バージョンの ARN を AppConfig で段階的に広げアラームで自動的に戻す",
+  "q": "ある損害保険会社は、事故受付のチャットボットで Amazon Bedrock のプロンプト管理に保存したプロンプトを使っています。アプリケーションは呼び出しのたびに AWS AppConfig のエージェントから設定値を取得し、その値をバージョンの ARN として Converse API の modelId に渡しています。前回は新しいバージョンを全利用者へ一度に切り替えた直後に回答の書式が崩れ、手作業で戻すまでに 40 分かかりました。次回からは、アプリケーションのコードを変更・再デプロイせずに、新しいバージョンを 20% ずつ段階的に広げたいと考えています。また、書式エラーを数える CloudWatch のメトリクスが 5 分間で 2% を超えた場合は、人手を待たずに前のバージョンへ戻す必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "AppConfig で一度にすべて配る AllAtOnce のデプロイ戦略を選んで新しいバージョンの ARN をデプロイし、書式エラーの CloudWatch アラームが 2% を超えたら SNS で担当者に通知します。",
+   "AppConfig で 20% ずつ広げる線形のデプロイ戦略を選んで新しいバージョンの ARN をデプロイし、書式エラーの CloudWatch アラームが 2% を超えたら SNS で担当者に通知します。",
+   "AppConfig の環境のモニターに書式エラーの CloudWatch アラームを登録し、20% ずつ広げる線形のデプロイ戦略を選んで、新しいバージョンの ARN をデプロイします。",
+   "新しいバージョンの ARN を Parameter Store に書き込んでアプリケーションの読み込み先をそのパラメータに変え、アラームが 2% を超えたら Lambda 関数で前の ARN に書き戻します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "AWS AppConfig のデプロイ戦略は、新しい設定値を受け取るクライアントの割合を段階的に増やせます。さらに環境のモニターに CloudWatch アラームを登録しておくと、デプロイ中やベイク時間中にアラームが ALARM になった時点で、AppConfig が自動で前の設定値へロールバックします。アプリケーションはすでに AppConfig から ARN を取得しているため、コードの変更や再デプロイは不要で、20% ずつの段階的な展開と、2% を超えたときの人手を待たない切り戻しを同時に満たします。通知だけの構成は切り戻しが手作業になり、Parameter Store への移行はコードの変更が必要で段階的にも広がりません。",
+  "why": {
+   "0": {
+    "why": "一度に全員へ配るうえ、アラームは通知だけで切り戻しが手作業になります。",
+    "mark": [
+     "AllAtOnce のデプロイ戦略"
+    ]
+   },
+   "1": {
+    "why": "段階的には広がりますが、アラームが通知だけで自動では元に戻りません。",
+    "mark": [
+     "SNS で担当者に通知します"
+    ]
+   },
+   "3": {
+    "why": "読み込み先の変更はコードの変更が必要で、段階的な展開もできません。",
+    "mark": [
+     "アプリケーションの読み込み先をそのパラメータに変え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html",
+   "https://docs.aws.amazon.com/appconfig/latest/userguide/getting-started-with-appconfig-cloudwatch-alarms.html"
+  ],
+  "x": {
+   "axis": "段階的に広げつつ人手なしで戻せるか",
+   "reqs": [
+    "コード変更なし",
+    "20% ずつ",
+    "自動で戻す"
+   ],
+   "choices": [
+    {
+     "label": "一括デプロイ",
+     "cells": [
+      "変更なし",
+      "一度に全員",
+      "通知だけ"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "app",
+       "label": "全員に配布",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prompt",
+       "label": "ARN で呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "cfg",
+       "label": "戻さない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ng",
+       "text": "切り戻しが手作業"
+      }
+     ],
+     "cross": [
+      "alarm>cfg"
+     ]
+    },
+    {
+     "label": "線形で通知のみ",
+     "cells": [
+      "変更なし",
+      "20% ずつ",
+      "通知だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "app",
+       "label": "20% ずつ配布",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prompt",
+       "label": "ARN で呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "cfg",
+       "label": "戻さない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alarm",
+       "tone": "ng",
+       "text": "人手を待つ"
+      }
+     ],
+     "cross": [
+      "alarm>cfg"
+     ]
+    },
+    {
+     "label": "線形とモニター",
+     "cells": [
+      "変更なし",
+      "20% ずつ",
+      "自動ロールバック"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "app",
+       "label": "20% ずつ配布",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prompt",
+       "label": "ARN で呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "cfg",
+       "label": "ALARM で戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "自動で前の値へ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Parameter Store",
+     "cells": [
+      "読み込み先を変更",
+      "一度に全員",
+      "関数で書き戻し"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "param",
+       "svc": "ssm",
+       "label": "パラメータ"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "書き戻し関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "param",
+       "to": "app",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prompt",
+       "label": "ARN で呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "param",
+       "label": "前の ARN",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "コードの変更が必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "AppConfig が自動で前の設定値に戻すきっかけは何ですか?",
+    "割合を段階的に増やす設定はどこで決まりますか?",
+    "読み込み先を変えると、再デプロイは必要になりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AppConfig の AllAtOnce のデプロイ戦略で新しい ARN を全クライアントに一度に配り、アラームが鳴ったら SNS で担当者に知らせる構成です。",
+     "影響が小さい設定値の変更を、待ち時間なしにすぐ全体へ反映したい場合に向いています。",
+     "全利用者へ一度に切り替わるため、20% ずつ段階的に広げるという要件を満たしません。アラームは通知だけで、前のバージョンに戻すのは担当者の手作業になり、前回の 40 分と同じ遅れが起こります。",
+     "正解は線形のデプロイ戦略で段階的に配り、環境のモニターに登録したアラームで AppConfig 自身が前の値へ戻します。"
+    ],
+    "1": [
+     "AppConfig の線形のデプロイ戦略で 20% ずつ新しい ARN を配り、アラームが鳴ったら SNS で担当者に知らせる構成です。",
+     "段階的に展開しながら、異常時の判断は人が行いたい場合に向いています。",
+     "段階的な展開は満たしますが、アラームはモニターとして登録されていないため、デプロイは止まらず前の値にも戻りません。人手を待たずに前のバージョンへ戻すという要件を満たしません。",
+     "正解はアラームを環境のモニターに登録するため、ALARM になった時点で AppConfig が自動でロールバックします。"
+    ],
+    "3": [
+     "新しい ARN を Systems Manager Parameter Store に置き、アラームを受けた Lambda 関数がパラメータを前の値へ書き戻す構成です。",
+     "段階的な展開が不要で、単純な設定値を 1 か所で管理したい場合に向いています。",
+     "アプリケーションの読み込み先を AppConfig から Parameter Store に変えるにはコードの変更と再デプロイが必要です。また、パラメータの更新は全利用者に一度に効くため、20% ずつ広げることもできません。",
+     "正解は既存の AppConfig の取得をそのまま使い、デプロイ戦略とモニターの設定だけで段階的な展開と自動の切り戻しを実現します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X031": {
+  "d": 1,
+  "t": "プロンプト管理・バージョニング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "StackSets でプロンプトとバージョンを 2 リージョンにそろえて展開する",
+  "q": "ある証券会社は、東京リージョンの Amazon Bedrock のプロンプト管理に約 30 個のプロンプトを置き、各アプリケーションは Systems Manager Parameter Store から読み取ったバージョンの ARN を Converse API に渡しています。災害対策として大阪リージョンにも同じアプリケーションを待機させており、切り替え時には 15 分以内に東京と同じ内容のプロンプトで応答できる必要があります。プロンプトの内容は両リージョンで常に一致させ、担当者がコンソールで手作業で写す運用はなくしたいと考えています。また、規制上の理由で、切り替え後のプロンプトの参照と推論は大阪リージョンの中で完結させる必要があります。これらの要件を最も少ない運用の手間で満たすソリューションを選択してください。",
+  "o": [
+   "AWS::Bedrock::Prompt と PromptVersion を定義した CloudFormation StackSets を東京と大阪に展開し、各リージョンの ARN を同じリージョンの Parameter Store に出力します。",
+   "大阪のアプリケーションの Parameter Store に東京のプロンプトのバージョンの ARN をそのまま登録し、切り替え時には大阪のアプリケーションから東京のプロンプトを参照して Converse API を呼び出します。",
+   "東京のプロンプトを呼び出すときに地理的なクロスリージョン推論プロファイルを使い、大阪リージョンにも推論を振り分けておくことで、東京が停止しても同じプロンプトで応答を続けられるようにします。",
+   "AWS Backup のバックアッププランで東京のプロンプトを日次でバックアップして大阪リージョンへコピーしておき、切り替え時に大阪で復元してから新しい ARN を Parameter Store に設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "プロンプト管理のプロンプトとバージョンはリージョンごとのリソースで、ARN にもリージョンが含まれます。AWS::Bedrock::Prompt と AWS::Bedrock::PromptVersion を定義したテンプレートを CloudFormation StackSets で東京と大阪に展開すれば、同じ定義から両リージョンに同じ内容のプロンプトとバージョンができ、手作業の写しが不要になります。各リージョンの ARN を同じリージョンの Parameter Store に出力しておけば、大阪のアプリケーションは切り替え後すぐに大阪のプロンプトで推論でき、参照と推論がリージョン内で完結します。東京の ARN を参照する構成やクロスリージョン推論は東京に依存し、AWS Backup はプロンプトを対象にしません。",
+  "why": {
+   "1": {
+    "why": "切り替え後も東京のプロンプトに依存し、大阪の中で完結しません。",
+    "mark": [
+     "東京のプロンプトを参照して"
+    ]
+   },
+   "2": {
+    "why": "プロンプトは東京にしかなく、推論も大阪の中で完結しません。",
+    "mark": [
+     "地理的なクロスリージョン推論プロファイルを使い"
+    ]
+   },
+   "3": {
+    "why": "AWS Backup はプロンプト管理のプロンプトを対象にしておらず、復元の手順も増えます。",
+    "mark": [
+     "AWS Backup のバックアッププランで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrock-prompt.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/what-is-cfnstacksets.html"
+  ],
+  "x": {
+   "axis": "プロンプトを大阪の中にも同じ内容で持てるか",
+   "reqs": [
+    "内容の一致",
+    "手作業なし",
+    "大阪で完結"
+   ],
+   "choices": [
+    {
+     "label": "StackSets で展開",
+     "cells": [
+      "同じ定義から作成",
+      "自動で展開",
+      "大阪の ARN"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "stack",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "ptokyo",
+       "svc": "bedrock",
+       "label": "東京のプロンプト"
+      },
+      {
+       "id": "posaka",
+       "svc": "bedrock",
+       "label": "大阪のプロンプト"
+      },
+      {
+       "id": "parosaka",
+       "svc": "ssm",
+       "label": "大阪のパラメータ"
+      },
+      {
+       "id": "apposaka",
+       "svc": "lambda",
+       "label": "大阪のアプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "stack",
+       "to": "ptokyo",
+       "label": "展開",
+       "style": "solid"
+      },
+      {
+       "from": "stack",
+       "to": "posaka",
+       "label": "展開",
+       "style": "solid"
+      },
+      {
+       "from": "posaka",
+       "to": "parosaka",
+       "label": "ARN を出力",
+       "style": "solid"
+      },
+      {
+       "from": "apposaka",
+       "to": "posaka",
+       "label": "参照と推論",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "posaka",
+       "tone": "ok",
+       "text": "大阪の中で完結"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京の ARN を参照",
+     "cells": [
+      "東京の 1 つだけ",
+      "手作業なし",
+      "東京に依存"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ptokyo",
+       "svc": "bedrock",
+       "label": "東京のプロンプト"
+      },
+      {
+       "id": "parosaka",
+       "svc": "ssm",
+       "label": "大阪のパラメータ"
+      },
+      {
+       "id": "apposaka",
+       "svc": "lambda",
+       "label": "大阪のアプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "parosaka",
+       "to": "apposaka",
+       "label": "東京の ARN",
+       "style": "solid"
+      },
+      {
+       "from": "apposaka",
+       "to": "ptokyo",
+       "label": "リージョンをまたぐ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ptokyo",
+       "tone": "ng",
+       "text": "大阪で完結しない"
+      }
+     ],
+     "cross": [
+      "apposaka>ptokyo"
+     ]
+    },
+    {
+     "label": "クロスリージョン推論",
+     "cells": [
+      "東京の 1 つだけ",
+      "手作業なし",
+      "東京に依存"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ptokyo",
+       "svc": "bedrock",
+       "label": "東京のプロンプト"
+      },
+      {
+       "id": "profile",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "apposaka",
+       "svc": "lambda",
+       "label": "大阪のアプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "apposaka",
+       "to": "ptokyo",
+       "label": "東京を呼ぶ",
+       "style": "dashed"
+      },
+      {
+       "from": "ptokyo",
+       "to": "profile",
+       "label": "推論を振り分け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ptokyo",
+       "tone": "ng",
+       "text": "東京の停止で使えない"
+      }
+     ],
+     "cross": [
+      "ptokyo"
+     ]
+    },
+    {
+     "label": "AWS Backup で復元",
+     "cells": [
+      "対象外",
+      "復元の手順",
+      "大阪の ARN"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ptokyo",
+       "svc": "bedrock",
+       "label": "東京のプロンプト"
+      },
+      {
+       "id": "backup",
+       "svc": "backup",
+       "label": "Backup"
+      },
+      {
+       "id": "posaka",
+       "svc": "bedrock",
+       "label": "大阪のプロンプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ptokyo",
+       "to": "backup",
+       "label": "バックアップ",
+       "style": "dashed"
+      },
+      {
+       "from": "backup",
+       "to": "posaka",
+       "label": "復元",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "backup",
+       "tone": "ng",
+       "text": "プロンプトは対象外"
+      }
+     ],
+     "cross": [
+      "ptokyo>backup"
+     ]
+    }
+   ],
+   "review": [
+    "プロンプトの ARN にはリージョンが含まれていますか?",
+    "同じ定義から複数のリージョンへ展開する仕組みは何ですか?",
+    "東京が停止したとき、東京の ARN を使う構成は動きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "大阪のアプリケーションが東京のプロンプトのバージョンの ARN を使い、切り替え後も東京のプロンプトを参照して推論する構成です。",
+     "リージョンの障害を想定せず、1 つのリージョンのプロンプトを複数の拠点から共有したい場合に向いています。",
+     "東京の障害で切り替える場面では、東京のプロンプトに依存したままでは応答できません。また、参照と推論を大阪の中で完結させるという規制上の要件にも反します。",
+     "正解は大阪にも同じ内容のプロンプトとバージョンを作り、大阪の ARN だけで参照と推論を完結させます。"
+    ],
+    "2": [
+     "東京のプロンプトを使いながら、地理的なクロスリージョン推論プロファイルで推論の処理を大阪にも振り分ける構成です。",
+     "同じ地域内の複数リージョンに推論を分散し、スループットの上限や一時的な混雑に対応したい場合に向いています。",
+     "プロンプト自体は東京にしかなく、東京が停止すれば参照できません。推論の処理先も自動で選ばれるため、切り替え後の推論を大阪の中で完結させるという要件も満たしません。",
+     "正解は StackSets で大阪にもプロンプトを作るため、東京に依存せずに同じ内容で応答できます。"
+    ],
+    "3": [
+     "AWS Backup で東京のプロンプトを日次でバックアップして大阪へコピーし、切り替え時に復元して ARN を設定する構成です。",
+     "AWS Backup が対応するデータベースやストレージなどのリソースを、別リージョンへ定期的に複製したい場合に向いています。",
+     "AWS Backup の対象リソースにプロンプト管理のプロンプトは含まれないため、この構成は組めません。仮に組めても日次では内容が常に一致せず、切り替え時の復元と ARN の設定が 15 分以内の復旧を難しくします。",
+     "正解は同じテンプレートで両リージョンに常に同じプロンプトを置いておくため、切り替え時に作業がいりません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X032": {
+  "d": 1,
+  "t": "プロンプト管理・バージョニング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "チームのタグでプロンプトの更新を分け、タグなしの作成を拒否する",
+  "q": "ある小売企業では、12 の商品チームが 1 つの AWS アカウントにある Amazon Bedrock のプロンプト管理で合計 200 個ほどのプロンプトを管理しています。各チームの担当者は IAM ロールでサインインし、ロールにはチーム名を表す team タグが付いています。担当者は自分のチームのプロンプトだけを更新・バージョン作成でき、他チームのプロンプトは読み取りのみに制限する必要があります。毎週 10 個前後のプロンプトが新しく追加されますが、そのたびに IAM ポリシーを書き換える運用は避けたいと考えています。また、チームを示すタグを付けずに作成されたプロンプトが残らないようにする必要があります。これらの要件を満たす組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "プロンプトが追加されるたびに、その ARN を担当チームのロールの IAM ポリシーの Resource に追記し、bedrock:UpdatePrompt と bedrock:CreatePromptVersion を許可します。",
+   "担当者のロールのポリシーで bedrock:UpdatePrompt と bedrock:CreatePromptVersion を許可し、aws:ResourceTag/team と aws:PrincipalTag/team の一致を条件にします。",
+   "AWS Organizations の SCP でチームごとに拒否のステートメントを作り、そのチームのプロンプトの ARN 以外に対する bedrock:UpdatePrompt とバージョン作成を禁止します。",
+   "チームごとのカスタマーマネージドキーでプロンプトを暗号化し、キーポリシーで他チームのロールによる kms:Decrypt を拒否して、他チームのプロンプトを更新できないようにします。",
+   "bedrock:CreatePrompt の許可に、aws:RequestTag/team が aws:PrincipalTag/team と一致し aws:TagKeys に team を含む条件を付けて、タグなしの作成を拒否します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "属性ベースのアクセス制御 (ABAC) では、プロンプトに付けた team タグと担当者のロールの team タグを IAM ポリシーの条件で比べます。aws:ResourceTag/team と aws:PrincipalTag/team の一致を条件に更新とバージョン作成を許可すれば、新しいプロンプトが毎週追加されてもポリシーを書き換えずに自分のチームのものだけを変更でき、読み取りの許可は別に残せます。ただし、この条件はタグが付いていることが前提のため、作成時に aws:RequestTag/team と aws:TagKeys を条件にして、自分のチームのタグを付けない作成を拒否する必要があります。ARN を追記する方法は追加のたびに書き換えが必要で、SCP はアカウント単位の制御、暗号化キーは読み取りまで止めてしまいます。",
+  "why": {
+   "0": {
+    "why": "プロンプトが追加されるたびにポリシーの書き換えが必要になります。",
+    "mark": [
+     "その ARN を担当チームのロールの IAM ポリシーの Resource に追記し"
+    ]
+   },
+   "2": {
+    "why": "SCP はアカウント全体にかかり、ARN の列挙も追加のたびに更新が必要です。",
+    "mark": [
+     "AWS Organizations の SCP でチームごとに拒否のステートメントを作り"
+    ]
+   },
+   "3": {
+    "why": "復号を拒否すると他チームのプロンプトを読み取ることもできなくなります。",
+    "mark": [
+     "他チームのロールによる kms:Decrypt を拒否して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/security_iam_service-with-iam.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction_attribute-based-access-control.html"
+  ],
+  "x": {
+   "axis": "タグで編集を分け、タグなしの作成を防げるか",
+   "reqs": [
+    "自チームだけ編集",
+    "書き換え不要",
+    "タグを必須に"
+   ],
+   "choices": [
+    {
+     "label": "ARN を追記",
+     "cells": [
+      "列挙した分だけ",
+      "追加ごとに更新",
+      "強制しない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "担当者のロール"
+      },
+      {
+       "id": "policy",
+       "svc": "iam-policy",
+       "label": "ARN の一覧"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "policy",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "policy",
+       "to": "prompt",
+       "label": "更新を許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "policy",
+       "tone": "ng",
+       "text": "追加ごとに書き換え"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リソースタグの一致",
+     "cells": [
+      "タグが一致したら",
+      "書き換え不要",
+      "強制しない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "担当者のロール"
+      },
+      {
+       "id": "policy",
+       "svc": "iam-policy",
+       "label": "タグの条件"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "policy",
+       "label": "ロールのタグ",
+       "style": "solid"
+      },
+      {
+       "from": "policy",
+       "to": "prompt",
+       "label": "タグが一致",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "policy",
+       "tone": "ok",
+       "text": "追加しても書き換え不要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "チームごとの SCP",
+     "cells": [
+      "列挙した分だけ",
+      "追加ごとに更新",
+      "強制しない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "orgs",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "SCP"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "orgs",
+       "to": "scp",
+       "label": "アカウントに適用",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "prompt",
+       "label": "ARN で拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "アカウント単位の制御"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "チームごとのキー",
+     "cells": [
+      "読み取りも不可",
+      "キーの管理",
+      "強制しない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "担当者のロール"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "チームのキー"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "prompt",
+       "to": "key",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "key",
+       "label": "復号を拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "読み取りも止まる"
+      }
+     ],
+     "cross": [
+      "role>key"
+     ]
+    },
+    {
+     "label": "作成時のタグ条件",
+     "cells": [
+      "作成時に付与",
+      "書き換え不要",
+      "タグなしは拒否"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "担当者のロール"
+      },
+      {
+       "id": "policy",
+       "svc": "iam-policy",
+       "label": "作成の条件"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "policy",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "policy",
+       "to": "prompt",
+       "label": "タグ付きで作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prompt",
+       "tone": "ok",
+       "text": "タグ付きで作成"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "タグの一致で許可する条件は、タグのないプロンプトに効きますか?",
+    "作成のリクエストに含まれるタグを確かめる条件キーは何ですか?",
+    "SCP は IAM ロールごとに別の制限をかける仕組みですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "プロンプトの ARN を担当チームのロールのポリシーに列挙し、更新とバージョン作成をその ARN だけに許可する構成です。",
+     "対象のリソースが少なく、ほとんど増減しない場合に、許可の範囲を明示的に管理したいときに向いています。",
+     "毎週 10 個前後のプロンプトが追加されるため、そのたびにポリシーを書き換える必要があり、問題文の「IAM ポリシーを書き換える運用は避けたい」に反します。タグなしの作成を防ぐ仕組みもありません。",
+     "正解の 2 つはタグを条件にするため、プロンプトが増えてもポリシーを変えずに済み、作成時にタグも強制できます。"
+    ],
+    "2": [
+     "AWS Organizations の SCP にチームごとの拒否のステートメントを書き、各チームのプロンプト以外の更新を禁止する構成です。",
+     "組織のアカウント全体に、使ってよいサービスやリージョンの上限をかけたい場合に向いています。",
+     "SCP はアカウント内のすべてのプリンシパルにかかるため、同じアカウントの 12 チームをロールごとに分けにくく、ARN の列挙は追加のたびに更新が必要です。タグなしの作成も防げません。",
+     "正解の 2 つは IAM ポリシーの条件でロールとプロンプトのタグを比べるため、チームごとの分離を 1 つのポリシーで表せます。"
+    ],
+    "3": [
+     "チームごとのカスタマーマネージドキーでプロンプトを暗号化し、他チームのロールには復号を許可しない構成です。",
+     "データの読み取りそのものを特定の利用者に限りたい場合に、暗号化キーの権限で制限するときに向いています。",
+     "他チームのロールが復号できないと、そのプロンプトを読み取ることもできず、他チームのプロンプトは読み取りのみ許すという要件に反します。12 個のキーの管理も増え、タグなしの作成も防げません。",
+     "正解の 2 つは更新とバージョン作成だけをタグの条件で絞るため、読み取りの許可はそのまま残せます。"
+    ]
+   },
+   "alone": {
+    "1": "単独では自チームのタグが付いたプロンプトだけを更新できるものの、タグなしで作成されたプロンプトが残り、作成時のタグ条件が補います。",
+    "4": "単独では作成時に自チームのタグを必ず付けさせるものの、更新とバージョン作成をチームで分ける条件がなく、リソースタグの条件が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "編集をチームで分ける",
+     "該当なし",
+     "該当なし",
+     "タグを強制する"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X033": {
+  "d": 1,
+  "t": "プロンプト管理・バージョニング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "新しいバージョンを LLM-as-a-judge の評価ジョブで採点して基準を満たしたら本番へ",
+  "q": "ある法律事務所向けの SaaS 企業は、契約書の要約に Amazon Bedrock のプロンプト管理のプロンプトを使い、本番は AWS AppConfig に置いたバージョンの ARN を参照しています。プロンプトの改訂は月に 4 回ほどあり、これまでは担当者が数件を目で確認しただけで本番に出していたため、要約の抜け漏れが見逃されていました。今後は、新しいバージョンを作るたびに 250 件の評価用の契約書で応答を作り、別の基盤モデルを評価者とした正確性と完全性のスコアがともに 0.85 以上のときだけ、本番の ARN を自動で更新したいと考えています。評価者のモデルを動かす基盤やスコアの算出処理は自前で構築しない必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CodePipeline で新しいバージョンの応答を 250 件作り、Amazon Augmented AI のヒューマンレビューで担当者に採点させ、スコアを確認した担当者が AppConfig の ARN を更新します。",
+   "新しいバージョンの ARN をそのまま AppConfig にデプロイし、本番の応答を CloudWatch Logs に記録して、抜け漏れを示すメトリクスのアラームが鳴ったら前の ARN に戻します。",
+   "SageMaker AI のエンドポイントに評価用のモデルをデプロイし、Lambda 関数で 250 件の応答を採点させてスコアを計算し、2 つとも 0.85 以上なら AppConfig の ARN を更新します。",
+   "パイプラインで新しいバージョンの ARN を使って 250 件の応答を作り、Bedrock の評価ジョブで LLM-as-a-judge を指定して採点し、2 つとも 0.85 以上なら AppConfig の ARN を更新します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon Bedrock の評価ジョブでは、LLM-as-a-judge を指定すると、評価者に選んだ基盤モデルが正確性 (Correctness) や完全性 (Completeness) などの組み込みのメトリクスで応答を採点し、スコアを返します。新しいバージョンの ARN で 250 件の応答を作って評価ジョブに渡せば、評価者のモデルの基盤や採点の処理を自前で持たずに済みます。パイプラインで 2 つのスコアが 0.85 以上かを確かめてから AppConfig の ARN を更新すれば、基準を満たしたバージョンだけが自動で本番に出ます。ヒューマンレビューは自動化と基盤モデルによる評価を満たさず、本番での監視は事前の関門にならず、SageMaker AI のエンドポイントは評価の基盤を自前で持つことになります。",
+  "why": {
+   "0": {
+    "why": "人が採点し人が更新するため、基盤モデルによる評価と自動の更新を満たしません。",
+    "mark": [
+     "Amazon Augmented AI のヒューマンレビューで担当者に採点させ"
+    ]
+   },
+   "1": {
+    "why": "本番に出してから監視するだけで、出す前の関門になりません。",
+    "mark": [
+     "そのまま AppConfig にデプロイし"
+    ]
+   },
+   "2": {
+    "why": "評価者のモデルの基盤とスコアの算出処理を自前で構築することになります。",
+    "mark": [
+     "SageMaker AI のエンドポイントに評価用のモデルをデプロイし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation-judge.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-evaluation-prompt-datasets-judge.html"
+  ],
+  "x": {
+   "axis": "本番に出す前に自前の基盤なしで採点できるか",
+   "reqs": [
+    "出す前に判定",
+    "モデルが採点",
+    "自前で持たない"
+   ],
+   "choices": [
+    {
+     "label": "ヒューマンレビュー",
+     "cells": [
+      "出す前",
+      "人が採点",
+      "人手の更新"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "a2i",
+       "svc": "a2i",
+       "label": "ヒューマンレビュー"
+      },
+      {
+       "id": "person",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pipe",
+       "to": "a2i",
+       "label": "応答を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "a2i",
+       "to": "person",
+       "label": "採点",
+       "style": "solid"
+      },
+      {
+       "from": "person",
+       "to": "cfg",
+       "label": "手作業で更新",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "person",
+       "tone": "ng",
+       "text": "人が採点して更新"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "本番で監視",
+     "cells": [
+      "出した後",
+      "採点しない",
+      "持たない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "Logs"
+      },
+      {
+       "id": "alarm",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "app",
+       "label": "すぐ配布",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "logs",
+       "label": "応答を記録",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "alarm",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "alarm",
+       "to": "cfg",
+       "label": "前の ARN",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "出す前の関門がない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SageMaker で採点",
+     "cells": [
+      "出す前",
+      "モデルが採点",
+      "基盤を自前で"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点の関数"
+      },
+      {
+       "id": "sm",
+       "svc": "sagemaker",
+       "label": "評価用モデル"
+      },
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pipe",
+       "to": "fn",
+       "label": "応答を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sm",
+       "label": "採点を依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "cfg",
+       "label": "基準を満たせば更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "評価の基盤を自前で"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Bedrock の評価ジョブ",
+     "cells": [
+      "出す前",
+      "モデルが採点",
+      "マネージド"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "新しいバージョン"
+      },
+      {
+       "id": "evaljob",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      },
+      {
+       "id": "cfg",
+       "svc": "appconfig",
+       "label": "AppConfig"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pipe",
+       "to": "prompt",
+       "label": "250 件の応答",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "evaljob",
+       "label": "採点を依頼",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "cfg",
+       "label": "0.85 以上で更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "evaljob",
+       "tone": "ok",
+       "text": "スコアを返す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "評価者のモデルを動かす基盤は、だれが用意しますか?",
+    "本番に出してからの監視は、出す前の関門の代わりになりますか?",
+    "正確性と完全性は、評価ジョブの組み込みのメトリクスにありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "パイプラインで作った 250 件の応答を Amazon Augmented AI のヒューマンレビューに回し、担当者が採点して ARN を更新する構成です。",
+     "専門家の判断が欠かせない少数の出力を、人の目で確実に確認したい場合に向いています。",
+     "採点するのは人で、別の基盤モデルを評価者にするという要件を満たしません。ARN の更新も担当者の手作業になり、スコアが基準を満たしたときだけ自動で更新するという要件にも反します。",
+     "正解は評価ジョブの LLM-as-a-judge で基盤モデルに採点させ、パイプラインがスコアを見て自動で更新します。"
+    ],
+    "1": [
+     "新しいバージョンを確認なしで本番に出し、本番の応答のログから作ったメトリクスのアラームで前の ARN に戻す構成です。",
+     "本番の利用状況を継続して監視し、運用中の劣化を早く見つけたい場合に向いています。",
+     "評価は本番に出した後で、抜け漏れのある要約が利用者に届いてしまいます。新しいバージョンを作るたびに 250 件で採点し、基準を満たしたときだけ更新するという事前の関門になりません。",
+     "正解は本番に出す前に評価ジョブでスコアを確かめ、0.85 以上のバージョンだけを AppConfig に反映します。"
+    ],
+    "2": [
+     "SageMaker AI のエンドポイントに評価用のモデルを置き、Lambda 関数が 250 件の応答を採点させてスコアを集計する構成です。",
+     "組み込みの評価にない独自の採点モデルを使いたい場合に、評価の仕組みを自社で持つときに向いています。",
+     "評価者のモデルを動かすエンドポイントと、採点の依頼とスコアの算出を行う関数を自前で構築・保守することになり、問題文の「自前で構築しない」に反します。",
+     "正解は Amazon Bedrock の評価ジョブが評価者のモデルの実行とスコアの算出を担うため、自前の基盤がいりません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X034": {
+  "d": 1,
+  "t": "プロンプト管理・バージョニング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "バージョン作成の API 呼び出しを EventBridge で捉えて回帰テストを始める",
+  "q": "ある物流企業では、8 人の担当者がコンソールで Amazon Bedrock のプロンプト管理のプロンプトを編集し、確定した内容をバージョンとして作成しています。新しいバージョンが作成されたら、120 件の回帰テストを Converse API でそのバージョンの ARN に対して実行し、結果を S3 に保存して担当者にメールで知らせたいと考えています。担当者のコンソールでの作業手順は変えず、バージョンの作成から 5 分以内にテストを開始する必要があります。また、定期的にプロンプトの一覧を取得して差分を探すポーリングの処理は持たない方針です。CloudTrail の証跡はすでにアカウントで有効になっています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "EventBridge Scheduler で 1 時間ごとに Lambda 関数を起動し、ListPrompts で前回からのバージョンの差分を探して、新しいバージョンがあれば Step Functions のテストを開始します。",
+   "CloudTrail が記録する CreatePromptVersion の API 呼び出しに一致する EventBridge のルールを作り、Step Functions のテストを起動して、結果を S3 に保存し SNS でメールを送ります。",
+   "担当者の手順に、バージョンを作成したらテスト用の Lambda 関数をコンソールから手動で呼び出す作業を加え、その関数から Step Functions のテストを開始して結果を通知します。",
+   "AWS Config のカスタムルールで 1 日ごとにプロンプトの変更を評価し、新しいバージョンを検出したら非準拠として SNS で知らせ、担当者が Step Functions のテストを開始します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "CloudTrail の証跡が有効なアカウントでは、Amazon Bedrock の CreatePromptVersion などの管理 API の呼び出しが「AWS API Call via CloudTrail」のイベントとして EventBridge に届きます。eventName が CreatePromptVersion に一致するルールで Step Functions のステートマシンを起動すれば、担当者がコンソールでバージョンを作った直後に、そのバージョンの ARN で 120 件の回帰テストを始められます。結果を S3 に保存して SNS でメールを送れば、ポーリングも担当者の追加作業もいりません。1 時間ごとの差分の確認や 1 日ごとの評価は 5 分以内に始められず、手動の起動は作業手順を変えます。",
+  "why": {
+   "0": {
+    "why": "ポーリングの処理を持つことになり、1 時間ごとでは 5 分以内に始められません。",
+    "mark": [
+     "1 時間ごとに Lambda 関数を起動し"
+    ]
+   },
+   "2": {
+    "why": "担当者のコンソールでの作業手順を変えることになります。",
+    "mark": [
+     "コンソールから手動で呼び出す作業を加え"
+    ]
+   },
+   "3": {
+    "why": "1 日ごとの評価では 5 分以内に始められず、テストの開始も手作業です。",
+    "mark": [
+     "1 日ごとにプロンプトの変更を評価し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-management-version-create.html"
+  ],
+  "x": {
+   "axis": "バージョンの作成をきっかけにすぐ始められるか",
+   "reqs": [
+    "手順を変えない",
+    "5 分以内",
+    "ポーリングなし"
+   ],
+   "choices": [
+    {
+     "label": "1 時間ごとに差分",
+     "cells": [
+      "変えない",
+      "最大 1 時間",
+      "差分を探す"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sched",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "差分の関数"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "テスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sched",
+       "to": "fn",
+       "label": "1 時間ごと",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "prompt",
+       "label": "一覧を取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "差分があれば",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "ポーリングを持つ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "API 呼び出しのイベント",
+     "cells": [
+      "変えない",
+      "作成の直後",
+      "イベントで起動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "person",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "rule",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "テスト"
+      },
+      {
+       "id": "result",
+       "svc": "s3",
+       "label": "結果"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "メール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "person",
+       "to": "prompt",
+       "label": "バージョン作成",
+       "style": "solid"
+      },
+      {
+       "from": "prompt",
+       "to": "trail",
+       "label": "API 呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "rule",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "rule",
+       "to": "sfn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "result",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rule",
+       "tone": "ok",
+       "text": "作成の直後に起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "手動で起動",
+     "cells": [
+      "作業が増える",
+      "人による",
+      "ポーリングなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "person",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "テストの関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "テスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "person",
+       "to": "prompt",
+       "label": "バージョン作成",
+       "style": "solid"
+      },
+      {
+       "from": "person",
+       "to": "fn",
+       "label": "手動で呼び出し",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "person",
+       "tone": "ng",
+       "text": "手順が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config の定期評価",
+     "cells": [
+      "人が開始",
+      "最大 1 日",
+      "定期の評価"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "config",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "プロンプト"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "メール"
+      },
+      {
+       "id": "person",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "テスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "config",
+       "to": "prompt",
+       "label": "1 日ごとに評価",
+       "style": "solid"
+      },
+      {
+       "from": "config",
+       "to": "sns",
+       "label": "非準拠を通知",
+       "style": "solid"
+      },
+      {
+       "from": "person",
+       "to": "sfn",
+       "label": "手動で開始",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "config",
+       "tone": "ng",
+       "text": "1 日ごとの評価"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "コンソールでの操作は、どのサービスに API 呼び出しとして残りますか?",
+    "定期的な差分の確認で、5 分以内の開始は守れますか?",
+    "テストの起動を人に頼ると、作業手順は変わりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "EventBridge Scheduler が 1 時間ごとに Lambda 関数を起動し、ListPrompts の結果を前回と比べて新しいバージョンを探す構成です。",
+     "変更を通知する仕組みがないリソースを、一定の間隔でまとめて確認したい場合に向いています。",
+     "プロンプトの一覧を定期的に取得して差分を探すポーリングの処理そのもので、方針に反します。1 時間ごとの確認では、バージョンの作成から 5 分以内にテストを始めることもできません。",
+     "正解は CreatePromptVersion の呼び出しをイベントとして受けるため、作成の直後にテストが始まります。"
+    ],
+    "2": [
+     "担当者がバージョンを作ったあとに、テスト用の Lambda 関数をコンソールから手動で呼び出してテストを始める構成です。",
+     "テストの実行が不定期で、担当者が実行するかどうかを毎回判断したい場合に向いています。",
+     "担当者のコンソールでの作業手順に新しい操作が加わり、手順を変えないという要件に反します。呼び出し忘れがあると、5 分以内にテストを始めることも保証できません。",
+     "正解は担当者の操作そのものをイベントとして捉えるため、手順を変えずに自動でテストが始まります。"
+    ],
+    "3": [
+     "AWS Config のカスタムルールで 1 日ごとにプロンプトの変更を評価し、新しいバージョンを非準拠として通知する構成です。",
+     "リソースの設定が社内の基準に沿っているかを継続して確認し、逸脱を記録したい場合に向いています。",
+     "1 日ごとの評価ではバージョンの作成から 5 分以内に始められず、定期的に差分を探す処理にもあたります。通知を受けた担当者がテストを始めるため、手作業も残ります。",
+     "正解は API 呼び出しのイベントで Step Functions を直接起動し、テストの開始から通知までを自動で行います。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X035": {
+  "d": 1,
+  "t": "プロンプト管理・バージョニング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Retrieve の結果をプロンプトの変数に渡し承認済みのバージョンで回答する",
+  "q": "ある医療機器メーカーは、Amazon Bedrock ナレッジベースを使った社内問い合わせのアプリケーションを 3 つ運用しており、各アプリケーションは RetrieveAndGenerate API の promptTemplate に回答の指示を文字列で埋め込んでいます。品質保証部門は、回答の指示を Amazon Bedrock のプロンプト管理で承認済みのバージョンとして一元管理し、3 つのアプリケーションが同じバージョンを参照するよう求めています。検索では上位 8 件のチャンクを取得し、その内容を指示の中の context 変数に差し込んで回答を生成する必要があります。また、アプリケーションの中や設定ファイルに指示の文字列を持たない構成にしたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Retrieve API で numberOfResults を 8 にしてチャンクを取得し、Converse API の modelId に承認済みの版の ARN を、promptVariables の context にチャンクを渡します。",
+   "RetrieveAndGenerate API の modelArn に承認済みのプロンプトのバージョンの ARN を指定し、numberOfResults を 8 にして、プロンプト管理の指示で回答を生成させます。",
+   "デプロイ時に GetPrompt で承認済みのバージョンの本文を取得して各アプリケーションの設定ファイルに書き込み、RetrieveAndGenerate API の promptTemplate に設定します。",
+   "Amazon Bedrock エージェントにナレッジベースを関連付け、オーケストレーションのプロンプトテンプレートに回答の指示を書いて、3 つのアプリケーションからエイリアス経由で呼び出します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "プロンプト管理のプロンプトは、Converse API の modelId にバージョンの ARN を指定し、promptVariables で変数の値を渡して実行できます。Retrieve API で numberOfResults を 8 にしてナレッジベースから上位 8 件のチャンクを取得し、その本文を context 変数に渡せば、承認済みのバージョンの指示に検索結果を差し込んで回答を生成できます。3 つのアプリケーションは同じ ARN を参照するだけで、指示の文字列を持ちません。RetrieveAndGenerate の modelArn はモデルや推論プロファイルを指定する項目でプロンプトの ARN は受け付けず、本文を設定ファイルに写す方法は文字列を持つことになり、エージェントのテンプレートはプロンプト管理のバージョンではありません。",
+  "why": {
+   "1": {
+    "why": "RetrieveAndGenerate の modelArn はプロンプト管理のプロンプトの ARN を受け付けません。",
+    "mark": [
+     "RetrieveAndGenerate API の modelArn に承認済みのプロンプトのバージョンの ARN を指定し"
+    ]
+   },
+   "2": {
+    "why": "指示の文字列を設定ファイルに持つことになり、要件に反します。",
+    "mark": [
+     "各アプリケーションの設定ファイルに書き込み"
+    ]
+   },
+   "3": {
+    "why": "指示はエージェントのテンプレートにあり、プロンプト管理の承認済みのバージョンを参照しません。",
+    "mark": [
+     "オーケストレーションのプロンプトテンプレートに回答の指示を書いて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-management-use.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-retrieve.html"
+  ],
+  "x": {
+   "axis": "承認済みのバージョンに検索結果を差し込めるか",
+   "reqs": [
+    "承認済みの版",
+    "上位 8 件",
+    "文字列を持たない"
+   ],
+   "choices": [
+    {
+     "label": "Retrieve と Converse",
+     "cells": [
+      "ARN で参照",
+      "Retrieve で取得",
+      "持たない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "承認済みの版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "上位 8 件",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prompt",
+       "label": "変数で渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prompt",
+       "tone": "ok",
+       "text": "変数に検索結果"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "modelArn に指定",
+     "cells": [
+      "受け付けない",
+      "8 件を指定",
+      "持たない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "承認済みの版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "検索と生成",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "prompt",
+       "label": "ARN を指定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prompt",
+       "tone": "ng",
+       "text": "ARN を受け付けない"
+      }
+     ],
+     "cross": [
+      "kb>prompt"
+     ]
+    },
+    {
+     "label": "設定ファイルに写す",
+     "cells": [
+      "写した時点の版",
+      "8 件を指定",
+      "設定に文字列"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "prompt",
+       "svc": "bedrock",
+       "label": "承認済みの版"
+      },
+      {
+       "id": "conf",
+       "svc": "s3",
+       "label": "設定ファイル"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "prompt",
+       "to": "conf",
+       "label": "本文を写す",
+       "style": "solid"
+      },
+      {
+       "from": "conf",
+       "to": "app",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "検索と生成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "conf",
+       "tone": "ng",
+       "text": "指示の文字列を保持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エージェント",
+     "cells": [
+      "版を参照しない",
+      "既定の件数",
+      "持たない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "エイリアス",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "kb",
+       "label": "検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "管理済みの版でない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "プロンプト管理の ARN を modelId に渡せる API はどれですか?",
+    "検索結果だけを返す API と、生成まで行う API の違いは何ですか?",
+    "本文を設定ファイルに写すと、承認済みの版との一致は保てますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "RetrieveAndGenerate API の modelArn にプロンプト管理のバージョンの ARN を指定し、検索と生成を 1 回の呼び出しで行わせる構成です。",
+     "RetrieveAndGenerate は、モデルや推論プロファイルを指定して、検索から回答の生成までを 1 回で済ませたい場合に向いています。",
+     "modelArn はモデルや推論プロファイルを指定する項目で、プロンプト管理のプロンプトの ARN は受け付けません。そのため承認済みのバージョンの指示で回答を生成させることができません。",
+     "正解は検索を Retrieve に分け、プロンプトの ARN を受け付ける Converse API に検索結果を変数として渡します。"
+    ],
+    "2": [
+     "デプロイ時にプロンプト管理から承認済みのバージョンの本文を取得し、各アプリケーションの設定ファイルに書き込んで promptTemplate に使う構成です。",
+     "実行時に外部へ問い合わせられない環境で、テンプレートを手元に置いて使いたい場合に向いています。",
+     "指示の文字列を設定ファイルに持つことになり、文字列を持たないという要件に反します。写した後に承認済みのバージョンが変わっても、再デプロイするまで 3 つのアプリケーションに反映されません。",
+     "正解は実行のたびに承認済みのバージョンの ARN を参照するため、アプリケーションの中に文字列を持ちません。"
+    ],
+    "3": [
+     "Amazon Bedrock エージェントにナレッジベースを関連付け、回答の指示をオーケストレーションのプロンプトテンプレートに書く構成です。",
+     "ツールの呼び出しや複数の手順の判断をエージェントに任せたい問い合わせに向いています。",
+     "指示はエージェントのテンプレートとして管理され、プロンプト管理の承認済みのバージョンを参照するという要件を満たしません。検索の件数や context 変数への差し込みも直接は制御できません。",
+     "正解はプロンプト管理のバージョンをそのまま実行し、取得した 8 件を context 変数に渡して回答を作ります。"
+    ]
+   }
+  }
+ }
+}

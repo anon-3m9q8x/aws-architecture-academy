@@ -1,0 +1,2061 @@
+{
+ "AIP-C01-X069": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Standard ワークフローと実行名で再送された依頼の二重実行を防ぐ",
+  "q": "ある保険会社は、契約者から届いた請求書類をもとに Amazon Bedrock で査定メモを生成し、社内システムへ登録するワークフローを AWS Step Functions で構築しています。1 件の処理は書類の取得、要約、査定メモの生成、登録の 4 段階で、長いものでは 40 分かかります。受付側のシステムは通信に失敗すると同じ依頼イベントを再送することがあり、再送は最初の送信から最大 2 時間後に届く場合があります。登録の処理は冪等ではないため、同じ依頼でワークフローが 2 回実行されることを防ぐ必要があります。重複を判定するためのテーブルなど、追加のデータストアは構築・保守したくありません。これらの要件を満たすために実行すべき手順を選択してください。(2 つ選択)",
+  "o": [
+   "ステートマシンのタイプに Standard ワークフローを選び、取得から登録までの 4 段階を Amazon Bedrock の InvokeModel 最適化統合などのタスクステートとして定義します。",
+   "ステートマシンのタイプに Express ワークフローを選び、実行の記録を CloudWatch Logs に出力して、4 段階の処理の経過をあとから確認できるようにします。",
+   "依頼イベントを SQS FIFO キューで受けてコンテンツに基づく重複排除を有効にし、キューを読む Lambda 関数がワークフローの実行を開始するようにします。",
+   "StartExecution API の name パラメータに依頼 ID を指定してワークフローを開始し、同じ依頼 ID の実行が既にあるときは新しい実行が始まらないようにします。",
+   "ワークフローを開始する前に Lambda 関数が DynamoDB テーブルへ依頼 ID を条件付きで書き込み、書き込みに成功した場合だけ実行を開始するようにします。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "Step Functions の Standard ワークフローは最長 1 年まで実行でき、実行名はステートマシンごとに 90 日間一意である必要があります。StartExecution の name に依頼 ID を指定すると、同じ依頼 ID の実行が既にある場合は新しい実行が始まらないため、最大 2 時間後に届く再送でも二重実行を防げます。処理は最長 40 分かかるため、最長 5 分の Express ワークフローは使えず、実行名による重複防止も Standard の仕組みです。SQS FIFO キューの重複排除は 5 分間だけ有効なので 2 時間後の再送を防げず、DynamoDB テーブルによる判定は追加のデータストアを持たないという条件に反します。",
+  "why": {
+   "1": {
+    "why": "Express ワークフローは最長 5 分で、40 分かかる処理を実行できません。",
+    "mark": [
+     "Express ワークフローを選び"
+    ]
+   },
+   "2": {
+    "why": "FIFO キューの重複排除は 5 分間だけ有効で、2 時間後の再送は防げません。",
+    "mark": [
+     "コンテンツに基づく重複排除を有効にし"
+    ]
+   },
+   "4": {
+    "why": "重複判定のテーブルを追加することになり、データストアを持たない条件に反します。",
+    "mark": [
+     "DynamoDB テーブルへ依頼 ID を条件付きで書き込み"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html",
+   "https://docs.aws.amazon.com/step-functions/latest/apireference/API_StartExecution.html"
+  ],
+  "x": {
+   "axis": "長い処理の再送をデータストアなしでどう止めるか",
+   "reqs": [
+    "40 分の処理",
+    "2 時間後も重複防止",
+    "ストア不要"
+   ],
+   "choices": [
+    {
+     "label": "Standard を選ぶ",
+     "cells": [
+      "最長 1 年",
+      "実行名で判定可",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受付システム"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "査定ワークフロー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "sfn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "メモ生成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "長い処理を実行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Express を選ぶ",
+     "cells": [
+      "最長 5 分",
+      "名前で防げない",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受付システム"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "査定ワークフロー"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "実行ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "sfn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "logs",
+       "label": "記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "5 分で打ち切り"
+      }
+     ],
+     "cross": [
+      "sfn"
+     ]
+    },
+    {
+     "label": "FIFO で重複排除",
+     "cells": [
+      "実行は可能",
+      "5 分間だけ",
+      "キューを追加"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受付システム"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "開始関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "査定ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "q",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "fn",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "2 時間後は素通り"
+      }
+     ],
+     "cross": [
+      "src>q"
+     ]
+    },
+    {
+     "label": "実行名に依頼 ID",
+     "cells": [
+      "実行は可能",
+      "90 日間一意",
+      "追加なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受付システム"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "査定ワークフロー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "sfn",
+       "label": "name=依頼 ID",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "メモ生成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "同じ名前は開始しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DynamoDB で判定",
+     "cells": [
+      "実行は可能",
+      "判定できる",
+      "テーブル追加"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": null,
+       "label": "受付システム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "判定関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "判定テーブル"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "査定ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "fn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "条件付き書込",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddb",
+       "tone": "ng",
+       "text": "ストアが増える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "実行時間の上限はワークフローのタイプでどう違いますか?",
+    "重複排除の有効期間は再送の遅れに足りていますか?",
+    "実行名の一意性はどのタイプで保証されますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Express ワークフローで 4 段階を実行し、実行の記録を CloudWatch Logs に出力して経過を確認する構成です。",
+     "Express ワークフローは、数秒から数分で終わる大量のイベント処理を安く速く実行したいときに使います。",
+     "Express ワークフローの実行は最長 5 分で、最長 40 分かかる査定の処理は途中で打ち切られます。実行名による重複の防止も Standard の仕組みなので、再送による二重実行も防げません。",
+     "正解の Standard ワークフローは最長 1 年まで実行でき、実行名を 90 日間一意に保つため再送を止められます。"
+    ],
+    "2": [
+     "依頼イベントを SQS FIFO キューで受け、コンテンツに基づく重複排除で同じ本文のメッセージを除いてから開始する構成です。",
+     "FIFO キューの重複排除は、送信側の短い間隔の再送で同じメッセージが二重に入るのを防ぎたいときに使います。",
+     "重複排除が働くのは最初の送信から 5 分間だけで、最大 2 時間後に届く再送は新しいメッセージとして処理されます。キューと関数も追加で保守することになります。",
+     "正解の実行名による判定は 90 日間有効なので、2 時間後の再送でも同じ依頼の実行は始まりません。"
+    ],
+    "4": [
+     "開始前に Lambda 関数が DynamoDB テーブルへ依頼 ID を条件付きで書き込み、書き込めた依頼だけを実行する構成です。",
+     "条件付き書き込みは、複数の処理が同じ ID を同時に扱うときに、一度だけ処理したい場面で使います。",
+     "重複の判定自体はできますが、判定用のテーブルと関数を追加で構築・保守することになり、問題文の条件に反します。",
+     "正解は Step Functions 自体が実行名の一意性を保つため、判定用のデータストアを持たずに済みます。"
+    ]
+   },
+   "alone": {
+    "0": "単独では長い処理を実行できても再送で同じ依頼が二度始まり、実行名に依頼 ID を使う開始方法が補います。",
+    "3": "単独では実行名の一意性を保証する実行タイプが決まらず、最長 1 年まで動く Standard ワークフローが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "長い処理の実行",
+     "該当なし",
+     "該当なし",
+     "二重実行の防止",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X070": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "分散マップの ItemReader と ResultWriter で履歴とペイロードの上限を避ける",
+  "q": "ある法律事務所は、S3 バケットに保管した約 12 万件の契約書テキストを Amazon Bedrock で要約し、条項の一覧を作るワークフローを AWS Step Functions の Standard ワークフローで実行しています。現在は前段の Lambda 関数がオブジェクトの一覧を作って Map ステートのインラインモードに渡していますが、実行が 25,000 件のイベント履歴の上限に達して失敗します。また、すべての要約結果を Map ステートの出力として集めると、ステート間で受け渡せる 256 KiB のペイロードの上限を超えます。一覧を作る Lambda 関数は廃止し、要約結果は後続の集計処理が S3 から読めるようにしたいと考えています。これらの要件を最も少ない開発労力で満たす構成を選択してください。",
+  "o": [
+   "Map ステートをインラインモードのまま MaxConcurrency を 40 に設定し、Lambda 関数が作る一覧を 1 万件ずつに分けて、ワークフローを複数回に分けて実行します。",
+   "Map ステートの ResultSelector で各要約結果から本文だけを取り出して出力を小さくし、一覧は Lambda 関数で作り続けて、インラインモードのまま処理します。",
+   "Map ステートを分散モードに変え、ItemReader で S3 バケットのオブジェクトを直接一覧させ、ResultWriter で子ワークフローの結果を S3 バケットに書き出します。",
+   "Lambda 関数で契約書ごとに StartExecution API を呼び出して個別のワークフローを開始し、それぞれの要約結果を DynamoDB テーブルに保存して集計します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "分散モードの Map ステートは、各項目を子ワークフローとして実行するため、親のイベント履歴に 25,000 件の上限が効かなくなります。ItemReader を使うと S3 バケットのオブジェクトをステート自身が一覧するので、一覧を作る Lambda 関数を廃止できます。ResultWriter は子ワークフローの結果を S3 に書き出し、親には書き出し先だけを返すため、256 KiB のペイロード上限を超えず、後続の集計処理も S3 から読めます。インラインモードのままでは履歴の上限と一覧用の関数が残り、個別の実行と DynamoDB への保存は開発と保守の手間が増えます。",
+  "why": {
+   "0": {
+    "why": "一覧用の Lambda 関数が残り、実行を分ける運用も増えます。",
+    "mark": [
+     "一覧を 1 万件ずつに分けて"
+    ]
+   },
+   "1": {
+    "why": "インラインモードの履歴の上限が残り、一覧用の関数も廃止できません。",
+    "mark": [
+     "一覧は Lambda 関数で作り続けて"
+    ]
+   },
+   "3": {
+    "why": "実行の開始と結果の集計を自前で作ることになり、開発労力が増えます。",
+    "mark": [
+     "個別のワークフローを開始し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html",
+   "https://docs.aws.amazon.com/step-functions/latest/dg/input-output-resultwriter.html"
+  ],
+  "x": {
+   "axis": "大量の文書の一覧と結果をどこで扱うか",
+   "reqs": [
+    "履歴の上限",
+    "256 KiB",
+    "一覧関数の廃止",
+    "結果を S3"
+   ],
+   "choices": [
+    {
+     "label": "インラインで分割",
+     "cells": [
+      "分割で回避",
+      "分割で回避",
+      "関数が残る",
+      "出力で受渡"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lst",
+       "svc": "lambda",
+       "label": "一覧関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "doc",
+       "svc": "s3",
+       "label": "契約書バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "doc",
+       "to": "lst",
+       "label": "一覧",
+       "style": "solid"
+      },
+      {
+       "from": "lst",
+       "to": "sfn",
+       "label": "1 万件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lst",
+       "tone": "ng",
+       "text": "一覧関数が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ResultSelector",
+     "cells": [
+      "上限に達する",
+      "小さくなる",
+      "関数が残る",
+      "出力で受渡"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lst",
+       "svc": "lambda",
+       "label": "一覧関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "doc",
+       "svc": "s3",
+       "label": "契約書バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "doc",
+       "to": "lst",
+       "label": "一覧",
+       "style": "solid"
+      },
+      {
+       "from": "lst",
+       "to": "sfn",
+       "label": "全件",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "履歴が上限に達する"
+      }
+     ],
+     "cross": [
+      "sfn"
+     ]
+    },
+    {
+     "label": "分散マップ",
+     "cells": [
+      "子ごとに履歴",
+      "書き出し先だけ",
+      "ItemReader",
+      "ResultWriter"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "doc",
+       "svc": "s3",
+       "label": "契約書バケット"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "res",
+       "svc": "s3",
+       "label": "結果バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "doc",
+       "to": "sfn",
+       "label": "ItemReader",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "res",
+       "label": "結果を書出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "一覧と結果を S3 で扱う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "個別の実行",
+     "cells": [
+      "実行ごと",
+      "実行ごと",
+      "関数が開始",
+      "DynamoDB"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lst",
+       "svc": "lambda",
+       "label": "開始関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "結果テーブル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lst",
+       "to": "sfn",
+       "label": "12 万回開始",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "ddb",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lst",
+       "tone": "ng",
+       "text": "開始と集計を自作"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "親の実行の履歴に何が積み上がっていますか?",
+    "一覧を作る仕事はステート自身に任せられますか?",
+    "大量の結果を状態の出力で受け渡す必要はありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "インラインモードの Map ステートで同時実行数を 40 にし、Lambda 関数の一覧を 1 万件ずつ分けて複数回実行する構成です。",
+     "インラインモードは、数十から数百件程度の項目を 1 つの実行の中で並列に処理したいときに使います。",
+     "実行を分ければ履歴とペイロードの上限は避けられますが、一覧を作る Lambda 関数が残り、問題文の廃止の条件に反します。12 回に分けた実行の管理や結果の集め方も自前で作る必要があります。",
+     "正解の分散マップは ItemReader が S3 を直接一覧し、ResultWriter が結果を S3 に書き出すので、分割や一覧用の関数が要りません。"
+    ],
+    "1": [
+     "ResultSelector で各要約結果から本文だけを残して出力を小さくし、一覧は Lambda 関数で作り続ける構成です。",
+     "ResultSelector は、モデルの応答のうち必要な値だけを残して、後続へ渡すデータを小さくしたいときに使います。",
+     "出力は小さくなりますが、12 万件を 1 つの実行で処理するためイベント履歴が 25,000 件の上限に達する問題は残ります。一覧を作る Lambda 関数も廃止できません。",
+     "正解の分散マップは項目ごとに子ワークフローを動かすため、親の履歴が上限に達しません。"
+    ],
+    "3": [
+     "Lambda 関数が契約書ごとに StartExecution を呼んで個別のワークフローを開始し、要約結果を DynamoDB に保存して集計する構成です。",
+     "個別の実行は、届いたイベントごとに独立したワークフローを 1 つずつ動かしたいときに使います。",
+     "12 万回の開始を管理する関数と、結果を集める処理を自前で作ることになり、最も少ない開発労力という条件に合いません。一覧を作る仕事も Lambda 関数に残ります。",
+     "正解はステート自身が一覧と結果の書き出しを担うため、開始や集計のコードを持たずに済みます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X071": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "HeartbeatSeconds で長時間のコールバック待ちの停止を早く検知する",
+  "q": "ある物流企業は、配送センターの通話録音をオンプレミスの GPU サーバーで文字起こしし、その結果を Amazon Bedrock で要約するワークフローを AWS Step Functions で運用しています。文字起こしは SQS キューにタスクトークン付きのメッセージを送る .waitForTaskToken の統合で依頼し、長い録音では完了まで最大 6 時間かかります。GPU サーバーの処理が途中で停止すると SendTaskSuccess が届かず、TimeoutSeconds の 7 時間が過ぎるまで停止に気付けません。停止は 10 分以内に検知して、ワークフロー側の再試行で別のサーバーへ依頼し直したいと考えています。状態を監視する仕組みを別に作らずに、この要件を満たす構成を選択してください。",
+  "o": [
+   "タスクステートに HeartbeatSeconds を 600 で設定し、GPU サーバーが処理中に数分ごとに SendTaskHeartbeat を送り、States.HeartbeatTimeout を Retry で捕捉します。",
+   "タスクステートの TimeoutSeconds を 7 時間から 600 に短縮し、10 分以内に SendTaskSuccess が届かない依頼を States.Timeout として Retry で再試行します。",
+   "SQS キューの ApproximateAgeOfOldestMessage に CloudWatch アラームを設定し、値が 600 秒を超えたときに Amazon SNS で運用担当者へメールで通知します。",
+   "EventBridge Scheduler で 10 分ごとに Lambda 関数を起動し、GPU サーバーの状態を確認して、停止していれば SendTaskFailure でタスクを失敗させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "HeartbeatSeconds を設定したタスクステートは、指定の秒数内に SendTaskHeartbeat が届かないと States.HeartbeatTimeout で失敗します。GPU サーバーが処理中に数分ごとにハートビートを送れば、最大 6 時間の処理は続けられ、停止したときだけ 600 秒で失敗として検知できます。そのエラーを Retry で捕捉すれば、ワークフロー側で依頼を出し直せるため、監視の仕組みを別に作らずに済みます。TimeoutSeconds を 600 にすると正常な長い処理も打ち切られ、キューのアラームは通知だけで再試行せず、定期実行の Lambda 関数は監視の仕組みを自前で持つことになります。",
+  "why": {
+   "1": {
+    "why": "処理全体の制限時間を縮めるため、6 時間かかる正常な処理も打ち切られます。",
+    "mark": [
+     "TimeoutSeconds を 7 時間から 600 に短縮し"
+    ]
+   },
+   "2": {
+    "why": "運用担当者へ知らせるだけで、ワークフロー側の再試行が行われません。",
+    "mark": [
+     "運用担当者へメールで通知します"
+    ]
+   },
+   "3": {
+    "why": "状態を確認する関数と定期実行を自前で作ることになり、条件に反します。",
+    "mark": [
+     "10 分ごとに Lambda 関数を起動し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html",
+   "https://docs.aws.amazon.com/step-functions/latest/apireference/API_SendTaskHeartbeat.html"
+  ],
+  "x": {
+   "axis": "長いコールバック待ちで停止だけをどう早く知るか",
+   "reqs": [
+    "6 時間の処理",
+    "10 分で検知",
+    "自動で再依頼",
+    "監視を作らない"
+   ],
+   "choices": [
+    {
+     "label": "ハートビート",
+     "cells": [
+      "続けられる",
+      "600 秒で失敗",
+      "Retry で再依頼",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "依頼キュー"
+      },
+      {
+       "id": "gpu",
+       "svc": "onprem",
+       "label": "GPU サーバー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "q",
+       "label": "タスクトークン",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "gpu",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "gpu",
+       "to": "sfn",
+       "label": "ハートビート",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "要約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "途絶えたら失敗にする"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TimeoutSeconds 短縮",
+     "cells": [
+      "打ち切られる",
+      "10 分で失敗",
+      "Retry で再依頼",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "依頼キュー"
+      },
+      {
+       "id": "gpu",
+       "svc": "onprem",
+       "label": "GPU サーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "q",
+       "label": "タスクトークン",
+       "style": "solid"
+      },
+      {
+       "from": "q",
+       "to": "gpu",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "gpu",
+       "to": "sfn",
+       "label": "完了通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "長い正常処理も失敗"
+      }
+     ],
+     "cross": [
+      "gpu>sfn"
+     ]
+    },
+    {
+     "label": "キューのアラーム",
+     "cells": [
+      "続けられる",
+      "受信前のみ",
+      "通知だけ",
+      "アラーム追加"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "依頼キュー"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "運用担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "cw",
+       "label": "滞留時間",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "発報",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "user",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "再依頼は手作業"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "定期の確認関数",
+     "cells": [
+      "続けられる",
+      "10 分ごと",
+      "失敗にできる",
+      "関数を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "確認関数"
+      },
+      {
+       "id": "gpu",
+       "svc": "onprem",
+       "label": "GPU サーバー"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "10 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gpu",
+       "label": "状態確認",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "失敗を送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "監視を自前で持つ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "処理全体の制限時間と途絶えの検知は同じ設定で扱えますか?",
+    "処理中であることをサーバーはどう伝えられますか?",
+    "検知した後の依頼し直しは誰が行いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "タスクステートの TimeoutSeconds を 600 に短縮し、10 分で完了しない依頼を States.Timeout として再試行する構成です。",
+     "TimeoutSeconds は、処理全体にかかる時間の上限を決め、それを超えた依頼を失敗として扱いたいときに使います。",
+     "TimeoutSeconds は処理全体の制限時間なので、600 に縮めると最大 6 時間かかる正常な文字起こしも 10 分で打ち切られます。再試行しても長い録音はいつまでも完了しません。",
+     "正解の HeartbeatSeconds は処理中の合図が途絶えたときだけ失敗にするため、長い正常な処理は続けられます。"
+    ],
+    "2": [
+     "SQS キューの最も古いメッセージの滞留時間に CloudWatch アラームを設定し、600 秒を超えたら SNS で通知する構成です。",
+     "キューの滞留時間のアラームは、受信側の処理が追い付かずにメッセージが溜まっていることを知りたいときに使います。",
+     "メッセージは GPU サーバーが受信した時点でキューの滞留から外れるため、処理中の停止は捉えられません。通知も運用担当者に届くだけで、ワークフロー側で別のサーバーへ依頼し直す動きになりません。",
+     "正解はタスクステート自体が停止を失敗として扱い、Retry で自動的に依頼し直します。"
+    ],
+    "3": [
+     "EventBridge Scheduler で 10 分ごとに Lambda 関数を起動し、GPU サーバーの状態を確かめて停止時に SendTaskFailure を送る構成です。",
+     "定期実行の関数は、外部のシステムの状態を一定の間隔で確かめて、変化に応じた処理をしたいときに使います。",
+     "停止は検知できますが、状態を確認する関数とスケジュール、どのタスクトークンを失敗させるかの対応付けを自前で作ることになり、監視の仕組みを別に作らない条件に反します。",
+     "正解は Step Functions の設定とサーバー側の SendTaskHeartbeat だけで、停止の検知と再試行を行えます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X072": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Assign の変数で前段の判定結果を後段の生成ステップへ渡す",
+  "q": "ある製造業の企業は、設備の点検報告書から作業指示書を作るワークフローを AWS Step Functions で運用しています。1 段目で Amazon Bedrock が報告書の重要度を判定し、2 段目と 3 段目で部品の在庫照会と担当者の割り当てを行い、4 段目で重要度に応じたプロンプトから作業指示書を生成します。2 段目と 3 段目のタスクは出力で状態を置き換えるため、4 段目には 1 段目の重要度が届きません。報告書の本文を含むステート間のペイロードは既に 200 KiB を超えて上限の 256 KiB に近づいており、受け渡すデータを増やしたくありません。外部のデータストアや Lambda 関数を追加せずに、4 段目で重要度を参照できるようにする方法を選択してください。",
+  "o": [
+   "1 段目のタスクステートに Assign を設定して重要度を変数に保存し、4 段目のタスクステートの引数でその変数を参照して、重要度に応じたプロンプトを組み立てます。",
+   "1 段目のタスクステートに ResultPath を設定して重要度を状態の入力に追加し、2 段目と 3 段目にも ResultPath を設定して入力全体を後段へ渡し続けます。",
+   "1 段目の後に Lambda 関数を呼ぶタスクステートを置いて重要度を DynamoDB テーブルに保存し、4 段目の前に別のタスクステートで読み戻して渡します。",
+   "1 段目のタスクステートに ResultSelector を設定して重要度だけを出力し、2 段目と 3 段目には OutputPath を設定して重要度以外の値を出力から外します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Step Functions の変数は、ステートの Assign で値を保存し、後続のステートから名前で参照できる仕組みです。1 段目で重要度を変数に保存すれば、2 段目と 3 段目が出力で状態を置き換えても、4 段目の引数で重要度を参照してプロンプトを組み立てられます。変数はステート間で受け渡すペイロードに値を足さないため、200 KiB を超えた状態をこれ以上大きくせずに済み、外部のデータストアや関数も要りません。ResultPath で入力全体を渡し続けるとペイロードが増え、DynamoDB と Lambda 関数による保存は追加の構成要素になり、OutputPath で値を外すと 2 段目と 3 段目の結果が後段に届きません。",
+  "why": {
+   "1": {
+    "why": "入力全体を渡し続けるため、上限に近いペイロードがさらに大きくなります。",
+    "mark": [
+     "入力全体を後段へ渡し続けます"
+    ]
+   },
+   "2": {
+    "why": "Lambda 関数とデータストアを追加することになり、条件に反します。",
+    "mark": [
+     "重要度を DynamoDB テーブルに保存し"
+    ]
+   },
+   "3": {
+    "why": "在庫照会と割り当ての結果が後段に届かず、報告書の本文も失われます。",
+    "mark": [
+     "重要度以外の値を出力から外します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/workflow-variables.html",
+   "https://docs.aws.amazon.com/step-functions/latest/dg/input-output-resultpath.html"
+  ],
+  "x": {
+   "axis": "離れたステートへ値をどう届けるか",
+   "reqs": [
+    "4 段目で参照",
+    "増やさない",
+    "追加なし"
+   ],
+   "choices": [
+    {
+     "label": "Assign の変数",
+     "cells": [
+      "名前で参照",
+      "足されない",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s1",
+       "svc": "bedrock",
+       "label": "重要度判定"
+      },
+      {
+       "id": "s23",
+       "svc": "stepfn",
+       "label": "在庫と割当"
+      },
+      {
+       "id": "s4",
+       "svc": "bedrock",
+       "label": "指示書生成"
+      },
+      {
+       "id": "var",
+       "svc": null,
+       "label": "変数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "var",
+       "label": "Assign",
+       "style": "solid"
+      },
+      {
+       "from": "s1",
+       "to": "s23",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "s23",
+       "to": "s4",
+       "label": "出力",
+       "style": "solid"
+      },
+      {
+       "from": "var",
+       "to": "s4",
+       "label": "参照",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "var",
+       "tone": "ok",
+       "text": "状態を増やさず保持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ResultPath",
+     "cells": [
+      "届く",
+      "増え続ける",
+      "設定だけ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s1",
+       "svc": "bedrock",
+       "label": "重要度判定"
+      },
+      {
+       "id": "s23",
+       "svc": "stepfn",
+       "label": "在庫と割当"
+      },
+      {
+       "id": "s4",
+       "svc": "bedrock",
+       "label": "指示書生成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "s23",
+       "label": "入力に追加",
+       "style": "solid"
+      },
+      {
+       "from": "s23",
+       "to": "s4",
+       "label": "入力全体",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s23",
+       "tone": "ng",
+       "text": "256 KiB を超える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DynamoDB に保存",
+     "cells": [
+      "読み戻せる",
+      "増えない",
+      "関数と表を追加"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s1",
+       "svc": "bedrock",
+       "label": "重要度判定"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "保存関数"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "重要度テーブル"
+      },
+      {
+       "id": "s4",
+       "svc": "bedrock",
+       "label": "指示書生成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "fn",
+       "label": "重要度",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "ddb",
+       "to": "s4",
+       "label": "読み戻し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ddb",
+       "tone": "ng",
+       "text": "構成要素が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OutputPath で除外",
+     "cells": [
+      "届く",
+      "小さくなる",
+      "後段の値が欠ける"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s1",
+       "svc": "bedrock",
+       "label": "重要度判定"
+      },
+      {
+       "id": "s23",
+       "svc": "stepfn",
+       "label": "在庫と割当"
+      },
+      {
+       "id": "s4",
+       "svc": "bedrock",
+       "label": "指示書生成"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "s23",
+       "label": "重要度だけ",
+       "style": "solid"
+      },
+      {
+       "from": "s23",
+       "to": "s4",
+       "label": "結果なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s4",
+       "tone": "ng",
+       "text": "照会結果が届かない"
+      }
+     ],
+     "cross": [
+      "s23>s4"
+     ]
+    }
+   ],
+   "review": [
+    "後段の出力が状態を置き換えると前段の値はどうなりますか?",
+    "値を保持する場所はペイロードの中である必要がありますか?",
+    "出力を絞ると他のステップの結果はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ResultPath で 1 段目の重要度を状態の入力に追加し、2 段目と 3 段目でも入力全体を残したまま後段へ渡す構成です。",
+     "ResultPath は、タスクの結果を元の入力に足して、次のステートで両方を使いたいときに使います。",
+     "重要度は 4 段目に届きますが、報告書の本文と各段の結果をすべて積み重ねて渡すため、200 KiB を超えたペイロードがさらに大きくなり、256 KiB の上限を超えるおそれがあります。",
+     "正解の変数はペイロードに値を足さずに保持するので、状態を大きくせずに 4 段目で参照できます。"
+    ],
+    "2": [
+     "1 段目の後に Lambda 関数で重要度を DynamoDB に保存し、4 段目の前に別のステートで読み戻して渡す構成です。",
+     "外部のテーブルへの保存は、実行をまたいで値を残したいときや、ほかのシステムと値を共有したいときに使います。",
+     "値は受け渡せますが、Lambda 関数とテーブルを追加することになり、問題文の条件に反します。保存と読み戻しのステートも増えて、構成が複雑になります。",
+     "正解の変数は Step Functions の中で値を保持するため、外部のデータストアや関数を持たずに済みます。"
+    ],
+    "3": [
+     "ResultSelector で 1 段目の出力を重要度だけにし、2 段目と 3 段目では OutputPath で重要度以外の値を外す構成です。",
+     "OutputPath は、ステートの出力のうち必要な部分だけを次のステートへ渡したいときに使います。",
+     "重要度以外の値を外すと、在庫照会と担当者の割り当ての結果が 4 段目に届かず、作業指示書を作れません。1 段目で出力を絞ると報告書の本文も後段から消えます。",
+     "正解の変数は各段の出力に手を加えずに重要度だけを別に保持するため、ほかの結果も失われません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X073": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Parallel の分岐内の Catch で 1 モデルの失敗でも評価を続ける",
+  "q": "あるメディア企業は、記事の見出し案を 3 つの基盤モデルで同時に生成し、評価用のモデルで最も良い案を選ぶワークフローを AWS Step Functions で構築しています。Parallel ステートの 3 つの分岐で、それぞれ Amazon Bedrock の InvokeModel 最適化統合を呼び出しています。1 つのモデルが ThrottlingException を返すと、3 回の再試行の後に Parallel ステート全体が失敗し、ほかの 2 つの分岐の結果も使えなくなります。1 日に約 3,000 本の記事を処理するため、失敗した分岐があっても成功した分岐の案だけで評価を続けたいと考えています。追加のコードを持たずに、この要件を満たす構成を選択してください。",
+  "o": [
+   "Parallel ステートに Catch を設定して States.ALL を捕捉し、失敗したときは評価のステップへ進んで、そこで 3 つのモデルを改めて順番に呼び出します。",
+   "Parallel ステートに Retry を設定して MaxAttempts を 10 に増やし、BackoffRate を大きくして、すべての分岐が成功するまで Parallel ステートごと再実行します。",
+   "3 つの分岐を Map ステートのインラインモードに置き換え、ToleratedFailurePercentage を 34 に設定して、1 つのモデルが失敗しても Map を成功させます。",
+   "各分岐の中のタスクステートに Catch を設定し、失敗したときは Pass ステートで案がないことを示す値を返して分岐を成功させ、評価のステップへ進みます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Parallel ステートは、いずれかの分岐が失敗すると全体が失敗し、ほかの分岐の結果も出力されません。各分岐の中のタスクステートに Catch を設定し、Pass ステートで案がないことを示す値を返せば、その分岐は成功として終わり、Parallel ステートは 3 つの分岐の出力を配列で返します。評価のステップは成功した分岐の案だけで比較を続けられ、定義の変更だけで済むため追加のコードも要りません。Parallel ステート自体の Catch では成功した分岐の結果も失われ、再試行を増やすと 1 日 3,000 本の処理で同じ失敗を繰り返し、ToleratedFailurePercentage は分散モードの Map ステートの設定です。",
+  "why": {
+   "0": {
+    "why": "Parallel ステートで捕捉すると、成功した 2 つの分岐の結果も失われます。",
+    "mark": [
+     "Parallel ステートに Catch を設定して"
+    ]
+   },
+   "1": {
+    "why": "失敗した分岐を待ち続け、成功した分岐の案だけで評価を続けられません。",
+    "mark": [
+     "すべての分岐が成功するまで"
+    ]
+   },
+   "2": {
+    "why": "失敗の許容率は分散モードの設定で、インラインモードでは使えません。",
+    "mark": [
+     "Map ステートのインラインモードに置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/state-parallel.html",
+   "https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html"
+  ],
+  "x": {
+   "axis": "1 つの分岐の失敗をどこで受け止めるか",
+   "reqs": [
+    "成功分を残す",
+    "評価を続ける",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "Parallel で捕捉",
+     "cells": [
+      "結果が消える",
+      "呼び直しが要る",
+      "定義だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "par",
+       "svc": "stepfn",
+       "label": "見出し生成"
+      },
+      {
+       "id": "m1",
+       "svc": "bedrock",
+       "label": "モデル A"
+      },
+      {
+       "id": "m2",
+       "svc": "bedrock",
+       "label": "モデル B"
+      },
+      {
+       "id": "m3",
+       "svc": "bedrock",
+       "label": "モデル C"
+      },
+      {
+       "id": "ev",
+       "svc": "bedrock",
+       "label": "評価モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "par",
+       "to": "m1",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "m2",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "m3",
+       "label": "生成",
+       "style": "dashed"
+      },
+      {
+       "from": "par",
+       "to": "ev",
+       "label": "エラーのみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "par",
+       "tone": "ng",
+       "text": "成功分も失われる"
+      }
+     ],
+     "cross": [
+      "par>m3"
+     ]
+    },
+    {
+     "label": "再試行を増やす",
+     "cells": [
+      "全体を再実行",
+      "失敗が続く",
+      "定義だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "par",
+       "svc": "stepfn",
+       "label": "見出し生成"
+      },
+      {
+       "id": "m1",
+       "svc": "bedrock",
+       "label": "モデル A"
+      },
+      {
+       "id": "m2",
+       "svc": "bedrock",
+       "label": "モデル B"
+      },
+      {
+       "id": "m3",
+       "svc": "bedrock",
+       "label": "モデル C"
+      },
+      {
+       "id": "ev",
+       "svc": "bedrock",
+       "label": "評価モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "par",
+       "to": "m1",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "m2",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "m3",
+       "label": "再試行",
+       "style": "dashed"
+      },
+      {
+       "from": "par",
+       "to": "ev",
+       "label": "待ち続ける",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "m3",
+       "tone": "ng",
+       "text": "同じ失敗を繰り返す"
+      }
+     ],
+     "cross": [
+      "par>m3"
+     ]
+    },
+    {
+     "label": "インライン Map",
+     "cells": [
+      "使えない",
+      "使えない",
+      "定義だけ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "map",
+       "svc": "stepfn",
+       "label": "インライン Map"
+      },
+      {
+       "id": "m1",
+       "svc": "bedrock",
+       "label": "モデル A"
+      },
+      {
+       "id": "m2",
+       "svc": "bedrock",
+       "label": "モデル B"
+      },
+      {
+       "id": "m3",
+       "svc": "bedrock",
+       "label": "モデル C"
+      }
+     ],
+     "edges": [
+      {
+       "from": "map",
+       "to": "m1",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "map",
+       "to": "m2",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "map",
+       "to": "m3",
+       "label": "生成",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "map",
+       "tone": "ng",
+       "text": "許容率は分散のみ"
+      }
+     ],
+     "cross": [
+      "map"
+     ]
+    },
+    {
+     "label": "分岐内で捕捉",
+     "cells": [
+      "2 案が残る",
+      "案だけで比較",
+      "定義だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "par",
+       "svc": "stepfn",
+       "label": "見出し生成"
+      },
+      {
+       "id": "m1",
+       "svc": "bedrock",
+       "label": "モデル A"
+      },
+      {
+       "id": "m2",
+       "svc": "bedrock",
+       "label": "モデル B"
+      },
+      {
+       "id": "m3",
+       "svc": "bedrock",
+       "label": "モデル C"
+      },
+      {
+       "id": "pass",
+       "svc": "stepfn",
+       "label": "案なしを返す"
+      },
+      {
+       "id": "ev",
+       "svc": "bedrock",
+       "label": "評価モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "par",
+       "to": "m1",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "m2",
+       "label": "生成",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "m3",
+       "label": "生成",
+       "style": "dashed"
+      },
+      {
+       "from": "m3",
+       "to": "pass",
+       "label": "Catch",
+       "style": "solid"
+      },
+      {
+       "from": "par",
+       "to": "ev",
+       "label": "3 分岐の出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pass",
+       "tone": "ok",
+       "text": "分岐を成功で終える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "1 つの分岐が失敗すると Parallel ステートの出力はどうなりますか?",
+    "失敗を受け止める位置で残る結果はどう変わりますか?",
+    "失敗の許容率はどの Map の設定ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Parallel ステート全体に Catch を設定し、失敗したら評価のステップで 3 つのモデルを改めて順番に呼び出す構成です。",
+     "Parallel ステートの Catch は、どの分岐が失敗しても同じ代替処理へまとめて移したいときに使います。",
+     "Parallel ステートで捕捉した時点で、成功した 2 つの分岐の結果は失われ、エラーの情報だけが後段へ渡ります。評価のステップで呼び直すと生成をやり直すことになり、成功した案だけで評価を続ける要件に合いません。",
+     "正解は失敗を分岐の中で受け止めるため、成功した 2 つの分岐の案がそのまま評価に渡ります。"
+    ],
+    "1": [
+     "Parallel ステートの Retry で MaxAttempts を 10 に増やし、BackoffRate を大きくして全体を再実行する構成です。",
+     "再試行の調整は、一時的なスロットリングが短時間で収まり、待てば成功する見込みが高いときに使います。",
+     "再試行は Parallel ステート全体のやり直しになり、成功した分岐の生成も繰り返します。1 日 3,000 本の処理で混み合うモデルは失敗を繰り返しやすく、成功した案だけで評価を続ける要件を満たしません。",
+     "正解は失敗した分岐を案なしとして成功させるため、待たずに残りの案で評価へ進めます。"
+    ],
+    "2": [
+     "3 つの分岐をインラインモードの Map ステートに置き換え、ToleratedFailurePercentage で一部の失敗を許容する構成です。",
+     "失敗の許容率は、分散モードの Map ステートで大量の項目を処理し、一部が失敗しても全体を続けたいときに使います。",
+     "ToleratedFailurePercentage は分散モードの Map ステートの設定で、インラインモードでは使えません。インラインモードの Map は 1 つの反復が失敗すると全体が失敗し、今の Parallel ステートと同じ問題が残ります。",
+     "正解は今の Parallel ステートのまま分岐の中に Catch を置くだけで、成功した案を残せます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X074": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "分散マップの子を EXPRESS にし ItemBatcher で状態遷移の料金を減らす",
+  "q": "ある小売企業は、毎晩約 200 万件の商品レビューを Amazon Bedrock で肯定・否定・要対応に分類するワークフローを、AWS Step Functions の分散モードの Map ステートで実行しています。1 件の分類は 2 秒ほどで終わりますが、子ワークフローは Standard で 1 件ずつ実行しており、状態遷移の件数に応じた料金が月額の大半を占めています。分類は失敗しても翌晩に再実行できるため、子ワークフローに 1 回だけの実行の保証は求めません。プロンプトは 1 回の呼び出しで複数のレビューを分類できるように見直し済みで、子ワークフロー 1 回の処理は 1 分以内に収まります。これらの条件で、最もコスト効率よく実行する構成を選択してください。",
+  "o": [
+   "分散モードの子ワークフローを Standard のままにし、MaxConcurrency を 1,000 から 100 に下げて、同時に動く子ワークフローの数を減らして実行します。",
+   "分散モードの子ワークフローの実行タイプを EXPRESS にし、ItemBatcher の MaxItemsPerBatch で 1 回の子ワークフローに複数のレビューをまとめて渡します。",
+   "分散モードの Map ステートをインラインモードに置き換え、1 つの Standard ワークフローの中で MaxConcurrency を 40 にしてレビューを分類します。",
+   "分散モードの子ワークフローの実行タイプを EXPRESS にし、各レビューを 1 件ずつ子ワークフローに渡して、ToleratedFailurePercentage を 5 に設定します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "分散モードの Map ステートは、子ワークフローの実行タイプに Standard か Express を選べます。Express は状態遷移の件数ではなく実行の回数と時間で課金され、最長 5 分まで実行でき、実行は少なくとも 1 回の保証です。子ワークフロー 1 回の処理は 1 分以内で、1 回だけの実行の保証も求めないため、Express の条件を満たします。さらに ItemBatcher で複数のレビューを 1 回の子ワークフローにまとめると、200 万件に対する実行の回数と Bedrock の呼び出し回数が減ります。同時実行数を下げても遷移の件数は変わらず、インラインモードは履歴の上限に達し、1 件ずつの Express は実行の回数が多いままです。",
+  "why": {
+   "0": {
+    "why": "同時に動く数を減らしても、状態遷移の件数は変わりません。",
+    "mark": [
+     "MaxConcurrency を 1,000 から 100 に下げて"
+    ]
+   },
+   "2": {
+    "why": "200 万件を 1 つの実行で処理するとイベント履歴の上限に達します。",
+    "mark": [
+     "1 つの Standard ワークフローの中で"
+    ]
+   },
+   "3": {
+    "why": "1 件ずつ渡すため実行の回数が 200 万回のままで、まとめた場合より高くつきます。",
+    "mark": [
+     "各レビューを 1 件ずつ子ワークフローに渡して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/state-map-distributed.html",
+   "https://docs.aws.amazon.com/step-functions/latest/dg/input-output-itembatcher.html"
+  ],
+  "x": {
+   "axis": "大量の短い処理の課金単位をどう減らすか",
+   "reqs": [
+    "課金を減らす",
+    "実行できる",
+    "回数を減らす"
+   ],
+   "choices": [
+    {
+     "label": "同時実行数を下げる",
+     "cells": [
+      "遷移は同じ",
+      "実行できる",
+      "200 万回"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "map",
+       "svc": "stepfn",
+       "label": "分散マップ"
+      },
+      {
+       "id": "child",
+       "svc": "stepfn",
+       "label": "Standard 子"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "map",
+       "to": "child",
+       "label": "1 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "child",
+       "to": "br",
+       "label": "分類",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "child",
+       "tone": "ng",
+       "text": "遷移の件数は不変"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EXPRESS とバッチ",
+     "cells": [
+      "回数と時間で課金",
+      "1 分で終わる",
+      "まとめて渡す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "レビューバケット"
+      },
+      {
+       "id": "map",
+       "svc": "stepfn",
+       "label": "分散マップ"
+      },
+      {
+       "id": "child",
+       "svc": "stepfn",
+       "label": "Express 子"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "map",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "map",
+       "to": "child",
+       "label": "バッチ",
+       "style": "solid"
+      },
+      {
+       "from": "child",
+       "to": "br",
+       "label": "まとめて分類",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "child",
+       "tone": "ok",
+       "text": "回数と遷移を減らす"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "インラインモード",
+     "cells": [
+      "遷移は同じ",
+      "履歴が上限",
+      "1 件ずつ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "wf",
+       "svc": "stepfn",
+       "label": "Standard 実行"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wf",
+       "to": "br",
+       "label": "1 件ずつ分類",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wf",
+       "tone": "ng",
+       "text": "履歴の上限に達する"
+      }
+     ],
+     "cross": [
+      "wf"
+     ]
+    },
+    {
+     "label": "EXPRESS を 1 件ずつ",
+     "cells": [
+      "回数で課金",
+      "実行できる",
+      "200 万回"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "map",
+       "svc": "stepfn",
+       "label": "分散マップ"
+      },
+      {
+       "id": "child",
+       "svc": "stepfn",
+       "label": "Express 子"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "map",
+       "to": "child",
+       "label": "1 件ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "child",
+       "to": "br",
+       "label": "分類",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "child",
+       "tone": "ng",
+       "text": "実行回数が多いまま"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Standard と Express では何に対して課金されますか?",
+    "1 回だけの実行の保証はこの処理に必要ですか?",
+    "子ワークフローの実行回数を減らす設定は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "子ワークフローを Standard のまま、MaxConcurrency を 1,000 から 100 に下げて同時に動く数を減らす構成です。",
+     "最大同時実行数の調整は、呼び出し先のクォータやスロットリングに合わせて呼び出しの速さを抑えたいときに使います。",
+     "Standard の料金は状態遷移の件数で決まり、同時に動く数を減らしても 200 万件分の遷移の件数は変わりません。処理にかかる時間が延びるだけで、料金は下がりません。",
+     "正解の EXPRESS とバッチの組み合わせは、課金の単位そのものと実行の回数を減らします。"
+    ],
+    "2": [
+     "分散モードをやめ、1 つの Standard ワークフローの中でインラインモードの Map ステートを同時実行数 40 で動かす構成です。",
+     "インラインモードは、数十から数百件程度の項目を 1 つの実行の中で並列に処理したいときに使います。",
+     "200 万件を 1 つの実行で処理すると、Standard のイベント履歴の上限である 25,000 件に達して失敗します。状態遷移の件数による課金も変わらず、同時実行数 40 では夜間に終わりません。",
+     "正解は分散モードのまま子ワークフローを Express にしてまとめて渡すため、上限にかからず安く処理できます。"
+    ],
+    "3": [
+     "子ワークフローを EXPRESS にしたうえで、レビューを 1 件ずつ渡し、ToleratedFailurePercentage を 5 に設定する構成です。",
+     "失敗の許容率は、大量の項目のうち一部が失敗しても、Map ステート全体を成功として続けたいときに使います。",
+     "Express にすることで状態遷移の課金はなくなりますが、1 件ずつ渡すため子ワークフローの実行が 200 万回のままで、Bedrock の呼び出しも 200 万回になります。失敗の許容率は料金を下げません。",
+     "正解は ItemBatcher で複数のレビューをまとめるため、実行の回数と呼び出しの回数がともに減ります。"
+    ]
+   }
+  }
+ }
+}

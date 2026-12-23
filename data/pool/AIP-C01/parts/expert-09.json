@@ -1,0 +1,2198 @@
+{
+ "AIP-C01-X079": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "streamingConfigurations で最終応答を逐次返しつつガードレールを適用する",
+  "q": "ある保険企業は、契約者向けのチャットで Amazon Bedrock Agents のエージェントを使い、InvokeAgent で補償内容の照会に答えています。エージェントにはガードレールを関連付けており、最終応答は 1 件あたり平均 1,200 文字で、現在はすべて生成されてから返るため表示まで 10 秒ほどかかっています。最終応答を生成中から画面に順に表示したいと考えていますが、ガードレールの評価は保ったまま、評価の間隔は既定の 50 文字より長い 200 文字ごとにして評価の回数を抑えたいと考えています。エージェントの定義やアクショングループは変えず、応答を区切って評価する処理を自前で持つことも避ける必要があります。これらの要件を最も少ない開発労力で満たすソリューションを選択してください。",
+  "o": [
+   "InvokeAgent の enableTrace を true にして呼び出し、トレースのイベントに含まれるモデルの入出力を順に受け取って画面に表示し、ガードレールの評価結果もトレースから読み取ります。",
+   "エージェントの呼び出しを ConverseStream に置き換えて guardrailConfig の streamProcessingMode を async にし、生成中の断片を画面に表示しながらガードレールの評価を並行して行います。",
+   "InvokeAgent の streamingConfigurations で streamFinalResponse を true にし、applyGuardrailInterval を 200 に設定して、最終応答の断片を受け取りながら画面に順に表示します。",
+   "Lambda 関数で InvokeAgent の最終応答を 200 文字ごとに区切って ApplyGuardrail で評価し、評価を通った断片から API Gateway の WebSocket API で画面に順に送ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "InvokeAgent では、streamingConfigurations の streamFinalResponse を true にすると、エージェントの最終応答を断片ごとに受け取れます。エージェントに関連付けたガードレールは applyGuardrailInterval で指定した文字数ごとに適用され、既定は 50 文字です。200 を指定すれば、問題文の「評価は保ったまま 200 文字ごと」を満たし、エージェントの定義やアクショングループも変わりません。トレースは処理の過程を確かめるためのもので最終応答を逐次返す仕組みではなく、ConverseStream への置き換えはエージェントのアクショングループを使えなくし、Lambda での区切りと評価は自前の処理になります。",
+  "why": {
+   "0": {
+    "why": "トレースは処理の過程を記録するもので、最終応答は生成の完了後にまとめて返ります。",
+    "mark": [
+     "enableTrace を true にして"
+    ]
+   },
+   "1": {
+    "why": "エージェントを使わなくなり、定義やアクショングループを変えない条件に反します。",
+    "mark": [
+     "ConverseStream に置き換えて"
+    ]
+   },
+   "3": {
+    "why": "応答を区切って評価する処理を自前で持つことになり、制約に反します。",
+    "mark": [
+     "200 文字ごとに区切って ApplyGuardrail で評価し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_InvokeAgent.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_StreamingConfigurations.html"
+  ],
+  "x": {
+   "axis": "エージェントの最終応答を評価しながら逐次返せるか",
+   "reqs": [
+    "逐次表示",
+    "200 字ごと評価",
+    "定義を維持",
+    "自前処理なし"
+   ],
+   "choices": [
+    {
+     "label": "トレースを表示",
+     "cells": [
+      "完了後に一括",
+      "間隔の指定なし",
+      "維持",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "トレース",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "応答は完了後に一括"
+      }
+     ],
+     "cross": [
+      "app>user"
+     ]
+    },
+    {
+     "label": "直接ストリーム",
+     "cells": [
+      "逐次表示",
+      "間隔の指定なし",
+      "アクション不可",
+      "なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "モデル"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "model",
+       "label": "逐次呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "model",
+       "to": "gr",
+       "label": "非同期評価",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ng",
+       "text": "エージェントを外す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最終応答を逐次",
+     "cells": [
+      "逐次表示",
+      "200 字ごと",
+      "維持",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "gr",
+       "label": "200 字ごと",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "断片",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "最終応答を断片で返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で区切る",
+     "cells": [
+      "逐次表示",
+      "200 字ごと",
+      "維持",
+      "自前の処理"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "ws",
+       "svc": "apigw",
+       "label": "WebSocket"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "個別に評価",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ws",
+       "label": "断片",
+       "style": "solid"
+      },
+      {
+       "from": "ws",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "区切りと評価を自前"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エージェントの最終応答を断片で受け取るには、どの設定を使いますか?",
+    "ガードレールを評価する文字数の間隔は、どのパラメータで変えますか?",
+    "トレースのイベントは、何を確かめるために使うものですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "enableTrace を有効にしてトレースのイベントを受け取り、モデルの入出力やガードレールの評価結果を画面に流す構成です。",
+     "エージェントがどの順で推論し、どのアクショングループを呼んだかを開発中に確かめたい場合に向いています。",
+     "トレースは処理の過程を記録するイベントで、利用者に見せる最終応答は生成が終わってからまとめて返ります。表示までの 10 秒は縮まらず、評価の間隔も指定できません。",
+     "正解の streamingConfigurations は最終応答そのものを断片で返し、評価の間隔も 200 文字に指定できます。"
+    ],
+    "1": [
+     "エージェントの代わりに ConverseStream でモデルを直接呼び出し、ガードレールを非同期の処理モードで並行して評価する構成です。",
+     "エージェントを使わない単純なチャットで、初回表示の速さを優先してガードレールを適用したい場合に向いています。",
+     "モデルを直接呼ぶとエージェントのアクショングループによる補償内容の照会が使えなくなり、定義を変えない条件に反します。評価の間隔を 200 文字に指定する設定もありません。",
+     "正解は既存のエージェントを InvokeAgent のまま使い、設定を足すだけで逐次表示と評価の間隔を両立します。"
+    ],
+    "3": [
+     "Lambda 関数で最終応答を 200 文字ずつに区切って ApplyGuardrail で評価し、通った断片を WebSocket API で画面に送る構成です。",
+     "モデルの外で生成した文章や、ガードレールを関連付けられない処理の出力を、独自の単位で評価したい場合に向いています。",
+     "区切りと評価の処理を自前で持つことになり、問題文の制約に反します。InvokeAgent の応答は完了後にまとめて届くため、区切って送っても初回表示は速くなりません。",
+     "正解はエージェントの応答の中でガードレールが 200 文字ごとに適用され、評価のための処理を持ちません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X080": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "SageMaker AI 非同期推論で大きな入力と長い処理を受け、待機時はゼロ台に縮める",
+  "q": "ある医療企業は、診察の録音から所見の下書きを作る自社の生成モデルを Amazon SageMaker AI でホストしようとしています。入力の音声ファイルは 1 件あたり最大 300 MB あり、1 件の処理には最大 25 分かかります。依頼は平日の日中に 1 日 200 件ほどまとまって届き、夜間と休日は 1 件も届かないため、依頼のない時間帯にインスタンスの料金がかかることは避けたいと考えています。依頼元のシステムは処理の完了を通知で受け取りたく、完了を確かめるために状態を繰り返し問い合わせる処理は持たない方針です。生成した下書きは、依頼元が後から S3 で受け取れれば十分です。これらの要件を最もコスト効率よく満たすソリューションを選択してください。",
+  "o": [
+   "非同期推論のエンドポイントを作成して入力を S3 に置き、InvokeEndpointAsync で S3 の場所を渡して、成功と失敗の通知先に SNS トピックを指定し、自動スケーリングの最小インスタンス数を 0 にします。",
+   "リアルタイム推論のエンドポイントを作成して InvokeEndpoint の本文に音声ファイルを入れて送り、自動スケーリングの最小インスタンス数を 1 にして、処理の完了後に Lambda 関数から SNS で通知します。",
+   "サーバーレス推論のエンドポイントを作成して InvokeEndpoint の本文に音声ファイルを入れて送り、最大同時実行数を 20 に設定して、処理の完了後に EventBridge のルールから依頼元へ通知します。",
+   "バッチ変換のジョブを依頼が届くたびに CreateTransformJob で開始して入力の S3 プレフィックスを指定し、DescribeTransformJob で 1 分ごとに状態を確かめて、完了したら依頼元へ結果を返します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "SageMaker AI の非同期推論は、リクエストをキューに入れて順に処理する推論の方式で、入力は S3 に置いて場所だけを渡すため最大 1 GB の入力と最大 1 時間の処理を扱えます。最小インスタンス数を 0 にした自動スケーリングで依頼のない時間帯はゼロ台まで縮められ、成功と失敗を SNS トピックへ通知できます。問題文の 300 MB の入力、25 分の処理、待機中の料金を避けること、通知での受け取りをすべて満たします。リアルタイム推論とサーバーレス推論は本文の大きさと処理時間の上限を超え、バッチ変換は状態を繰り返し問い合わせる処理が必要です。",
+  "why": {
+   "1": {
+    "why": "本文の大きさと処理時間の上限を超え、最小 1 台で待機中も料金がかかります。",
+    "mark": [
+     "最小インスタンス数を 1 にして"
+    ]
+   },
+   "2": {
+    "why": "サーバーレス推論は本文の大きさと処理時間の上限が小さく、300 MB と 25 分を扱えません。",
+    "mark": [
+     "サーバーレス推論のエンドポイントを作成して"
+    ]
+   },
+   "3": {
+    "why": "完了を状態の問い合わせで確かめるため、繰り返し問い合わせない方針に反します。",
+    "mark": [
+     "DescribeTransformJob で 1 分ごとに状態を確かめて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/async-inference.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/async-inference-autoscale.html"
+  ],
+  "x": {
+   "axis": "大きな入力と長い処理を待機の料金なしで通知まで扱えるか",
+   "reqs": [
+    "300 MB の入力",
+    "25 分の処理",
+    "待機の料金なし",
+    "完了の通知"
+   ],
+   "choices": [
+    {
+     "label": "非同期推論",
+     "cells": [
+      "S3 経由で可",
+      "1 時間まで",
+      "ゼロ台に縮小",
+      "SNS で通知"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "依頼元"
+      },
+      {
+       "id": "in",
+       "svc": "s3",
+       "label": "入力の音声"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "in",
+       "label": "アップロード",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "ep",
+       "label": "非同期で依頼",
+       "style": "solid"
+      },
+      {
+       "from": "in",
+       "to": "ep",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "sns",
+       "label": "成功・失敗",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "src",
+       "label": "完了の通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ok",
+       "text": "依頼なしで 0 台"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リアルタイム推論",
+     "cells": [
+      "本文の上限超え",
+      "上限を超える",
+      "最小 1 台",
+      "Lambda で通知"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "リアルタイム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "通知の関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "ep",
+       "label": "本文で送信",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "fn",
+       "label": "完了",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "src",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "本文と時間の上限"
+      },
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "夜間も 1 台が稼働"
+      }
+     ],
+     "cross": [
+      "src>ep"
+     ]
+    },
+    {
+     "label": "サーバーレス推論",
+     "cells": [
+      "本文の上限超え",
+      "上限を超える",
+      "待機なし",
+      "別の仕組み"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "サーバーレス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "ep",
+       "label": "本文で送信",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "eb",
+       "label": "完了",
+       "style": "dashed"
+      },
+      {
+       "from": "eb",
+       "to": "src",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "本文と時間の上限"
+      }
+     ],
+     "cross": [
+      "src>ep"
+     ]
+    },
+    {
+     "label": "バッチ変換",
+     "cells": [
+      "S3 経由で可",
+      "処理できる",
+      "ジョブ単位",
+      "問い合わせ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "onprem",
+       "label": "依頼元"
+      },
+      {
+       "id": "in",
+       "svc": "s3",
+       "label": "入力の音声"
+      },
+      {
+       "id": "job",
+       "svc": "sagemaker",
+       "label": "バッチ変換"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "job",
+       "label": "ジョブ開始",
+       "style": "solid"
+      },
+      {
+       "from": "in",
+       "to": "job",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "src",
+       "to": "job",
+       "label": "1 分ごとに確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "src",
+       "tone": "ng",
+       "text": "状態を繰り返し確認"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "S3 に置いた入力の場所だけを渡して推論させる方式は、どれですか?",
+    "依頼のない時間帯にインスタンスを 0 台にできるのは、どの推論方式ですか?",
+    "処理の完了を通知で受け取るには、何を通知先に指定しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "リアルタイム推論のエンドポイントに音声ファイルを本文で送り、最小 1 台を保ちながら、完了後に Lambda 関数から通知する構成です。",
+     "数秒以内に結果を返す対話的な推論で、小さな入力に常に低いレイテンシーで応えたい場合に向いています。",
+     "リアルタイム推論は本文の大きさと応答までの時間に上限があり、300 MB の音声と 25 分の処理を扱えません。最小 1 台を保つため、夜間と休日もインスタンスの料金がかかります。",
+     "正解の非同期推論は入力を S3 から読み、最小 0 台まで縮めたうえで、完了を SNS で知らせます。"
+    ],
+    "2": [
+     "サーバーレス推論のエンドポイントに音声ファイルを本文で送り、完了後に EventBridge のルールから依頼元へ知らせる構成です。",
+     "間欠的で小さなリクエストを、インスタンスを管理せずに短い時間で処理したい場合に向いています。",
+     "サーバーレス推論は本文の大きさと処理時間の上限がリアルタイム推論より小さく、300 MB と 25 分を扱えません。推論の完了を EventBridge へ送る仕組みも組み込まれていません。",
+     "正解の非同期推論は大きな入力と長い処理を受け付け、待機中は 0 台に縮めて料金を抑えます。"
+    ],
+    "3": [
+     "依頼が届くたびにバッチ変換のジョブを開始し、ジョブの状態を 1 分ごとに問い合わせて、完了したら結果を返す構成です。",
+     "大量のデータをまとめて推論し、結果をファイルとして受け取れればよい定期的な処理に向いています。",
+     "完了を DescribeTransformJob の繰り返しで確かめるため、問い合わせの処理を持たない方針に反します。依頼ごとにジョブを起動すると、起動の待ち時間も毎回かかります。",
+     "正解は 1 つのエンドポイントが依頼をキューで受け、完了を SNS から依頼元へ知らせます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X081": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "CloudFront の OAC と関数 URL の応答ストリーミングで WAF の背後から逐次返す",
+  "q": "ある法律事務所は、契約書のレビュー結果を生成する Node.js の Lambda 関数を作り、ブラウザーに生成中の文章を順に表示しようとしています。1 回の生成には最大 3 分かかり、応答は 1 件あたり最大 2 MB になります。外部からのアクセスはすべて AWS WAF の Web ACL を通す必要があり、関数の URL を直接呼び出されることは防がなければなりません。Web ACL では、アクセス元の国と送信元 IP ごとの要求の回数を検査します。関数の前に独自の中継サーバーは作らず、ブラウザー側は POST の本文の SHA256 ハッシュをヘッダーに付けて送る変更だけを受け入れます。これらの要件を満たす組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "Lambda 関数を Application Load Balancer のターゲットに登録して ALB に Web ACL を関連付け、関数から生成中の断片を順に書き込んで、ブラウザーへ文章を逐次返します。",
+   "関数 URL の InvokeMode を RESPONSE_STREAM に設定し、関数のハンドラーを streamifyResponse で包んで、生成中の断片を応答のストリームへ順に書き込みます。",
+   "関数 URL の AuthType を NONE のままにして CloudFront のオリジンに指定し、ディストリビューションに Web ACL を関連付けて、ブラウザーには CloudFront のドメインだけを案内します。",
+   "API Gateway の HTTP API に Lambda の統合を作成して API に Web ACL を関連付け、関数から生成中の断片を順に返して、ブラウザーへ文章を逐次表示します。",
+   "関数 URL の AuthType を AWS_IAM にして CloudFront のオリジンに指定し、Lambda 用のオリジンアクセスコントロールを付けて、ディストリビューションに Web ACL を関連付けます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "Lambda の関数 URL は InvokeMode を RESPONSE_STREAM にすると、Node.js のハンドラーを streamifyResponse で包んで生成中の断片を順に返せます。CloudFront は関数 URL をオリジンにでき、AuthType を AWS_IAM にしてオリジンアクセスコントロールを付けると、CloudFront が署名した要求だけが関数に届きます。関数のリソースベースのポリシーで CloudFront からの呼び出しを許可し、POST ではブラウザーが本文の SHA256 を x-amz-content-sha256 ヘッダーで送ります。Web ACL はディストリビューションに関連付けるため、問題文の WAF、直接呼び出しの防止、逐次表示を同時に満たします。ALB の Lambda ターゲットと HTTP API は応答を逐次返せず、HTTP API には Web ACL も関連付けられません。",
+  "why": {
+   "0": {
+    "why": "ALB の Lambda ターゲットは応答を逐次返せず、応答の大きさにも上限があります。",
+    "mark": [
+     "Application Load Balancer のターゲットに登録して"
+    ]
+   },
+   "2": {
+    "why": "AuthType が NONE のため、関数 URL を直接呼び出せば WAF を通らずに届きます。",
+    "mark": [
+     "AuthType を NONE のままにして"
+    ]
+   },
+   "3": {
+    "why": "HTTP API は応答を逐次返せず、Web ACL も関連付けられません。",
+    "mark": [
+     "API Gateway の HTTP API に Lambda の統合を作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html"
+  ],
+  "x": {
+   "axis": "WAF を通した経路だけで生成中の文章を逐次返せるか",
+   "reqs": [
+    "逐次表示",
+    "WAF を通す",
+    "直接呼出を防ぐ"
+   ],
+   "choices": [
+    {
+     "label": "ALB のターゲット",
+     "cells": [
+      "逐次返せない",
+      "通る",
+      "ALB 経由のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "Web ACL"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "POST",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "alb",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "逐次の応答なし"
+      }
+     ],
+     "cross": [
+      "fn>user"
+     ]
+    },
+    {
+     "label": "応答ストリーミング",
+     "cells": [
+      "逐次表示",
+      "単独では不足",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "url",
+       "label": "POST",
+       "style": "solid"
+      },
+      {
+       "from": "url",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "断片を順に",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "断片を順に返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "認証なしの URL",
+     "cells": [
+      "逐次は別途",
+      "通る",
+      "直接届く"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "Web ACL"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "other",
+       "svc": "user",
+       "label": "直接の呼出"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "POST",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "waf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "url",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "other",
+       "to": "url",
+       "label": "直接",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "url",
+       "tone": "ng",
+       "text": "WAF を迂回できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HTTP API",
+     "cells": [
+      "逐次返せない",
+      "関連付け不可",
+      "API 経由のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "Web ACL"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "POST",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "関連付け",
+       "style": "dashed"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "統合",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "WAF と逐次に非対応"
+      }
+     ],
+     "cross": [
+      "waf>api"
+     ]
+    },
+    {
+     "label": "OAC で経路制限",
+     "cells": [
+      "単独では不足",
+      "通る",
+      "署名要求のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "Web ACL"
+      },
+      {
+       "id": "url",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "other",
+       "svc": "user",
+       "label": "直接の呼出"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "ハッシュ付き",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "waf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "url",
+       "label": "署名して転送",
+       "style": "solid"
+      },
+      {
+       "from": "other",
+       "to": "url",
+       "label": "直接",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "url",
+       "tone": "ok",
+       "text": "署名要求だけ通す"
+      }
+     ],
+     "cross": [
+      "other>url"
+     ]
+    }
+   ],
+   "review": [
+    "関数 URL から生成中の断片を順に返すには、どの設定を変えますか?",
+    "CloudFront を経由しない関数 URL への要求を拒むには、何を組み合わせますか?",
+    "POST の要求で、ブラウザーが追加で送るヘッダーは何のためですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数を ALB のターゲットに登録し、ALB に Web ACL を関連付けて、関数から文章を返す構成です。",
+     "既存の ALB の配下で、短い処理の Lambda 関数を HTTP のパスごとに呼び分けたい場合に向いています。",
+     "ALB の Lambda ターゲットは関数の処理が終わってから応答をまとめて返すため、生成中の文章を順に表示できません。応答の大きさにも上限があり、最大 2 MB の応答には向きません。",
+     "正解の 2 つは関数 URL の応答ストリーミングで断片を返し、CloudFront と OAC で WAF を通る経路に絞ります。"
+    ],
+    "2": [
+     "認証なしの関数 URL を CloudFront のオリジンにし、ディストリビューションに Web ACL を付けて CloudFront のドメインだけを案内する構成です。",
+     "公開して構わない関数を、CloudFront のキャッシュや配信の仕組みを通して届けたい場合に向いています。",
+     "AuthType が NONE の関数 URL は誰でも直接呼び出せるため、案内するドメインを絞っても WAF を通らない経路が残ります。直接の呼び出しを防ぐ要件を満たしません。",
+     "正解は AWS_IAM と OAC で CloudFront が署名した要求だけを通し、直接の呼び出しを拒みます。"
+    ],
+    "3": [
+     "HTTP API に Lambda の統合を作り、API に Web ACL を関連付けて生成中の文章を返そうとする構成です。",
+     "低コストで単純な REST 形式の API を、Lambda の統合で素早く公開したい場合に向いています。",
+     "HTTP API には Web ACL を関連付けられず、Lambda の統合の応答も処理の完了後にまとめて返ります。WAF を通す要件と逐次表示の要件をどちらも満たしません。",
+     "正解の 2 つは関数 URL の応答ストリーミングと、Web ACL を付けた CloudFront の組み合わせです。"
+    ]
+   },
+   "alone": {
+    "1": "単独では生成中の文章を逐次返せるものの、関数 URL を直接呼び出せて WAF を通らない経路が残り、OAC と CloudFront の構成が補います。",
+    "4": "単独では WAF を通した経路だけに絞れるものの、応答が生成の完了後にまとめて返り、関数 URL の応答ストリーミングが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "逐次の返却",
+     "不足",
+     "該当なし",
+     "経路の制限"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X082": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "AgentCore Runtime で長時間の既存エージェントを利用者ごとのセッションに分けて動かす",
+  "q": "ある製造企業は、LangGraph で作った設備保全の調査エージェントを社内で使っています。エージェントは図面や点検記録を読みながら手順を組み立て、1 回の調査に最長で 2 時間かかり、途中経過を画面に逐次表示しています。利用者は約 300 人で、利用者ごとの会話の状態や一時ファイルが他の利用者のセッションから見えないように分離する必要があります。利用の多い日は同時に 50 件ほどの調査が並行して動き、それぞれが数十個の一時ファイルを作ります。既存の LangGraph のコードはそのまま使い、サーバーやコンテナのクラスターを自前で運用することは避けたいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "LangGraph のコードを Lambda 関数に載せて関数 URL の応答ストリーミングを有効にし、利用者ごとの会話の状態を DynamoDB に保存して、調査の途中経過を画面に逐次返します。",
+   "LangGraph のコードを Amazon ECS の Fargate タスクで動かして ALB の背後に置き、タスク数を自動スケーリングで増減させて、利用者ごとの状態をアプリケーションの中で分けて管理します。",
+   "Amazon Bedrock Agents でエージェントを作り直して調査の手順をアクショングループに移し、InvokeAgent の最終応答のストリーミングを有効にして、セッション ID を利用者ごとに分けます。",
+   "LangGraph のコードを AgentCore Runtime にデプロイし、InvokeAgentRuntime で利用者ごとに異なる runtimeSessionId を渡して、調査の途中経過をストリーミングの応答で受け取ります。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon Bedrock AgentCore Runtime は、LangGraph などのフレームワークで作ったエージェントのコードをそのままホストでき、1 回の実行で最長 8 時間の処理を扱えます。セッションごとに専用の microVM で実行されるため、runtimeSessionId を利用者ごとに分ければ、会話の状態や一時ファイルが他のセッションから分離されます。応答はストリーミングで返せ、サーバーやクラスターの運用も不要です。問題文の 2 時間の調査、300 人の分離、既存のコードの利用をすべて満たします。Lambda は実行時間が最長 15 分で 2 時間の調査が終わらず、Fargate は運用と分離の作り込みが必要で、Bedrock Agents への作り直しは既存のコードを使えません。",
+  "why": {
+   "0": {
+    "why": "Lambda の実行時間は最長 15 分で、2 時間の調査を 1 回で終えられません。",
+    "mark": [
+     "Lambda 関数に載せて"
+    ]
+   },
+   "1": {
+    "why": "コンテナのクラスターを運用し、利用者ごとの分離もアプリケーションで作り込むことになります。",
+    "mark": [
+     "Amazon ECS の Fargate タスクで動かして"
+    ]
+   },
+   "2": {
+    "why": "エージェントを作り直すため、既存の LangGraph のコードをそのまま使えません。",
+    "mark": [
+     "エージェントを作り直して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-sessions.html"
+  ],
+  "x": {
+   "axis": "既存のコードを長時間・利用者ごとに分離して動かせるか",
+   "reqs": [
+    "2 時間の調査",
+    "利用者の分離",
+    "既存コード",
+    "運用なし"
+   ],
+   "choices": [
+    {
+     "label": "Lambda",
+     "cells": [
+      "15 分で停止",
+      "状態は DB",
+      "使える",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "エージェント"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "会話の状態"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "調査の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "途中経過",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "最長 15 分"
+      }
+     ],
+     "cross": [
+      "fn>user"
+     ]
+    },
+    {
+     "label": "Fargate",
+     "cells": [
+      "実行できる",
+      "作り込みが必要",
+      "使える",
+      "クラスター運用"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "調査の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "task",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "user",
+       "label": "途中経過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ng",
+       "text": "分離と運用を自前"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "作り直し",
+     "cells": [
+      "実行できる",
+      "セッション別",
+      "作り直し",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "手順",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "user",
+       "label": "最終応答",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "既存コードを使えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AgentCore",
+     "cells": [
+      "8 時間まで",
+      "microVM で分離",
+      "そのまま",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "s1",
+       "svc": "agentcore",
+       "label": "セッション"
+      },
+      {
+       "id": "s2",
+       "svc": "agentcore",
+       "label": "セッション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "セッション指定",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "s1",
+       "label": "利用者ごと",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "s2",
+       "label": "利用者ごと",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "user",
+       "label": "逐次の応答",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ok",
+       "text": "セッションごとに分離"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "2 時間かかる処理を 1 回の呼び出しで動かせる実行環境は、どれですか?",
+    "利用者ごとの状態を分けるために、呼び出しで何を変えますか?",
+    "既存のフレームワークのコードを、作り直さずに使える選択肢はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "LangGraph のコードを Lambda 関数で動かし、関数 URL の応答ストリーミングで途中経過を返して、状態を DynamoDB に置く構成です。",
+     "数分で終わるエージェントの処理を、サーバーを持たずに逐次の応答で返したい場合に向いています。",
+     "Lambda 関数の実行時間は最長 15 分のため、最長 2 時間かかる調査は途中で止まります。一時ファイルも実行環境の再利用で残る場合があり、利用者ごとの分離を自前で考える必要があります。",
+     "正解の AgentCore Runtime は最長 8 時間の処理をセッションごとの microVM で分離して動かします。"
+    ],
+    "1": [
+     "LangGraph のコードを Fargate のタスクで動かして ALB の背後に置き、利用者ごとの状態をアプリケーションの中で分ける構成です。",
+     "コンテナの実行環境を細かく制御し、長時間の処理を自社の仕組みでまとめて運用したい場合に向いています。",
+     "タスクの数や更新、監視を運用し続けることになり、クラスターを自前で運用しない条件に反します。複数の利用者が同じタスクを共有するため、分離もアプリケーションで作り込む必要があります。",
+     "正解はセッションごとに専用の実行環境が割り当てられ、分離と運用の作り込みがいりません。"
+    ],
+    "2": [
+     "調査の手順を Bedrock Agents のアクショングループに移し、InvokeAgent の最終応答のストリーミングで結果を返す構成です。",
+     "エージェントを一から作るときに、フレームワークのコードを書かずに管理された仕組みで組み立てたい場合に向いています。",
+     "エージェントを作り直すため、既存の LangGraph のコードをそのまま使う条件に反します。図面や点検記録を読みながら組み立てる手順も、アクショングループに書き直す必要があります。",
+     "正解は既存のコードをそのままデプロイし、利用者ごとの runtimeSessionId で分離します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X083": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "使用量プランで契約の種類ごとにレートと月間の上限を分けて生成 API を公開する",
+  "q": "ある物流企業は、配送の問い合わせ文を要約する生成 AI の API を取引先 40 社に公開しています。API は API Gateway の REST API と Lambda 関数で作られ、関数が Converse API で Amazon Bedrock のモデルを呼び出しています。契約の種類によって、標準の取引先は毎秒 5 リクエスト・月 5 万リクエスト、上位の取引先は毎秒 20 リクエスト・月 30 万リクエストを上限とし、超えた分は関数を呼ばずに拒否する必要があります。取引先の認証には既存の Lambda オーソライザーをそのまま使い、上限を数える処理を自前で持つことは避けたいと考えています。これらの要件を最も少ない開発労力で満たすソリューションを選択してください。",
+  "o": [
+   "AWS WAF のレートベースのルールを REST API のステージに関連付け、取引先を表すヘッダーを集計のキーにして、契約の種類ごとに 5 分あたりのリクエスト数の上限を設定します。",
+   "契約の種類ごとに使用量プランを 2 つ作成してスロットリングと月間のクォータを設定し、取引先ごとの API キーをプランに関連付けて、メソッドで API キーを必須にします。",
+   "Lambda 関数を契約の種類ごとに 2 つに分けてそれぞれに予約済み同時実行数を設定し、取引先の契約に応じて呼び出す関数を切り替えて、同時に動く数で負荷を抑えます。",
+   "取引先ごとの呼び出し回数を DynamoDB のテーブルに記録し、Lambda オーソライザーで毎秒と月間の回数を確かめて、上限を超えたリクエストには拒否のポリシーを返します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "API Gateway の REST API では、使用量プランにスロットリング(毎秒のレートとバースト)とクォータ(日・週・月あたりの回数)を設定し、API キーを関連付けてキーごとに上限を適用できます。契約の種類ごとに 2 つのプランを作り、取引先ごとのキーを該当するプランに関連付ければ、問題文の毎秒 5 と月 5 万、毎秒 20 と月 30 万をそれぞれ満たし、超えた分は統合の関数を呼ばずに拒否されます。API キーは識別に使い、認証は既存の Lambda オーソライザーに任せます。WAF のレートベースのルールは月間の上限を持てず、予約済み同時実行数は取引先ごとの回数を数えず、DynamoDB での集計は自前の処理です。",
+  "why": {
+   "0": {
+    "why": "レートベースのルールは短い期間の回数を数えるもので、月間の上限を設定できません。",
+    "mark": [
+     "5 分あたりのリクエスト数の上限を設定します"
+    ]
+   },
+   "2": {
+    "why": "同時実行数は関数全体の上限で、取引先ごとの毎秒や月間の回数を制限しません。",
+    "mark": [
+     "予約済み同時実行数を設定し"
+    ]
+   },
+   "3": {
+    "why": "回数を記録して確かめる処理を自前で持つことになり、制約に反します。",
+    "mark": [
+     "DynamoDB のテーブルに記録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-key-source.html"
+  ],
+  "x": {
+   "axis": "取引先ごとに毎秒と月間の上限を設定だけで分けられるか",
+   "reqs": [
+    "毎秒の上限",
+    "月間の上限",
+    "関数前で拒否",
+    "自前処理なし"
+   ],
+   "choices": [
+    {
+     "label": "WAF のレート",
+     "cells": [
+      "5 分単位",
+      "持てない",
+      "WAF で拒否",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "Web ACL"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "リクエスト",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "統合",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "月間の上限なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "使用量プラン",
+     "cells": [
+      "プランごと",
+      "月間クォータ",
+      "API で拒否",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約の関数"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "API キー付き",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "認証",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "上限内のみ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "model",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "キーごとに上限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "予約済み同時実行",
+     "cells": [
+      "取引先別なし",
+      "持てない",
+      "関数で制限",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "標準の関数"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "上位の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "リクエスト",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "標準",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn2",
+       "label": "上位",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "取引先別に数えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DynamoDB で集計",
+     "cells": [
+      "自前で判定",
+      "自前で判定",
+      "認証で拒否",
+      "自前の処理"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "onprem",
+       "label": "取引先"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "auth",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "回数の記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "リクエスト",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "auth",
+       "label": "認証",
+       "style": "solid"
+      },
+      {
+       "from": "auth",
+       "to": "db",
+       "label": "回数を更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auth",
+       "tone": "ng",
+       "text": "集計を自前で持つ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "毎秒の上限と月間の上限を、同じ設定で持てる仕組みはどれですか?",
+    "契約の種類が 2 つのとき、上限の設定はいくつ用意しますか?",
+    "認証と取引先の識別は、それぞれ何に任せますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "WAF のレートベースのルールを REST API に関連付け、取引先を表すヘッダーで回数を数えて、短い期間の上限を超えた要求を止める構成です。",
+     "特定の送信元からの急な大量アクセスや攻撃を、API の手前で短い期間の回数で抑えたい場合に向いています。",
+     "レートベースのルールは数分間の回数で判定するもので、月 5 万や月 30 万といった月間の上限を設定できません。毎秒 5 のような細かいレートも、そのままでは表せません。",
+     "正解の使用量プランは毎秒のスロットリングと月間のクォータを、取引先のキーごとに同時に適用します。"
+    ],
+    "2": [
+     "Lambda 関数を契約の種類ごとに分けて予約済み同時実行数を設定し、同時に動く数の上限で負荷を抑える構成です。",
+     "特定の関数が同時実行数を使い切って、同じアカウントの他の関数を止めないようにしたい場合に向いています。",
+     "同時実行数は関数全体で同時に動く数の上限で、取引先ごとの毎秒の回数や月間の回数は数えません。1 社が多く呼べば、同じ契約の他社の分まで使ってしまいます。",
+     "正解は取引先ごとの API キーに上限が付き、関数を呼ぶ前に API Gateway が超えた分を拒否します。"
+    ],
+    "3": [
+     "取引先ごとの呼び出し回数を DynamoDB に記録し、オーソライザーで毎秒と月間の回数を確かめて拒否する構成です。",
+     "使用量プランで表せない独自の課金の単位や、複数の API をまたいだ回数で制限したい場合に向いています。",
+     "回数の記録と判定を自前で持つことになり、問題文の制約に反します。オーソライザーを書き換えるため、既存のものをそのまま使う条件にも合いません。",
+     "正解は使用量プランの設定だけで上限を数え、既存のオーソライザーは認証のまま使えます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X084": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "拡張思考とツール利用の往復で reasoningContent を署名ごと履歴に戻す",
+  "q": "ある金融企業は、融資の審査メモを作る社内アプリで、Converse API から Anthropic Claude のモデルを拡張思考を有効にして呼び出しています。additionalModelRequestFields で思考の予算を 4,000 トークンにし、maxTokens は 8,000 にしています。モデルが信用情報を取得するツールの利用を求めたとき、アプリは思考の内容を履歴に残さないよう、アシスタントのメッセージから reasoningContent のブロックを取り除いて toolResult を送っていますが、この呼び出しが検証のエラーで失敗します。拡張思考は有効のまま使い続け、思考の内容は画面に表示しない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ツールの利用を求めたアシスタントのメッセージを reasoningContent のブロックの署名も含めて変更せずに履歴へ戻し、続く user のメッセージで toolResult を送って、画面には text だけを表示します。",
+   "ツールの利用を求められた回だけ additionalModelRequestFields から思考の設定を外して呼び出し直し、toolResult を送ってモデルに最終の回答を作らせ、画面には text だけを表示します。",
+   "reasoningContent の思考の文章を要約して text のブロックに書き換え、アシスタントのメッセージの先頭に置いて toolResult を送り、画面には要約を除いた text だけを表示します。",
+   "maxTokens を思考の予算と同じ 4,000 に下げて思考が応答に収まるようにし、reasoningContent を取り除いたまま toolResult を送って、画面には text のブロックだけを表示します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Claude の拡張思考をツールの利用と組み合わせるときは、ツールの利用を求めたアシスタントのメッセージに含まれる思考のブロックを、署名を含めて変更せずに次の呼び出しへ戻す必要があります。Converse API では reasoningContent の reasoningText に文章と signature が入り、これを toolUse と一緒に履歴へ戻して toolResult を送れば、拡張思考を有効にしたまま会話を続けられます。画面に出すのを text のブロックだけにすれば、思考の内容を表示しない方針も満たせます。思考の設定を外すと有効のまま使う条件に反し、要約への書き換えは署名を失い、maxTokens は思考の予算より大きくする必要があります。",
+  "why": {
+   "1": {
+    "why": "ツールの回だけ思考を無効にするため、拡張思考を有効のまま使う条件に反します。",
+    "mark": [
+     "思考の設定を外して呼び出し直し"
+    ]
+   },
+   "2": {
+    "why": "書き換えると署名付きの思考のブロックが失われ、検証のエラーは解消しません。",
+    "mark": [
+     "要約して text のブロックに書き換え"
+    ]
+   },
+   "3": {
+    "why": "maxTokens は思考の予算より大きくする必要があり、思考のブロックも戻していません。",
+    "mark": [
+     "maxTokens を思考の予算と同じ 4,000 に下げて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-extended-thinking.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html"
+  ],
+  "x": {
+   "axis": "拡張思考を保ったままツールの結果を返せるか",
+   "reqs": [
+    "思考を維持",
+    "呼び出し成功",
+    "思考を非表示"
+   ],
+   "choices": [
+    {
+     "label": "署名ごと戻す",
+     "cells": [
+      "有効のまま",
+      "成功する",
+      "text のみ表示"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "審査アプリ"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "Claude"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "信用情報"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "model",
+       "label": "思考と結果",
+       "style": "solid"
+      },
+      {
+       "from": "model",
+       "to": "app",
+       "label": "toolUse",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "tool",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ok",
+       "text": "署名付きの思考を戻す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "思考を外す",
+     "cells": [
+      "その回は無効",
+      "成功する",
+      "text のみ表示"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "審査アプリ"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "Claude"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "信用情報"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "model",
+       "label": "思考なしで再送",
+       "style": "solid"
+      },
+      {
+       "from": "model",
+       "to": "app",
+       "label": "toolUse",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "tool",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ng",
+       "text": "思考が無効になる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "要約に書換え",
+     "cells": [
+      "有効のまま",
+      "エラーのまま",
+      "text のみ表示"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "審査アプリ"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "Claude"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "信用情報"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "model",
+       "label": "要約と結果",
+       "style": "dashed"
+      },
+      {
+       "from": "model",
+       "to": "app",
+       "label": "toolUse",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "tool",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ng",
+       "text": "署名が失われる"
+      }
+     ],
+     "cross": [
+      "app>model"
+     ]
+    },
+    {
+     "label": "maxTokens 削減",
+     "cells": [
+      "有効のまま",
+      "エラーのまま",
+      "text のみ表示"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "審査アプリ"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "Claude"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "信用情報"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "model",
+       "label": "思考なしで送信",
+       "style": "dashed"
+      },
+      {
+       "from": "model",
+       "to": "app",
+       "label": "toolUse",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "tool",
+       "label": "取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "model",
+       "tone": "ng",
+       "text": "予算以下は不可"
+      }
+     ],
+     "cross": [
+      "app>model"
+     ]
+    }
+   ],
+   "review": [
+    "ツールの結果を送るとき、前のアシスタントのメッセージから何を残しますか?",
+    "思考のブロックのどの値を変えずに戻す必要がありますか?",
+    "maxTokens と思考の予算は、どちらを大きくしますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ツールの利用を求められた回だけ思考の設定を外して呼び出し直し、思考なしで最終の回答を作らせる構成です。",
+     "思考が不要な簡単な質問で、応答の速さやトークンの消費を抑えるために拡張思考を使わない場合に向いています。",
+     "ツールの回で思考を無効にすると、審査メモの最終の回答を拡張思考なしで作ることになり、有効のまま使い続ける条件に反します。思考を外して同じ依頼をやり直す分、呼び出しも増えます。",
+     "正解は思考のブロックを署名ごと戻すだけで、拡張思考を有効にしたままツールの結果を渡せます。"
+    ],
+    "2": [
+     "思考の文章を要約して text のブロックに書き換え、アシスタントのメッセージの先頭に置いてツールの結果を送る構成です。",
+     "利用者に見せる説明として、モデルの考えの流れを短くまとめて別に記録したい場合に向いています。",
+     "思考のブロックは署名で改ざんがないことを確かめるため、text に書き換えると思考のブロックが無いものとして扱われ、検証のエラーは解消しません。要約の処理を作る手間も増えます。",
+     "正解は reasoningContent を書き換えずに戻し、画面に出すものを text のブロックだけに絞ります。"
+    ],
+    "3": [
+     "maxTokens を思考の予算と同じ 4,000 に下げ、思考のブロックを取り除いたままツールの結果を送る構成です。",
+     "応答の長さを抑えてトークンの消費を減らしたい場合に、maxTokens の上限を見直すときに検討します。",
+     "拡張思考では maxTokens を思考の予算より大きくする必要があり、同じ値にすると呼び出しが通りません。思考のブロックを戻していないため、元の検証のエラーも残ります。",
+     "正解は maxTokens を 8,000 のまま保ち、思考のブロックを署名ごと戻して呼び出しを通します。"
+    ]
+   }
+  }
+ }
+}
