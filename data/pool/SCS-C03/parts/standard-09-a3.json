@@ -1,0 +1,349 @@
+{
+ "SCS-C03-S191": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 4,
+  "t": "認証戦略",
+  "c": "GitHub Actions の OIDC で sub 条件によりリポジトリとブランチを限る",
+  "q": "ある旅行予約サービスの企業は、GitHub Actions のワークフローから Amazon ECR へコンテナイメージをプッシュしています。現在は IAM ユーザーのアクセスキーを GitHub のリポジトリのシークレットに保存しており、監査で長期のアクセスキーを外部のサービスに置かないよう求められました。同社の GitHub の組織には 60 のリポジトリがあります。プッシュを許可するのは、予約 API のリポジトリの main ブランチで動くワークフローだけです。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GitHub の OIDC プロバイダーを IAM に登録してロールを作り、信頼ポリシーの sub 条件で予約 API のリポジトリの main ブランチだけに引き受けを許可します。",
+   "GitHub の OIDC プロバイダーを IAM に登録してロールを作り、信頼ポリシーの aud 条件に sts.amazonaws.com だけを指定して引き受けを許可します。",
+   "IAM ユーザーのアクセスキーを AWS Secrets Manager に保存して 30 日ごとにローテーションし、ワークフローが実行のたびに最新のキーを取得します。",
+   "IAM ユーザーのアクセスキーを main ブランチ用の環境シークレットに移し、そのユーザーのポリシーで予約 API のリポジトリへのプッシュだけを許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 長期のアクセスキーを外部のサービスに置かない、(2) 予約 API のリポジトリの main ブランチのワークフローだけがプッシュできる、の 2 つです。IAM に GitHub の OIDC プロバイダーを登録すると、ワークフローはジョブごとの OIDC トークンを使い、 AssumeRoleWithWebIdentity でロールを引き受け、一時的な認証情報で ECR にプッシュできます。トークンの sub クレームにはリポジトリとブランチが入るため、信頼ポリシーで sub を照合すれば (2) を満たします。aud の値はどのリポジトリのトークンでも同じで、ほかのリポジトリからの引き受けを防げません。Secrets Manager でキーを回しても、取得のために GitHub 側に長期のキーが残ります。環境シークレットでも長期のキーは外部に残ります。仮に AWS CodeBuild でビルドするなら、プロジェクトのサービスロールを使うのが正解になります。",
+  "why": {
+   "1": {
+    "why": "aud の値はどのリポジトリのワークフローが発行したトークンでも同じなので、予約 API の main ブランチ以外からの引き受けを防げません。",
+    "mark": [
+     "aud 条件に sts.amazonaws.com だけを指定して"
+    ]
+   },
+   "2": {
+    "why": "ローテーションしても使うのは IAM ユーザーの長期のアクセスキーで、取得するための認証情報も GitHub 側に置くことになります。",
+    "mark": [
+     "IAM ユーザーのアクセスキーを AWS Secrets Manager に保存して"
+    ]
+   },
+   "3": {
+    "why": "保存場所を環境シークレットに変えても、長期のアクセスキーを外部のサービスに置くことは変わらず、監査の指摘に応えられません。",
+    "mark": [
+     "アクセスキーを main ブランチ用の環境シークレットに移し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "どのリポジトリとブランチから引き受けたかを照合できるか",
+   "reqs": [
+    "長期キーなし",
+    "main だけ"
+   ],
+   "choices": [
+    {
+     "label": "OIDC と sub 条件",
+     "cells": [
+      "一時認証情報",
+      "sub で照合"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wf",
+       "svc": null,
+       "label": "予約 API の処理"
+      },
+      {
+       "id": "other",
+       "svc": null,
+       "label": "別のリポジトリ"
+      },
+      {
+       "id": "idp",
+       "svc": "iam",
+       "label": "OIDC プロバイダー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "プッシュ用ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "イメージ保管"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wf",
+       "to": "idp",
+       "label": "OIDC トークン",
+       "style": "solid"
+      },
+      {
+       "from": "idp",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "other",
+       "to": "role",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "sub が一致した時だけ"
+      }
+     ],
+     "cross": [
+      "other>role"
+     ]
+    },
+    {
+     "label": "OIDC と aud 条件",
+     "cells": [
+      "一時認証情報",
+      "照合しない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "wf",
+       "svc": null,
+       "label": "予約 API の処理"
+      },
+      {
+       "id": "other",
+       "svc": null,
+       "label": "別のリポジトリ"
+      },
+      {
+       "id": "idp",
+       "svc": "iam",
+       "label": "OIDC プロバイダー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "プッシュ用ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "イメージ保管"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wf",
+       "to": "idp",
+       "label": "OIDC トークン",
+       "style": "solid"
+      },
+      {
+       "from": "other",
+       "to": "idp",
+       "label": "OIDC トークン",
+       "style": "solid"
+      },
+      {
+       "from": "idp",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "どのリポジトリも通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Secrets Manager",
+     "cells": [
+      "長期キーのまま",
+      "照合しない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "wf",
+       "svc": null,
+       "label": "予約 API の処理"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "キーの保管"
+      },
+      {
+       "id": "user",
+       "svc": "iam",
+       "label": "CI 用ユーザー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "イメージ保管"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wf",
+       "to": "sec",
+       "label": "キーを取得",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "user",
+       "label": "長期キー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ng",
+       "text": "取得用のキーが必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "環境シークレット",
+     "cells": [
+      "長期キーのまま",
+      "main に限る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wf",
+       "svc": null,
+       "label": "予約 API の処理"
+      },
+      {
+       "id": "envsec",
+       "svc": null,
+       "label": "環境シークレット"
+      },
+      {
+       "id": "user",
+       "svc": "iam",
+       "label": "CI 用ユーザー"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "イメージ保管"
+      }
+     ],
+     "edges": [
+      {
+       "from": "envsec",
+       "to": "wf",
+       "label": "長期キー",
+       "style": "solid"
+      },
+      {
+       "from": "wf",
+       "to": "user",
+       "label": "キーで署名",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ecr",
+       "label": "プッシュ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "envsec",
+       "tone": "ng",
+       "text": "外部に長期キーが残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "GitHub 側にアクセスキーを置かずに AWS の認証情報を得る方法はありますか?",
+    "OIDC トークンのどのクレームに、リポジトリとブランチの情報が入っていますか?",
+    "aud の値は、リポジトリごとに変わるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "GitHub の OIDC プロバイダーを信頼するロールを作り、信頼ポリシーでトークンの aud が sts.amazonaws.com であることだけを確かめる構成です。",
+     "aud の条件は、トークンが AWS 向けに発行されたものかを確かめるために、sub の条件と組み合わせて使います。",
+     "本問では「予約 API のリポジトリの main ブランチで動くワークフローだけ」に限る必要があります。aud はどのリポジトリのトークンでも同じ値なので、組織内のほかの 59 のリポジトリからも引き受けられます。",
+     "sub の条件ならリポジトリとブランチを照合できるため、予約 API の main ブランチ以外の引き受けを拒否できます。"
+    ],
+    "2": [
+     "IAM ユーザーのアクセスキーを Secrets Manager に保存して定期的に入れ替え、ワークフローが実行のたびに取得して使う構成です。",
+     "Secrets Manager のローテーションは、データベースのパスワードなど、長期の秘密情報をどうしても使う必要がある場合に使います。",
+     "Secrets Manager からキーを取得するにも AWS の認証情報が必要で、GitHub 側に別の長期のキーを置くことになります。「長期のアクセスキーを外部のサービスに置かない」という指摘に応えられません。",
+     "OIDC のフェデレーションなら、ワークフローはジョブごとに一時的な認証情報を受け取り、長期のキーは不要です。"
+    ],
+    "3": [
+     "IAM ユーザーのアクセスキーを main ブランチだけが使える環境シークレットに移し、ユーザーの権限もプッシュ先に絞る構成です。",
+     "環境シークレットは、本番用のデプロイなど特定の環境のジョブだけに秘密情報を渡したいときに使います。",
+     "保存場所が変わっても、IAM ユーザーの長期のアクセスキーは GitHub に置かれたままです。監査の「長期のアクセスキーを外部のサービスに置かない」という要件を満たしません。",
+     "OIDC と sub の条件なら、長期のキーをなくしたうえで main ブランチだけに引き受けを限れます。"
+    ]
+   }
+  }
+ }
+}

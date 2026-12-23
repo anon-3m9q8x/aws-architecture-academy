@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S236": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "API Gateway のカスタムドメイン名で相互 TLS を有効にする",
+  "q": "ある決済代行企業は、取引先のシステムから Amazon API Gateway の REST API をカスタムドメイン名で呼び出してもらっています。取引先には自社の認証局が発行したクライアント証明書を配布済みです。監査で、証明書を持たない端末からも API に接続できることが指摘されました。バックエンドの Lambda 関数のコードは変更できません。TLS のハンドシェイクの段階でクライアント証明書を検証し、証明書のない接続を拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "API Gateway でクライアント証明書を生成して API のステージに関連付け、バックエンドへの要求にその証明書を付けて送信します。",
+   "Lambda オーソライザーを API に追加し、要求ヘッダーに含まれる証明書の情報を関数で照合して、一致しない要求を拒否します。",
+   "カスタムドメイン名で相互 TLS を有効にし、認証局の証明書を入れたトラストストアを S3 に置いて、デフォルトのエンドポイントを無効にします。",
+   "API のリソースポリシーに取引先の送信元 IP アドレスを許可する条件を書き、それ以外の IP アドレスからの呼び出しを拒否します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) TLS のハンドシェイクでクライアント証明書を検証する、(2) 証明書のない接続を拒否する、(3) バックエンドのコードを変えない、の 3 つです。API Gateway のカスタムドメイン名で相互 TLS を有効にし、S3 に置いたトラストストアの認証局で検証させると、証明書のない接続や信頼できない証明書の接続はハンドシェイクで拒否され、バックエンドには届きません。execute-api のデフォルトのエンドポイントは相互 TLS の対象外なので無効にします。API Gateway が生成するクライアント証明書は、API Gateway がバックエンドに自分を証明するためのもので向きが逆です。Lambda オーソライザーはハンドシェイクの後に動くうえ、相互 TLS なしでは証明書の情報が渡りません。送信元 IP の制限は証明書の有無を確かめません。仮に証明書ではなく接続元の拠点で絞るだけでよいなら、リソースポリシーの IP 条件が正解になります。",
+  "why": {
+   "0": {"why": "この証明書は API Gateway がバックエンドに対して自分を証明するためのもので、クライアントの証明書は検証しません。", "mark": ["バックエンドへの要求にその証明書を付けて送信します"]},
+   "1": {"why": "オーソライザーはハンドシェイクの後に動き、相互 TLS を有効にしていなければ証明書の情報も渡らないため、TLS の段階では拒否できません。", "mark": ["要求ヘッダーに含まれる証明書の情報を関数で照合して"]},
+   "3": {"why": "送信元 IP の条件は接続元の場所を絞るだけで、クライアント証明書を持っているかどうかは確かめません。", "mark": ["取引先の送信元 IP アドレスを許可する条件を書き"]}
+  },
+  "src": ["https://docs.aws.amazon.com/apigateway/latest/developerguide/rest-api-mutual-tls.html"],
+  "x": {
+   "axis": "TLS の段階でクライアント証明書を確かめられるか",
+   "reqs": ["TLS で検証", "未所持を拒否", "コード不変"],
+   "choices": [
+    {"label": "生成した証明書", "cells": ["向きが逆", "拒否されない", "変更なし"], "ok": [false, false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引先A"}, {"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}],
+     "edges": [{"from": "cli", "to": "api", "label": "HTTPS", "style": "solid"}, {"from": "api", "to": "fn", "label": "証明書付き", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ng", "text": "クライアントは未検証"}], "cross": []},
+    {"label": "Lambda オーソライザー", "cells": ["接続後に判定", "証明書が届かず", "変更なし"], "ok": [false, false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引先A"}, {"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "auth", "svc": "lambda", "label": "オーソライザー"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}],
+     "edges": [{"from": "cli", "to": "api", "label": "HTTPS", "style": "solid"}, {"from": "api", "to": "auth", "label": "照合", "style": "dashed"}, {"from": "api", "to": "fn", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "auth", "tone": "ng", "text": "ハンドシェイク後に動く"}], "cross": []},
+    {"label": "相互 TLS", "cells": ["接続時に検証", "接続を拒否", "変更なし"], "ok": [true, true, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引先A"}, {"id": "cli2", "svc": null, "label": "取引先B"}, {"id": "api", "svc": "apigw", "label": "独自ドメイン"}, {"id": "ts", "svc": "s3", "label": "トラストストア"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}],
+     "edges": [{"from": "cli", "to": "api", "label": "証明書提示", "style": "solid"}, {"from": "cli2", "to": "api", "label": "証明書提示", "style": "solid"}, {"from": "api", "to": "ts", "label": "CA を参照", "style": "dashed"}, {"from": "api", "to": "fn", "label": "検証後", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ok", "text": "ハンドシェイクで検証"}], "cross": []},
+    {"label": "IP で制限", "cells": ["検証しない", "証明書は見ない", "変更なし"], "ok": [false, false, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "取引先A"}, {"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "fn", "svc": "lambda", "label": "バックエンド"}],
+     "edges": [{"from": "cli", "to": "api", "label": "許可 IP", "style": "solid"}, {"from": "api", "to": "fn", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ng", "text": "証明書の有無は不明"}], "cross": []}
+   ],
+   "review": ["クライアントを確かめる証明書と、API Gateway が自分を示す証明書の向きは?", "相互 TLS を有効にしても回り道できる入口は残っていませんか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["API Gateway でクライアント証明書を生成してステージに関連付け、バックエンドへの要求にその証明書を付ける構成です。", "この証明書は、バックエンドの HTTP エンドポイントが、要求が API Gateway から来たことを確かめるときに使います。", "本問で求められているのは、取引先の端末が提示する証明書を「TLS のハンドシェイクの段階で」検証することです。証明書の向きが逆で、証明書を持たない端末からの接続はそのまま通ります。", "相互 TLS なら、API Gateway が取引先の証明書をトラストストアの認証局で検証し、持たない接続を入口で拒否します。"],
+    "1": ["Lambda オーソライザーを追加し、要求に含まれる証明書の情報を関数で照合して、合わない要求を拒否する構成です。", "Lambda オーソライザーは、トークンやヘッダーを独自の規則で確かめて、API の呼び出しを許可するかを決めるときに使います。", "オーソライザーは TLS の接続が確立した後に動くため、「ハンドシェイクの段階で」の要件に合いません。また相互 TLS を有効にしていなければ、オーソライザーに証明書の情報は渡りません。", "相互 TLS は API Gateway が接続そのものを検証するため、照合の関数を書かずに証明書のない接続を拒否できます。"],
+    "3": ["API のリソースポリシーで取引先の送信元 IP アドレスだけを許可し、それ以外を拒否する構成です。", "リソースポリシーの IP 条件は、呼び出し元の拠点や VPC エンドポイントで API の利用範囲を絞るときに使います。", "IP アドレスが合えば証明書を持たない端末でも呼び出せるため、「証明書のない接続を拒否する」要件を満たしません。取引先の IP が変わるたびに書き換える手間も出ます。", "相互 TLS は端末が持つ証明書そのものを確かめるため、接続元の IP アドレスに左右されずに拒否できます。"]
+   }
+  }
+ },
+ "SCS-C03-S237": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "ALB の相互 TLS を検証モードにしてトラストストアで確かめる",
+  "q": "ある製造企業は、工場の IoT ゲートウェイ 300 台から Application Load Balancer の HTTPS リスナーへ稼働データを送っています。各ゲートウェイには社内の認証局が発行したクライアント証明書が入っています。ターゲットの EC2 インスタンスで動くアプリケーションは証明書を検証する処理を持っておらず、改修の予定もありません。失効した証明書や信頼できない証明書を持つ端末の接続を ALB で拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB のリスナーで相互 TLS の検証モードを選び、認証局の証明書を入れたトラストストアを関連付けて、失効リストも登録します。",
+   "ALB のリスナーで相互 TLS のパススルーモードを選び、クライアント証明書を HTTP ヘッダーでターゲットへ渡して確かめさせます。",
+   "ALB のリスナーのセキュリティポリシーを TLS 1.3 のみのものに変え、古い暗号スイートを使う端末からの接続を拒否します。",
+   "ALB に AWS WAF のウェブ ACL を関連付け、ゲートウェイの送信元 IP アドレスを IP セットに登録して、それ以外を遮断します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 失効した証明書や信頼できない証明書の接続を拒否する、(2) 拒否を ALB で行い、アプリケーションは改修しない、の 2 つです。ALB の相互 TLS には検証モードとパススルーモードがあり、検証モードではトラストストアの認証局証明書と失効リストを使って ALB 自身がクライアント証明書を確かめ、合わない接続を拒否します。パススルーモードは証明書をヘッダーでターゲットに渡すだけで、検証はアプリケーション側の仕事になり (2) に反します。TLS 1.3 のみのポリシーは使える暗号の種類を絞るだけで、証明書の正当性は見ません。WAF の IP セットは送信元を絞るだけで、失効した証明書を持つ端末も通します。仮にアプリケーションが証明書の検証処理を持っているなら、パススルーモードでも要件を満たせます。",
+  "why": {
+   "1": {"why": "パススルーモードの ALB は証明書を検証せずにターゲットへ渡すだけで、検証処理を持たないアプリケーションでは拒否できません。", "mark": ["相互 TLS のパススルーモードを選び"]},
+   "2": {"why": "セキュリティポリシーは TLS のバージョンと暗号スイートを絞るだけで、クライアント証明書の失効や発行元は確かめません。", "mark": ["セキュリティポリシーを TLS 1.3 のみのものに変え"]},
+   "3": {"why": "IP セットは送信元を絞るだけで、失効した証明書を持つ登録済みの端末からの接続は拒否できません。", "mark": ["送信元 IP アドレスを IP セットに登録して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html"],
+  "x": {
+   "axis": "クライアント証明書を ALB 自身が検証するか",
+   "reqs": ["失効を拒否", "ALB で判定", "改修なし"],
+   "choices": [
+    {"label": "検証モード", "cells": ["失効リスト", "ALB が拒否", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "gw", "svc": null, "label": "ゲートウェイA"}, {"id": "gw2", "svc": null, "label": "ゲートウェイB"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "ts", "svc": "s3", "label": "CA と失効リスト"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "gw", "to": "alb", "label": "証明書提示", "style": "solid"}, {"from": "gw2", "to": "alb", "label": "証明書提示", "style": "solid"}, {"from": "alb", "to": "ts", "label": "参照", "style": "dashed"}, {"from": "alb", "to": "app", "label": "検証後", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ok", "text": "ALB が証明書を検証"}], "cross": []},
+    {"label": "パススルーモード", "cells": ["判定しない", "アプリ任せ", "改修が必要"], "ok": [false, false, false],
+     "nodes": [{"id": "gw", "svc": null, "label": "ゲートウェイA"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "gw", "to": "alb", "label": "証明書提示", "style": "solid"}, {"from": "alb", "to": "app", "label": "ヘッダー", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "検証処理がない"}], "cross": []},
+    {"label": "TLS 1.3 のみ", "cells": ["見ない", "暗号のみ判定", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "gw", "svc": null, "label": "ゲートウェイA"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "gw", "to": "alb", "label": "TLS 1.3", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "証明書の失効は見ない"}], "cross": []},
+    {"label": "WAF の IP セット", "cells": ["見ない", "IP のみ判定", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "gw", "svc": null, "label": "ゲートウェイA"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "gw", "to": "alb", "label": "許可 IP", "style": "solid"}, {"from": "waf", "to": "alb", "label": "関連付け", "style": "dashed"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "失効した端末も通す"}], "cross": []}
+   ],
+   "review": ["証明書を確かめるのが ALB かターゲットかで、改修の要否はどう変わりますか?", "暗号の強さを上げることと、端末の正当性を確かめることは同じでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["ALB の相互 TLS をパススルーモードにし、クライアント証明書を HTTP ヘッダーに入れてターゲットへ渡す構成です。", "パススルーモードは、アプリケーションが証明書の内容を読んで独自の規則で認可したいときに使います。", "本問のアプリケーションは証明書を検証する処理を持たず、「改修の予定もありません」。ALB は検証しないため、失効した証明書の端末もそのまま通ります。", "検証モードなら ALB がトラストストアと失効リストで証明書を確かめるため、アプリケーションは今のままで済みます。"],
+    "2": ["ALB の HTTPS リスナーのセキュリティポリシーを TLS 1.3 のみのものに変える構成です。", "セキュリティポリシーは、古い TLS のバージョンや弱い暗号スイートでの接続を受け付けないようにするときに使います。", "ポリシーが決めるのは使える TLS のバージョンと暗号の組み合わせだけです。失効した証明書や信頼できない認証局の証明書を持つ端末でも、TLS 1.3 が話せれば接続できてしまいます。", "検証モードの相互 TLS はクライアント証明書の発行元と失効を確かめるため、端末ごとの正当性で接続を拒否できます。"],
+    "3": ["ALB に AWS WAF のウェブ ACL を関連付け、ゲートウェイの送信元 IP アドレスだけを許可する構成です。", "WAF の IP セットは、既知の拠点からの要求だけを通したり、攻撃元の IP アドレスを遮断したりするときに使います。", "IP セットは証明書を見ないため、登録済みの工場から来る端末であれば、証明書が失効していても接続できます。「失効した証明書」を持つ端末を拒否する要件を満たしません。", "検証モードの相互 TLS は端末の証明書と失効リストを照らし合わせるため、送信元が同じでも失効した端末だけを拒否できます。"]
+   }
+  }
+ },
+ "SCS-C03-S238": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "RDS for PostgreSQL の rds.force_ssl で TLS 接続を強制",
+  "q": "ある医療系企業は、Amazon RDS for PostgreSQL のデータベースに複数の社内アプリケーションから接続しています。調査の結果、一部のアプリケーションが TLS を使わずに平文で接続していることがわかりました。どのアプリケーションが平文で接続しているかは、まだ特定できていません。アプリケーションの設定にかかわらず、データベース側で TLS を使わない接続を拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "KMS キーでストレージ暗号化を有効にした新しい DB インスタンスを作り、スナップショットからデータを移して接続先を切り替えます。",
+   "DB インスタンスのセキュリティグループで 5432 番ポートだけを許可し、ほかのポートへの接続を受け付けないように変更します。",
+   "DB インスタンスのオプショングループに SSL のオプションを追加し、インスタンスに関連付けて平文での接続を止めます。",
+   "DB インスタンスのカスタムパラメータグループで rds.force_ssl を 1 にし、インスタンスに関連付けて TLS 以外の接続を拒否します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) TLS を使わない接続を拒否する、(2) アプリケーションの設定に頼らずデータベース側で強制する、の 2 つです。RDS for PostgreSQL では、カスタムパラメータグループの rds.force_ssl を 1 にすると、データベースが TLS を使わない接続を受け付けなくなります。どのアプリケーションが平文かを特定できていなくても、平文の接続はすべて拒否されます。ストレージ暗号化は保管中のデータを守る設定で、通信の暗号化とは別です。セキュリティグループはポートで絞るだけで、同じ 5432 番で平文も TLS も通ります。SSL のオプションをオプショングループで設定するのは RDS for Oracle の方式で、PostgreSQL ではパラメータで制御します。仮にエンジンが RDS for MySQL なら、require_secure_transport のパラメータを使うのが正解になります。",
+  "why": {
+   "0": {"why": "ストレージ暗号化は保管中のデータを守る設定で、接続が TLS かどうかには影響しません。", "mark": ["KMS キーでストレージ暗号化を有効にした"]},
+   "1": {"why": "平文の接続も TLS の接続も同じ 5432 番を使うため、ポートを絞っても平文の接続は拒否できません。", "mark": ["5432 番ポートだけを許可し"]},
+   "2": {"why": "SSL のオプションをオプショングループで設定するのは RDS for Oracle の方式で、PostgreSQL ではパラメータで強制します。", "mark": ["オプショングループに SSL のオプションを追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html"],
+  "x": {
+   "axis": "データベース側で平文の接続を断れる設定はどれか",
+   "reqs": ["平文を拒否", "DB 側で強制"],
+   "choices": [
+    {"label": "保管時の暗号化", "cells": ["通信は対象外", "保管のみ"], "ok": [false, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "db", "svc": "rds", "label": "新しい DB"}, {"id": "kms", "svc": "kms", "label": "KMS キー"}],
+     "edges": [{"from": "app", "to": "db", "label": "平文も可", "style": "solid"}, {"from": "db", "to": "kms", "label": "保管時", "style": "dashed"}],
+     "callouts": [{"at": "db", "tone": "ng", "text": "通信は暗号化されない"}], "cross": []},
+    {"label": "ポートで制限", "cells": ["同じポート", "効果なし"], "ok": [false, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "sg", "svc": "security-group", "label": "SG 5432"}, {"id": "db", "svc": "rds", "label": "PostgreSQL"}],
+     "edges": [{"from": "app", "to": "sg", "label": "平文", "style": "solid"}, {"from": "sg", "to": "db", "label": "通過", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "平文も同じポート"}], "cross": []},
+    {"label": "オプショングループ", "cells": ["効かない", "Oracle 用"], "ok": [false, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "og", "svc": null, "label": "オプション"}, {"id": "db", "svc": "rds", "label": "PostgreSQL"}],
+     "edges": [{"from": "app", "to": "db", "label": "平文", "style": "solid"}, {"from": "og", "to": "db", "label": "関連付け", "style": "dashed"}],
+     "callouts": [{"at": "og", "tone": "ng", "text": "PostgreSQL は対象外"}], "cross": []},
+    {"label": "rds.force_ssl", "cells": ["拒否する", "パラメータ"], "ok": [true, true],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "app2", "svc": "ec2", "label": "アプリB"}, {"id": "pg", "svc": null, "label": "パラメータ"}, {"id": "db", "svc": "rds", "label": "PostgreSQL"}],
+     "edges": [{"from": "app", "to": "db", "label": "TLS", "style": "solid"}, {"from": "app2", "to": "db", "label": "平文", "style": "dashed"}, {"from": "pg", "to": "db", "label": "force_ssl", "style": "solid"}],
+     "callouts": [{"at": "db", "tone": "ok", "text": "平文の接続を拒否"}], "cross": ["app2>db"]}
+   ],
+   "review": ["保管中の暗号化と転送中の暗号化は、どの設定で決まりますか?", "エンジンごとに TLS を強制する設定の置き場所は同じでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["KMS キーでストレージ暗号化を有効にした DB インスタンスを作り直し、スナップショットからデータを移す構成です。", "ストレージ暗号化は、ディスクやスナップショット、バックアップに保管されたデータを KMS キーで守るときに使います。", "本問で求められているのは「TLS を使わない接続を拒否する」ことです。保管時の暗号化を有効にしても、アプリケーションからの通信は平文のまま受け付けられます。", "rds.force_ssl はデータベースへの接続そのものに TLS を求めるため、作り直しをせずに平文の接続を断れます。"],
+    "1": ["セキュリティグループで PostgreSQL の 5432 番ポートだけを許可し、ほかのポートを閉じる構成です。", "セキュリティグループは、どの送信元からどのポートへの接続を通すかを、ネットワークの層で絞るときに使います。", "PostgreSQL は平文の接続も TLS の接続も同じ 5432 番で受けます。ポートを絞っても平文の接続は通るため、要件を満たしません。", "rds.force_ssl はデータベースが接続の方式を見て判断するため、同じポートに来た平文の接続だけを拒否できます。"],
+    "2": ["オプショングループに SSL のオプションを追加し、DB インスタンスに関連付けて平文の接続を止めようとする構成です。", "オプショングループの SSL オプションは、RDS for Oracle で TLS の接続を有効にするときに使う方式です。", "RDS for PostgreSQL の TLS の強制はパラメータグループの rds.force_ssl で行います。オプショングループでは平文の接続は止まらず、要件を満たしません。", "カスタムパラメータグループで rds.force_ssl を 1 にすれば、PostgreSQL の正しい方式でデータベース側から強制できます。"]
+   }
+  }
+ },
+ "SCS-C03-S239": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "Direct Connect 専用接続で MACsec を有効にして回線を暗号化",
+  "q": "ある証券会社は、オンプレミスのデータセンターと AWS を 100 Gbps の AWS Direct Connect 専用接続で結んでいます。社内規程の改定で、Direct Connect の回線上を流れるデータを暗号化することが求められました。IPsec VPN はトンネル 1 本あたりのスループットに上限があり、回線の帯域を活かせないため採用しないことが決まっています。接続先のロケーションとオンプレミスのルーターは MACsec に対応しています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Direct Connect のパブリック仮想インターフェイス上に Site-to-Site VPN を作り、IPsec のトンネルで VPC への通信を暗号化します。",
+   "MACsec に対応した専用接続に CKN と CAK の鍵を関連付け、ルーターにも同じ鍵を設定して、暗号化モードを必須にします。",
+   "プライベート仮想インターフェイスごとに MACsec を有効にし、仮想インターフェイスに鍵を設定して VPC ごとに暗号化します。",
+   "Direct Connect ゲートウェイで転送中の暗号化を有効にし、関連付けた仮想プライベートゲートウェイまでの通信を暗号化します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) Direct Connect の回線上のデータを暗号化する、(2) IPsec VPN を使わず回線の帯域を活かす、の 2 つです。MACsec はレイヤー 2 で回線を暗号化する方式で、対応する専用接続に CKN と CAK の鍵を関連付け、オンプレミスのルーターに同じ鍵を設定すると、ルーターと AWS の機器の間が暗号化されます。暗号化モードを必須にすると、暗号化されていないフレームは流れません。パブリック仮想インターフェイス上の VPN は暗号化できますが、(2) で採用しないと決まっています。MACsec は接続の単位で設定するもので、仮想インターフェイスごとには設定しません。Direct Connect ゲートウェイに転送中の暗号化を有効にする設定はありません。仮に接続がパートナー経由のホスト型接続なら、MACsec は使えず、Direct Connect 上の VPN が正解になります。",
+  "why": {
+   "0": {"why": "暗号化はできますが、トンネルあたりのスループットに上限がある IPsec VPN は採用しないと決まっています。", "mark": ["IPsec のトンネルで VPC への通信を暗号化します"]},
+   "2": {"why": "MACsec は専用接続の単位で鍵を関連付けるもので、仮想インターフェイスごとに設定するものではありません。", "mark": ["プライベート仮想インターフェイスごとに MACsec を有効にし"]},
+   "3": {"why": "Direct Connect ゲートウェイには転送中の暗号化を有効にする設定がなく、回線上の通信は暗号化されません。", "mark": ["Direct Connect ゲートウェイで転送中の暗号化を有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/directconnect/latest/UserGuide/MACsec.html"],
+  "x": {
+   "axis": "VPN を使わずに回線そのものを暗号化できるか",
+   "reqs": ["回線を暗号化", "VPN 不使用"],
+   "choices": [
+    {"label": "DX 上の VPN", "cells": ["IPsec で可", "VPN を使う"], "ok": [true, false],
+     "nodes": [{"id": "rtr", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "専用接続"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "rtr", "to": "dx", "label": "公開 VIF", "style": "solid"}, {"from": "dx", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "vpc", "label": "通信", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ng", "text": "トンネルの帯域に上限"}], "cross": []},
+    {"label": "MACsec", "cells": ["L2 で暗号化", "VPN 不要"], "ok": [true, true],
+     "nodes": [{"id": "rtr", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "専用接続"}, {"id": "key", "svc": "secrets", "label": "CKN と CAK"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "rtr", "to": "dx", "label": "MACsec", "style": "solid"}, {"from": "key", "to": "dx", "label": "鍵を関連付け", "style": "dashed"}, {"from": "dx", "to": "vpc", "label": "私設 VIF", "style": "solid"}],
+     "callouts": [{"at": "dx", "tone": "ok", "text": "回線を L2 で暗号化"}], "cross": []},
+    {"label": "VIF ごとの MACsec", "cells": ["設定できない", "VPN 不要"], "ok": [false, true],
+     "nodes": [{"id": "rtr", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "専用接続"}, {"id": "vif", "svc": null, "label": "私設 VIF"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "rtr", "to": "dx", "label": "回線", "style": "solid"}, {"from": "dx", "to": "vif", "label": "VLAN", "style": "solid"}, {"from": "vif", "to": "vpc", "label": "通信", "style": "solid"}],
+     "callouts": [{"at": "vif", "tone": "ng", "text": "VIF には鍵を置けない"}], "cross": []},
+    {"label": "DXGW の暗号化", "cells": ["機能がない", "VPN 不要"], "ok": [false, true],
+     "nodes": [{"id": "rtr", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "専用接続"}, {"id": "dxgw", "svc": null, "label": "DX GW"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "rtr", "to": "dx", "label": "平文", "style": "solid"}, {"from": "dx", "to": "dxgw", "label": "私設 VIF", "style": "solid"}, {"from": "dxgw", "to": "vpc", "label": "VGW", "style": "solid"}],
+     "callouts": [{"at": "dxgw", "tone": "ng", "text": "暗号化の設定はない"}], "cross": []}
+   ],
+   "review": ["MACsec の鍵は接続と仮想インターフェイスのどちらに関連付けますか?", "「VPN を採用しない」という条件で外れる選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Direct Connect のパブリック仮想インターフェイスの上に Site-to-Site VPN を作り、IPsec で暗号化する構成です。", "Direct Connect 上の VPN は、MACsec が使えない接続でも、専用線の安定した経路のまま通信を暗号化したいときに使います。", "IPsec のトンネルは 1 本あたりのスループットに上限があり、本問では「採用しないことが決まっています」。100 Gbps の帯域を活かすという前提にも合いません。", "MACsec は回線の速度のままレイヤー 2 で暗号化するため、トンネルの上限に縛られずに規程を満たせます。"],
+    "2": ["プライベート仮想インターフェイスごとに MACsec を有効にし、VPC ごとに鍵を分けて暗号化しようとする構成です。", "仮想インターフェイスは、1 本の接続の上で VLAN を分け、VPC や公開サービスへの経路を作るときに使います。", "MACsec の鍵は専用接続(または LAG)の単位で関連付けるもので、仮想インターフェイスに設定する項目はありません。この手順では回線は暗号化されません。", "専用接続に CKN と CAK を関連付ければ、その上のすべての仮想インターフェイスの通信がまとめて暗号化されます。"],
+    "3": ["Direct Connect ゲートウェイで転送中の暗号化を有効にし、仮想プライベートゲートウェイまでを暗号化しようとする構成です。", "Direct Connect ゲートウェイは、1 本の接続から複数のリージョンや VPC へ経路を広げるときに使います。", "Direct Connect ゲートウェイには通信を暗号化する設定がありません。回線上のデータは平文のまま流れ、規程の要件を満たしません。", "MACsec はルーターと AWS の機器の間の回線を暗号化するため、Direct Connect の区間そのものを守れます。"]
+   }
+  }
+ },
+ "SCS-C03-S240": {
+  "tier": "standard", "lv": 2, "d": 5, "t": "転送中データの保護",
+  "c": "MACsec を使えないホスト型接続では DX 上に IPsec VPN を張る",
+  "q": "ある小売企業は、AWS Direct Connect パートナーから提供された 1 Gbps のホスト型接続で、本部のシステムと VPC を結んでいます。セキュリティ監査で、Direct Connect の回線上の通信が暗号化されていないことが指摘されました。回線はホスト型接続のまま運用を続ける方針で、パートナーとの契約は変更しません。Direct Connect の経路を使ったまま、回線上の通信を暗号化する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ホスト型接続に CKN と CAK の鍵を関連付けて MACsec を有効にし、ルーターにも同じ鍵を設定して回線を暗号化します。",
+   "プライベート仮想インターフェイスの BGP セッションに MD5 認証のキーを設定し、仮想インターフェイス上の通信を暗号化します。",
+   "ホスト型接続にパブリック仮想インターフェイスを作り、その上で Site-to-Site VPN を張って、IPsec で通信を暗号化します。",
+   "アプリケーションの接続先をインターフェイス VPC エンドポイントに変え、本部との通信を AWS PrivateLink 経由で暗号化します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 回線上の通信を暗号化する、(2) ホスト型接続と契約を変えない、(3) Direct Connect の経路を使い続ける、の 3 つです。パブリック仮想インターフェイスを作ると Site-to-Site VPN のエンドポイントに Direct Connect 経由で届くため、その上に IPsec のトンネルを張れば回線上の通信を暗号化できます。MACsec は対応する専用接続でのみ使え、パートナーのホスト型接続では有効にできません。BGP の MD5 認証は経路情報の交換相手を確かめるもので、データは暗号化しません。PrivateLink は VPC 内で通信先を非公開にする仕組みで、オンプレミスとの回線を暗号化するものではありません。仮に回線を MACsec 対応の専用接続に替えられるなら、MACsec で回線を暗号化するのが正解になります。",
+  "why": {
+   "0": {"why": "MACsec は対応する専用接続でのみ使え、パートナーが提供するホスト型接続では有効にできません。", "mark": ["ホスト型接続に CKN と CAK の鍵を関連付けて MACsec を有効にし"]},
+   "1": {"why": "BGP の MD5 認証は経路情報を交換する相手を確かめるだけで、仮想インターフェイスを流れるデータは暗号化しません。", "mark": ["BGP セッションに MD5 認証のキーを設定し"]},
+   "3": {"why": "PrivateLink は VPC 内の通信先を非公開にする仕組みで、本部と AWS の間の回線上の通信を暗号化しません。", "mark": ["AWS PrivateLink 経由で暗号化します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/directconnect/latest/UserGuide/MACsec.html", "https://docs.aws.amazon.com/whitepapers/latest/aws-vpc-connectivity-options/aws-direct-connect-site-to-site-vpn.html"],
+  "x": {
+   "axis": "ホスト型接続の回線上で暗号化できる方式はどれか",
+   "reqs": ["回線を暗号化", "契約は不変", "DX 経由"],
+   "choices": [
+    {"label": "MACsec", "cells": ["使えない", "専用接続が要る", "DX 経由"], "ok": [false, false, true],
+     "nodes": [{"id": "hq", "svc": "onprem", "label": "本部"}, {"id": "dx", "svc": "dx", "label": "ホスト型接続"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "hq", "to": "dx", "label": "MACsec?", "style": "dashed"}, {"from": "dx", "to": "vpc", "label": "私設 VIF", "style": "solid"}],
+     "callouts": [{"at": "dx", "tone": "ng", "text": "ホスト型は非対応"}], "cross": ["hq>dx"]},
+    {"label": "BGP の MD5", "cells": ["暗号化しない", "不変", "DX 経由"], "ok": [false, true, true],
+     "nodes": [{"id": "hq", "svc": "onprem", "label": "本部"}, {"id": "dx", "svc": "dx", "label": "ホスト型接続"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "hq", "to": "dx", "label": "平文", "style": "solid"}, {"from": "dx", "to": "vpc", "label": "私設 VIF", "style": "solid"}],
+     "callouts": [{"at": "dx", "tone": "ng", "text": "経路交換の認証のみ"}], "cross": []},
+    {"label": "DX 上の VPN", "cells": ["IPsec", "不変", "DX 経由"], "ok": [true, true, true],
+     "nodes": [{"id": "hq", "svc": "onprem", "label": "本部"}, {"id": "dx", "svc": "dx", "label": "ホスト型接続"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}, {"id": "tgw", "svc": "tgw", "label": "Transit GW"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "hq", "to": "dx", "label": "公開 VIF", "style": "solid"}, {"from": "dx", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "tgw", "label": "トンネル", "style": "solid"}, {"from": "tgw", "to": "vpc", "label": "通信", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ok", "text": "DX の上で暗号化"}], "cross": []},
+    {"label": "PrivateLink", "cells": ["回線は平文", "不変", "DX 経由"], "ok": [false, true, true],
+     "nodes": [{"id": "hq", "svc": "onprem", "label": "本部"}, {"id": "dx", "svc": "dx", "label": "ホスト型接続"}, {"id": "vpce", "svc": "vpce", "label": "エンドポイント"}],
+     "edges": [{"from": "hq", "to": "dx", "label": "平文", "style": "solid"}, {"from": "dx", "to": "vpce", "label": "私設 VIF", "style": "solid"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "回線は暗号化されない"}], "cross": []}
+   ],
+   "review": ["接続の種類によって MACsec が使えるかどうかは変わりますか?", "経路の相手を確かめる仕組みと、データを暗号化する仕組みの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ホスト型接続に CKN と CAK の鍵を関連付けて MACsec を有効にし、回線をレイヤー 2 で暗号化しようとする構成です。", "MACsec は、対応するロケーションの専用接続で、回線の速度を保ったまま暗号化したいときに使います。", "MACsec はパートナーが提供するホスト型接続では使えません。本問は「ホスト型接続のまま運用を続ける」方針なので、この方式は選べません。", "Direct Connect 上の VPN は接続の種類を問わずに使えるため、ホスト型接続のままでも回線上の通信を暗号化できます。"],
+    "1": ["プライベート仮想インターフェイスの BGP セッションに MD5 認証のキーを設定する構成です。", "BGP の MD5 認証は、経路情報を交換する相手が正しいルーターであることを確かめ、偽の経路の注入を防ぐときに使います。", "MD5 認証は BGP のやり取りを認証するだけで、仮想インターフェイスを流れる業務データは平文のままです。「回線上の通信を暗号化する」要件を満たしません。", "Direct Connect 上の Site-to-Site VPN は、業務データそのものを IPsec のトンネルで暗号化します。"],
+    "3": ["アプリケーションの接続先をインターフェイス VPC エンドポイントに変え、PrivateLink を経由させる構成です。", "PrivateLink は、インターネットに出さずに AWS のサービスや他の VPC のサービスへ私的に接続したいときに使います。", "PrivateLink は通信先を VPC 内に置く仕組みで、通信を暗号化する機能ではありません。本部から Direct Connect の回線を流れる通信は平文のままです。", "Direct Connect 上の VPN は回線を通る区間を IPsec で包むため、監査の指摘に直接応えられます。"]
+   }
+  }
+ }
+}
