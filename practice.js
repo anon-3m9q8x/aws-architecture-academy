@@ -1151,12 +1151,18 @@ function difficultyPick(list) {
   box.hidden = levels.length < 2;
   const names = kind === "pool" ? POOL_DIFF : DIFFICULTY;
   box.append(el("p", "exam-ov-weight-label", "難易度を選ぶ"));
-  const row = el("div", "diff-pick-row");
+  // 新規問題は、資格の一覧と同じカードの形で難易度を並べる(問題数と実施数つき)
+  const card = kind === "pool";
+  const row = el("div", card ? "exam-chips diff-chips" : "diff-pick-row");
   [["all", "すべて", list.length], ...levels.map((l) => [String(l), names[l], list.filter((q) => q.difficulty === l).length])].forEach(([v, name, n]) => {
-    const b = el("button", "diff-pick-btn");
+    const b = el("button", card ? "exam-chip" : "diff-pick-btn");
     b.type = "button";
     b.dataset.diff = v;
     b.append(el("b", "", name), el("span", "", `${n}問`));
+    if (card) {
+      const done = list.filter((q) => (v === "all" || q.difficulty === Number(v)) && lastMap.has(q.id)).length;
+      b.append(el("span", "exam-chip-done", done ? `実施 ${done}` : "未実施"));
+    }
     b.setAttribute("aria-pressed", String(sel.value === v));
     b.addEventListener("click", () => {
       sel.value = v;
