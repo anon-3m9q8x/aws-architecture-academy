@@ -1,0 +1,1559 @@
+{
+ "AIP-C01-S155": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "additionalModelRequestFields でモデル固有の推論パラメータを渡す",
+  "q": "ある保険会社は、Amazon Bedrock の Converse API を使って、複数のプロバイダーのモデルを同じ形式で呼び出す問い合わせ要約サービスを運用しています。Anthropic Claude のモデルだけ、出力の揺れを抑えるために top_k の値を指定したいと考えています。Converse API の inferenceConfig で指定できるのは maxTokens、temperature、topP、stopSequences などの共通パラメータです。ほかのモデルの呼び出し部分を含め、Converse API の共通の形式は崩したくありません。この要件を最も少ない開発労力で満たす方法を選択してください。",
+  "o": [
+   "Converse API の inferenceConfig に topK という項目を追加し、Claude のモデルを呼び出すときだけ値を設定して送信します。",
+   "Claude のモデルの呼び出しだけを InvokeModel API に切り替え、プロバイダー固有の形式で top_k を含む本文を組み立てます。",
+   "Converse API の additionalModelRequestFields に top_k を入れ、Claude を呼ぶときだけ固有の値として渡します。",
+   "Converse API の system プロンプトに top_k の値を書き添え、Claude のモデルが文章を出力するときにその値を参照させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API は、すべてのモデルに共通する推論パラメータを inferenceConfig で受け取り、モデル固有のパラメータは additionalModelRequestFields に JSON で渡す設計になっています。Claude の top_k は共通パラメータに含まれないため、additionalModelRequestFields に入れれば、ほかのモデルと同じ Converse の形式を保ったまま指定できます。inferenceConfig に存在しない項目は受け付けられず、InvokeModel への切り替えは共通形式を崩します。system プロンプトに書いた数値は推論の設定として扱われません。",
+  "why": {
+   "0": {
+    "why": "inferenceConfig は共通パラメータだけを受け取り、topK という項目はありません。",
+    "mark": [
+     "inferenceConfig に topK という項目を追加し"
+    ]
+   },
+   "1": {
+    "why": "動きはしますが、Claude の部分だけプロバイダー固有の本文になり共通形式が崩れます。",
+    "mark": [
+     "InvokeModel API に切り替え"
+    ]
+   },
+   "3": {
+    "why": "プロンプトの文章は推論パラメータとして解釈されず、top_k は効きません。",
+    "mark": [
+     "system プロンプトに top_k の値を書き添え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "モデル固有のパラメータをどこで渡すか",
+   "reqs": [
+    "top_k の指定",
+    "共通形式の維持"
+   ],
+   "choices": [
+    {
+     "label": "inferenceConfig",
+     "cells": [
+      "項目がない",
+      "共通形式のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "topK は未対応"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "InvokeModel",
+     "cells": [
+      "本文で指定",
+      "固有形式が混在"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Invoke",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "形式が分かれる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "追加フィールド",
+     "cells": [
+      "固有値で指定",
+      "共通形式のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "top_k が効く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "system に記載",
+     "cells": [
+      "設定にならない",
+      "共通形式のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Claude"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "文章として扱う"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "共通パラメータに含まれない値はどこに入れますか?",
+    "1 つのモデルだけ別の API にすると何が増えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Converse API の inferenceConfig に topK という独自の項目を足し、Claude を呼ぶときだけ値を入れて送る構成です。",
+     "maxTokens や temperature のように、どのモデルにも共通する推論パラメータを指定するときに使う場所です。",
+     "inferenceConfig が受け取るのは共通パラメータだけで、topK という項目は定義されていません。指定してもリクエストの検証で受け付けられず、top_k を効かせられません。",
+     "正解の additionalModelRequestFields は、共通項目にないモデル固有の値を渡すために用意された場所です。"
+    ],
+    "1": [
+     "Claude の呼び出しだけを InvokeModel API に切り替え、プロバイダー固有の本文に top_k を含めて送る構成です。",
+     "プロバイダー固有の形式でしか使えない機能を、細かく制御したい場合に向いています。",
+     "top_k は指定できますが、Claude の部分だけ本文の組み立てと応答の解析が別の形式になり、崩したくないとしている Converse API の共通形式が保てません。",
+     "正解の additionalModelRequestFields なら、Converse API のまま同じ値を渡せるため、呼び出し部分を分ける必要がありません。"
+    ],
+    "3": [
+     "Converse API の system プロンプトに top_k の値を文章として書き、モデルにその値を参照させる構成です。",
+     "回答の口調や役割、守ってほしい書き方など、モデルへの指示を伝えるときに使う場所です。",
+     "プロンプトに書いた数値はモデルが読む文章の一部にすぎず、トークンの選び方を決める推論パラメータとしては扱われません。出力の揺れを抑える効果は得られません。",
+     "正解の additionalModelRequestFields は、推論の設定としてモデルに値を渡すため、top_k が実際に効きます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S156": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "stopSequences で区切り文字の後の余分な生成を止める",
+  "q": "ある物流会社は、Amazon Bedrock の Converse API で配送伝票の内容から JSON を生成しています。プロンプトでは JSON の直後に「###END」と書くよう指示していますが、モデルはその後に補足の説明文を長く続けることがあります。余分な説明文の分だけ出力トークンの課金が増えており、これを減らしたいと考えています。この要件を最も少ない開発労力で満たす方法を選択してください。",
+  "o": [
+   "Converse API の inferenceConfig の stopSequences に「###END」を指定し、その文字列が出た時点で生成を止めます。",
+   "Converse API の inferenceConfig の maxTokens を小さくし、補足の説明文が長く続く前に生成を打ち切ります。",
+   "Converse API の inferenceConfig の temperature を 0 にし、補足の説明文を付けない決まった出力にそろえます。",
+   "AWS Lambda 関数で応答を受け取り、「###END」より後ろの文字列を削除してから後続の処理へ JSON を渡します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Converse API の inferenceConfig にある stopSequences は、指定した文字列をモデルが出力した時点で生成を止める設定です。「###END」を指定すれば、その後に続く説明文は生成されないため、余分な出力トークンの課金を減らせます。maxTokens を小さくすると、JSON が長い伝票で必要な部分まで途中で切れます。temperature は出力の揺れを抑えるだけで、生成を止める位置は決めません。Lambda 関数での削除は、生成済みのトークンにすでに課金された後の処理です。",
+  "why": {
+   "1": {
+    "why": "上限で切るため、長い JSON の必要な部分まで途中で切れるおそれがあります。",
+    "mark": [
+     "maxTokens を小さくし"
+    ]
+   },
+   "2": {
+    "why": "出力の揺れは減りますが、説明文を続けるかどうかは止められません。",
+    "mark": [
+     "temperature を 0 にし"
+    ]
+   },
+   "3": {
+    "why": "生成済みのトークンを後から消すだけで、出力トークンの課金は減りません。",
+    "mark": [
+     "後ろの文字列を削除してから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InferenceConfiguration.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "生成そのものを区切り文字で止められるか",
+   "reqs": [
+    "課金の削減",
+    "JSON を保つ"
+   ],
+   "choices": [
+    {
+     "label": "stopSequences",
+     "cells": [
+      "説明文を生成しない",
+      "JSON は最後まで"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "伝票処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "###END で停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "maxTokens",
+     "cells": [
+      "上限で止まる",
+      "途中で切れる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "伝票処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "JSON が切れる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "temperature 0",
+     "cells": [
+      "説明文は残る",
+      "JSON は最後まで"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "伝票処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "停止位置は不変"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で削除",
+     "cells": [
+      "生成後に削除",
+      "JSON は最後まで"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "伝票処理"
+      },
+      {
+       "id": "next",
+       "svc": null,
+       "label": "後続の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "app",
+       "label": "全文の応答",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "next",
+       "label": "JSON",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "課金は発生済み"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "後から削除した文字のトークンにも課金されますか?",
+    "長い伝票の JSON は上限の中に収まりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "inferenceConfig の maxTokens を小さくし、生成できるトークンの上限で補足の説明文を打ち切る構成です。",
+     "応答の長さに上限を設けて、想定外に長い出力による課金や待ち時間を抑えたい場合に向いています。",
+     "上限は JSON の長さと無関係に働くため、品目の多い伝票では JSON の途中で生成が止まり、後続の処理で読めない出力になります。説明文だけを狙って止める方法ではありません。",
+     "正解の stopSequences は「###END」という区切りで止めるため、JSON の長さによらず最後まで生成されます。"
+    ],
+    "2": [
+     "inferenceConfig の temperature を 0 にし、毎回ほぼ同じ決まった形の出力になるよう揺れを抑える構成です。",
+     "抽出や分類のように、同じ入力に対して安定した出力がほしい場合に向いています。",
+     "揺れが減っても、モデルが JSON の後に説明文を続ける傾向そのものは止まりません。生成を止める位置を決める設定ではないため、余分な出力トークンは残ります。",
+     "正解の stopSequences は区切り文字が出た時点で生成を終えるため、説明文が作られません。"
+    ],
+    "3": [
+     "AWS Lambda 関数で応答の全文を受け取り、「###END」より後ろの文字列を削除してから JSON を渡す構成です。",
+     "モデルの出力を後続の形式に合わせて整えたり、不要な部分を取り除いたりしたい場合に向いています。",
+     "削除するのはすでに生成された文字列で、その出力トークンには呼び出しの時点で課金されています。減らしたいとしている課金は下がらず、関数の保守も増えます。",
+     "正解の stopSequences は説明文を生成させないため、出力トークンの数そのものが減ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S157": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "即時応答が不要な大量処理をバッチ推論で安く実行する",
+  "q": "あるメディア企業は、毎晩 20 万件の記事に要約を付ける処理を、AWS Lambda 関数から Amazon Bedrock の InvokeModel API を記事ごとに呼び出して実行しています。要約は翌朝の配信までにそろえばよく、即時の応答は求められていません。処理全体の費用を下げることが最優先です。呼び出しの多い時間帯にはスロットリングによる再試行も増えています。この処理を最もコスト効率よく実行する方法を選択してください。",
+  "o": [
+   "Lambda 関数の同時実行数を増やし、20 万件の記事に対する InvokeModel API の呼び出しを短い時間で並列に処理します。",
+   "プロビジョンドスループットを購入し、毎晩の要約処理に必要な処理量をモデルユニットとして確保したうえで呼び出します。",
+   "InvokeModel API を ConverseStream API に置き換え、要約の文章を生成された順に受け取りながら記事ごとに S3 へ保存します。",
+   "記事を JSONL 形式で Amazon S3 に置き、CreateModelInvocationJob API でバッチ推論のジョブを実行します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon Bedrock のバッチ推論は、Amazon S3 に置いた JSONL 形式の入力をまとめて処理し、結果を S3 に出力する仕組みで、オンデマンドの呼び出しより低い料金で実行できます。翌朝までにそろえばよいという条件なら即時の応答は不要で、記事ごとの呼び出しと再試行の管理もなくなります。同時実行数を増やすとスロットリングが増え、料金も下がりません。プロビジョンドスループットは確保した容量に時間単位で課金されます。ストリーミングは料金を下げません。",
+  "why": {
+   "0": {
+    "why": "オンデマンドの料金のままで、スロットリングと再試行がさらに増えます。",
+    "mark": [
+     "同時実行数を増やし"
+    ]
+   },
+   "1": {
+    "why": "確保した容量に時間単位で課金され、夜間だけの処理では割高です。",
+    "mark": [
+     "プロビジョンドスループットを購入し"
+    ]
+   },
+   "2": {
+    "why": "受け取り方が変わるだけで、料金もスロットリングも変わりません。",
+    "mark": [
+     "ConverseStream API に置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "即時性のいらない大量処理を安く回せるか",
+   "reqs": [
+    "料金の削減",
+    "再試行の削減"
+   ],
+   "choices": [
+    {
+     "label": "並列数を増やす",
+     "cells": [
+      "料金は同じ",
+      "制限が増える"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "Invoke",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "スロットリング増"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "容量を確保",
+     "cells": [
+      "容量に時間課金",
+      "制限は減る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "専用の容量"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "pt",
+       "label": "Invoke",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "使わない時間も課金"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ストリーミング",
+     "cells": [
+      "料金は同じ",
+      "制限は同じ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "Stream",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "料金は下がらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バッチ推論",
+     "cells": [
+      "低い料金",
+      "呼び出しを集約"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "in",
+       "svc": "s3",
+       "label": "入力 JSONL"
+      },
+      {
+       "id": "job",
+       "svc": "bedrock",
+       "label": "バッチ推論"
+      },
+      {
+       "id": "outb",
+       "svc": "s3",
+       "label": "出力"
+      }
+     ],
+     "edges": [
+      {
+       "from": "in",
+       "to": "job",
+       "label": "読み込み",
+       "style": "solid"
+      },
+      {
+       "from": "job",
+       "to": "outb",
+       "label": "要約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "job",
+       "tone": "ok",
+       "text": "まとめて安く処理"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "翌朝までにそろえばよい処理に即時の応答は必要ですか?",
+    "使わない時間帯にも課金される容量はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数の同時実行数を増やし、記事ごとの InvokeModel API の呼び出しを並列に流して短時間で終える構成です。",
+     "利用者が待っている対話的な処理で、多数の要求を同時にさばきたい場合に向いています。",
+     "呼び出しはオンデマンドの料金のままで、1 件あたりの費用は下がりません。並列数を上げるほどクォータに当たりやすくなり、問題になっているスロットリングと再試行も増えます。",
+     "正解のバッチ推論は、ジョブとしてまとめて処理するため料金が下がり、記事ごとの呼び出しも不要です。"
+    ],
+    "1": [
+     "プロビジョンドスループットを購入し、要約処理に必要な処理量をモデルユニットとして専用に確保する構成です。",
+     "常に一定以上の呼び出しがあり、安定した処理量を保証したい本番のワークロードに向いています。",
+     "確保した容量には使っているかどうかに関係なく時間単位で課金されるため、夜間だけの処理では使わない時間の費用がかさみます。最もコスト効率よくという条件に合いません。",
+     "正解のバッチ推論は、ジョブで処理した分だけの課金で、オンデマンドより低い料金です。"
+    ],
+    "2": [
+     "InvokeModel API を ConverseStream API に置き換え、生成された順に要約を受け取りながら保存する構成です。",
+     "利用者が画面で回答を待つ場面で、最初の文字が出るまでの待ち時間を短くしたい場合に向いています。",
+     "受け取り方が逐次になるだけで、トークンあたりの料金も呼び出しの回数も変わりません。即時の応答が不要な夜間処理では、ストリーミングの利点も生かされません。",
+     "正解のバッチ推論は、即時性を求めない処理を低い料金でまとめて実行するための仕組みです。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S158": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "ConverseStream の contentBlockDelta から本文の断片を取り出す",
+  "q": "ある小売企業は、商品の質問に答えるチャット画面を作っており、Amazon Bedrock の ConverseStream API を AWS Lambda 関数から呼び出しています。応答はイベントの並びとして届き、messageStart、contentBlockStart、contentBlockDelta、contentBlockStop、messageStop、metadata などの種類があります。開発者は、生成中の文章を届いた順に画面へ追記して表示したいと考えています。追記する文字列を取り出すイベントとして適切なものを選択してください。",
+  "o": [
+   "messageStop イベントを受け取るまで待ち、そのイベントに含まれる応答の全文をまとめて画面に表示します。",
+   "contentBlockDelta イベントごとに delta の text を取り出し、届いた順に画面の文章の末尾へ追記していきます。",
+   "metadata イベントに含まれる usage の値を読み取り、出力されたトークンの分だけ画面の文章を更新していきます。",
+   "contentBlockStart イベントごとに start の内容を取り出し、届いた順に画面の文章の末尾へ追記していきます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "ConverseStream API の応答では、生成された本文の断片が contentBlockDelta イベントの delta に入って届きます。テキストの場合は delta.text を届いた順に連結すれば、生成中の文章を逐次表示できます。messageStop は終了の理由(stopReason)を知らせるイベントで、全文は含みません。metadata はトークンの使用量やレイテンシーを返すもので、本文の文字列はありません。contentBlockStart はツール使用などのブロックの開始を知らせるもので、本文の断片の受け取りには使いません。",
+  "why": {
+   "0": {
+    "why": "messageStop は終了の理由を知らせるだけで、全文は含まず逐次表示にもなりません。",
+    "mark": [
+     "messageStop イベントを受け取るまで待ち"
+    ]
+   },
+   "2": {
+    "why": "usage はトークン数の情報で、表示する文字列は入っていません。",
+    "mark": [
+     "usage の値を読み取り"
+    ]
+   },
+   "3": {
+    "why": "contentBlockStart はブロックの開始を知らせるもので、本文の断片は入りません。",
+    "mark": [
+     "contentBlockStart イベントごとに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "本文の断片はどのイベントに入って届くか",
+   "reqs": [
+    "逐次の表示",
+    "本文を得る"
+   ],
+   "choices": [
+    {
+     "label": "messageStop",
+     "cells": [
+      "最後まで待つ",
+      "全文はない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "買い物客"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "fn",
+       "label": "終了の通知",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "本文が取れない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "contentBlockDelta",
+     "cells": [
+      "届いた順に追記",
+      "delta.text"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "買い物客"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "fn",
+       "label": "断片",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "追記",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "文字を逐次追記"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "metadata",
+     "cells": [
+      "最後に届く",
+      "使用量のみ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "買い物客"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "fn",
+       "label": "使用量",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "文字列がない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "contentBlockStart",
+     "cells": [
+      "開始時のみ",
+      "本文はない"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "買い物客"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "fn",
+       "label": "開始の通知",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "断片は入らない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "本文の断片はどのイベントが何度も届けますか?",
+    "終了や使用量を知らせるイベントに文章は入っていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "応答の最後に届く messageStop イベントまで待ち、そこから全文を取り出してまとめて表示する構成です。",
+     "messageStop は生成が終わったことと、その理由を示す stopReason を受け取るときに使うイベントです。",
+     "messageStop には本文の文字列は入っていないため、全文を取り出せません。最後まで待ってから表示する作りでは、生成中の文章を届いた順に見せるという目的も果たせません。",
+     "正解の contentBlockDelta は、本文の断片を生成のたびに届けるため、そのまま追記して逐次表示できます。"
+    ],
+    "2": [
+     "metadata イベントの usage を読み、出力トークンの数に合わせて画面の文章を更新する構成です。",
+     "metadata は入出力のトークン数やレイテンシーを記録し、コストや性能を監視したい場合に使います。",
+     "usage はトークンの数を表す値で、画面に表示する文字列は含まれていません。また応答の終わりに届くため、生成中の文章を逐次表示する用途には合いません。",
+     "正解の contentBlockDelta は delta.text に文字列そのものを持つため、届いた順に画面へ追記できます。"
+    ],
+    "3": [
+     "contentBlockStart イベントの start の内容を取り出し、届いた順に画面の文章へ追記する構成です。",
+     "contentBlockStart は、ツール使用のブロックが始まったことや、そのツール名を知るときに使うイベントです。",
+     "ブロックの開始を知らせるだけで、生成された本文の断片は入っていません。テキストの応答ではこのイベントから文字列を取り出せず、画面に何も追記されません。",
+     "正解の contentBlockDelta は、ブロックの中身を断片として何度も届けるイベントで、本文の表示に使います。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S159": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Converse の document ブロックで PDF をそのまま渡して要約する",
+  "q": "ある法律事務所は、契約書の PDF を要約する社内ツールを運用しています。現在は自前のライブラリで PDF からテキストを抽出し、Amazon Bedrock の Converse API のプロンプトに連結して送っていますが、抽出処理の不具合対応に手間がかかっています。使っているモデルは、Converse API での文書の入力に対応しています。新しいサービスを組み込まずに、抽出処理の保守をやめたいと考えています。この要件を最も少ない開発労力で満たす方法を選択してください。",
+  "o": [
+   "Amazon Textract で PDF からテキストを抽出する処理を追加し、得られたテキストを Converse API のプロンプトに連結します。",
+   "Converse API のメッセージに document コンテンツブロックを加え、PDF のバイト列と形式を指定してそのまま渡します。",
+   "PDF を Amazon S3 に保存し、そのオブジェクトの URL をプロンプトの本文に書いてモデルに内容を読み取らせます。",
+   "契約書の PDF を Amazon Bedrock ナレッジベースに取り込み、要約のたびに RetrieveAndGenerate API で回答を得ます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Converse API は、メッセージの content に document ブロックを含められ、PDF などの文書をバイト列と形式(format)、名前を指定して直接モデルに渡せます。文書の入力に対応したモデルなら、テキスト抽出の処理を持たずに要約を依頼できるため、抽出処理の保守をやめたいという要件を満たします。Textract の追加は新しいサービスを組み込むことになります。プロンプトに書いた URL をモデルが取りに行くことはありません。ナレッジベースは検索用の取り込みが必要で、1 件の文書を丸ごと要約する用途には手間が増えます。",
+  "why": {
+   "0": {
+    "why": "抽出処理は残ったまま、新しいサービスを組み込むことになります。",
+    "mark": [
+     "Amazon Textract で PDF からテキストを抽出する処理を追加し"
+    ]
+   },
+   "2": {
+    "why": "モデルはプロンプト内の URL を取得しないため、内容を読めません。",
+    "mark": [
+     "オブジェクトの URL をプロンプトの本文に書いて"
+    ]
+   },
+   "3": {
+    "why": "取り込みと検索の仕組みが増え、文書全体の要約には合いません。",
+    "mark": [
+     "ナレッジベースに取り込み"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_DocumentBlock.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "抽出処理なしで PDF をモデルに渡せるか",
+   "reqs": [
+    "抽出処理なし",
+    "新サービスなし"
+   ],
+   "choices": [
+    {
+     "label": "Textract で抽出",
+     "cells": [
+      "抽出は残る",
+      "サービスを追加"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "doc",
+       "svc": null,
+       "label": "契約書 PDF"
+      },
+      {
+       "id": "tx",
+       "svc": "textract",
+       "label": "Textract"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "doc",
+       "to": "tx",
+       "label": "抽出",
+       "style": "solid"
+      },
+      {
+       "from": "tx",
+       "to": "fm",
+       "label": "テキスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tx",
+       "tone": "ng",
+       "text": "サービスが増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "document ブロック",
+     "cells": [
+      "PDF をそのまま",
+      "Converse のみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "doc",
+       "svc": null,
+       "label": "契約書 PDF"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約ツール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "doc",
+       "to": "fn",
+       "label": "バイト列",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "文書を直接読む"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "URL を記載",
+     "cells": [
+      "内容が届かない",
+      "S3 のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "doc",
+       "svc": "s3",
+       "label": "契約書 PDF"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約ツール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "URL の文字列",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "doc",
+       "label": "取得",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "URL は取得しない"
+      }
+     ],
+     "cross": [
+      "fm>doc"
+     ]
+    },
+    {
+     "label": "ナレッジベース",
+     "cells": [
+      "抽出は不要",
+      "取り込みが増える"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "doc",
+       "svc": "s3",
+       "label": "契約書 PDF"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "doc",
+       "to": "kb",
+       "label": "取り込み",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "検索結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "全文の要約に不向き"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "プロンプトに書かれた URL をモデルは自分で開けますか?",
+    "1 件の文書を丸ごと要約するのに検索の仕組みは必要ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Amazon Textract で PDF から文字を抽出し、その結果を Converse API のプロンプトに連結して送る構成です。",
+     "スキャンした書類の文字や表、フォームの項目を構造化して取り出し、ほかのシステムで使いたい場合に向いています。",
+     "抽出の処理はなくならず、自前のライブラリが Textract に置き換わるだけです。新しいサービスを組み込まないという条件に反し、呼び出しと結果の整形も保守し続けることになります。",
+     "正解の document ブロックは、PDF をそのまま Converse API に渡すため、抽出の段階そのものがなくなります。"
+    ],
+    "2": [
+     "PDF を Amazon S3 に置き、その URL をプロンプトの文章に書いてモデルに内容を読ませる構成です。",
+     "利用者に文書の保存場所を案内する回答を作らせたい場合など、URL を文字列として扱う用途に限られます。",
+     "モデルはプロンプトに書かれた URL へアクセスして内容を取得することはありません。URL は文字列として扱われるだけで、契約書の中身にもとづく要約は作れません。",
+     "正解の document ブロックは、文書のバイト列をメッセージに含めるため、モデルが内容を直接読めます。"
+    ],
+    "3": [
+     "契約書の PDF をナレッジベースに取り込み、要約のたびに RetrieveAndGenerate API で回答を作る構成です。",
+     "多数の文書から質問に関係する部分を探し、その根拠をもとに回答を作りたい場合に向いています。",
+     "取り込み、チャンク分割、ベクトルストアの管理が新たに必要になります。検索で一部のチャンクだけが選ばれるため、1 件の契約書全体を漏れなく要約する用途にも合いません。",
+     "正解の document ブロックは、取り込みなしで 1 件の文書全体をモデルに渡して要約させられます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S160": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Converse の image ブロックで画像と質問を 1 回で渡す",
+  "q": "ある製造会社は、製造ラインで撮影した検査画像(PNG)をもとに、外観の異常を説明する文章を生成したいと考えています。使用するモデルは画像の入力に対応しており、Amazon Bedrock の Converse API から呼び出します。画像と「傷や変色があれば位置を説明して」という質問を 1 回の呼び出しで渡す必要があります。画像の解析に別のサービスは使いたくありません。この要件を満たす方法を選択してください。",
+  "o": [
+   "Amazon Rekognition で画像のラベルを検出し、得られたラベルの一覧を質問と一緒にテキストとして Converse API に渡します。",
+   "画像を Base64 の文字列に変換して text コンテンツブロックに貼り付け、質問の文章と一緒に Converse API に渡します。",
+   "最初の Converse API の呼び出しで画像だけを送り、次の呼び出しで質問の文章だけを送ってモデルに回答させます。",
+   "同じユーザーメッセージに image ブロックと text ブロックを並べ、PNG の形式とバイト列を指定して質問と一緒に渡します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Converse API のメッセージは content に複数のブロックを持てるため、image ブロック(format に png、source にバイト列)と text ブロックを同じユーザーメッセージに並べれば、画像と質問を 1 回の呼び出しで渡せます。画像の入力に対応したモデルが画像そのものを見て説明するため、別のサービスも不要です。Rekognition はサービスが増え、ラベルだけでは位置の説明ができません。Base64 を text に貼ると画像ではなく文字列として扱われます。Converse API は会話を保持しないため、分けて送ると画像が届きません。",
+  "why": {
+   "0": {
+    "why": "別のサービスを使ううえ、ラベルの一覧からは傷の位置を説明できません。",
+    "mark": [
+     "Amazon Rekognition で画像のラベルを検出し"
+    ]
+   },
+   "1": {
+    "why": "text ブロックの中身は文字列として扱われ、画像として解釈されません。",
+    "mark": [
+     "text コンテンツブロックに貼り付け"
+    ]
+   },
+   "2": {
+    "why": "Converse API は前の呼び出しを覚えていないため、質問時に画像がありません。",
+    "mark": [
+     "次の呼び出しで質問の文章だけを送って"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ImageBlock.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "画像と質問を同じメッセージで渡せるか",
+   "reqs": [
+    "1 回で渡す",
+    "別サービスなし"
+   ],
+   "choices": [
+    {
+     "label": "ラベルを渡す",
+     "cells": [
+      "1 回で渡す",
+      "Rekognition"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "img",
+       "svc": null,
+       "label": "検査画像"
+      },
+      {
+       "id": "rk",
+       "svc": "rekognition",
+       "label": "Rekognition"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "img",
+       "to": "rk",
+       "label": "解析",
+       "style": "solid"
+      },
+      {
+       "from": "rk",
+       "to": "fm",
+       "label": "ラベル",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rk",
+       "tone": "ng",
+       "text": "位置が失われる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Base64 を貼る",
+     "cells": [
+      "文字列になる",
+      "別サービスなし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "img",
+       "svc": null,
+       "label": "検査画像"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "img",
+       "to": "fn",
+       "label": "変換",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "text",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "画像と解釈しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "分けて送る",
+     "cells": [
+      "質問時に画像なし",
+      "別サービスなし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "img",
+       "svc": null,
+       "label": "検査画像"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "画像のみ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "質問のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "会話を保持しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "image ブロック",
+     "cells": [
+      "1 回で渡す",
+      "別サービスなし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "img",
+       "svc": null,
+       "label": "検査画像"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "img",
+       "to": "fn",
+       "label": "バイト列",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "画像と質問",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "画像を見て説明"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Converse API は前の呼び出しの内容を覚えていますか?",
+    "ラベルの一覧から傷の位置まで説明できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Amazon Rekognition で画像のラベルを検出し、その一覧を質問と一緒にテキストとして Converse API に送る構成です。",
+     "画像に写る物体や場面を大量に分類し、タグ付けや検索に使いたい場合に向いています。",
+     "画像の解析に別のサービスを使わないという条件に反します。さらにモデルが受け取るのはラベルの文字列だけなので、傷や変色がどこにあるかを画像にもとづいて説明できません。",
+     "正解の image ブロックは、画像そのものをモデルに渡すため、位置を含めた説明を 1 回の呼び出しで得られます。"
+    ],
+    "1": [
+     "画像を Base64 の文字列にして text ブロックに貼り、質問の文章と一緒に Converse API に送る構成です。",
+     "text ブロックは質問や指示などの文章を渡すための場所で、画像を渡す用途のものではありません。",
+     "text ブロックの内容はただの文字列として扱われるため、モデルは画像として解釈しません。長い文字列が入力トークンを大きく増やすだけで、外観の説明は得られません。",
+     "正解の image ブロックは format と source を指定して画像として渡すため、モデルが画像の内容を理解できます。"
+    ],
+    "2": [
+     "1 回目の Converse API の呼び出しで画像だけを送り、2 回目の呼び出しで質問の文章だけを送る構成です。",
+     "前の応答を messages に含めて次の呼び出しで送り返す、複数ターンの会話を作るときの流れに似ています。",
+     "Converse API は呼び出しの間で会話を保持しないため、2 回目の呼び出しには画像が含まれません。画像と質問を 1 回で渡すという条件も満たしません。",
+     "正解の image ブロックと text ブロックの組み合わせは、同じメッセージで画像と質問をそろえて渡します。"
+    ]
+   }
+  }
+ }
+}
