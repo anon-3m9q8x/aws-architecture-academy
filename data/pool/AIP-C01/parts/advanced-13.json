@@ -1,0 +1,2306 @@
+{
+ "AIP-C01-A200": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "閉域から Retrieve を呼ぶにはエージェントランタイムのエンドポイントが要る",
+  "q": "ある製薬会社は、インターネットへの経路を持たない VPC 内の AWS Lambda 関数から、Amazon Bedrock のナレッジベースに Retrieve API で社内文書を検索させています。セキュリティ部門の方針で、通信は AWS PrivateLink 経由に限られ、NAT ゲートウェイは追加できません。Lambda 関数は現在、検索のたびにタイムアウトします。VPC には com.amazonaws.ap-northeast-1.bedrock-runtime のインターフェイスエンドポイントだけが作成されています。プライベート DNS は有効です。この問題を解消するために追加するインターフェイスエンドポイントはどれですか。",
+  "o": [
+   "com.amazonaws.ap-northeast-1.bedrock のインターフェイスエンドポイントを作成し、コントロールプレーンの API を VPC 内から呼べるようにします。",
+   "com.amazonaws.ap-northeast-1.bedrock-agent のインターフェイスエンドポイントを作成し、ナレッジベースの API を VPC 内から呼べるようにします。",
+   "com.amazonaws.ap-northeast-1.bedrock-agent-runtime のインターフェイスエンドポイントを作成し、Retrieve の呼び出しを VPC 内で完結させます。",
+   "com.amazonaws.ap-northeast-1.s3 のゲートウェイエンドポイントを作成し、ナレッジベースのデータソースへの経路を VPC 内に用意します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Amazon Bedrock の API は用途ごとにエンドポイントが分かれており、Retrieve や RetrieveAndGenerate、InvokeAgent はエージェントランタイム (bedrock-agent-runtime) で受け付けます。問題文の Lambda 関数は bedrock-runtime のエンドポイントしか持たず、NAT ゲートウェイも使えないため、Retrieve の宛先に届かずタイムアウトします。bedrock-agent-runtime のインターフェイスエンドポイントを追加すれば PrivateLink 内で呼び出せます。bedrock はモデル管理など、bedrock-agent はナレッジベースの作成や取り込みといったビルド時の API で、検索には使いません。S3 のデータソースはナレッジベース側が読むため、関数の VPC には関係しません。",
+  "why": {
+   "0": {
+    "why": "bedrock はモデル管理などのコントロールプレーンで、Retrieve は受け付けません。",
+    "mark": [
+     "com.amazonaws.ap-northeast-1.bedrock のインターフェイスエンドポイント"
+    ]
+   },
+   "1": {
+    "why": "bedrock-agent はナレッジベースの作成や取り込みの API で、Retrieve は別のエンドポイントです。",
+    "mark": [
+     "bedrock-agent のインターフェイスエンドポイント"
+    ]
+   },
+   "3": {
+    "why": "データソースはナレッジベースが読むもので、関数から Retrieve への経路は用意されません。",
+    "mark": [
+     "s3 のゲートウェイエンドポイントを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/vpc-interface-endpoints.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "Retrieve を受け付けるエンドポイントはどれか",
+   "reqs": [
+    "閉域の経路",
+    "検索の受付"
+   ],
+   "choices": [
+    {
+     "label": "bedrock",
+     "cells": [
+      "PrivateLink",
+      "管理 API のみ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "Retrieve",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "kb",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "検索 API は対象外"
+      }
+     ],
+     "cross": [
+      "ep>kb"
+     ]
+    },
+    {
+     "label": "bedrock-agent",
+     "cells": [
+      "PrivateLink",
+      "ビルド時の API"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "Retrieve",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "kb",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "作成と取り込み用"
+      }
+     ],
+     "cross": [
+      "ep>kb"
+     ]
+    },
+    {
+     "label": "agent-runtime",
+     "cells": [
+      "PrivateLink",
+      "Retrieve を受付"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "Retrieve",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "kb",
+       "label": "検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ok",
+       "text": "閉域で検索できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 ゲートウェイ",
+     "cells": [
+      "VPC 内の経路",
+      "検索先と無関係"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "s3",
+       "label": "S3 エンドポイント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "Retrieve",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "S3 のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "Retrieve に届かない"
+      }
+     ],
+     "cross": [
+      "app>kb"
+     ]
+    }
+   ],
+   "review": [
+    "検索や RAG の実行はどの API グループに属しますか?",
+    "ナレッジベースの作成と検索は同じエンドポイントですか?",
+    "データソースを読むのは関数とナレッジベースのどちらですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "コントロールプレーンの bedrock エンドポイントを VPC に作り、モデル管理などの API を閉域で呼べるようにする構成です。",
+     "基盤モデルの一覧取得やカスタマイズジョブ、呼び出しログの設定などの管理操作を、VPC 内から行う場合に使います。",
+     "Retrieve はエージェントランタイムの API で、bedrock エンドポイントでは受け付けません。NAT ゲートウェイがない関数からは、検索の宛先に引き続き到達できません。",
+     "正解の bedrock-agent-runtime は、Retrieve や InvokeAgent などの実行時の API を受け付けます。"
+    ],
+    "1": [
+     "bedrock-agent のエンドポイントを VPC に作り、ナレッジベースやエージェントの構築用の API を閉域で呼べるようにする構成です。",
+     "ナレッジベースの作成、データソースの登録、取り込みジョブの開始などを VPC 内の CI から行う場合に使います。",
+     "bedrock-agent はビルド時の API を扱い、Retrieve は受け付けません。名前が似ていても検索の呼び出しは別のエンドポイントに向かうため、タイムアウトは解消しません。",
+     "正解の bedrock-agent-runtime は、作成済みのナレッジベースへの検索を実行時に受け付けます。"
+    ],
+    "3": [
+     "S3 のゲートウェイエンドポイントを作り、VPC からバケットへの通信をインターネットを通さずに行う構成です。",
+     "VPC 内のアプリケーションが S3 のオブジェクトを直接読み書きする場合に、NAT ゲートウェイの代わりに使います。",
+     "データソースのバケットはナレッジベースが取り込み時に読むもので、関数は S3 を読みません。関数から Retrieve の宛先への経路は用意されないままです。",
+     "正解は、関数が呼ぶ Retrieve の宛先そのものをエージェントランタイムのエンドポイントで VPC 内に置きます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A201": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ConverseStream と推論プロファイルの呼び出しに必要な IAM の許可",
+  "q": "ある旅行会社は、チャットの応答を逐次表示するために、Amazon ECS のタスクから ConverseStream API を呼び出しています。モデルの指定には、複数のリージョンに処理を振り分けるシステム定義のクロスリージョン推論プロファイルを使います。タスクロールには bedrock:InvokeModel だけが、東京リージョンの基盤モデルの ARN に対して許可されています。呼び出すと AccessDeniedException が返ります。最小権限を保ちながら呼び出せるようにする変更はどれですか。(2 つ選択)",
+  "o": [
+   "タスクロールに bedrock:InvokeModelWithResponseStream のアクションを追加し、ストリーミングでの呼び出しを許可します。",
+   "タスクロールに bedrock:ConverseStream のアクションを追加し、Converse API のストリーミング版の呼び出しを許可します。",
+   "タスクロールに bedrock:GetInferenceProfile のアクションだけを追加し、推論プロファイルの定義を参照できるようにします。",
+   "許可の対象に推論プロファイルの ARN と、振り分け先の各リージョンにある基盤モデルの ARN の両方を含めます。",
+   "許可の対象を東京リージョンの基盤モデルの ARN のまま保ち、リソースベースポリシーを推論プロファイル側に付けます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "Converse API は IAM では bedrock:InvokeModel で、ConverseStream は bedrock:InvokeModelWithResponseStream で認可されます。問題文のタスクロールには InvokeModel しかないため、ストリーミングの呼び出しが拒否されます。また推論プロファイルを使う呼び出しでは、プロファイル自体の ARN と、振り分け先となる各リージョンの基盤モデルの ARN の両方に許可が必要です。東京の基盤モデルだけを対象にしたままでは、プロファイル経由の呼び出しが通りません。bedrock:ConverseStream という IAM アクションはなく、GetInferenceProfile は定義の参照だけで呼び出しは認可しません。推論プロファイルにはリソースベースポリシーを付けられません。",
+  "why": {
+   "1": {
+    "why": "Converse 系の API は InvokeModel 系のアクションで認可され、このアクション名では許可されません。",
+    "mark": [
+     "bedrock:ConverseStream のアクションを追加し"
+    ]
+   },
+   "2": {
+    "why": "定義の参照を許可するだけで、モデルの呼び出しそのものは認可されません。",
+    "mark": [
+     "bedrock:GetInferenceProfile のアクションだけを追加し"
+    ]
+   },
+   "4": {
+    "why": "推論プロファイルにはリソースベースポリシーを付けられず、ID ベースの許可が要ります。",
+    "mark": [
+     "リソースベースポリシーを推論プロファイル側に付けます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-prereq.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "ストリーミングとプロファイル経由の許可はどれか",
+   "reqs": [
+    "ストリーミング",
+    "プロファイル経由",
+    "最小権限"
+   ],
+   "choices": [
+    {
+     "label": "ストリーム許可",
+     "cells": [
+      "許可される",
+      "対象は未変更",
+      "アクションを限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "prof",
+       "label": "ストリーム",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "振り分け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "ストリーミングを許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ConverseStream",
+     "cells": [
+      "存在しない",
+      "対象は未変更",
+      "効果なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "prof",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "振り分け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "IAM アクションにない"
+      }
+     ],
+     "cross": [
+      "role>prof"
+     ]
+    },
+    {
+     "label": "定義の参照",
+     "cells": [
+      "許可されない",
+      "参照だけ",
+      "読み取りのみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "prof",
+       "label": "参照のみ",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "振り分け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "呼び出しは認可外"
+      }
+     ],
+     "cross": [
+      "role>prof"
+     ]
+    },
+    {
+     "label": "ARN を両方",
+     "cells": [
+      "対象外",
+      "両方の ARN",
+      "必要な ARN のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "prof",
+       "label": "プロファイル",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "各リージョン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "振り分け先まで許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リソース側",
+     "cells": [
+      "対象外",
+      "付けられない",
+      "変更が届かない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "prof",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "振り分け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ng",
+       "text": "ポリシーを付けられない"
+      }
+     ],
+     "cross": [
+      "role>prof"
+     ]
+    }
+   ],
+   "review": [
+    "ストリーミングの呼び出しはどのアクションで認可されますか?",
+    "プロファイル経由では、どのリージョンのモデルに許可が要りますか?",
+    "推論プロファイルにリソースベースポリシーは付けられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Converse API のストリーミング版に合わせて bedrock:ConverseStream という名前のアクションをタスクロールに追加する構成です。",
+     "API 名と同じ IAM アクションが用意されているサービスでは、呼ぶ API と同じ名前のアクションを許可します。",
+     "Converse と ConverseStream は IAM では InvokeModel と InvokeModelWithResponseStream で認可され、この名前のアクションはありません。追加しても拒否は解消せず、プロファイル側の ARN の不足も残ります。",
+     "正解は、ストリーミングを認可する InvokeModelWithResponseStream を追加し、プロファイルと振り分け先の ARN を対象に含めます。"
+    ],
+    "2": [
+     "推論プロファイルの定義を読み取る bedrock:GetInferenceProfile だけをタスクロールに追加する構成です。",
+     "運用ツールがプロファイルの振り分け先リージョンやモデルを一覧し、構成を確認する場合に使います。",
+     "定義の参照を許可してもモデルの呼び出しは認可されず、ストリーミングのアクションも振り分け先の ARN も不足したままです。AccessDeniedException は返り続けます。",
+     "正解は、呼び出しのアクションと、プロファイルおよび振り分け先のモデルという対象の両方を許可します。"
+    ],
+    "4": [
+     "タスクロールの許可は東京の基盤モデルのまま保ち、推論プロファイルにリソースベースポリシーを付けて許可する構成です。",
+     "S3 バケットや KMS キーのように、リソース側のポリシーで呼び出し元を許可できるサービスで使う考え方です。",
+     "推論プロファイルはリソースベースポリシーに対応しておらず、許可は ID ベースのポリシーで与えます。ストリーミングのアクションも不足したままです。",
+     "正解は、タスクロールの ID ベースのポリシーで、プロファイルの ARN と振り分け先の各リージョンのモデルの ARN を対象に含めます。"
+    ]
+   },
+   "alone": {
+    "0": "単独ではストリーミングは認可されるものの、プロファイル経由の対象が不足し、ARN の追加が補います。",
+    "3": "単独では対象の ARN はそろうものの、ストリーミングのアクションが不足し、アクションの追加が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "アクション",
+     "該当なし",
+     "該当なし",
+     "対象の ARN",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A202": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "アクショングループの Lambda のリソースベースポリシーを特定のエージェントに限定",
+  "q": "ある物流会社は、Amazon Bedrock Agents のアクショングループから AWS Lambda 関数を呼び、配送の予約を変更させています。同じアカウントでは、検証用のエージェントもいくつか作られています。監査で、この関数のリソースベースポリシーが bedrock.amazonaws.com のサービスプリンシパルに条件なしで lambda:InvokeFunction を許可していると指摘されました。本番のエージェントからは引き続き呼び出せる必要があります。関数を呼び出せる主体を本番のエージェントだけに限定する方法はどれですか。",
+  "o": [
+   "関数のリソースベースポリシーで許可のプリンシパルを本番エージェントのサービスロールの ARN に変え、サービスプリンシパルの許可を外します。",
+   "関数のリソースベースポリシーに aws:SourceArn の条件を付け、本番のエージェントの ARN からの呼び出しだけを許可するようにします。",
+   "関数の実行ロールの信頼ポリシーに aws:SourceArn の条件を付け、本番のエージェントの ARN からの引き受けだけを許可するようにします。",
+   "本番のエージェントのサービスロールに lambda:InvokeFunction の拒否を付け、検証用のエージェントからの呼び出しを止めるようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Bedrock Agents はサービスプリンシパル bedrock.amazonaws.com として Lambda 関数を呼び出すため、関数側のリソースベースポリシーで呼び出しを許可します。このとき aws:SourceArn の条件に本番のエージェントの ARN を指定すると、同じサービスプリンシパルでも本番のエージェントからの呼び出しだけが許可され、問題文の検証用エージェントからの呼び出しは拒否されます。関数の呼び出しはエージェントのサービスロールの権限では行われないため、プリンシパルをそのロールに変えると本番からも呼べなくなります。実行ロールの信頼ポリシーは関数がロールを引き受ける条件で、呼び出し元は絞れません。",
+  "why": {
+   "0": {
+    "why": "エージェントはサービスプリンシパルとして関数を呼ぶため、ロールを許可しても呼び出しは通りません。",
+    "mark": [
+     "許可のプリンシパルを本番エージェントのサービスロールの ARN に変え"
+    ]
+   },
+   "2": {
+    "why": "実行ロールの信頼ポリシーは Lambda がロールを引き受ける条件で、関数の呼び出し元は絞れません。",
+    "mark": [
+     "関数の実行ロールの信頼ポリシーに aws:SourceArn の条件を付け"
+    ]
+   },
+   "3": {
+    "why": "本番のロールに拒否を付けても、検証用のエージェントによる呼び出しは止まりません。",
+    "mark": [
+     "本番のエージェントのサービスロールに lambda:InvokeFunction の拒否を付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-permissions.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "関数を呼べるエージェントをどこで絞るか",
+   "reqs": [
+    "本番から呼べる",
+    "検証から不可"
+   ],
+   "choices": [
+    {
+     "label": "ロールを許可",
+     "cells": [
+      "呼べなくなる",
+      "不可になる"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "other",
+       "svc": "bedrock",
+       "label": "別のエージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ag",
+       "to": "fn",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "other",
+       "to": "fn",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "本番も呼べない"
+      }
+     ],
+     "cross": [
+      "ag>fn"
+     ]
+    },
+    {
+     "label": "SourceArn 条件",
+     "cells": [
+      "呼べる",
+      "拒否される"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "other",
+       "svc": "bedrock",
+       "label": "別のエージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ag",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "other",
+       "to": "fn",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "本番の ARN だけ許可"
+      }
+     ],
+     "cross": [
+      "other>fn"
+     ]
+    },
+    {
+     "label": "信頼ポリシー",
+     "cells": [
+      "呼べる",
+      "呼べたまま"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "other",
+       "svc": "bedrock",
+       "label": "別のエージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ag",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "other",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "呼び出し元は絞れない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "本番に拒否",
+     "cells": [
+      "呼べなくなる",
+      "呼べたまま"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ag",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda 関数"
+      },
+      {
+       "id": "other",
+       "svc": "bedrock",
+       "label": "別のエージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ag",
+       "to": "fn",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "other",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "other",
+       "tone": "ng",
+       "text": "検証は止まらない"
+      }
+     ],
+     "cross": [
+      "ag>fn"
+     ]
+    }
+   ],
+   "review": [
+    "エージェントはどの主体として関数を呼び出しますか?",
+    "同じサービスプリンシパルの中から呼び出し元を区別する条件は何ですか?",
+    "実行ロールの信頼ポリシーは何を決めるポリシーですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数のリソースベースポリシーの許可を、サービスプリンシパルから本番エージェントのサービスロールに置き換える構成です。",
+     "別のアカウントのロールや、関数を直接呼ぶアプリケーションのロールに呼び出しを許可する場合に使う書き方です。",
+     "Bedrock Agents はサービスプリンシパルとして関数を呼び、サービスロールの権限は使いません。サービスプリンシパルの許可を外すと、本番のエージェントからも呼べなくなります。",
+     "正解は、サービスプリンシパルの許可を残したまま、aws:SourceArn で本番のエージェントからの呼び出しに絞ります。"
+    ],
+    "2": [
+     "関数の実行ロールの信頼ポリシーに aws:SourceArn の条件を付け、ロールを引き受けられる場面を絞る構成です。",
+     "サービスロールを引き受けるサービスが、どのリソースのために引き受けるかを限定し、混乱した代理を防ぐ場合に使います。",
+     "実行ロールを引き受けるのは Lambda で、条件はその引き受けに対して評価されます。関数を呼び出せる主体は変わらず、検証用のエージェントからも呼べたままです。",
+     "正解は、呼び出しを認可する関数のリソースベースポリシー側で、本番のエージェントの ARN を条件にします。"
+    ],
+    "3": [
+     "本番のエージェントのサービスロールに、関数の呼び出しを拒否するステートメントを追加する構成です。",
+     "特定のロールに、ある操作を確実に行わせたくない場合に、明示的な拒否で許可を打ち消すときに使います。",
+     "拒否を付けたのは本番側のロールで、検証用のエージェントの呼び出しには影響しません。そもそも関数の呼び出しはこのロールでは行われず、指摘された許可も残ります。",
+     "正解は、関数側のリソースベースポリシーで呼び出し元のエージェントを本番の ARN に限定します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A203": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "サービスロールの信頼ポリシーに aws:SourceArn を付けて混乱した代理を防ぐ",
+  "q": "ある金融機関は、Amazon Bedrock のナレッジベースに、取り込み用のサービスロールを割り当てています。このロールは、顧客向け約款を置いた Amazon S3 バケットを読む権限を持ちます。セキュリティレビューで、ロールの信頼ポリシーが bedrock.amazonaws.com に条件なしで sts:AssumeRole を許可している点が、混乱した代理の問題につながると指摘されました。Bedrock がこのロールを引き受けるのを、自社アカウントの特定のナレッジベースのための場合だけに限定したいと考えています。行うべき変更はどれですか。",
+  "o": [
+   "ロールの信頼ポリシーに aws:PrincipalOrgID の条件を付け、自社の組織に属するプリンシパルが引き受ける場合だけを許可します。",
+   "ロールの信頼ポリシーに sts:ExternalId の条件を付け、ナレッジベースの作成時に指定した外部 ID と一致する場合だけを許可します。",
+   "ロールの権限ポリシーの各ステートメントに aws:SourceArn の条件を付け、対象のナレッジベースの ARN からの操作だけを許可します。",
+   "ロールの信頼ポリシーに aws:SourceAccount と aws:SourceArn の条件を付け、自社アカウントの対象のナレッジベースの ARN に限定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "サービスがロールを引き受ける場面では、信頼ポリシーの aws:SourceAccount と aws:SourceArn の条件で、どのアカウントのどのリソースのために引き受けるかを限定でき、混乱した代理の対策として推奨されています。問題文の要件は、Bedrock の引き受けを自社アカウントの特定のナレッジベースに限ることなので、信頼ポリシーにこの 2 つの条件を付け、SourceArn にナレッジベースの ARN を指定します。サービスプリンシパルは組織に属さないため PrincipalOrgID では一致しません。Bedrock は外部 ID を渡さず、権限ポリシーに SourceArn を付けても引き受け自体は絞れません。",
+  "why": {
+   "0": {
+    "why": "サービスプリンシパルは組織のプリンシパルではなく、この条件では引き受けが一致しません。",
+    "mark": [
+     "aws:PrincipalOrgID の条件を付け"
+    ]
+   },
+   "1": {
+    "why": "外部 ID はサードパーティのアカウント向けの仕組みで、Bedrock はロールの引き受け時に渡しません。",
+    "mark": [
+     "sts:ExternalId の条件を付け"
+    ]
+   },
+   "2": {
+    "why": "権限ポリシーの条件はロールでの操作に評価され、Bedrock による引き受け自体は限定されません。",
+    "mark": [
+     "ロールの権限ポリシーの各ステートメントに aws:SourceArn の条件を付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-permissions.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "ロールの引き受けをどの条件で絞るか",
+   "reqs": [
+    "引き受けを限定",
+    "取り込みが動く"
+   ],
+   "choices": [
+    {
+     "label": "組織 ID",
+     "cells": [
+      "一致しない",
+      "引き受け不可"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "sr",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "データソース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "sr",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "sr",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sr",
+       "tone": "ng",
+       "text": "サービスは組織外"
+      }
+     ],
+     "cross": [
+      "br>sr"
+     ]
+    },
+    {
+     "label": "外部 ID",
+     "cells": [
+      "渡されない",
+      "引き受け不可"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "sr",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "データソース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "sr",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "sr",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sr",
+       "tone": "ng",
+       "text": "外部 ID は渡らない"
+      }
+     ],
+     "cross": [
+      "br>sr"
+     ]
+    },
+    {
+     "label": "権限側の条件",
+     "cells": [
+      "絞れない",
+      "読み取り失敗"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "sr",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "データソース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "sr",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "sr",
+       "to": "s3",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sr",
+       "tone": "ng",
+       "text": "引き受けは無条件"
+      }
+     ],
+     "cross": [
+      "sr>s3"
+     ]
+    },
+    {
+     "label": "信頼側の条件",
+     "cells": [
+      "特定 KB のみ",
+      "動く"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "sr",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "データソース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "sr",
+       "label": "KB のため",
+       "style": "solid"
+      },
+      {
+       "from": "sr",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sr",
+       "tone": "ok",
+       "text": "対象の KB に限定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "サービスが引き受けるとき、どのリソースのためかを示す条件キーは何ですか?",
+    "信頼ポリシーと権限ポリシーは、それぞれ何に対して評価されますか?",
+    "外部 ID はどのような相手との間で使う仕組みですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "信頼ポリシーに aws:PrincipalOrgID の条件を付け、自社の AWS Organizations に属するプリンシパルにだけ引き受けを許す構成です。",
+     "組織内の複数アカウントの IAM ロールやユーザーに、共通のロールやバケットへのアクセスを許す場合に使います。",
+     "引き受けるのは Bedrock のサービスプリンシパルで、どの組織にも属しません。条件が一致せず、ナレッジベースの取り込みそのものが失敗します。",
+     "正解は、サービスが引き受けるときに付く aws:SourceAccount と aws:SourceArn で、アカウントと対象のナレッジベースを限定します。"
+    ],
+    "1": [
+     "信頼ポリシーに sts:ExternalId の条件を付け、決めておいた外部 ID を提示した場合だけ引き受けを許す構成です。",
+     "サードパーティの SaaS がお客様のアカウントのロールを引き受ける場合に、混乱した代理を防ぐために使います。",
+     "Bedrock はナレッジベースのロールを引き受けるときに外部 ID を渡さないため、条件が満たされず引き受けが失敗します。対象のナレッジベースを指定する手段にもなりません。",
+     "正解は、Bedrock が引き受け時に付ける aws:SourceArn で、対象のナレッジベースを直接指定します。"
+    ],
+    "2": [
+     "ロールに付けた権限ポリシーの各ステートメントに aws:SourceArn の条件を付け、S3 の読み取りなどの操作を絞る構成です。",
+     "サービスが呼び出し元のリソースの ARN を付けて操作する場面で、その操作だけを特定のリソースに限る場合に使います。",
+     "権限ポリシーの条件はロールでの S3 の読み取りなどに評価され、Bedrock がロールを引き受けること自体は条件なしのまま許可されます。指摘された信頼ポリシーの問題は残ります。",
+     "正解は、引き受けを決める信頼ポリシー側に条件を付け、引き受けの時点で対象のナレッジベースに限定します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A204": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "メタデータフィルターで利用者の部署に応じて検索結果を絞る",
+  "q": "ある製造業の会社は、Amazon Bedrock のナレッジベースに全部署の社内規程を 1 つのデータソースとして取り込み、社員向けのアシスタントで検索させています。人事部の規程の一部は人事部員だけが参照できるようにする必要があり、各文書のメタデータファイルには department の属性が付いています。社員は Amazon Cognito でサインインし、ID トークンに所属部署が含まれます。ナレッジベースを部署ごとに作り直すことは避けたいと考えています。部署外の文書が回答の根拠に使われないようにする方法はどれですか。",
+  "o": [
+   "アプリが ID トークンの所属部署を使い、Retrieve のフィルターで department が一致する文書だけを検索します。",
+   "システムプロンプトに利用者の所属部署を書き、ほかの部署の文書から得た内容は回答に使わないようモデルに指示します。",
+   "Amazon Bedrock ガードレールの拒否トピックに人事部の規程に関する話題を定義し、人事部員以外への回答を遮断します。",
+   "データソースの S3 バケットで人事部の文書のプレフィックスを分け、人事部員のロールだけに読み取りを許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ナレッジベースの Retrieve や RetrieveAndGenerate では、検索設定にメタデータのフィルターを指定でき、条件に合う文書のチャンクだけが検索結果になります。問題文では文書に department の属性があり、所属部署は Cognito の ID トークンから得られるため、アプリが認証済みの値からフィルターを組み立てれば、部署外の文書は検索の段階で除かれ、ナレッジベースを分ける必要もありません。プロンプトでの指示は検索結果に部署外の文書が入るのを防げません。拒否トピックは話題単位の遮断で、人事部員かどうかは判定しません。バケットの権限はナレッジベースのロールで読むため、社員ごとの検索には効きません。",
+  "why": {
+   "1": {
+    "why": "部署外の文書も検索結果としてモデルに渡り、指示に従うかはモデル次第になります。",
+    "mark": [
+     "ほかの部署の文書から得た内容は回答に使わないようモデルに指示します"
+    ]
+   },
+   "2": {
+    "why": "拒否トピックは話題で遮断し、利用者の所属部署を判定しないため人事部員にも効きます。",
+    "mark": [
+     "拒否トピックに人事部の規程に関する話題を定義し"
+    ]
+   },
+   "3": {
+    "why": "検索はナレッジベースのロールで行われ、社員ごとのロールの権限は検索結果に反映されません。",
+    "mark": [
+     "人事部員のロールだけに読み取りを許可します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "部署外の文書をどの段階で除くか",
+   "reqs": [
+    "部署で絞る",
+    "KB は 1 つ"
+   ],
+   "choices": [
+    {
+     "label": "フィルター",
+     "cells": [
+      "検索で除外",
+      "そのまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "ID トークン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "部署で検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ok",
+       "text": "部署外は検索されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロンプト指示",
+     "cells": [
+      "検索に混入",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "全文書を検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "部署外も渡る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拒否トピック",
+     "cells": [
+      "判定しない",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "話題で遮断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "人事部員も遮断"
+      }
+     ],
+     "cross": [
+      "app>gr"
+     ]
+    },
+    {
+     "label": "バケット権限",
+     "cells": [
+      "反映されない",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "全文書を検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "KB のロールで読む"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検索結果を属性で絞る設定は、どの API のどこに指定しますか?",
+    "ナレッジベースの検索は、誰の権限で文書を読みますか?",
+    "プロンプトでの指示は、検索結果の中身を変えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "システムプロンプトに利用者の所属部署を書き、ほかの部署の文書から得た内容を使わないようモデルに指示する構成です。",
+     "回答の口調や形式、答える範囲の目安を、モデルへの指示で整える場合に使います。",
+     "検索は全文書を対象に行われ、人事部の規程も根拠としてモデルに渡ります。指示に従うかはモデル次第で、部署外の文書が回答に使われない保証になりません。",
+     "正解は、検索の段階で department が一致する文書だけに絞るため、部署外の文書がモデルに渡りません。"
+    ],
+    "2": [
+     "ガードレールの拒否トピックに人事部の規程の話題を定義し、その話題の回答を遮断する構成です。",
+     "投資の助言など、アシスタントにだれに対しても扱わせたくない話題を断る場合に使います。",
+     "拒否トピックは話題で判定し、利用者の所属部署を見ません。人事部員にも回答できなくなり、ほかの話題に混じった人事部の文書も防げません。",
+     "正解は、利用者ごとに認証済みの所属部署から検索条件を作り、参照できる文書だけを検索します。"
+    ],
+    "3": [
+     "S3 バケット内で人事部の文書を別のプレフィックスに置き、人事部員のロールにだけ読み取りを許可する構成です。",
+     "社員がバケットの文書を直接ダウンロードする場合に、部署ごとにアクセスを分けるときに使います。",
+     "ナレッジベースは取り込み時に自身のサービスロールで文書を読み、検索はそのインデックスに対して行われます。社員のロールの権限は検索結果に反映されません。",
+     "正解は、文書のメタデータと利用者の所属部署を検索時に照合し、部署外の文書を結果から除きます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A205": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "AgentCore Identity で利用者の同意に基づき外部 SaaS へアクセスする",
+  "q": "ある広告代理店は、Amazon Bedrock AgentCore Runtime で動くエージェントに、社員の外部カレンダー SaaS の予定を読ませて会議の準備をさせます。SaaS は OAuth 2.0 に対応しており、エージェントは社員ごとに本人の予定だけを読む必要があります。社員が一度同意すれば、以後は同意をやり直さずに使えるようにしたいと考えています。アクセストークンや更新トークンをエージェントのコードで保管する仕組みは作りたくありません。エージェントは社内で約 200 人の社員が使う予定です。これらの要件を満たす構成はどれですか。",
+  "o": [
+   "SaaS の管理者権限を持つ共有の API キーを AWS Secrets Manager に保存し、エージェントが取り出して全社員の予定を読みます。",
+   "OAuth のクライアントシークレットをエージェントの環境変数に設定し、社員ごとのトークンをエージェントのメモリに保存して使います。",
+   "AgentCore Identity に OAuth 2.0 の認証情報プロバイダーを登録し、社員の同意で得たトークンをトークンボールトに保管させて使います。",
+   "Amazon Cognito ID プールで社員ごとに一時的な AWS 認証情報を発行し、その認証情報でエージェントから SaaS の API を呼び出します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "AgentCore Identity は、エージェントが外部サービスを呼ぶための OAuth 2.0 の認証情報プロバイダーを管理し、利用者の同意 (3-legged OAuth) で得たトークンを、利用者とエージェントの組ごとにトークンボールトへ保管します。問題文では社員ごとに本人の予定だけを読む必要があり、一度の同意で以後も使え、トークンの保管をコードで作りたくないため、この構成が合います。共有の管理者キーは本人の範囲に絞れません。環境変数とメモリでの保管はコードでトークンを扱うことになります。Cognito ID プールが発行するのは AWS の認証情報で、外部 SaaS の API には使えません。",
+  "why": {
+   "0": {
+    "why": "管理者権限の共有キーでは全社員の予定が読め、本人の予定だけに絞れません。",
+    "mark": [
+     "管理者権限を持つ共有の API キー"
+    ]
+   },
+   "1": {
+    "why": "トークンの保管をエージェントのコードで扱うことになり、要件に反します。",
+    "mark": [
+     "社員ごとのトークンをエージェントのメモリに保存して使います"
+    ]
+   },
+   "3": {
+    "why": "ID プールが発行するのは AWS の一時的な認証情報で、外部 SaaS の OAuth には使えません。",
+    "mark": [
+     "一時的な AWS 認証情報を発行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/identity.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "社員ごとのトークンを誰が管理するか",
+   "reqs": [
+    "本人の範囲",
+    "同意の再利用",
+    "保管不要"
+   ],
+   "choices": [
+    {
+     "label": "共有キー",
+     "cells": [
+      "全員分が読める",
+      "同意なし",
+      "保管は不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "外部 SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rt",
+       "to": "sec",
+       "label": "キーを取得",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "ext",
+       "label": "管理者で読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "本人に絞れない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "環境変数",
+     "cells": [
+      "本人の範囲",
+      "メモリ次第",
+      "コードで保管"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "外部 SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "同意",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "ext",
+       "label": "トークン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "コードで保管"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Identity",
+     "cells": [
+      "本人の範囲",
+      "ボールトで再利用",
+      "保管は不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "idn",
+       "svc": "agentcore",
+       "label": "Identity"
+      },
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "外部 SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "idn",
+       "label": "同意",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "idn",
+       "label": "トークン取得",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "ext",
+       "label": "本人として",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "idn",
+       "tone": "ok",
+       "text": "ボールトで保管"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ID プール",
+     "cells": [
+      "使えない",
+      "対象外",
+      "保管は不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "ext",
+       "svc": "internet",
+       "label": "外部 SaaS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "AWS 認証情報",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "ext",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "OAuth に使えない"
+      }
+     ],
+     "cross": [
+      "rt>ext"
+     ]
+    }
+   ],
+   "review": [
+    "利用者本人として外部サービスを呼ぶには、どの OAuth の流れが要りますか?",
+    "同意で得たトークンは、どこに保管されると再利用できますか?",
+    "Cognito ID プールが発行する認証情報は、どのサービスで使えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SaaS の管理者権限を持つ共有の API キーを Secrets Manager に置き、エージェントがそのキーで全社員の予定を読む構成です。",
+     "社内の夜間バッチなど、特定の利用者に依らずにシステムとして外部 API を呼ぶ場合に使います。",
+     "管理者のキーは全社員の予定に届くため、本人の予定だけを読むという要件を満たしません。社員の同意を得る流れもありません。",
+     "正解は、社員の同意で得た本人のトークンを使うため、エージェントが読める範囲は本人の予定に限られます。"
+    ],
+    "1": [
+     "OAuth のクライアントシークレットを環境変数に置き、社員ごとのアクセストークンをエージェントのメモリに保持する構成です。",
+     "試作の段階で、利用者が少なく、トークンの保管や更新を自前で済ませてよい場合に使われる手軽な方法です。",
+     "トークンの保管と更新をエージェントのコードで扱うことになり、作りたくないという要件に反します。メモリはセッションが終わると消えるため、同意をやり直す必要も生じます。",
+     "正解のトークンボールトは、利用者とエージェントの組ごとにトークンを保管し、コードでの管理を不要にします。"
+    ],
+    "3": [
+     "Cognito ID プールで社員ごとの一時的な AWS 認証情報を発行し、エージェントがそれで SaaS を呼ぶ構成です。",
+     "モバイルアプリなどから、利用者ごとに権限を絞った AWS の認証情報で S3 などの AWS サービスを呼ぶ場合に使います。",
+     "ID プールが発行するのは AWS の署名用の認証情報で、外部 SaaS の OAuth のアクセストークンではありません。SaaS の API は呼べません。",
+     "正解は、外部 SaaS 用の OAuth 2.0 の認証情報プロバイダーで、SaaS が受け付けるトークンを取得します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A206": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "呼び出しログの対象データ種別を選んで画像を記録しない",
+  "q": "ある保険会社は、Amazon Bedrock のマルチモーダルなモデルに、契約者が撮影した事故車両の写真と説明文を渡して、損害の一次判定をさせています。判定の結果は担当者が確認したうえで、支払額を決める運用です。監査のため、プロンプトと応答のテキストは記録する必要があります。一方、写真には車両のナンバーや人物が写ることがあり、社内規程で写真をログに残すことは禁じられています。記録は監査部門が四半期ごとに確認します。記録の仕組みは Amazon Bedrock の機能で完結させたいと考えています。これらの要件を満たす方法はどれですか。",
+  "o": [
+   "モデル呼び出しログを無効にし、AWS CloudTrail の証跡で Converse の呼び出しを記録して、監査に必要な情報を残します。",
+   "モデル呼び出しログを有効にし、記録するデータの種類でテキストだけを選び、画像を記録の対象から外して設定します。",
+   "モデル呼び出しログで全種類のデータを記録し、CloudWatch Logs のデータ保護ポリシーで写真の部分をマスクします。",
+   "モデル呼び出しログで全種類のデータを S3 に記録し、ライフサイクルルールで画像のオブジェクトを翌日に削除します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Amazon Bedrock のモデル呼び出しログは、記録するデータの種類としてテキスト、画像、埋め込み、動画を個別に選べます。問題文ではプロンプトと応答のテキストは記録し、写真は残さないことが求められるため、テキストだけを選んで有効にすれば、Bedrock の設定だけで両方を満たせます。CloudTrail は API の呼び出し情報を記録し、プロンプトと応答の本文は残しません。データ保護ポリシーはテキストの機密データを検出する仕組みで、画像はマスクできません。ライフサイクルでの削除は、写真がいったんログに残るため規程に反します。",
+  "why": {
+   "0": {
+    "why": "CloudTrail は呼び出しの記録で、プロンプトと応答の本文は残りません。",
+    "mark": [
+     "AWS CloudTrail の証跡で Converse の呼び出しを記録して"
+    ]
+   },
+   "2": {
+    "why": "データ保護ポリシーはテキストの機密データが対象で、写真はマスクされず残ります。",
+    "mark": [
+     "データ保護ポリシーで写真の部分をマスクします"
+    ]
+   },
+   "3": {
+    "why": "削除されるまでの間、写真がログとして残るため、残すことを禁じた規程に反します。",
+    "mark": [
+     "ライフサイクルルールで画像のオブジェクトを翌日に削除します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "写真だけを記録から外せるか",
+   "reqs": [
+    "本文を記録",
+    "写真を残さない",
+    "設定で完結"
+   ],
+   "choices": [
+    {
+     "label": "CloudTrail",
+     "cells": [
+      "本文は残らない",
+      "残らない",
+      "外部の仕組み"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "呼び出し情報",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "本文が残らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "テキストのみ",
+     "cells": [
+      "記録される",
+      "対象外",
+      "設定で完結"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "テキスト",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "写真は記録されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "データ保護",
+     "cells": [
+      "記録される",
+      "画像は残る",
+      "外部の仕組み"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "全種類",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "画像はマスク不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "後から削除",
+     "cells": [
+      "記録される",
+      "一時的に残る",
+      "外部の仕組み"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "全種類",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "削除まで写真が残る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "呼び出しログで記録の対象にできるデータの種類は何ですか?",
+    "CloudTrail はプロンプトの本文まで記録しますか?",
+    "一度書き込んでから消す方法で、残さない規程を満たせますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "モデル呼び出しログを使わず、CloudTrail の証跡で Bedrock の API 呼び出しを記録する構成です。",
+     "だれがいつどのモデルを呼んだかや、設定の変更を、アカウント全体の監査証跡として残す場合に使います。",
+     "CloudTrail は呼び出しの日時や主体、対象のモデルを記録しますが、プロンプトと応答の本文は残しません。テキストを記録する監査の要件を満たせません。",
+     "正解は、Bedrock の呼び出しログでテキストの本文だけを記録の対象にします。"
+    ],
+    "2": [
+     "呼び出しログで全種類のデータを記録し、CloudWatch Logs のデータ保護ポリシーで機密データを隠す構成です。",
+     "ログに含まれるメールアドレスやカード番号などのテキストの機密データを、閲覧時にマスクする場合に使います。",
+     "データ保護ポリシーはテキストのパターンを検出する仕組みで、写真の中のナンバーや人物はマスクできません。写真がログに残り、規程に反します。",
+     "正解は、記録するデータの種類から画像を外すため、写真がログに書き込まれません。"
+    ],
+    "3": [
+     "呼び出しログで全種類のデータを S3 に記録し、ライフサイクルルールで画像のオブジェクトを翌日に削除する構成です。",
+     "ログの保管費用を抑えるために、古いオブジェクトを期限で削除したり安価なクラスに移したりする場合に使います。",
+     "削除までの間は写真がバケットに残り、閲覧や複製もできるため、写真をログに残さないという規程を満たしません。",
+     "正解は、記録の時点で画像を対象から外すため、写真が一度もログに残りません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A207": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Cognito ID プールの認証済みロールでモバイルアプリから Bedrock を呼ぶ",
+  "q": "あるフィットネス企業は、スマートフォンのアプリから Amazon Bedrock の Converse API を直接呼び出し、利用者に運動メニューを提案させる予定です。アプリは会員登録した利用者だけが使え、呼び出せるモデルは 1 つの基盤モデルに限ります。アプリの配布物から認証情報を抜き出されても長く悪用されないよう、長期的な認証情報はアプリに含めない方針です。利用者のサインインには、すでに運用中の Amazon Cognito ユーザープールを使います。これらの要件を満たす認証の構成はどれですか。",
+  "o": [
+   "IAM ユーザーのアクセスキーを発行して対象のモデルの呼び出しだけを許可し、アプリの設定ファイルに組み込んで配布します。",
+   "Amazon Bedrock の長期 API キーを発行してアプリに組み込み、サインインした利用者の要求にだけそのキーを付けて送ります。",
+   "Cognito ID プールで未認証のアクセスを有効にし、未認証ロールに対象のモデルの呼び出しを許可して一時的な認証情報を渡します。",
+   "ユーザープールの ID トークンを Cognito ID プールで交換し、対象のモデルだけを許可した認証済みロールの一時的な認証情報で呼びます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Cognito ID プールは、ユーザープールでサインインした利用者の ID トークンを受け取り、認証済みロールを引き受けた一時的な AWS 認証情報をアプリに渡します。問題文では会員だけが使え、長期的な認証情報をアプリに含めず、呼べるモデルを 1 つに限る必要があるため、認証済みロールに対象のモデルの ARN だけで bedrock:InvokeModel を許可する構成が合います。IAM ユーザーのアクセスキーや Bedrock の長期 API キーは、アプリに組み込むと抜き出されたときに長く悪用されます。未認証ロールは会員登録していない利用者にも認証情報を渡してしまいます。",
+  "why": {
+   "0": {
+    "why": "アクセスキーは長期的な認証情報で、配布物から抜き出されると長く悪用されます。",
+    "mark": [
+     "IAM ユーザーのアクセスキーを発行して"
+    ]
+   },
+   "1": {
+    "why": "長期 API キーをアプリに含めることになり、抜き出されたときに長く悪用されます。",
+    "mark": [
+     "Amazon Bedrock の長期 API キーを発行してアプリに組み込み"
+    ]
+   },
+   "2": {
+    "why": "未認証ロールは会員登録していない利用者にも認証情報を渡し、会員だけという要件に反します。",
+    "mark": [
+     "未認証のアクセスを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-identity.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/security-iam.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "アプリに渡す認証情報をどう得るか",
+   "reqs": [
+    "会員だけ",
+    "長期キーなし",
+    "モデルを限定"
+   ],
+   "choices": [
+    {
+     "label": "アクセスキー",
+     "cells": [
+      "だれでも使える",
+      "長期キー",
+      "限定できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mob",
+       "svc": "user",
+       "label": "アプリ利用者"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mob",
+       "to": "br",
+       "label": "アクセスキー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mob",
+       "tone": "ng",
+       "text": "長期キーを配布"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "長期 API キー",
+     "cells": [
+      "アプリ側の判定",
+      "長期キー",
+      "限定できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mob",
+       "svc": "user",
+       "label": "アプリ利用者"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mob",
+       "to": "br",
+       "label": "API キー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mob",
+       "tone": "ng",
+       "text": "抜き出されると悪用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "未認証ロール",
+     "cells": [
+      "だれでも取得",
+      "一時的",
+      "限定できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mob",
+       "svc": "user",
+       "label": "アプリ利用者"
+      },
+      {
+       "id": "cg",
+       "svc": "cognito",
+       "label": "Cognito"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mob",
+       "to": "cg",
+       "label": "サインインなし",
+       "style": "solid"
+      },
+      {
+       "from": "cg",
+       "to": "br",
+       "label": "一時的な認証",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cg",
+       "tone": "ng",
+       "text": "非会員にも発行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "認証済みロール",
+     "cells": [
+      "会員だけ",
+      "一時的",
+      "限定できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mob",
+       "svc": "user",
+       "label": "アプリ利用者"
+      },
+      {
+       "id": "cg",
+       "svc": "cognito",
+       "label": "Cognito"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mob",
+       "to": "cg",
+       "label": "ID トークン",
+       "style": "solid"
+      },
+      {
+       "from": "cg",
+       "to": "br",
+       "label": "一時的な認証",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ok",
+       "text": "会員が対象モデルだけ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ID プールの認証済みロールと未認証ロールは、だれに認証情報を渡しますか?",
+    "アプリに組み込んだ認証情報が抜き出されると、どれくらいの期間悪用できますか?",
+    "呼べるモデルを 1 つに限るには、どのポリシーで ARN を指定しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IAM ユーザーのアクセスキーを発行し、対象モデルの呼び出しだけを許可してアプリの設定ファイルに含める構成です。",
+     "社内のサーバーなど、認証情報を安全に保管できる環境から AWS の API を呼ぶ場合に限って使われる方法です。",
+     "アクセスキーは無効にするまで使える長期的な認証情報で、配布したアプリから抜き出されると長く悪用されます。会員かどうかも判定しません。",
+     "正解は、サインインした会員にだけ、期限のある一時的な認証情報を ID プールから渡します。"
+    ],
+    "1": [
+     "Bedrock の長期 API キーを発行してアプリに含め、サインインした利用者の要求にだけ付けて送る構成です。",
+     "開発や検証の段階で、Bedrock の API を手早く試すために API キーで認証する場合に使います。",
+     "長期 API キーは期限まで使える認証情報で、配布物から抜き出されればアプリ外からも呼べます。サインインの判定はアプリ内だけで、キー自体は守れません。",
+     "正解は、アプリに認証情報を含めず、サインインのたびに一時的な認証情報を受け取ります。"
+    ],
+    "2": [
+     "Cognito ID プールで未認証のアクセスを有効にし、未認証ロールに対象モデルの呼び出しを許可する構成です。",
+     "サインイン前の利用者にも、公開してよい読み取り専用のデータなどを限られた権限で見せる場合に使います。",
+     "未認証ロールは会員登録していない利用者にも一時的な認証情報を渡すため、会員だけが使えるという要件を満たしません。",
+     "正解は、ユーザープールの ID トークンを提示した会員にだけ、認証済みロールの認証情報を渡します。"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,2521 @@
+{
+ "AIP-C01-A241": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "キャッシュのチェックポイントを固定部分の直後に置いて再利用させる",
+  "q": "ある通販企業は、Amazon Bedrock の Converse API で注文問い合わせに答えるアシスタントを運用しています。各リクエストには約 6,000 トークンの固定のシステムプロンプトとツール定義が含まれ、その後に顧客ごとに異なる質問と注文履歴が続きます。プロンプトキャッシュを有効にしたものの、使用状況の CacheReadInputTokens はほぼ 0 のままで、入力トークンの費用が下がっていません。プロンプトの内容とモデルは変えずに、固定部分の再利用で入力の費用を下げる必要があります。この要件を満たす変更を選択してください。",
+  "o": [
+   "メッセージの末尾にある顧客ごとの質問と注文履歴の後に cachePoint ブロックを置き、リクエスト全体をキャッシュの対象として毎回登録するように変更します。",
+   "システムプロンプトとツール定義の直後に cachePoint ブロックを置き、顧客ごとに異なる質問と注文履歴はチェックポイントより後ろに来るように並べ替えます。",
+   "推論パラメータの temperature を 0 に下げ、同じ入力に対して同じ応答が返るようにして、Converse API が応答全体をキャッシュから返せるように変更します。",
+   "システムプロンプトを Amazon Bedrock Prompt Management にバージョンとして保存し、Converse API ではそのバージョンの ARN を指定して固定部分を参照させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "プロンプトキャッシュは、cachePoint ブロックで示したチェックポイントまでのプレフィックスを保存し、次のリクエストで先頭から同じ内容が続く場合にだけ読み出します。チェックポイントを固定のシステムプロンプトとツール定義の直後に置き、顧客ごとに変わる部分をその後ろに回せば、約 6,000 トークンの共通部分が毎回キャッシュから読まれ、プロンプトの内容とモデルを変えずに入力の費用が下がります。変化する部分の後ろに置くと毎回内容が異なり一致しません。temperature は応答の揺らぎの設定で、Prompt Management はプロンプトの管理機能であり、どちらもキャッシュの一致には関係しません。",
+  "why": {
+   "0": {
+    "why": "変化する部分まで含めたプレフィックスは毎回異なるため、キャッシュに一致しません。",
+    "mark": [
+     "顧客ごとの質問と注文履歴の後に cachePoint ブロックを置き"
+    ]
+   },
+   "2": {
+    "why": "temperature は生成の揺らぎの設定で、入力のキャッシュとは関係しません。",
+    "mark": [
+     "temperature を 0 に下げ"
+    ]
+   },
+   "3": {
+    "why": "Prompt Management の参照はプロンプトの管理方法で、キャッシュの読み出しは増えません。",
+    "mark": [
+     "Prompt Management にバージョンとして保存し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "チェックポイントまでの先頭部分が毎回一致するか",
+   "reqs": [
+    "先頭が一致",
+    "内容は不変",
+    "入力費を削減"
+   ],
+   "choices": [
+    {
+     "label": "末尾に配置",
+     "cells": [
+      "毎回内容が違う",
+      "内容は不変",
+      "読み出し 0"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "cache",
+       "svc": null,
+       "label": "キャッシュ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "全体を送信",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cache",
+       "label": "毎回登録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cache",
+       "tone": "ng",
+       "text": "先頭が毎回異なる"
+      }
+     ],
+     "cross": [
+      "br>cache"
+     ]
+    },
+    {
+     "label": "固定部分の直後",
+     "cells": [
+      "固定部分で一致",
+      "内容は不変",
+      "共通部分を読む"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "cache",
+       "svc": null,
+       "label": "キャッシュ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "固定部分が先頭",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cache",
+       "label": "共通部分を読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cache",
+       "tone": "ok",
+       "text": "6,000 トークンを再利用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "temperature 0",
+     "cells": [
+      "配置は変わらず",
+      "内容は不変",
+      "読み出し 0"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "cache",
+       "svc": null,
+       "label": "キャッシュ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "設定のみ変更",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cache",
+       "label": "一致しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "生成の揺らぎの設定"
+      }
+     ],
+     "cross": [
+      "br>cache"
+     ]
+    },
+    {
+     "label": "Prompt 管理",
+     "cells": [
+      "配置は変わらず",
+      "内容は不変",
+      "読み出し 0"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "pm",
+       "svc": "bedrock",
+       "label": "Prompt 管理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "cache",
+       "svc": null,
+       "label": "キャッシュ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "ARN を指定",
+       "style": "solid"
+      },
+      {
+       "from": "pm",
+       "to": "br",
+       "label": "固定部分",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cache",
+       "label": "一致しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pm",
+       "tone": "ng",
+       "text": "管理方法の変更のみ"
+      }
+     ],
+     "cross": [
+      "br>cache"
+     ]
+    }
+   ],
+   "review": [
+    "キャッシュはリクエストのどの範囲を比べて一致を判断しますか?",
+    "顧客ごとに変わる部分がチェックポイントより前にあると何が起きますか?",
+    "temperature は入力と応答のどちらに作用する設定ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "メッセージの末尾、顧客ごとの質問と注文履歴の後に cachePoint を置き、リクエスト全体をキャッシュに登録する構成です。",
+     "同じ会話を続けるマルチターンで、前のターンまでの履歴全体を次のターンで再利用したい場合に向いています。",
+     "問い合わせごとに質問と注文履歴が異なるため、チェックポイントまでの内容が毎回変わり、次のリクエストと先頭から一致しません。CacheReadInputTokens が 0 のままという症状は解消しません。",
+     "正解の固定部分の直後への配置は、全リクエストで同じ約 6,000 トークンだけをキャッシュの対象にします。"
+    ],
+    "2": [
+     "temperature を 0 にして同じ入力に同じ応答が返るようにし、応答全体がキャッシュから返ることを期待する構成です。",
+     "分類や抽出のように応答の揺らぎを抑えて、結果の再現性を高めたい場合に向いています。",
+     "temperature は出力の確率的な揺らぎを調整するだけで、入力プレフィックスのキャッシュには作用しません。Converse API が応答全体をキャッシュから返す仕組みもなく、入力の費用は下がりません。",
+     "正解の固定部分の直後への配置は、入力の共通部分をキャッシュから読ませて入力の費用を直接下げます。"
+    ],
+    "3": [
+     "固定のシステムプロンプトを Prompt Management のバージョンとして保存し、Converse API から ARN で参照する構成です。",
+     "プロンプトの変更履歴を管理し、承認したバージョンだけをアプリケーションで使いたい場合に向いています。",
+     "参照の方法を変えても、モデルに渡る入力とキャッシュのチェックポイントの位置は変わりません。キャッシュの読み出しは 0 のままで、入力の費用は下がりません。",
+     "正解の固定部分の直後への配置は、cachePoint の位置そのものを直して共通部分を一致させます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A242": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "AgentCore のエージェントのステップ別の遅延とトークンを可観測性で追跡する",
+  "q": "ある旅行会社は、予約変更を支援するエージェントを Amazon Bedrock AgentCore Runtime にデプロイしました。一部の会話で応答に 30 秒以上かかり、どのツール呼び出しやモデル呼び出しで時間とトークンを消費しているかを調べる必要があります。エージェントのコードは OpenTelemetry に対応したフレームワークで書かれており、独自の計測コードを大きく追加することは避けたいと考えています。ステップごとの遅延とトークン使用量を一覧できるようにする方法を選択してください。",
+  "o": [
+   "エージェントのコードに処理時間を出力するログ文を追加し、CloudWatch Logs に送ったログをメトリクスフィルターで集計して、ツールごとの遅延をメトリクスとして表示します。",
+   "AWS CloudTrail でデータイベントの記録を有効にし、AgentCore Runtime への呼び出しを記録して、イベントの時刻の差からツール呼び出しごとの処理時間とトークン数を算出します。",
+   "CloudWatch で Transaction Search を有効にし、AgentCore の可観測性でトレースを送らせて、GenAI オブザーバビリティでステップ別に確認します。",
+   "Amazon Bedrock のモデル呼び出しのログを Amazon S3 に出力し、Amazon Athena でリクエストごとの入力と出力のトークン数を集計して、会話ごとの処理時間を推定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "AgentCore の可観測性は、OpenTelemetry に対応したエージェントからトレースとスパンを CloudWatch に送り、GenAI オブザーバビリティのダッシュボードでセッションやスパンごとの遅延、トークン使用量、エラーを表示します。利用の前提として CloudWatch の Transaction Search を有効にします。フレームワークの計測を使うため独自のコードをほとんど足さずに、問題文の 30 秒かかる会話のどのステップで時間とトークンを使ったかを追えます。ログ文の追加は計測コードを自作することになり、CloudTrail は API の呼び出し記録でトークン数を持たず、モデル呼び出しのログはツール呼び出しの時間を含みません。",
+  "why": {
+   "0": {
+    "why": "処理時間のログ文を自作することになり、計測コードを大きく追加しない条件に反します。",
+    "mark": [
+     "処理時間を出力するログ文を追加し"
+    ]
+   },
+   "1": {
+    "why": "CloudTrail は API の呼び出しの記録で、ツールごとの処理時間やトークン数を持ちません。",
+    "mark": [
+     "CloudTrail でデータイベントの記録を有効にし"
+    ]
+   },
+   "3": {
+    "why": "モデル呼び出しのログにはツール呼び出しのステップが含まれず、遅延の内訳を追えません。",
+    "mark": [
+     "モデル呼び出しのログを Amazon S3 に出力し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "エージェントのステップごとのトレースを得られるか",
+   "reqs": [
+    "ステップ別の遅延",
+    "トークン数",
+    "計測コード少"
+   ],
+   "choices": [
+    {
+     "label": "ログ文を追加",
+     "cells": [
+      "ツール単位で集計",
+      "取得できない",
+      "自作コード"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "logs",
+       "label": "ログ文",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "cw",
+       "label": "フィルター",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "計測コードを自作"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail",
+     "cells": [
+      "時刻の差のみ",
+      "取得できない",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "ct",
+       "label": "API 記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "トークン数を持たない"
+      }
+     ],
+     "cross": [
+      "agent>ct"
+     ]
+    },
+    {
+     "label": "可観測性",
+     "cells": [
+      "スパンごとに表示",
+      "スパンに記録",
+      "フレームワーク"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "xr",
+       "svc": "xray",
+       "label": "X-Ray"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "xr",
+       "label": "OTel トレース",
+       "style": "solid"
+      },
+      {
+       "from": "xr",
+       "to": "cw",
+       "label": "GenAI 表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "ステップ別に確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "呼び出しログ",
+     "cells": [
+      "推定のみ",
+      "モデル呼び出し分",
+      "追加なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "モデル"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ath",
+       "label": "集計",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "s3",
+       "label": "ツールの記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "ツールの時間なし"
+      }
+     ],
+     "cross": [
+      "agent>s3"
+     ]
+    }
+   ],
+   "review": [
+    "ツール呼び出しとモデル呼び出しを 1 つの流れで追うには何が必要ですか?",
+    "CloudTrail の記録にはどの情報が含まれますか?",
+    "GenAI オブザーバビリティを使う前に有効にする設定は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エージェントのコードに処理時間のログ文を足し、CloudWatch Logs のメトリクスフィルターでツールごとの遅延を集計する構成です。",
+     "特定の処理の件数や時間だけを軽く数値化したく、トレースの仕組みを使わない場合に向いています。",
+     "ツールやモデル呼び出しのたびにログ文を書くことになり、独自の計測コードを大きく追加しない条件に反します。トークン使用量もステップと結び付けて得られません。",
+     "正解の可観測性は、OpenTelemetry に対応したフレームワークの計測をそのまま使ってステップ別のスパンを送ります。"
+    ],
+    "1": [
+     "CloudTrail のデータイベントで AgentCore Runtime への呼び出しを記録し、時刻の差から処理時間とトークン数を求める構成です。",
+     "誰がいつどの API を呼び出したかを監査の証跡として残したい場合に向いています。",
+     "CloudTrail の記録は API の呼び出し単位で、エージェント内部のツール呼び出しやトークン数を含みません。時刻の差ではステップごとの遅延の内訳もわからず、調査の目的を満たせません。",
+     "正解の可観測性は、エージェント内部のステップをスパンとして記録し、遅延とトークンを並べて表示します。"
+    ],
+    "3": [
+     "モデル呼び出しのログを S3 に出力し、Athena で入力と出力のトークン数を集計して処理時間を推定する構成です。",
+     "モデルへの入力と出力の内容やトークン数を後から監査し、利用状況を分析したい場合に向いています。",
+     "ログはモデル呼び出しの単位で、ツール呼び出しにかかった時間や会話の中での順序を持ちません。30 秒かかる原因がどのステップにあるかを特定できません。",
+     "正解の可観測性は、ツールとモデルの呼び出しを 1 つのトレースにまとめてステップ別に示します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A243": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "クロスリージョン推論でピーク時のスロットリングを追加費用なしで減らす",
+  "q": "ある放送局は、番組の字幕要約を東京リージョンの Amazon Bedrock でオンデマンド呼び出ししています。夕方のピークの 1 時間だけ InvocationThrottles メトリクスが増え、要約の一部が遅れていますが、それ以外の時間帯は余裕があり、遅れた要約は夕方の番組に間に合わなくなっています。データは日本国内のリージョンで処理する方針であり、ピークのために固定の月額費用を払うことは避けたいと考えています。字幕要約に使うモデルは品質の評価を終えているため、今のまま変えません。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "日本国内のリージョンを対象とするシステム定義の推論プロファイルを指定して呼び出し、ピーク時の要求を東京と大阪のリージョンに振り分けて処理させます。",
+   "同じモデルに対してプロビジョンドスループットを購入し、ピークの要求量に合わせたモデルユニット数を確保して、東京リージョンだけで要求を処理させます。",
+   "Amazon SQS のキューに要約の要求を入れて AWS Lambda 関数から少しずつ呼び出し、スロットリングが起きない速度に抑えてピーク時の要求を後ろへずらします。",
+   "グローバルのクロスリージョン推論プロファイルを指定して呼び出し、世界中の商用リージョンに要求を振り分けて、ピーク時の処理能力を最大限に広げます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "システム定義のクロスリージョン推論プロファイルは、地理的範囲の中の複数のリージョンに要求を振り分け、ピーク時のスループットを高めます。料金は呼び出し元のリージョンのオンデマンド料金で、追加の固定費用はかかりません。日本の地理的範囲のプロファイルなら処理は東京と大阪に限られ、国内で処理する方針と固定の月額費用を払わない条件、モデルを変えない条件をすべて満たします。プロビジョンドスループットは時間単位の固定費用がかかり、キューでずらす方法は要約の遅れを解消せず、グローバルのプロファイルは国外のリージョンでも処理されます。",
+  "why": {
+   "1": {
+    "why": "プロビジョンドスループットは確保した期間に固定の費用がかかり、避けたい条件に反します。",
+    "mark": [
+     "プロビジョンドスループットを購入し"
+    ]
+   },
+   "2": {
+    "why": "要求を後ろへずらすだけで、ピーク時の要約の遅れは解消しません。",
+    "mark": [
+     "ピーク時の要求を後ろへずらします"
+    ]
+   },
+   "3": {
+    "why": "グローバルのプロファイルは国外のリージョンでも処理され、国内で処理する方針に反します。",
+    "mark": [
+     "世界中の商用リージョンに要求を振り分けて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "国内で処理しつつ固定費なしで処理能力を広げられるか",
+   "reqs": [
+    "国内で処理",
+    "固定費なし",
+    "遅れを解消"
+   ],
+   "choices": [
+    {
+     "label": "国内のプロファイル",
+     "cells": [
+      "東京と大阪",
+      "オンデマンド料金",
+      "振り分けで処理"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "ip",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "r1",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "r2",
+       "svc": "region",
+       "label": "大阪"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ip",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ip",
+       "to": "r1",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "ip",
+       "to": "r2",
+       "label": "振り分け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ip",
+       "tone": "ok",
+       "text": "国内で負荷を分散"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロビジョンド",
+     "cells": [
+      "東京のみ",
+      "時間単位の固定費",
+      "容量を確保"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "確保した容量"
+      },
+      {
+       "id": "r1",
+       "svc": "region",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pt",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "pt",
+       "to": "r1",
+       "label": "処理",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "固定の費用がかかる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "キューで平準化",
+     "cells": [
+      "東京のみ",
+      "追加なし",
+      "後ろへずれる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "キュー"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "r1",
+       "svc": "region",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "app",
+       "label": "少しずつ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "r1",
+       "label": "処理",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q",
+       "tone": "ng",
+       "text": "要約が遅れる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "グローバル",
+     "cells": [
+      "国外でも処理",
+      "オンデマンド料金",
+      "振り分けで処理"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "ip",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "r1",
+       "svc": "region",
+       "label": "東京"
+      },
+      {
+       "id": "r3",
+       "svc": "region",
+       "label": "国外"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ip",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ip",
+       "to": "r1",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "ip",
+       "to": "r3",
+       "label": "国外へ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "r3",
+       "tone": "ng",
+       "text": "国外で処理される"
+      }
+     ],
+     "cross": [
+      "ip>r3"
+     ]
+    }
+   ],
+   "review": [
+    "クロスリージョン推論の料金はどのリージョンの料金で決まりますか?",
+    "地理的範囲のプロファイルとグローバルのプロファイルでは処理されるリージョンがどう違いますか?",
+    "要求を後ろへずらすと夕方の要約はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "同じモデルにプロビジョンドスループットを購入し、ピークに合わせたモデルユニットを東京リージョンで確保する構成です。",
+     "一日を通して大量の要求が続き、一定の処理能力を確保しておく価値がある場合に向いています。",
+     "確保した容量には使わない時間帯も費用がかかり、ピークが 1 時間だけのこの問題では固定の月額費用を払わない条件に反します。",
+     "正解の国内の推論プロファイルは、オンデマンド料金のまま東京と大阪に要求を振り分けて処理能力を広げます。"
+    ],
+    "2": [
+     "SQS のキューに要求を入れ、Lambda 関数からスロットリングしない速度で少しずつ Bedrock を呼び出す構成です。",
+     "結果を急がないバッチ処理で、呼び出しの速度を一定に保ちたい場合に向いています。",
+     "要求の処理が後ろへずれるだけで、ピーク時の要約が遅れるという問題そのものは解消しません。処理能力は増えず、夕方の番組に要約が間に合わない状況が残ります。",
+     "正解の国内の推論プロファイルは、ピーク時の要求を複数のリージョンで同時に処理させて遅れをなくします。"
+    ],
+    "3": [
+     "グローバルのクロスリージョン推論プロファイルで、世界中の商用リージョンに要求を振り分ける構成です。",
+     "データの処理場所に制約がなく、できるだけ大きな処理能力を得たい場合に向いています。",
+     "要求が日本国外のリージョンでも処理されるため、データを国内のリージョンで処理する方針に反します。費用と処理能力の条件は満たしても採用できません。",
+     "正解の国内の推論プロファイルは、日本の地理的範囲のリージョンだけに振り分けて方針を守ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A244": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "InvocationClientErrors のアラームで要求側の誤りを障害と分けて検知する",
+  "q": "ある保険会社は、Amazon Bedrock の InvokeModel を呼び出す見積もり説明の機能を運用しています。先月、アプリケーションの更新でリクエスト本文の形式を誤り、ValidationException が数時間続いたのに誰も気付きませんでした。運用チームは、自社の要求の誤りによる失敗を、サービス側の障害や呼び出し量の制限とは分けて検知し、担当の開発者に通知したいと考えています。アプリケーションのコードは変更せずに実現する必要があります。この要件を満たす監視の設定を選択してください。",
+  "o": [
+   "AWS/Bedrock 名前空間の InvocationThrottles メトリクスにアラームを作成し、しきい値を超えたら Amazon SNS トピックを通じて担当の開発者に通知します。",
+   "AWS/Bedrock 名前空間の InvocationServerErrors メトリクスにアラームを作成し、しきい値を超えたら Amazon SNS トピックを通じて担当の開発者に通知します。",
+   "AWS/Bedrock 名前空間の Invocations メトリクスにアラームを作成し、呼び出し数が普段より下がったら Amazon SNS トピックを通じて担当の開発者に通知します。",
+   "AWS/Bedrock 名前空間の InvocationClientErrors メトリクスにアラームを作成し、しきい値を超えたら Amazon SNS トピックを通じて担当の開発者に通知します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon Bedrock は呼び出しの結果を CloudWatch の AWS/Bedrock 名前空間にメトリクスとして送り、要求側の誤りによる失敗は InvocationClientErrors、サービス側の失敗は InvocationServerErrors、呼び出し量の制限は InvocationThrottles に分かれて記録されます。ValidationException はリクエスト本文の誤りによるクライアント側のエラーなので、InvocationClientErrors にアラームを設定すれば、サービス障害や制限と分けて検知でき、コードを変えずに担当者へ通知できます。サーバーエラーやスロットリングのメトリクスでは今回の失敗を数えず、呼び出し数の低下は失敗しても呼び出しが続くため現れにくい指標です。",
+  "why": {
+   "0": {
+    "why": "InvocationThrottles は呼び出し量の制限を数える指標で、要求の誤りは数えません。",
+    "mark": [
+     "InvocationThrottles メトリクス"
+    ]
+   },
+   "1": {
+    "why": "InvocationServerErrors はサービス側の失敗を数え、要求本文の誤りは含みません。",
+    "mark": [
+     "InvocationServerErrors メトリクス"
+    ]
+   },
+   "2": {
+    "why": "失敗しても呼び出し自体は続くため、呼び出し数の低下では誤りを検知できません。",
+    "mark": [
+     "呼び出し数が普段より下がったら"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "要求側の誤りだけを数える指標はどれか",
+   "reqs": [
+    "要求の誤り",
+    "障害と分ける",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "スロットリング",
+     "cells": [
+      "数えない",
+      "制限を数える",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "制限の数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "誤りは数えない"
+      }
+     ],
+     "cross": [
+      "cw>sns"
+     ]
+    },
+    {
+     "label": "サーバーエラー",
+     "cells": [
+      "数えない",
+      "障害を数える",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "障害の数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "サービス側の失敗"
+      }
+     ],
+     "cross": [
+      "cw>sns"
+     ]
+    },
+    {
+     "label": "呼び出し数",
+     "cells": [
+      "現れにくい",
+      "区別できない",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "呼び出し数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "呼び出しは続く"
+      }
+     ],
+     "cross": [
+      "cw>sns"
+     ]
+    },
+    {
+     "label": "クライアントエラー",
+     "cells": [
+      "誤りを数える",
+      "別の指標",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "誤りの数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "要求の誤りを検知"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ValidationException はクライアント側とサーバー側のどちらの失敗ですか?",
+    "要求の誤りで失敗したとき、呼び出し数のメトリクスはどう動きますか?",
+    "AWS/Bedrock の失敗のメトリクスはどのように分かれていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "InvocationThrottles のアラームで、呼び出し量の制限を超えた件数が増えたら SNS で開発者に知らせる構成です。",
+     "ピーク時にクォータを超えて呼び出しが制限されていないかを見張りたい場合に向いています。",
+     "このメトリクスはスロットリングされた呼び出しだけを数え、リクエスト本文の誤りによる ValidationException は数えません。先月のような更新の誤りは検知できません。",
+     "正解の InvocationClientErrors のアラームは、要求側の誤りによる失敗だけを数えて知らせます。"
+    ],
+    "1": [
+     "InvocationServerErrors のアラームで、サービス側の失敗が増えたら SNS で開発者に知らせる構成です。",
+     "Amazon Bedrock 側の内部エラーや一時的な障害の発生を早く把握したい場合に向いています。",
+     "このメトリクスはサービス側の失敗を数える指標で、自社の要求の誤りは含みません。要求の誤りをサービス障害と分けて検知するという目的の逆側を見ることになります。",
+     "正解の InvocationClientErrors のアラームは、自社の要求の誤りだけを別に数えます。"
+    ],
+    "2": [
+     "Invocations のアラームで、呼び出し数が普段より下がったら SNS で開発者に知らせる構成です。",
+     "アプリケーションの停止などで呼び出しそのものが途絶えたことを見つけたい場合に向いています。",
+     "要求の形式が誤っていても呼び出しは送られ続けるため、呼び出し数は下がりにくく検知できません。原因が要求の誤りかどうかも区別できません。",
+     "正解の InvocationClientErrors のアラームは、失敗の種類まで分けて誤りを直接数えます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A245": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "guardContent で利用者の質問だけをガードレールの評価対象にして費用を抑える",
+  "q": "ある人材会社は、Amazon Bedrock の Converse API でガードレールを指定した社内の規程検索アシスタントを運用しています。ユーザーメッセージには、利用者の短い質問と、ナレッジベースから取得した約 8,000 トークンの規程の本文がまとめて入っています。ガードレールのテキスト単位の費用が想定の 10 倍を超えており、調べると取得した規程の本文も入力として毎回評価されていました。拒否するトピックの判定は利用者の質問だけで十分で、応答の評価は続けます。この要件を満たす変更を選択してください。",
+  "o": [
+   "モデルを呼び出す前に ApplyGuardrail API で質問と規程の本文をまとめて評価し、その後の Converse API の呼び出しではガードレールを指定しないように変更します。",
+   "ユーザーメッセージの中で利用者の質問だけを guardContent ブロックで囲み、取得した規程の本文は通常のテキストのまま渡して、評価の対象を質問に絞ります。",
+   "guardrailConfig の trace を disabled に変更し、ガードレールの評価の詳細を応答に含めないようにして、評価ごとに発生するテキスト単位の量を減らします。",
+   "guardrailConfig の streamProcessingMode を async に変更し、応答をストリーミングしながら非同期で評価させて、入力の評価にかかるテキスト単位を減らします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Converse API でガードレールを指定すると、guardContent ブロックがない場合はメッセージの内容全体が評価されます。利用者の質問だけを guardContent で囲めば、入力側の評価はその部分に限られ、取得した約 8,000 トークンの規程の本文はテキスト単位の課金の対象から外れます。ガードレールの指定は残すため、応答の評価も続けられます。ApplyGuardrail で全体を評価すると評価量は変わらず応答の評価もなくなり、trace はデバッグ用の情報を返すかどうかの設定、async はストリーミング時の評価のタイミングの設定で、どちらも評価する入力の量を減らしません。",
+  "why": {
+   "0": {
+    "why": "質問と本文をまとめて評価するため量は減らず、応答の評価もなくなります。",
+    "mark": [
+     "質問と規程の本文をまとめて評価し"
+    ]
+   },
+   "2": {
+    "why": "trace は評価の詳細を返すかどうかの設定で、評価する量は変わりません。",
+    "mark": [
+     "trace を disabled に変更し"
+    ]
+   },
+   "3": {
+    "why": "async はストリーミング時の評価のタイミングを変えるだけで、入力の評価量は減りません。",
+    "mark": [
+     "streamProcessingMode を async に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "入力のどの部分をガードレールに評価させるか",
+   "reqs": [
+    "評価量を削減",
+    "質問を判定",
+    "応答も評価"
+   ],
+   "choices": [
+    {
+     "label": "事前に一括評価",
+     "cells": [
+      "全体を評価",
+      "質問を判定",
+      "評価されない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "RAG アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "全体を評価",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "指定なし",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "gr",
+       "label": "応答の評価",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "評価量は同じ"
+      }
+     ],
+     "cross": [
+      "br>gr"
+     ]
+    },
+    {
+     "label": "guardContent",
+     "cells": [
+      "質問だけ評価",
+      "質問を判定",
+      "指定を残す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "RAG アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "質問を囲む",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "gr",
+       "label": "質問と応答",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ok",
+       "text": "本文は評価外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "trace 無効",
+     "cells": [
+      "全体を評価",
+      "質問を判定",
+      "指定を残す"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "RAG アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "全体を送信",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "gr",
+       "label": "全体を評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "詳細を返さないだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "async 評価",
+     "cells": [
+      "全体を評価",
+      "質問を判定",
+      "非同期で評価"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "RAG アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "全体を送信",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "gr",
+       "label": "全体を評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "タイミングの設定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "guardContent を使わないとき、Converse API はどの範囲を評価しますか?",
+    "trace の設定は課金の対象となる評価量に影響しますか?",
+    "評価を事前に済ませた場合、応答はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Converse を呼ぶ前に ApplyGuardrail API で質問と規程の本文をまとめて評価し、Converse ではガードレールを指定しない構成です。",
+     "モデルを呼ばずにテキストだけを検査したい場合や、Bedrock 以外のモデルの入出力を検査したい場合に向いています。",
+     "質問と約 8,000 トークンの本文をまとめて評価するため、テキスト単位の量は減りません。さらに Converse でガードレールを外すので、続けるはずの応答の評価もなくなります。",
+     "正解の guardContent は、評価の対象を質問だけに絞りつつ、応答の評価はそのまま残します。"
+    ],
+    "2": [
+     "guardrailConfig の trace を disabled にして、評価の詳細を応答に含めないようにする構成です。",
+     "本番環境で評価の詳細が不要になり、応答のデータ量を小さくしたい場合に向いています。",
+     "trace は評価の結果の詳細を返すかどうかの設定で、ガードレールが評価する入力の範囲は変わりません。規程の本文は引き続き毎回評価され、費用は下がりません。",
+     "正解の guardContent は、評価そのものの対象を質問の部分に限ります。"
+    ],
+    "3": [
+     "guardrailConfig の streamProcessingMode を async にして、ストリーミング中の応答を非同期で評価させる構成です。",
+     "応答の表示の遅れを抑えたく、評価の前に一部の出力が届くことを許容できる場合に向いています。",
+     "async は応答をストリーミングするときの評価のタイミングを変える設定で、入力として評価する範囲は変わりません。規程の本文の評価は続き、テキスト単位の費用は下がりません。",
+     "正解の guardContent は、入力のうち評価する部分を指定して評価量を直接減らします。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A246": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "requestMetadata と呼び出しログの S3 出力で利用者別のトークン数を集計する",
+  "q": "ある大学は、学内の約 2,000 人の教職員が使う文章作成支援ツールを、1 つの AWS Lambda 関数から Amazon Bedrock の Converse API を呼び出して運用しています。すべての呼び出しは同じ IAM ロールで行われます。情報部門は、学部ごとと利用者ごとに入力と出力のトークン数を月に一度集計し、使いすぎの傾向を把握したいと考えています。集計は SQL で行い、利用者ごとにリソースを作るような運用は避けます。これらの要件を満たす組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "CloudWatch の AWS/Bedrock 名前空間で InputTokenCount と OutputTokenCount に利用者 ID のディメンションを指定し、利用者ごとのグラフを作成して毎月集計します。",
+   "Converse API の呼び出しで requestMetadata に学部と利用者 ID をキーと値として渡し、呼び出しのログの各レコードに利用者を識別する情報が残るようにします。",
+   "AWS CloudTrail のデータイベントで InvokeModel と Converse の呼び出しを記録し、イベントに含まれる呼び出し元の情報から利用者ごとのトークン数を集計します。",
+   "利用者ごとにアプリケーション推論プロファイルを作成して利用者 ID のタグを付け、コスト配分タグを有効化して AWS Cost Explorer で利用者ごとに集計します。",
+   "Amazon Bedrock のモデル呼び出しのログを有効にして Amazon S3 に出力し、Amazon Athena のテーブルを定義して学部と利用者ごとのトークン数を SQL で集計します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "Converse API の requestMetadata に渡したキーと値は、モデル呼び出しのログに記録され、ログを絞り込む手がかりになります。モデル呼び出しのログを S3 に出力すれば、各レコードに入力と出力のトークン数と requestMetadata が含まれるため、Athena でテーブルを定義して学部と利用者ごとに SQL で集計できます。同じ IAM ロールで呼び出していても利用者を区別でき、利用者ごとのリソースも不要です。CloudWatch のメトリクスに利用者のディメンションはなく、CloudTrail はトークン数を持たず呼び出し元も共通のロールになり、推論プロファイルを利用者ごとに作るのは避けたい運用です。",
+  "why": {
+   "0": {
+    "why": "AWS/Bedrock のメトリクスに利用者 ID のディメンションはなく、利用者ごとに分けられません。",
+    "mark": [
+     "利用者 ID のディメンションを指定し"
+    ]
+   },
+   "2": {
+    "why": "CloudTrail の記録にトークン数はなく、呼び出し元も共通の IAM ロールになります。",
+    "mark": [
+     "呼び出し元の情報から利用者ごとのトークン数を集計します"
+    ]
+   },
+   "3": {
+    "why": "利用者ごとにリソースを作ることになり、避けたい運用に当たります。",
+    "mark": [
+     "利用者ごとにアプリケーション推論プロファイルを作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "共通のロールでも利用者を記録し SQL で集計できるか",
+   "reqs": [
+    "利用者を識別",
+    "トークン数",
+    "SQL で集計"
+   ],
+   "choices": [
+    {
+     "label": "メトリクス",
+     "cells": [
+      "次元がない",
+      "合計のみ",
+      "グラフのみ"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "共通アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "メトリクス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "モデル単位",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "利用者の次元なし"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "requestMetadata",
+     "cells": [
+      "ログに残る",
+      "ログ側で取得",
+      "ログ側で集計"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "共通アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "呼び出しログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "利用者 ID 付き",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "メタデータ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ok",
+       "text": "利用者を記録"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CloudTrail",
+     "cells": [
+      "共通ロール",
+      "記録されない",
+      "集計不可"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "共通アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "API 記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "トークン数なし"
+      }
+     ],
+     "cross": [
+      "br>ct"
+     ]
+    },
+    {
+     "label": "利用者別プロファイル",
+     "cells": [
+      "2,000 個作成",
+      "費用で集計",
+      "SQL ではない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "共通アプリ"
+      },
+      {
+       "id": "ip",
+       "svc": "bedrock",
+       "label": "プロファイル"
+      },
+      {
+       "id": "ce",
+       "svc": "ce",
+       "label": "費用の集計"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ip",
+       "label": "利用者ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ip",
+       "to": "ce",
+       "label": "タグで集計",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ip",
+       "tone": "ng",
+       "text": "リソースが増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ログを S3 へ",
+     "cells": [
+      "識別は別途",
+      "レコードに記録",
+      "Athena で集計"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "呼び出しログ"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "呼び出しログ",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ath",
+       "label": "SQL",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ok",
+       "text": "学部と利用者別"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じ IAM ロールで呼び出すとき、利用者をどこで区別できますか?",
+    "モデル呼び出しのログの各レコードには何が含まれますか?",
+    "AWS/Bedrock のメトリクスはどの単位で分けられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AWS/Bedrock のトークン数のメトリクスに利用者 ID のディメンションを指定して、利用者ごとのグラフで集計する構成です。",
+     "モデルごとのトークン使用量の推移をダッシュボードで見張り、急増にアラームを設定したい場合に向いています。",
+     "AWS/Bedrock のメトリクスはモデルなどの単位で記録され、利用者 ID のディメンションはありません。2,000 人の利用者ごとの集計も SQL での集計もできません。",
+     "正解の組み合わせは、requestMetadata で利用者を記録し、S3 のログを Athena で集計します。"
+    ],
+    "2": [
+     "CloudTrail のデータイベントで InvokeModel と Converse を記録し、呼び出し元の情報からトークン数を集計する構成です。",
+     "どの IAM プリンシパルがいつモデルを呼び出したかを監査の証跡として残したい場合に向いています。",
+     "CloudTrail の記録には入力と出力のトークン数が含まれず、呼び出し元はすべて同じ IAM ロールになります。学部や利用者ごとの区別も集計もできません。",
+     "正解の組み合わせは、トークン数を含む呼び出しのログに利用者の情報を残して集計します。"
+    ],
+    "3": [
+     "利用者ごとにアプリケーション推論プロファイルを作ってタグを付け、Cost Explorer で利用者ごとの費用を集計する構成です。",
+     "部門やプロジェクトのような少数の単位で、費用を請求データとして配分したい場合に向いています。",
+     "約 2,000 人の利用者ごとにプロファイルを作って管理することになり、利用者ごとにリソースを作る運用を避ける条件に反します。集計も SQL ではなく費用の単位になります。",
+     "正解の組み合わせは、リソースを増やさずに呼び出しのログへ利用者の情報を残します。"
+    ]
+   },
+   "alone": {
+    "1": "単独では呼び出しに利用者の情報を付けられるものの、記録を保存して集計する先がなく、S3 へのログ出力と Athena が補います。",
+    "4": "単独ではトークン数を含むログを SQL で集計できるものの、共通のロールでは利用者を区別できず、requestMetadata が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "利用者の記録",
+     "該当なし",
+     "該当なし",
+     "保存と集計"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A247": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "呼び出しログを S3 に出力しライフサイクルで低コストの階層へ移す",
+  "q": "ある証券会社のシステム部門は、Amazon Bedrock のモデル呼び出しのログを監査のために 1 年間保存する必要があります。ログには入力と出力の全文が含まれ、月に数百 GB 増えています。ログの出力先は、Amazon Bedrock のモデル呼び出しのログの設定でこれから決めます。ログを参照するのは四半期ごとの監査で数日分を SQL で検索するときだけで、そのときは待たずにすぐ検索できる必要があります。保存の費用をできるだけ抑えたいと考えています。この要件を満たすログの出力と保存の設定を選択してください。",
+  "o": [
+   "モデル呼び出しのログの出力先を CloudWatch Logs のみにし、ロググループの保持期間を 1 年に設定して、監査のときは CloudWatch Logs Insights で検索します。",
+   "モデル呼び出しのログの出力先を CloudWatch Logs と Amazon S3 の両方にし、S3 側には 1 年後に削除するライフサイクルルールを設定して、Athena で検索します。",
+   "モデル呼び出しのログの出力先を Amazon S3 にし、30 日後に S3 Glacier Instant Retrieval へ移して 1 年後に削除するルールを設定し、Athena で検索します。",
+   "モデル呼び出しのログの出力先を Amazon S3 にし、30 日後に S3 Glacier Deep Archive へ移して 1 年後に削除するルールを設定し、Athena で検索します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "モデル呼び出しのログは CloudWatch Logs と Amazon S3 のどちらか、または両方に出力できます。S3 に出力し、ライフサイクルルールで 30 日後に S3 Glacier Instant Retrieval へ移せば、保存の単価を大きく下げながら、取り出しの待ち時間なしに Athena から直接検索でき、四半期ごとの監査ですぐ検索する条件を満たします。1 年後の削除で保存期間の要件も満たします。CloudWatch Logs に全文を 1 年保持すると保存の費用が高く、両方への出力は同じログを二重に保存します。Deep Archive は最も安いものの、検索の前に復元が必要で、すぐには検索できません。",
+  "why": {
+   "0": {
+    "why": "全文のログを CloudWatch Logs に 1 年保持すると、保存の費用が高くなります。",
+    "mark": [
+     "出力先を CloudWatch Logs のみにし"
+    ]
+   },
+   "1": {
+    "why": "同じログを 2 か所に保存するため、保存の費用が二重にかかります。",
+    "mark": [
+     "CloudWatch Logs と Amazon S3 の両方にし"
+    ]
+   },
+   "3": {
+    "why": "Deep Archive のオブジェクトは復元しないと検索できず、すぐに検索できません。",
+    "mark": [
+     "S3 Glacier Deep Archive へ移して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "すぐ検索できる中で最も安く保存できるか",
+   "reqs": [
+    "1 年保存",
+    "すぐ検索",
+    "保存費を抑える"
+   ],
+   "choices": [
+    {
+     "label": "CW Logs のみ",
+     "cells": [
+      "保持期間 1 年",
+      "Insights で検索",
+      "単価が高い"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "logs",
+       "label": "全文のログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "保存の費用が高い"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両方へ出力",
+     "cells": [
+      "1 年で削除",
+      "Athena で検索",
+      "二重に保存"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "CW Logs"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログの保存先"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "logs",
+       "label": "全文",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "全文",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ath",
+       "label": "SQL",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "同じログを二重に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Instant へ移行",
+     "cells": [
+      "1 年で削除",
+      "Athena で検索",
+      "低い単価"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログの保存先"
+      },
+      {
+       "id": "gl",
+       "svc": "glacier",
+       "label": "Instant"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "全文",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "gl",
+       "label": "30 日後",
+       "style": "solid"
+      },
+      {
+       "from": "gl",
+       "to": "ath",
+       "label": "SQL",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gl",
+       "tone": "ok",
+       "text": "待たずに検索"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Deep Archive",
+     "cells": [
+      "1 年で削除",
+      "復元が必要",
+      "最も安い"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログの保存先"
+      },
+      {
+       "id": "gl",
+       "svc": "glacier",
+       "label": "Deep Archive"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "全文",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "gl",
+       "label": "30 日後",
+       "style": "solid"
+      },
+      {
+       "from": "gl",
+       "to": "ath",
+       "label": "復元待ち",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gl",
+       "tone": "ng",
+       "text": "復元しないと検索不可"
+      }
+     ],
+     "cross": [
+      "gl>ath"
+     ]
+    }
+   ],
+   "review": [
+    "Athena から直接読めるストレージクラスはどれですか?",
+    "監査のときに復元を待てない場合、どの階層が外れますか?",
+    "同じログを 2 か所に出すと費用はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "モデル呼び出しのログを CloudWatch Logs だけに出力し、保持期間を 1 年にして Logs Insights で検索する構成です。",
+     "ログの量が少なく、直近のログをすぐに検索してアラームやダッシュボードにも使いたい場合に向いています。",
+     "入力と出力の全文が月に数百 GB 増えるログを 1 年保持すると、CloudWatch Logs の保存の費用が大きくなります。ほとんど参照しないログに高い単価を払うことになり、費用を抑える条件に合いません。",
+     "正解の S3 と Glacier Instant Retrieval は、保存の単価を下げつつ Athena ですぐ検索できます。"
+    ],
+    "1": [
+     "モデル呼び出しのログを CloudWatch Logs と S3 の両方に出力し、S3 側は 1 年後に削除して Athena で検索する構成です。",
+     "直近のログは CloudWatch Logs で監視に使い、長期の分析は S3 で行いたい場合に向いています。",
+     "同じ全文のログを 2 か所に保存するため保存の費用が二重にかかり、S3 側も標準の階層のまま 1 年置くことになります。監視の要件がない本問では費用を抑える条件に反します。",
+     "正解の S3 と Glacier Instant Retrieval は、ログを 1 か所に置いて低い単価の階層へ移します。"
+    ],
+    "3": [
+     "S3 に出力したログを 30 日後に Deep Archive へ移し、1 年後に削除して Athena で検索する構成です。",
+     "監査で参照する可能性がほとんどなく、取り出しに時間がかかってもよい長期保管に向いています。",
+     "Deep Archive のオブジェクトは Athena から直接読めず、検索の前に復元が必要で時間がかかります。監査のときに待たずにすぐ検索するという条件を満たせません。",
+     "正解の Glacier Instant Retrieval は、復元なしで Athena から直接検索できます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A248": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "取得件数を減らして生成モデルに渡す入力トークンを抑える",
+  "q": "ある自治体は、Amazon Bedrock のナレッジベースの RetrieveAndGenerate API で住民向けの手続き案内を提供しています。呼び出しのログを分析すると、入力トークンの大部分は取得したチャンクで、1 回の質問ごとに 20 件のチャンクが生成モデルに渡されていました。評価では、回答に使われているのはほぼ上位 4 件までで、件数を減らしても回答の品質は変わりませんでした。データソースは数万件の手続き文書からなるため、チャンク分割の設定を変えるなどの再取り込みは避けたいと考えています。この要件を満たす変更を選択してください。",
+  "o": [
+   "retrievalConfiguration の vectorSearchConfiguration で numberOfResults を 4 に減らし、生成モデルに渡すチャンクを上位 4 件に絞ります。",
+   "generationConfiguration の inferenceConfig で maxTokens を小さくし、生成モデルが 1 回の質問ごとに出力する回答の長さを短く抑えます。",
+   "ナレッジベースのデータソースのチャンク分割の設定で最大トークン数を小さくし、1 件あたりのチャンクを短くして、生成モデルに渡す取得結果の量を減らします。",
+   "retrievalConfiguration の vectorSearchConfiguration で overrideSearchType を HYBRID に変更し、キーワード検索も組み合わせて取得結果の精度を高めます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "RetrieveAndGenerate では、vectorSearchConfiguration の numberOfResults で取得するチャンクの件数を決め、その結果が生成モデルへの入力に入ります。評価で上位 4 件までしか使われず品質も変わらないとわかっているため、numberOfResults を 4 にすれば入力トークンの大部分を占めるチャンクを減らせます。リクエストの設定だけで済み、データソースの再取り込みも不要です。maxTokens は出力の長さの上限で入力は減らず、チャンク分割の変更は再取り込みが必要になり、HYBRID は検索方式の変更で渡す件数は 20 件のままです。",
+  "why": {
+   "1": {
+    "why": "maxTokens は出力の長さの上限で、入力トークンの大部分を占めるチャンクは減りません。",
+    "mark": [
+     "maxTokens を小さくし"
+    ]
+   },
+   "2": {
+    "why": "チャンク分割の設定を変えると、データソースの再取り込みが必要になります。",
+    "mark": [
+     "チャンク分割の設定で最大トークン数を小さくし"
+    ]
+   },
+   "3": {
+    "why": "検索方式を変えても、生成モデルに渡す件数は 20 件のままです。",
+    "mark": [
+     "overrideSearchType を HYBRID に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "入力の大部分を占める取得結果をどう減らすか",
+   "reqs": [
+    "入力を削減",
+    "品質を維持",
+    "再取り込みなし"
+   ],
+   "choices": [
+    {
+     "label": "件数を 4 件に",
+     "cells": [
+      "チャンクが減る",
+      "上位 4 件を使う",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "md",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "4 件を指定",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "md",
+       "label": "上位 4 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "md",
+       "tone": "ok",
+       "text": "入力トークンが減る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "maxTokens",
+     "cells": [
+      "入力は同じ",
+      "回答が切れる",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "md",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "md",
+       "label": "20 件のまま",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "md",
+       "tone": "ng",
+       "text": "出力の上限のみ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "チャンク縮小",
+     "cells": [
+      "量は減る",
+      "文脈が切れる",
+      "再取り込み"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "md",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "データソース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "kb",
+       "label": "再取り込み",
+       "style": "dashed"
+      },
+      {
+       "from": "kb",
+       "to": "md",
+       "label": "20 件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "再取り込みが必要"
+      }
+     ],
+     "cross": [
+      "s3>kb"
+     ]
+    },
+    {
+     "label": "HYBRID",
+     "cells": [
+      "入力は同じ",
+      "精度は上がる",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "md",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "HYBRID",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "md",
+       "label": "20 件のまま",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "md",
+       "tone": "ng",
+       "text": "件数は変わらない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "入力トークンの大部分を占めているのは何ですか?",
+    "maxTokens は入力と出力のどちらを制限しますか?",
+    "チャンク分割の設定を変えるとデータソースはどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "generationConfiguration の inferenceConfig で maxTokens を小さくし、回答の長さを短く抑える構成です。",
+     "回答が長くなりすぎて出力トークンの費用や表示の遅れが目立つ場合に向いています。",
+     "maxTokens は出力の長さの上限で、入力トークンの大部分を占める 20 件のチャンクは減りません。回答が途中で切れて品質が下がるおそれもあります。",
+     "正解の numberOfResults の変更は、生成モデルに渡すチャンクの件数そのものを減らします。"
+    ],
+    "2": [
+     "チャンク分割の最大トークン数を小さくし、1 件あたりのチャンクを短くして渡す量を減らす構成です。",
+     "文書の構成に対してチャンクが大きすぎ、関係のない内容が混ざって検索の精度が下がる場合に向いています。",
+     "チャンク分割の設定を変えるとデータソースを取り込み直す必要があり、再取り込みを避ける条件に反します。短いチャンクでは手続きの説明が分断され、品質が変わるおそれもあります。",
+     "正解の numberOfResults の変更は、リクエストの設定だけで再取り込みなしに入力を減らします。"
+    ],
+    "3": [
+     "vectorSearchConfiguration の overrideSearchType を HYBRID にし、意味検索にキーワード検索を組み合わせる構成です。",
+     "型番や制度の名称のように、キーワードの一致が重要な質問の検索精度を高めたい場合に向いています。",
+     "検索方式を変えても取得する件数は 20 件のままで、生成モデルへの入力トークンは減りません。品質の問題は起きていないため、精度を高める変更は本問の目的に合いません。",
+     "正解の numberOfResults の変更は、上位 4 件だけを渡して入力の量を直接減らします。"
+    ]
+   }
+  }
+ }
+}
