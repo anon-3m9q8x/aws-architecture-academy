@@ -1,5 +1,6 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
+import { LAYERS, MODELS } from "./data/service-models.js";
 import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";
@@ -600,6 +601,59 @@ function trustPanel(s) {
   box.append(foot);
   return box;
 }
+// 見出し: 語の途中で改行しないよう、区切り(／・（)でだけ折り返し、いちばん長い語が 1 行に入る大きさにする
+function heroTitle(name) {
+  const h = el("h1");
+  const parts = name.split(/(?<=[／・\s])|(?=[（(])/);
+  parts.forEach((x, i) => h.append(...(i ? [document.createElement("wbr"), x] : [x])));
+  const units = (x) => [...x.trim()].reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 0.66 : 1.02), 0);
+  return { h, units: Math.max(1, ...parts.map(units)).toFixed(2) };
+}
+// IaaS・PaaS・SaaS の管理範囲: 積み重ねの図と表
+function serviceModels() {
+  const box = el("div", "ex-box wide ex-models");
+  box.append(el("h3", "", "IaaS・PaaS・SaaS：どこまで自分で管理する？"));
+  const key = el("p", "ex-model-key");
+  key.append(el("span", "is-self", "自分で管理"), el("span", "is-aws", "AWSが管理"));
+  const fig = el("div", "ex-model-fig");
+  MODELS.forEach((m) => {
+    const col = el("div", "ex-model");
+    col.append(el("b", "ex-model-name", m.name));
+    const ul = el("ul");
+    LAYERS.forEach((x, i) => {
+      const li = el("li", i < m.own ? "is-self" : "is-aws", x);
+      li.append(el("span", "sr-only", i < m.own ? "：自分で管理" : "：AWSが管理"));
+      ul.append(li);
+    });
+    col.append(ul);
+    fig.append(col);
+  });
+  const wrap = el("div", "ex-model-scroll");
+  const table = el("table", "ex-model-table");
+  const heads = ["モデル", "自分で管理する範囲", "AWSが管理する範囲", "AWSの代表例"];
+  const thead = el("thead"), hr = el("tr"), tbody = el("tbody");
+  heads.forEach((x) => { const th = el("th", "", x); th.scope = "col"; hr.append(th); });
+  thead.append(hr);
+  MODELS.forEach((m) => {
+    const tr = el("tr"), th = el("th", "", m.name), ex = el("td");
+    th.scope = "row";
+    m.examples.forEach(([label, id], i) => {
+      if (i) ex.append("、");
+      if (!byId.has(id)) return ex.append(label);
+      const a = el("a", "", label);
+      a.href = `#services/${id}`;
+      ex.append(a);
+    });
+    const cells = [el("td", "", m.self), el("td", "", m.aws), ex];
+    cells.forEach((c, i) => { c.dataset.label = heads[i + 1]; });
+    tr.append(th, ...cells);
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  wrap.append(table);
+  box.append(key, fig, wrap);
+  return box;
+}
 function openDetail(s) {
   const seen = store.get("aaa.ex.viewed", []);
   if (Array.isArray(seen) && !seen.includes(s.id)) {
@@ -618,8 +672,10 @@ function openDetail(s) {
   const hero = el("header", `ex-hero c-${s.color}`);
   const hl = el("div", "ex-hero-main");
   hl.append(glyph(s, true));
-  const ttl = el("div");
-  ttl.append(el("p", "eyebrow", s.foundation ? "AWS基礎知識 · 一般概念" : s.cat), el("h1", "", s.name), el("p", "ex-full", s.full));
+  const ttl = el("div", "ex-hero-ttl");
+  const title = heroTitle(s.name);
+  ttl.style.setProperty("--units", title.units);
+  ttl.append(el("p", "eyebrow", s.foundation ? "AWS基礎知識 · 一般概念" : s.cat), title.h, el("p", "ex-full", s.full));
   hl.append(ttl);
   const sum = el("p", "ex-sum", s.summary);
   const links = el("div", "ex-hero-links");
@@ -762,6 +818,8 @@ function openDetail(s) {
   const beginner = el("div", "ex-box wide ex-beginner");
   beginner.append(el("h3", "", "初学者向け：イメージで理解する"), el("p", "ex-beginner-example", s.example), el("p", "muted ex-beginner-note", "イメージをつかむための比喩・利用例です。正確な仕様や制限は上の公式解説・公式資料を確認してください。"));
   grid2.append(beginner);
+  const isCloud = s.id === "cloud-basics";
+  if (isCloud) grid2.append(serviceModels());
   if (s.foundation) {
     if (["region","az","resource-scope","subnet","multi-az"].includes(s.id)) {
       const illustration = el("div", "ex-box wide ex-foundation-illustration");
@@ -799,12 +857,13 @@ function openDetail(s) {
     b.append(ul, el("h3", "", "運用で気をつけること"), el("p", "", pr.ops), el("p", "ex-practice-note", "学習用に一般的な利用例をまとめたものです。仕様や料金は公式ドキュメントで確認してください。"));
     grid2.append(b);
   }
-  if (s.purpose) {
+  // クラウドコンピューティングは利用モデルの図と表で説明するため、目的・使いどころは出さない
+  if (s.purpose && !isCloud) {
     const b = el("div", "ex-box");
     b.append(el("h3", "", "目的"), el("p", "", s.purpose));
     grid2.append(b);
   }
-  if (s.useCases) {
+  if (s.useCases && !isCloud) {
     const b = el("div", "ex-box");
     b.append(el("h3", "", "使いどころ"), el("p", "", s.useCases));
     grid2.append(b);
