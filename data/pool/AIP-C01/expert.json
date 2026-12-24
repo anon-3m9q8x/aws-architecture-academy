@@ -11614,6 +11614,1875 @@
    }
   }
  },
+ "AIP-C01-X057": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "AgentCore Runtime のライフサイクル設定でアイドル時間と最大寿命を調整する",
+  "q": "ある保険企業は、事故受付の担当者を支援するエージェントを Amazon Bedrock AgentCore Runtime で運用しており、アプリケーションは受付ごとに同じ runtimeSessionId を渡して InvokeAgentRuntime を呼び出しています。担当者は顧客への電話確認のために 20〜40 分ほど操作を止めることが多く、戻るとセッション内に置いた作業中のファイルや会話の文脈が失われ、新しいセッションとして始まってしまいます。一方で、1 件の受付は長くても 3 時間で終わるため、放置されたセッションのコンピューティングを 3 時間を超えて残したくありません。エージェントのコードを変更せず、セッションの状態を外部に保存する仕組みも作らずに、これらの要件を満たす方法を選択してください。",
+  "o": [
+   "InvokeAgentRuntime を呼び出すたびに新しい runtimeSessionId を生成し、それまでの会話をアプリケーション側で連結してペイロードに含め、文脈を毎回のリクエストで受け渡します。",
+   "エージェントのコードに 5 分ごとに自分自身へ空のリクエストを送る処理を追加し、担当者が操作を止めている間もセッションがアイドル状態と見なされないようにします。",
+   "エージェントランタイムのライフサイクル設定で idleRuntimeSessionTimeout を 3,600 秒に、maxLifetime を 10,800 秒に設定し、中断中もセッションを保ちつつ 3 時間で終了させます。",
+   "エージェントランタイムのライフサイクル設定で maxLifetime を上限の 28,800 秒に設定し、idleRuntimeSessionTimeout は既定値のままにして、長い受付でもセッションを保ちます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "AgentCore Runtime のセッションは、操作のない時間が idleRuntimeSessionTimeout(既定 900 秒)を超えるか、開始から maxLifetime(既定・上限 28,800 秒)に達すると終了し、セッション内の状態も破棄されます。ライフサイクル設定でアイドルを 3,600 秒にすれば 40 分の中断でも同じセッションが続き、maxLifetime を 10,800 秒にすれば放置されたセッションも 3 時間で終わります。設定の変更だけで済み、コードの変更も外部への保存も要りません。アイドルを既定のままにすると 15 分で切れ、自己呼び出しはコードの変更に当たります。",
+  "why": {
+   "0": {
+    "why": "セッションが変わるとファイルなどの状態は引き継げず、文脈の受け渡しも自前で持つことになります。",
+    "mark": [
+     "新しい runtimeSessionId を生成し"
+    ]
+   },
+   "1": {
+    "why": "エージェントのコードを変更しないという制約に反し、3 時間で終える制御もできません。",
+    "mark": [
+     "自分自身へ空のリクエストを送る処理を追加し"
+    ]
+   },
+   "3": {
+    "why": "アイドルの既定 900 秒では 20〜40 分の中断で切れ、放置されても最大 8 時間残ります。",
+    "mark": [
+     "idleRuntimeSessionTimeout は既定値のままにして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-sessions.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_CreateAgentRuntime.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "中断中もセッションを保ち上限で終えられるか",
+   "reqs": [
+    "40分の中断",
+    "3時間で終了",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "毎回新セッション",
+     "cells": [
+      "状態が消える",
+      "都度終わる",
+      "連結を自作"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "sess",
+       "svc": "agentcore",
+       "label": "セッション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "毎回新しい ID",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "sess",
+       "label": "ファイルは残らない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sess",
+       "tone": "ng",
+       "text": "作業中の状態が消える"
+      }
+     ],
+     "cross": [
+      "rt>sess"
+     ]
+    },
+    {
+     "label": "自己呼び出し",
+     "cells": [
+      "中断中も維持",
+      "終了の制御なし",
+      "コードを変更"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "sess",
+       "svc": "agentcore",
+       "label": "セッション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "同じ ID",
+       "style": "solid"
+      },
+      {
+       "from": "sess",
+       "to": "rt",
+       "label": "5 分ごとの空要求",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sess",
+       "tone": "ng",
+       "text": "コードの変更が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ライフサイクル設定",
+     "cells": [
+      "3,600 秒で維持",
+      "10,800 秒で終了",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "sess",
+       "svc": "agentcore",
+       "label": "セッション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "同じ ID",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "sess",
+       "label": "中断後も同じ VM",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sess",
+       "tone": "ok",
+       "text": "中断後も状態が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大寿命のみ",
+     "cells": [
+      "900 秒で切れる",
+      "8 時間残る",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "sess",
+       "svc": "agentcore",
+       "label": "セッション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "同じ ID",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "sess",
+       "label": "15 分で終了",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sess",
+       "tone": "ng",
+       "text": "アイドルで先に切れる"
+      }
+     ],
+     "cross": [
+      "rt>sess"
+     ]
+    }
+   ],
+   "review": [
+    "セッションが終わる 2 つのきっかけは何ですか?",
+    "40 分の中断に耐えるにはどの値を変えますか?",
+    "放置されたセッションを早く終えるにはどの値を使いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "呼び出しのたびに新しいセッションを作り、それまでの会話をアプリケーションが連結して毎回のペイロードで渡す構成です。",
+     "毎回のリクエストを独立させる方式は、状態を持たない短い問い合わせを、どのセッションでも同じように処理したいときに向いています。",
+     "会話の文脈はペイロードで渡せても、セッション内に置いた作業中のファイルは新しいセッションに引き継がれません。会話を連結して渡す処理も、状態を外部で持つ仕組みを自前で作ることになります。",
+     "正解のライフサイクル設定は同じセッションを中断の後も保つため、ファイルも文脈もそのまま使い続けられます。"
+    ],
+    "1": [
+     "エージェント自身が一定の間隔で空のリクエストを送り、操作のない時間が積み上がらないようにする構成です。",
+     "定期的な呼び出しは、接続を保つ仕組みが無い古いシステムで、タイムアウトを避けたいときに使われることがあります。",
+     "エージェントのコードを変更しないという制約に反します。セッションを生かし続けるだけなので、受付が終わった後も放置されたセッションが残り、3 時間で終えるという条件も満たせません。",
+     "正解のライフサイクル設定は、コードに手を入れずに中断の許容時間と最大の寿命を両方とも指定できます。"
+    ],
+    "3": [
+     "最大寿命だけを上限まで延ばし、操作のない時間の上限は既定のままにする構成です。",
+     "最大寿命の延長は、操作が途切れずに続く長いバッチのような処理を、1 つのセッションで最後まで実行したいときに使います。",
+     "アイドルの既定は 900 秒のため、20〜40 分の中断でセッションが終わり、問題は解決しません。最大寿命を 28,800 秒にすると、放置されたセッションが 8 時間残り、3 時間で終えるという条件にも反します。",
+     "正解は、アイドルを 3,600 秒に延ばして中断に耐えつつ、最大寿命を 10,800 秒に縮めて放置分を早く終わらせます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X058": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "カスタムオーケストレーションでアクションの実行順序を決定的にする",
+  "q": "ある小売企業は、返品受付のエージェントを Amazon Bedrock Agents で構築し、注文照会・返品可否の判定・返金登録の 3 つのアクショングループを関連付けています。規程では必ず照会、判定の順に実行し、判定が不可のときは返金登録を実行してはいけません。しかし、1 日約 2,000 件の会話のうち約 4% で、モデルが判定より先に返金登録を呼び出しており、監査で指摘を受けています。アプリケーションは今後も InvokeAgent を呼ぶだけにして、実行順序の判定を持たせません。既存のアクショングループとナレッジベースはそのまま使い、エージェントの外に独自の実行ループも作りたくありません。これらの要件を満たす方法を選択してください。",
+  "o": [
+   "エージェントのオーケストレーションの種類をカスタムオーケストレーションに変え、照会、判定、返金登録の順に進めて判定が不可なら終了する処理を Lambda 関数で定義して関連付けます。",
+   "高度なプロンプトでオーケストレーションのテンプレートを上書きし、照会、判定、返金登録の順に呼び出す指示と正しい順序の例を加えて、モデルが順序を守るように促します。",
+   "3 つのアクショングループをすべて制御の返却に変え、InvokeAgent が返す呼び出し内容をアプリケーションで受け取り、照会と判定の結果を確かめてから返金登録を実行します。",
+   "エージェントの代わりに Step Functions のワークフローで照会、判定、返金登録の Lambda 関数を順に呼び、判定が不可なら Choice 状態で終了させて、アプリケーションから実行を開始します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Bedrock Agents のカスタムオーケストレーションは、既定の ReAct の代わりに Lambda 関数でオーケストレーションの手順を定義する機能で、モデルの呼び出しやアクションの実行をどの順で進めるかをコードで決められます。照会、判定の順に実行し、判定が不可なら返金登録に進まない流れを決定的に組めるため、4% の順序違反をなくせます。エージェントの中で動くので、アプリケーションは InvokeAgent を呼ぶだけで、既存のアクショングループとナレッジベースも使い続けられます。プロンプトの調整は確率的で、制御の返却や Step Functions は判定や実行をエージェントの外に移します。",
+  "why": {
+   "1": {
+    "why": "指示や例は順序を守りやすくするだけで、モデルの判断に任せるため違反が残り得ます。",
+    "mark": [
+     "モデルが順序を守るように促します"
+    ]
+   },
+   "2": {
+    "why": "順序の判定と実行をアプリケーション側が持つことになり、制約に反します。",
+    "mark": [
+     "アプリケーションで受け取り"
+    ]
+   },
+   "3": {
+    "why": "エージェントの外に実行の流れを作り、InvokeAgent とナレッジベースを使わなくなります。",
+    "mark": [
+     "エージェントの代わりに Step Functions のワークフローで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-custom-orchestration.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-how.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "順序をエージェントの中で決定的に守れるか",
+   "reqs": [
+    "順序を必ず守る",
+    "アプリは呼ぶだけ",
+    "既存資産を使う"
+   ],
+   "choices": [
+    {
+     "label": "カスタム手順",
+     "cells": [
+      "Lambda で固定",
+      "InvokeAgent のみ",
+      "そのまま使う"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "orch",
+       "svc": "lambda",
+       "label": "手順の定義"
+      },
+      {
+       "id": "act",
+       "svc": "lambda",
+       "label": "アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "orch",
+       "label": "手順を委ねる",
+       "style": "solid"
+      },
+      {
+       "from": "orch",
+       "to": "act",
+       "label": "照会→判定→登録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orch",
+       "tone": "ok",
+       "text": "順序をコードで固定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "高度なプロンプト",
+     "cells": [
+      "モデル任せ",
+      "InvokeAgent のみ",
+      "そのまま使う"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "act",
+       "svc": "lambda",
+       "label": "アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "act",
+       "label": "順序はモデル次第",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "違反が残り得る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "制御の返却",
+     "cells": [
+      "アプリで固定",
+      "判定を持つ",
+      "そのまま使う"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "act",
+       "svc": "lambda",
+       "label": "アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "呼び出し内容",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "act",
+       "label": "アプリが順に実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "アプリに判定が移る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Step Functions",
+     "cells": [
+      "Choice で固定",
+      "実行を開始",
+      "使わなくなる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "act",
+       "svc": "lambda",
+       "label": "アクション"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "sfn",
+       "label": "実行を開始",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "act",
+       "label": "順に呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "使わない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "既存の資産を外れる"
+      }
+     ],
+     "cross": [
+      "app>agent"
+     ]
+    }
+   ],
+   "review": [
+    "順序を確率ではなく決定的に守るには何が必要ですか?",
+    "順序の判定をどこに置けばアプリは呼ぶだけで済みますか?",
+    "既存のアクショングループを残せるのはどの方式ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "オーケストレーションのテンプレートを上書きし、正しい呼び出し順の指示と例を加えて、モデルに順序を守らせる構成です。",
+     "高度なプロンプトは、回答の口調や推論の進め方など、モデルの振る舞いを全体的に整えたいときに使います。",
+     "指示や例を足しても、どのアクションを呼ぶかは最終的にモデルが判断するため、約 4% の違反は減っても無くなるとは限りません。規程が求める、判定が不可なら返金登録をしないという保証にはなりません。",
+     "正解のカスタムオーケストレーションは、順序を Lambda 関数のコードで決めるため、モデルの判断に左右されません。"
+    ],
+    "2": [
+     "すべてのアクションを制御の返却にして、呼び出し内容をアプリケーションに返し、順序の確認と実行をアプリケーションが行う構成です。",
+     "制御の返却は、アプリケーション側の資格情報や画面での確認を使って、アクションを実行させたいときに向いています。",
+     "照会と判定の結果を確かめてから返金登録を行う判断が、アプリケーションに移ります。アプリケーションは InvokeAgent を呼ぶだけで順序の判定を持たないという制約に反します。",
+     "正解は順序の制御をエージェントの中に置くため、アプリケーションは今までどおり InvokeAgent を呼ぶだけで済みます。"
+    ],
+    "3": [
+     "エージェントを使わずに、Step Functions のワークフローで 3 つの Lambda 関数を順に呼び、判定の結果で分岐する構成です。",
+     "Step Functions は、会話を伴わない決まった手順の業務処理を、状態の管理や再試行を含めて確実に流したいときに使います。",
+     "エージェントの外に独自の実行の流れを作ることになり、制約に反します。InvokeAgent による会話や、関連付けたナレッジベースでの規程の案内も使えなくなり、アプリケーションの呼び出し方も変わります。",
+     "正解は既存のエージェントの中で手順だけを差し替えるため、アクショングループもナレッジベースもそのまま使えます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X059": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Runtime の受信認証に JWT オーソライザーを設定して呼び出し元を限定する",
+  "q": "ある金融企業は、資産相談のエージェントを Amazon Bedrock AgentCore Runtime にデプロイし、約 3 万人の顧客が使う Web アプリとモバイルアプリの 2 つから呼び出す計画です。顧客は既存の OpenID Connect 対応の ID プロバイダーでサインインしており、アプリは有効期間 60 分のアクセストークンを持っています。アプリに IAM の認証情報を配布したくなく、この 2 つのアプリのクライアント ID 以外で発行されたトークンはエージェントに届く前に拒否する必要があります。トークンを検証する仕組みを自前で構築・保守せず、エージェントのコードにも認証の処理を書かずに要件を満たす方法を選択してください。",
+  "o": [
+   "エージェントを呼び出す専用の IAM ユーザーを作ってアクセスキーを 2 つのアプリに組み込み、InvokeAgentRuntime を SigV4 で署名して呼び出し、キーは 60 分ごとに更新します。",
+   "API Gateway の Lambda オーソライザーでトークンの署名とクライアント ID を検証し、許可した要求だけを Lambda 関数から SigV4 で署名した InvokeAgentRuntime に中継します。",
+   "AgentCore Identity に ID プロバイダーの OAuth 認証情報プロバイダーを登録し、エージェントが外部の API を呼ぶときにトークンを取得させて、2 つのアプリの要求を受け付けます。",
+   "ランタイムの受信認証に customJWTAuthorizer を設定し、ID プロバイダーの discoveryUrl と 2 つのアプリのクライアント ID を allowedClients に指定してトークンで呼び出します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "AgentCore Runtime の受信認証は、IAM の SigV4 のほかに JWT のベアラートークンを受け付けられます。customJWTAuthorizer に OIDC の discoveryUrl を設定すると、Runtime が公開鍵を取得してトークンの署名と有効期限を検証し、allowedClients に含まれないクライアント ID のトークンはエージェントに届く前に拒否されます。問題文の 2 つのアプリはサインインで得た 60 分のトークンをそのまま付けて呼べるため、IAM の認証情報の配布も検証の自前実装も要りません。OAuth 認証情報プロバイダーはエージェントが外部へ出ていく側の認証です。",
+  "why": {
+   "0": {
+    "why": "アプリに IAM の認証情報を配布しないという制約に反し、キーの漏えいの危険もあります。",
+    "mark": [
+     "アクセスキーを 2 つのアプリに組み込み"
+    ]
+   },
+   "1": {
+    "why": "動きますが、オーソライザーと中継の関数を自前で構築・保守することになります。",
+    "mark": [
+     "Lambda オーソライザーでトークンの署名とクライアント ID を検証し"
+    ]
+   },
+   "2": {
+    "why": "OAuth 認証情報プロバイダーはエージェントが外部を呼ぶ側の認証で、受信の制限には使えません。",
+    "mark": [
+     "エージェントが外部の API を呼ぶときにトークンを取得させて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/identity-authentication.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_CreateAgentRuntime.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "受信の要求を IdP のトークンで限定できるか",
+   "reqs": [
+    "IAM を配らない",
+    "2 アプリに限定",
+    "検証を自作しない"
+   ],
+   "choices": [
+    {
+     "label": "IAM ユーザー",
+     "cells": [
+      "キーを配布",
+      "IAM で判別",
+      "検証は不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "顧客アプリ"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "app",
+       "label": "キーを組み込む",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "rt",
+       "label": "SigV4",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "認証情報を配布"
+      }
+     ],
+     "cross": [
+      "iam>app"
+     ]
+    },
+    {
+     "label": "API Gateway 中継",
+     "cells": [
+      "配布しない",
+      "自前で判別",
+      "検証を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "顧客アプリ"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検証と中継"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "apigw",
+       "label": "トークン",
+       "style": "solid"
+      },
+      {
+       "from": "apigw",
+       "to": "fn",
+       "label": "検証",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "rt",
+       "label": "SigV4",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "検証を自前で保守"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OAuth 出口認証",
+     "cells": [
+      "配布しない",
+      "受信を絞れない",
+      "標準機能"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "顧客アプリ"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "IdP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "rt",
+       "label": "制限なし",
+       "style": "dashed"
+      },
+      {
+       "from": "rt",
+       "to": "idp",
+       "label": "外部呼び出し用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "受信側を制限しない"
+      }
+     ],
+     "cross": [
+      "app>rt"
+     ]
+    },
+    {
+     "label": "JWT オーソライザー",
+     "cells": [
+      "トークンで呼ぶ",
+      "allowedClients",
+      "Runtime が検証"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "顧客アプリ"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "IdP"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "idp",
+       "to": "app",
+       "label": "60 分のトークン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "rt",
+       "label": "ベアラートークン",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "idp",
+       "label": "公開鍵を取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ok",
+       "text": "2 アプリ以外を拒否"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "受信の認証と外部へ出る認証はどの機能で分かれますか?",
+    "特定のアプリのトークンだけを通すにはどの設定を使いますか?",
+    "IAM の認証情報を配らずに呼ぶ方法は何ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "専用の IAM ユーザーのアクセスキーを 2 つのアプリに組み込み、SigV4 で署名して Runtime を呼び出す構成です。",
+     "SigV4 での呼び出しは、AWS の中で動くバックエンドが IAM ロールの一時的な認証情報で、エージェントを呼ぶときに向いています。",
+     "顧客の端末で動くアプリに長期のアクセスキーを配布することになり、制約に反します。キーが抜き出されると誰でも呼び出せ、顧客ごとの ID プロバイダーのサインインとも結び付きません。",
+     "正解の JWT オーソライザーは、顧客がサインインで得たトークンをそのまま使うため、IAM の認証情報を配る必要がありません。"
+    ],
+    "1": [
+     "API Gateway の Lambda オーソライザーでトークンを検証し、通った要求を Lambda 関数が SigV4 で Runtime に中継する構成です。",
+     "Lambda オーソライザーは、標準の認証方式では表せない独自の判定を、API の手前で行いたいときに使います。",
+     "要件は満たせますが、署名の検証やクライアント ID の判定、中継の関数を自前で構築・保守することになり、制約に反します。中継の分だけ経路も増え、応答の遅れや障害点も増えます。",
+     "正解は Runtime 自身がトークンを検証するため、手前に検証や中継の仕組みを置く必要がありません。"
+    ],
+    "2": [
+     "AgentCore Identity に OAuth 認証情報プロバイダーを登録し、エージェントが外部の API を呼ぶときのトークンを取得させる構成です。",
+     "OAuth 認証情報プロバイダーは、エージェントが利用者に代わって外部のサービスや API を呼び出したいときに使います。",
+     "これはエージェントから外へ出ていく呼び出しの認証で、Runtime への受信の要求を制限しません。2 つのアプリ以外のクライアント ID のトークンをエージェントに届く前に拒否するという要件を満たせません。",
+     "正解は受信認証に JWT オーソライザーを設定し、allowedClients で呼び出し元を 2 つのアプリに限ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X060": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "エージェントの最終回答をストリーミングしつつガードレールを間隔指定で適用する",
+  "q": "ある通信企業は、契約変更の問い合わせに答えるエージェントを Amazon Bedrock Agents で構築し、禁止語句を含む回答を止めるガードレールを関連付けています。アプリケーションは InvokeAgent を呼び出していますが、最終回答は生成がすべて終わってから一度に返されるため、利用者は平均 9 秒ほど何も表示されない画面を待っています。回答を生成されたそばから表示したい一方で、ガードレールの評価はストリーミング中も続け、評価の間隔は、表示の滑らかさと評価の回数の兼ね合いから 200 文字ごとにしたいと考えています。ガードレールの評価を独自に実装せず、モデルとアクショングループも変えずに要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "エージェントを経由せずに、アプリケーションから ConverseStream でエージェントと同じモデルを直接呼び出し、ガードレールの設定を guardrailConfig に指定して回答を逐次表示します。",
+   "InvokeAgent の streamingConfigurations で streamFinalResponse を true にし、applyGuardrailInterval を 200 に設定して、最終回答をチャンクに分けて受け取り逐次表示します。",
+   "streamFinalResponse を true にしてエージェントからガードレールの関連付けを外し、アプリケーションが受け取った回答を 200 文字ごとに ApplyGuardrail で評価してから表示します。",
+   "エージェントのサービスロールの IAM ポリシーに bedrock:InvokeModelWithResponseStream の許可を追加し、エージェントがモデルの応答をストリーミングで受け取れるようにします。",
+   "InvokeAgent で enableTrace を true にし、オーケストレーションの途中で返されるトレースのイベントを画面に順に表示して、最終回答が届くまでの待ち時間を埋めます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "InvokeAgent の streamingConfigurations で streamFinalResponse を true にすると、最終回答が生成に合わせてチャンクで返されます。関連付けたガードレールは applyGuardrailInterval で指定した文字数ごとに評価されるため(既定は 50 文字)、200 を指定すれば問題文の間隔になります。ストリーミングには、エージェントのサービスロールに bedrock:InvokeModelWithResponseStream の許可が必要です。ConverseStream の直接呼び出しはアクショングループを使えず、ApplyGuardrail は評価の独自実装、トレースは最終回答ではありません。",
+  "why": {
+   "0": {
+    "why": "エージェントを通さないため、アクショングループの処理が使えなくなります。",
+    "mark": [
+     "エージェントを経由せずに"
+    ]
+   },
+   "2": {
+    "why": "ガードレールの評価をアプリケーションで独自に実装することになります。",
+    "mark": [
+     "200 文字ごとに ApplyGuardrail で評価してから表示します"
+    ]
+   },
+   "4": {
+    "why": "トレースは推論の過程で、最終回答は生成後に一度に返されたままです。",
+    "mark": [
+     "トレースのイベントを画面に順に表示して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_StreamingConfigurations.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_InvokeAgent.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "エージェントのまま回答を逐次返し評価できるか",
+   "reqs": [
+    "逐次表示",
+    "200字ごと評価",
+    "独自実装なし"
+   ],
+   "choices": [
+    {
+     "label": "ConverseStream",
+     "cells": [
+      "逐次表示",
+      "設定で評価",
+      "エージェント外"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "モデル"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "model",
+       "label": "直接呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "使わない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "アクションを失う"
+      }
+     ],
+     "cross": [
+      "app>agent"
+     ]
+    },
+    {
+     "label": "ストリーミング設定",
+     "cells": [
+      "チャンクで返す",
+      "200 を指定",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "逐次を要求",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "gr",
+       "label": "200 字ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "最終回答を逐次返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ApplyGuardrail",
+     "cells": [
+      "逐次表示",
+      "アプリで評価",
+      "評価を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "関連付けを外す",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "自前で評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "評価を独自に実装"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロールの許可",
+     "cells": [
+      "応答を受け取れる",
+      "評価は継続",
+      "IAM のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "model",
+       "svc": "bedrock",
+       "label": "モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "agent",
+       "label": "許可を付与",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "model",
+       "label": "ストリーミング",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "ストリーミングを許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "トレース表示",
+     "cells": [
+      "回答は一括",
+      "評価は継続",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "トレース",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "最終回答は一括",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "回答は逐次でない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "最終回答を逐次返すにはどのパラメータを使いますか?",
+    "ストリーミング中のガードレールの間隔はどこで決めますか?",
+    "エージェントがストリーミングでモデルを呼ぶにはどの権限が要りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エージェントを使わずに、アプリケーションが ConverseStream でモデルを直接呼び出し、ガードレールを指定して逐次表示する構成です。",
+     "ConverseStream は、ツールの実行を伴わない対話を、モデルを直接呼んで素早くストリーミング表示したいときに向いています。",
+     "エージェントを経由しないため、契約変更に使っているアクショングループの処理が呼ばれなくなり、アクショングループを変えないという条件を満たせません。オーケストレーションも自前で作り直すことになります。",
+     "正解の組み合わせは、エージェントの呼び出し方を設定で変えるだけで、アクショングループもそのまま使えます。"
+    ],
+    "2": [
+     "ストリーミングを有効にしつつガードレールの関連付けを外し、アプリケーションが 200 文字ごとに ApplyGuardrail で評価する構成です。",
+     "ApplyGuardrail は、Bedrock 以外のモデルの出力や、任意のテキストを独立して評価したいときに使います。",
+     "ストリーミング中の評価を区切る処理や、ブロック時の表示の扱いをアプリケーションで独自に実装することになり、制約に反します。関連付けを外すため、エージェント側での保護も無くなります。",
+     "正解は applyGuardrailInterval で間隔を指定するため、関連付けたガードレールがエージェントの中で評価を続けます。"
+    ],
+    "4": [
+     "トレースを有効にし、オーケストレーションの途中で返されるイベントを画面に順に表示して待ち時間を埋める構成です。",
+     "トレースは、エージェントがどのアクションやナレッジベースを使ったかを確かめて、動作を調べたいときに使います。",
+     "表示されるのは推論の過程であり、最終回答は従来どおり生成がすべて終わってから一度に返されます。回答を生成されたそばから表示するという要件を満たせず、内部の情報を利用者に見せることにもなります。",
+     "正解の組み合わせは最終回答そのものをチャンクで返すため、利用者は回答を生成されたそばから読めます。"
+    ]
+   },
+   "alone": {
+    "1": "単独ではストリーミングを要求しても、エージェントのロールにモデルをストリーミングで呼ぶ許可がなく、ロールへの許可の追加が補います。",
+    "3": "単独では権限がそろうだけで、最終回答のストリーミングもガードレールの間隔も指定されず、streamingConfigurations の設定が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "逐次の返却",
+     "該当なし",
+     "権限の付与",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X061": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "AgentCore Runtime のエンドポイントを検証済みのバージョンに固定して切り替える",
+  "q": "ある製造企業は、設備保全の手順を案内するエージェントを Amazon Bedrock AgentCore Runtime で運用しています。現在は 3 つの工場のアプリケーションが DEFAULT エンドポイントを呼び出しており、開発チームが週に 2〜3 回コンテナイメージを更新して UpdateAgentRuntime を実行するたびに、検証前の変更が本番に反映されてしまいます。開発チームは本番に影響を与えずに新しいバージョンを試し続ける必要があり、本番の切り替えと問題発生時の切り戻しは、それぞれ 5 分以内に 1 回の操作で行いたいと考えています。最初の設定変更の後は、切り替えのたびにアプリケーションを変更・再デプロイせずに要件を満たす方法を選択してください。",
+  "o": [
+   "検証済みのバージョンごとに新しいエージェントランタイムを作成し、切り替えや切り戻しのたびに 3 つの工場のアプリケーションの設定を新しいランタイムの ARN に書き換えて再デプロイします。",
+   "検証済みのバージョンを指す本番用のエンドポイントを CreateAgentRuntimeEndpoint で作って呼び出し先にし、切り替えや切り戻しは UpdateAgentRuntimeEndpoint で指すバージョンを変えます。",
+   "DEFAULT エンドポイントを使い続けて検証が終わるまで UpdateAgentRuntime の実行を止め、切り戻しが必要なときは前のコンテナイメージを指定して UpdateAgentRuntime を再実行します。",
+   "CreateAgentAlias で本番用のエイリアスを作って routingConfiguration で検証済みのバージョンを指定し、切り替えや切り戻しではエイリアスが指すバージョンを UpdateAgentAlias で変えます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "AgentCore Runtime は更新のたびに新しいバージョンを作り、DEFAULT エンドポイントは常に最新のバージョンを指します。CreateAgentRuntimeEndpoint で特定のバージョンを指すエンドポイントを作って本番の呼び出し先にすれば、開発チームが週に何度更新しても本番は検証済みのバージョンのままです。切り替えや切り戻しは UpdateAgentRuntimeEndpoint で指すバージョンを 1 回変えるだけで 5 分以内に済み、アプリケーションは同じエンドポイントを呼び続けます。エイリアスは Bedrock Agents の仕組みで、ランタイムの作り直しは毎回の再デプロイが必要です。",
+  "why": {
+   "0": {
+    "why": "切り替えのたびに 3 つの工場のアプリケーションを再デプロイすることになります。",
+    "mark": [
+     "アプリケーションの設定を新しいランタイムの ARN に書き換えて再デプロイします"
+    ]
+   },
+   "2": {
+    "why": "更新を止めると開発チームが新しいバージョンを試せず、更新すれば本番に反映されます。",
+    "mark": [
+     "検証が終わるまで UpdateAgentRuntime の実行を止め"
+    ]
+   },
+   "3": {
+    "why": "エイリアスは Bedrock Agents の機能で、AgentCore Runtime のバージョンの切り替えには使えません。",
+    "mark": [
+     "CreateAgentAlias で本番用のエイリアスを作って"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_CreateAgentRuntimeEndpoint.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_UpdateAgentRuntimeEndpoint.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "本番を検証済みの版に固定し 1 回で切り替えられるか",
+   "reqs": [
+    "開発を止めない",
+    "1回で切替",
+    "再デプロイなし"
+   ],
+   "choices": [
+    {
+     "label": "ランタイムを新設",
+     "cells": [
+      "影響しない",
+      "3 工場を更新",
+      "毎回再デプロイ"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "工場アプリ"
+      },
+      {
+       "id": "rt1",
+       "svc": "agentcore",
+       "label": "旧ランタイム"
+      },
+      {
+       "id": "rt2",
+       "svc": "agentcore",
+       "label": "新ランタイム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "rt1",
+       "label": "旧 ARN",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "rt2",
+       "label": "ARN を書き換え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "毎回の再デプロイ"
+      }
+     ],
+     "cross": [
+      "app>rt1"
+     ]
+    },
+    {
+     "label": "本番エンドポイント",
+     "cells": [
+      "DEFAULT で試す",
+      "指す版を変更",
+      "同じ呼び出し先"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "工場アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "agentcore",
+       "label": "本番 EP"
+      },
+      {
+       "id": "rt1",
+       "svc": "agentcore",
+       "label": "検証済み版"
+      },
+      {
+       "id": "rt2",
+       "svc": "agentcore",
+       "label": "最新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "固定の呼び出し先",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "rt1",
+       "label": "検証済みを指す",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "rt2",
+       "label": "検証まで指さない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ok",
+       "text": "指す版を 1 回で変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "更新を止める",
+     "cells": [
+      "試せない",
+      "再実行で戻す",
+      "変更は不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "工場アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "agentcore",
+       "label": "DEFAULT"
+      },
+      {
+       "id": "rt2",
+       "svc": "agentcore",
+       "label": "最新版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "rt2",
+       "label": "常に最新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "開発が止まる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エイリアス",
+     "cells": [
+      "対象外",
+      "使えない",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "工場アプリ"
+      },
+      {
+       "id": "alias",
+       "svc": "bedrock",
+       "label": "エイリアス"
+      },
+      {
+       "id": "ep",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "alias",
+       "label": "Agents の機能",
+       "style": "solid"
+      },
+      {
+       "from": "alias",
+       "to": "ep",
+       "label": "指せない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alias",
+       "tone": "ng",
+       "text": "別サービスの機能"
+      }
+     ],
+     "cross": [
+      "alias>ep"
+     ]
+    }
+   ],
+   "review": [
+    "DEFAULT エンドポイントはどのバージョンを指しますか?",
+    "特定のバージョンに固定した呼び出し先はどう作りますか?",
+    "切り戻しを 1 回の操作で済ませるには何を変えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "検証済みのバージョンごとに別のエージェントランタイムを作り、アプリケーションの呼び出し先の ARN を書き換える構成です。",
+     "ランタイムを分けるのは、権限やネットワークの設定が異なるエージェントを、互いに独立して運用したいときに向いています。",
+     "切り替えや切り戻しのたびに 3 つの工場のアプリケーションの設定を書き換えて再デプロイすることになり、制約に反します。複数の工場への反映を 5 分以内に 1 回の操作で終えることも難しくなります。",
+     "正解は呼び出し先のエンドポイントを固定したまま、指すバージョンだけを変えるため、アプリケーションに手を入れずに済みます。"
+    ],
+    "2": [
+     "DEFAULT エンドポイントを使い続け、検証が終わるまで更新を止めて、切り戻しは前のイメージで更新し直す構成です。",
+     "更新を止める運用は、利用者が少なく、新しいバージョンを試す開発が当面ない小さなエージェントで取られることがあります。",
+     "更新を止めている間は開発チームが新しいバージョンを試せず、更新すれば DEFAULT が最新を指すため検証前の変更が本番に出ます。切り戻しも新しいバージョンを作り直す操作になります。",
+     "正解は本番用のエンドポイントを分けるため、開発チームは DEFAULT で試し続け、本番は検証済みのバージョンのままです。"
+    ],
+    "3": [
+     "Bedrock Agents のエイリアスを作り、ルーティングの設定で検証済みのバージョンを指して、切り替えのたびに付け替える構成です。",
+     "エイリアスは、Bedrock Agents で作ったエージェントのバージョンを、本番や検証の用途ごとに切り替えたいときに使います。",
+     "エイリアスは Bedrock Agents のエージェントに対する仕組みで、AgentCore Runtime のランタイムのバージョンを指すことはできません。この方法では本番の呼び出し先を検証済みのバージョンに固定できません。",
+     "正解の CreateAgentRuntimeEndpoint は AgentCore Runtime 自身の仕組みで、ランタイムのバージョンを指すエンドポイントを作れます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X062": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "メモリの要約を利用者ごとの memoryId で分けて保持期間と件数を指定する",
+  "q": "ある旅行企業は、旅程の相談に応じるエージェントを Amazon Bedrock Agents で運用しています。利用者は約 12 万人で、多くが数週間おきに相談に戻ってきますが、前回の希望や予算を毎回説明し直す手間に不満が出ています。そこで、直近 5 回分の会話の要約を次の相談で使い、要約は 60 日間保持したいと考えています。要約は利用者ごとに分け、他の利用者の相談内容が回答に混ざってはいけません。また、利用者から削除を求められたら、その利用者の要約だけをその日のうちに消す必要があり、ほかの利用者の要約には影響を与えてはいけません。会話の保存と要約の仕組みを自前で構築・保守せずに、これらの要件をすべて満たす方法を選択してください。",
+  "o": [
+   "メモリで SESSION_SUMMARY を有効にして storageDays を 60、maxRecentSessions を 5 にし、InvokeAgent に利用者ごとの memoryId を渡して、削除には DeleteAgentMemory で応じます。",
+   "エージェントのメモリで SESSION_SUMMARY を有効にして storageDays を 60、maxRecentSessions を 5 にし、エイリアスごとに固定した memoryId を全利用者の InvokeAgent に渡して要約を共有します。",
+   "会話の要約を sessionAttributes に入れて InvokeAgent の sessionState で渡し、セッションの終了後も同じ値が残るようにして、削除の依頼には属性を空にした呼び出しで応じます。",
+   "会話の全文を DynamoDB に利用者ごとに保存して相談のたびに直近 5 回分を読み出し、promptSessionAttributes に入れて渡して、60 日を過ぎた項目は TTL で削除されるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Bedrock Agents のメモリで SESSION_SUMMARY を有効にすると、セッションの終了時に会話の要約が作られ、同じ memoryId で呼び出した次のセッションで使われます。storageDays で保持日数(最大 365 日)を、maxRecentSessions で使う要約の件数を指定できるため、60 日と 5 回分を設定だけで満たせます。memoryId を利用者ごとに分ければ要約は混ざらず、DeleteAgentMemory でその memoryId の要約だけを消せます。固定の memoryId は利用者の要約が混ざり、セッション属性はセッションを越えて残らず、DynamoDB は自前の構築です。",
+  "why": {
+   "1": {
+    "why": "全利用者が同じ memoryId を使うため、他の利用者の要約が回答に混ざります。",
+    "mark": [
+     "エイリアスごとに固定した memoryId"
+    ]
+   },
+   "2": {
+    "why": "セッション属性はそのセッションの間だけ保たれ、次の相談には残りません。",
+    "mark": [
+     "セッションの終了後も同じ値が残るようにして"
+    ]
+   },
+   "3": {
+    "why": "会話の保存と読み出しを自前で構築・保守することになり、要約も作られません。",
+    "mark": [
+     "会話の全文を DynamoDB に利用者ごとに保存して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-memory.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_MemoryConfiguration.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "要約を利用者ごとに保ち個別に消せるか",
+   "reqs": [
+    "5回分を60日",
+    "利用者で分離",
+    "自前で持たない"
+   ],
+   "choices": [
+    {
+     "label": "利用者ごとの ID",
+     "cells": [
+      "設定で指定",
+      "memoryId で分離",
+      "メモリ機能"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "mem",
+       "svc": "bedrock",
+       "label": "メモリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "利用者の ID",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "mem",
+       "label": "要約を保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ok",
+       "text": "利用者ごとに消せる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "固定の ID",
+     "cells": [
+      "設定で指定",
+      "要約が混ざる",
+      "メモリ機能"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "mem",
+       "svc": "bedrock",
+       "label": "メモリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "共通の ID",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "mem",
+       "label": "全員で共有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ng",
+       "text": "他人の要約が混ざる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セッション属性",
+     "cells": [
+      "次回に残らない",
+      "セッション内",
+      "標準機能"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "属性で渡す",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "user",
+       "label": "次回は空",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "セッションで消える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "DynamoDB",
+     "cells": [
+      "TTL で削除",
+      "キーで分離",
+      "保存を自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "読み書き"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "会話の全文"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "相談",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "保存と読み出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "agent",
+       "label": "属性で渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "保存の仕組みを自作"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "要約の保持日数と件数はどこで指定しますか?",
+    "利用者ごとに要約を分けるにはどの値を使いますか?",
+    "セッション属性はいつまで保たれますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "メモリの要約を有効にしたうえで、エイリアスごとに固定した 1 つの memoryId を全利用者の呼び出しに使う構成です。",
+     "共通の memoryId は、社内の 1 チームが同じ文脈を共有して、1 つのエージェントと続けて作業したい場合なら考えられます。",
+     "全利用者の要約が同じ memoryId にたまるため、他の利用者の相談内容が回答に混ざり、要件に反します。削除の依頼を受けても、その利用者の要約だけを選んで消すこともできません。",
+     "正解は memoryId を利用者ごとに分けるため、要約が混ざらず、DeleteAgentMemory で 1 人分だけを消せます。"
+    ],
+    "2": [
+     "会話の要約をセッション属性に入れて sessionState で渡し、次の相談にも引き継ごうとする構成です。",
+     "sessionAttributes は、利用者の ID などをそのセッションの間アクショングループに渡し続けたいときに使います。",
+     "セッション属性はそのセッションの間だけ保たれ、数週間後の新しいセッションには残りません。要約を作る仕組みも無く、60 日の保持や 5 回分の要約を使うといった要件も満たせません。",
+     "正解のメモリはセッションの終了時に要約を作って保存するため、数週間後の相談でも同じ memoryId で使えます。"
+    ],
+    "3": [
+     "会話の全文を DynamoDB に保存し、相談のたびに直近 5 回分を読み出してプロンプトのセッション属性で渡す構成です。",
+     "独自の保存は、会話の記録を分析や監査のために、決まった形式で長く残したいときに向いています。",
+     "会話の保存と読み出しの仕組みを自前で構築・保守することになり、制約に反します。要約ではなく全文を渡すため、回数が増えるほど入力のトークンも増えます。",
+     "正解のメモリは要約の作成と保存を Bedrock Agents が行うため、保存の仕組みを持たずに済みます。"
+    ]
+   }
+  }
+ },
  "AIP-C01-X069": {
   "d": 2,
   "t": "ワークフロー・オーケストレーション",
