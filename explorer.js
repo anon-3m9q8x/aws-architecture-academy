@@ -609,7 +609,7 @@ function heroTitle(name) {
   const units = (x) => [...x.trim()].reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 0.66 : 1.02), 0);
   return { h, units: Math.max(1, ...parts.map(units)).toFixed(2) };
 }
-// IaaS・PaaS・SaaS の管理範囲: 積み重ねの図と表
+// IaaS・PaaS・SaaS の管理範囲: 積み重ねの図と用途・代表例
 function serviceModels() {
   const box = el("div", "ex-box wide ex-models");
   box.append(el("h3", "", "IaaS・PaaS・SaaS：どこまで自分で管理する？"));
@@ -618,7 +618,7 @@ function serviceModels() {
   const fig = el("div", "ex-model-fig");
   MODELS.forEach((m) => {
     const col = el("div", "ex-model");
-    col.append(el("b", "ex-model-name", m.name));
+    col.append(el("b", "ex-model-name", m.name), el("span", "ex-model-full", m.full));
     const ul = el("ul");
     LAYERS.forEach((x, i) => {
       const li = el("li", i < m.own ? "is-self" : "is-aws", x);
@@ -628,30 +628,23 @@ function serviceModels() {
     col.append(ul);
     fig.append(col);
   });
-  const wrap = el("div", "ex-model-scroll");
-  const table = el("table", "ex-model-table");
-  const heads = ["モデル", "自分で管理する範囲", "AWSが管理する範囲", "AWSの代表例"];
-  const thead = el("thead"), hr = el("tr"), tbody = el("tbody");
-  heads.forEach((x) => { const th = el("th", "", x); th.scope = "col"; hr.append(th); });
-  thead.append(hr);
+  // 図の各列の下に、用途と代表例を置く(スマホでは縦に並べ、モデル名を付ける)
+  const uses = el("div", "ex-model-uses");
   MODELS.forEach((m) => {
-    const tr = el("tr"), th = el("th", "", m.name), ex = el("td");
-    th.scope = "row";
-    m.examples.forEach(([label, id], i) => {
-      if (i) ex.append("、");
-      if (!byId.has(id)) return ex.append(label);
+    const card = el("div", "ex-model-use");
+    const head = el("p", "ex-model-head");
+    head.append(el("b", "", m.name), el("span", "", m.full));
+    const ex = el("p", "ex-model-ex");
+    m.examples.forEach(([label, id]) => {
+      if (!byId.has(id)) return ex.append(el("span", "", label));
       const a = el("a", "", label);
       a.href = `#services/${id}`;
       ex.append(a);
     });
-    const cells = [el("td", "", m.self), el("td", "", m.aws), ex];
-    cells.forEach((c, i) => { c.dataset.label = heads[i + 1]; });
-    tr.append(th, ...cells);
-    tbody.append(tr);
+    card.append(head, el("b", "ex-model-label", "用途"), el("p", "ex-model-when", m.use), el("p", "", m.cases), el("b", "ex-model-label", "代表例"), ex);
+    uses.append(card);
   });
-  table.append(thead, tbody);
-  wrap.append(table);
-  box.append(key, fig, wrap);
+  box.append(key, fig, uses);
   return box;
 }
 function openDetail(s) {
@@ -857,7 +850,7 @@ function openDetail(s) {
     b.append(ul, el("h3", "", "運用で気をつけること"), el("p", "", pr.ops), el("p", "ex-practice-note", "学習用に一般的な利用例をまとめたものです。仕様や料金は公式ドキュメントで確認してください。"));
     grid2.append(b);
   }
-  // クラウドコンピューティングは利用モデルの図と表で説明するため、目的・使いどころは出さない
+  // クラウドコンピューティングは利用モデルの図で説明するため、目的・使いどころは出さない
   if (s.purpose && !isCloud) {
     const b = el("div", "ex-box");
     b.append(el("h3", "", "目的"), el("p", "", s.purpose));
