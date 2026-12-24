@@ -1,6 +1,7 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
 import { conceptFigures } from "./concept-figures.js";
+import { kindFigures } from "./kind-figures.js";
 import { overviewBullets } from "./overview-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
 import { SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
@@ -1524,7 +1525,7 @@ function openKind(s, i, from = "variants") {
   us.append(el("h3", "", "使いどころ"), richMarks("p", use));
   const pt = el("div", "ex-box tip wide");
   pt.append(el("h3", "", "試験・設計のポイント"), richMarks("p", point));
-  grid.append(ov);
+  grid.append(ov, ...kindFigures(s.id, name));
   // 押さえる仕様(箇条書き)と、混同しやすいものとの違い。種類・発展形・関連機能の項目だけが持つ
   if (Array.isArray(specs) && specs.length) {
     const sp = el("div", "ex-box wide kind-specs");
