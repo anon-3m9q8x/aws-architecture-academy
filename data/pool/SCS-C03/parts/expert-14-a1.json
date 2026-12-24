@@ -1461,6 +1461,390 @@
    }
   }
  },
+ "SCS-C03-X150": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "OU 間の移動は管理側の IAM で絞り、バージニア北部の EventBridge から東京へ送る",
+  "q": "ある物流企業は、AWS Organizations で 52 個のアカウントを 5 つの OU に分け、OU ごとの SCP で使えるサービスとリージョンを制限しています。監査で、開発部門の管理者が管理アカウントの IAM ユーザーで本番 OU のアカウントを制限の緩い検証 OU へ移し、SCP の制限を外して作業していたことが分かりました。セキュリティチームは、SCP が管理アカウントのプリンシパルには効かないことを確認しています。今後は OU 間のアカウントの移動をアカウント管理用のパイプラインのロールだけに許し、移動が行われた場合は 5 分以内にセキュリティチームへ通知する必要があります。ワークロードは東京リージョンだけで動かしており、通知の仕組みも東京の SNS トピックにそろえたいと考えていますが、イベントが届かない構成は認められません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに、パイプラインのロール以外の organizations:MoveAccount を拒否する SCP を付け、バージニア北部の EventBridge で MoveAccount のイベントを捉えて東京のイベントバスへ送り、SNS で通知します。",
+   "管理アカウントの IAM ポリシーで organizations:MoveAccount をパイプラインのロールだけに許可して他から外し、東京リージョンの EventBridge で MoveAccount のイベントを捉えて、SNS で通知します。",
+   "管理アカウントの IAM ポリシーで organizations:MoveAccount をパイプラインのロールだけに許可して他から外し、各メンバーアカウントの東京の EventBridge で MoveAccount のイベントを捉えて、SNS で通知します。",
+   "管理アカウントの IAM ポリシーで organizations:MoveAccount をパイプラインのロールだけに許可して他から外し、バージニア北部の EventBridge で MoveAccount のイベントを捉えて東京のイベントバスへ送り、SNS で通知します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) OU 間の移動をパイプラインのロールだけに許す、(2) 移動があれば 5 分以内に通知する、(3) 通知を東京の SNS にそろえつつイベントを確実に受け取る、の 3 つです。MoveAccount は管理アカウントで呼ぶ API で、SCP は管理アカウントのプリンシパルを制限しないため、予防は管理アカウントの IAM ポリシーで行います。Organizations はグローバルサービスで、その API 呼び出しのイベントはバージニア北部の EventBridge に届くため、そこで捉えて東京のイベントバスへ送れば (2)(3) を両立できるのが決め手です。SCP では管理アカウントの IAM ユーザーを止められず、東京の EventBridge や各メンバーアカウントには MoveAccount のイベントが届きません。仮に止めたい操作がメンバーアカウントで行われるものなら、組織のルートに付ける SCP が予防の手段として正解になります。",
+  "why": {
+   "0": {
+    "why": "SCP は管理アカウントのプリンシパルには効かないため、管理アカウントの IAM ユーザーによる移動を止められません。",
+    "mark": [
+     "組織のルートに、パイプラインのロール以外の organizations:MoveAccount を拒否する SCP を付け"
+    ]
+   },
+   "1": {
+    "why": "Organizations の API 呼び出しのイベントはバージニア北部の EventBridge に届き、東京のルールでは捉えられず通知が届きません。",
+    "mark": [
+     "東京リージョンの EventBridge で MoveAccount のイベントを捉えて"
+    ]
+   },
+   "2": {
+    "why": "MoveAccount は管理アカウントで呼ばれて記録されるため、メンバーアカウントの EventBridge にはイベントが届きません。",
+    "mark": [
+     "各メンバーアカウントの東京の EventBridge で MoveAccount のイベントを捉えて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_tutorials_cwe.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-region.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "管理アカウントでの移動を止め、通知を確実に届けられるか",
+   "reqs": [
+    "移動の予防",
+    "イベントが届く",
+    "東京で通知"
+   ],
+   "choices": [
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "管理アカウントに無効",
+      "バージニア北部で受信",
+      "東京へ転送"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "SCP"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ebva",
+       "svc": "eventbridge",
+       "label": "EB バージニア北部"
+      },
+      {
+       "id": "ebtk",
+       "svc": "eventbridge",
+       "label": "東京のイベントバス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS 東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "mgmt",
+       "label": "効かない",
+       "style": "dashed"
+      },
+      {
+       "from": "mgmt",
+       "to": "ebva",
+       "label": "移動の記録",
+       "style": "solid"
+      },
+      {
+       "from": "ebva",
+       "to": "ebtk",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "ebtk",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "管理アカウントには効かない"
+      }
+     ],
+     "cross": [
+      "pol"
+     ]
+    },
+    {
+     "label": "東京で受ける",
+     "cells": [
+      "IAM で絞る",
+      "東京に届かない",
+      "東京で通知"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "管理側 IAM ポリシー"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ebtk",
+       "svc": "eventbridge",
+       "label": "EB 東京"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS 東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "mgmt",
+       "label": "パイプラインのみ",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "ebtk",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "ebtk",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebtk",
+       "tone": "ng",
+       "text": "イベントは東京に来ない"
+      }
+     ],
+     "cross": [
+      "ebtk"
+     ]
+    },
+    {
+     "label": "メンバー側で受ける",
+     "cells": [
+      "IAM で絞る",
+      "メンバーに届かない",
+      "東京で通知"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "管理側 IAM ポリシー"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "acca",
+       "svc": "eventbridge",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "eventbridge",
+       "label": "アカウントB"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS 東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "mgmt",
+       "label": "パイプラインのみ",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "acca",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "mgmt",
+       "to": "accb",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "acca",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "記録は管理アカウント"
+      }
+     ],
+     "cross": [
+      "acca",
+      "accb"
+     ]
+    },
+    {
+     "label": "IAM と転送",
+     "cells": [
+      "IAM で絞る",
+      "バージニア北部で受信",
+      "東京へ転送"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "管理側 IAM ポリシー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "パイプラインのロール"
+      },
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "ebva",
+       "svc": "eventbridge",
+       "label": "EB バージニア北部"
+      },
+      {
+       "id": "ebtk",
+       "svc": "eventbridge",
+       "label": "東京のイベントバス"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS 東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pol",
+       "to": "role",
+       "label": "移動を許可",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "mgmt",
+       "label": "移動",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "ebva",
+       "label": "移動の記録",
+       "style": "solid"
+      },
+      {
+       "from": "ebva",
+       "to": "ebtk",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "ebtk",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebva",
+       "tone": "ok",
+       "text": "グローバルのイベントを受信"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SCP は組織のどのアカウントのプリンシパルを制限しないか?",
+    "Organizations の API 呼び出しのイベントはどのリージョンの EventBridge に届くか?",
+    "受けたイベントを別のリージョンで処理するには何を使うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "組織のルートに MoveAccount を拒否する SCP を付けてパイプラインのロールだけを除外し、イベントはバージニア北部で捉えて東京へ送る構成です。",
+     "組織のルートに付ける SCP は、メンバーアカウントのユーザーやロールが行う操作を、組織全体でまとめて止めたいときに使います。",
+     "本問の移動は管理アカウントの IAM ユーザーが行っており、セキュリティチームも SCP が管理アカウントのプリンシパルには効かないことを確認しています。この SCP では同じ移動をもう一度行えてしまいます。",
+     "正解は予防を管理アカウントの IAM ポリシーで行い、通知の経路は同じくバージニア北部から東京へ送ります。"
+    ],
+    "1": [
+     "管理アカウントの IAM ポリシーで移動をパイプラインのロールに絞り、東京リージョンの EventBridge のルールで移動のイベントを捉えて通知する構成です。",
+     "東京の EventBridge でのルールは、東京リージョンで動くリージョナルなサービスの API 呼び出しを捉えるときに使います。",
+     "本問では「イベントが届かない構成は認められません」とされています。Organizations の API 呼び出しのイベントはバージニア北部に届くため、東京のルールは移動を捉えられません。",
+     "正解はバージニア北部の EventBridge で捉え、東京のイベントバスへ送ってから SNS で通知します。"
+    ],
+    "2": [
+     "管理アカウントの IAM ポリシーで移動を絞り、移されるメンバーアカウントの側の東京の EventBridge で移動のイベントを捉えて通知する構成です。",
+     "メンバーアカウントの EventBridge のルールは、そのアカウントの中で行われた API 呼び出しを捉えて通知するときに使います。",
+     "本問の移動は管理アカウントで呼ばれる MoveAccount で、イベントは管理アカウントに記録されます。メンバーアカウントのルールでは捉えられず、5 分以内の通知の要件を満たせません。",
+     "正解は管理アカウントのバージニア北部の EventBridge で捉え、東京へ送ってから通知します。"
+    ]
+   }
+  }
+ },
  "SCS-C03-X151": {
   "tier": "expert",
   "lv": 4,

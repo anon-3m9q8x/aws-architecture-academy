@@ -1,0 +1,202 @@
+{
+ "SCS-C03-A612": {
+  "d": 3, "t": "ネットワークセキュリティ", "tier": "advanced", "lv": 3,
+  "c": "エンドポイントポリシーの PrincipalOrgID で組織外のキーを止める",
+  "q": "ある物流企業は、インターネットへの経路がない VPC の Amazon EC2 インスタンスから、S3 のゲートウェイエンドポイント経由で Amazon S3 にアクセスしています。インスタンスは組織内のバケットのほかに、取引先が所有する組織外のバケットへ毎日の納品ファイルを書き込んでいます。監査で、開発者が個人の AWS アカウントのアクセスキーをインスタンスに置き、そのキーで S3 を操作していたことがわかりました。組織外のアカウントの認証情報によるリクエストがこのエンドポイントを通らないようにする必要がありますが、取引先のバケットへの納品は止められません。バケットの一覧をポリシーに列挙する管理も避けたいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "S3 のゲートウェイエンドポイントのポリシーで、aws:ResourceOrgID が自社の組織の ID に一致するリクエストだけに S3 の操作を許可するステートメントを設定します。",
+   "組織の SCP で、aws:PrincipalOrgID が自社の組織の ID に一致しないリクエストの S3 の操作を拒否するステートメントを設定し、すべてのアカウントに適用します。",
+   "S3 のゲートウェイエンドポイントのポリシーで、aws:PrincipalOrgID が自社の組織の ID に一致するリクエストだけに S3 の操作を許可するステートメントを設定します。",
+   "インスタンスのセキュリティグループのアウトバウンドルールで、送信先を S3 の AWS マネージドプレフィックスリストに限定し、そのほかの宛先への通信を拒否します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 組織外のアカウントの認証情報によるリクエストをエンドポイントで止める、(2) 組織外の取引先のバケットへの納品は続ける、(3) バケットを列挙しない、の 3 つです。VPC エンドポイントのポリシーはエンドポイントを通るすべてのリクエストに適用され、aws:PrincipalOrgID は呼び出し元のプリンシパルが属する組織を表します。自社の組織の ID に一致する場合だけ許可すれば、個人のアカウントのキーによるリクエストは拒否され、自社のロールから取引先のバケットへの書き込みは通ります。aws:ResourceOrgID で絞ると取引先のバケットへの納品まで止まり (2) に反します。SCP は自社の組織のプリンシパルにだけ適用されるため、組織外のアカウントのキーには効きません。プレフィックスリストは S3 全体のアドレスで、呼び出し元の認証情報を区別できません。仮に取引先への納品がなく、組織外のバケットへの書き出しを止めることが目的なら、aws:ResourceOrgID の条件が正解になります。",
+  "why": {
+   "0": {"why": "アクセス先のバケットの所有者で絞るため、組織外にある取引先のバケットへの納品まで拒否されます。", "mark": ["aws:ResourceOrgID が自社の組織の ID に一致するリクエストだけに"]},
+   "1": {"why": "SCP は自社の組織のプリンシパルにだけ適用され、組織外のアカウントのアクセスキーによるリクエストには効きません。", "mark": ["組織の SCP で"]},
+   "3": {"why": "プレフィックスリストは S3 全体のアドレスを表し、どのアカウントの認証情報によるリクエストかを区別できません。", "mark": ["S3 の AWS マネージドプレフィックスリストに限定し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html", "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "エンドポイントで呼び出し元の組織を確かめられるか",
+   "reqs": ["外部キー遮断", "取引先へ納品", "列挙不要"],
+   "choices": [
+    {"label": "ResourceOrgID", "cells": ["結果的に遮断", "止まる", "不要"], "ok": [true, false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "vpce", "svc": "vpce", "label": "S3 GW EP"}, {"id": "own", "svc": "s3", "label": "自社バケット"}, {"id": "ptn", "svc": "s3", "label": "取引先バケット"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "S3 操作", "style": "solid"}, {"from": "vpce", "to": "own", "label": "許可", "style": "solid"}, {"from": "vpce", "to": "ptn", "label": "納品", "style": "dashed"}],
+     "callouts": [{"at": "ptn", "tone": "ng", "text": "納品まで拒否される"}], "cross": ["vpce>ptn"]},
+    {"label": "SCP で拒否", "cells": ["外部キーに無効", "続く", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "key", "svc": null, "label": "個人のキー"}, {"id": "org", "svc": "orgs", "label": "SCP"}, {"id": "vpce", "svc": "vpce", "label": "S3 GW EP"}, {"id": "ptn", "svc": "s3", "label": "取引先バケット"}],
+     "edges": [{"from": "key", "to": "ec2", "label": "設置", "style": "dashed"}, {"from": "ec2", "to": "vpce", "label": "S3 操作", "style": "solid"}, {"from": "vpce", "to": "ptn", "label": "納品", "style": "solid"}, {"from": "org", "to": "ec2", "label": "自社のみ", "style": "dashed"}],
+     "callouts": [{"at": "org", "tone": "ng", "text": "外部アカウントに効かない"}], "cross": []},
+    {"label": "PrincipalOrgID", "cells": ["拒否される", "続く", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "key", "svc": null, "label": "個人のキー"}, {"id": "vpce", "svc": "vpce", "label": "S3 GW EP"}, {"id": "own", "svc": "s3", "label": "自社バケット"}, {"id": "ptn", "svc": "s3", "label": "取引先バケット"}],
+     "edges": [{"from": "key", "to": "ec2", "label": "設置", "style": "dashed"}, {"from": "ec2", "to": "vpce", "label": "S3 操作", "style": "solid"}, {"from": "vpce", "to": "own", "label": "許可", "style": "solid"}, {"from": "vpce", "to": "ptn", "label": "納品", "style": "solid"}],
+     "callouts": [{"at": "vpce", "tone": "ok", "text": "呼び出し元の組織で判定"}], "cross": []},
+    {"label": "プレフィックスリスト", "cells": ["区別できない", "続く", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "sg", "svc": null, "label": "SG"}, {"id": "vpce", "svc": "vpce", "label": "S3 GW EP"}, {"id": "ptn", "svc": "s3", "label": "取引先バケット"}],
+     "edges": [{"from": "ec2", "to": "sg", "label": "送信", "style": "solid"}, {"from": "sg", "to": "vpce", "label": "S3 宛のみ", "style": "solid"}, {"from": "vpce", "to": "ptn", "label": "納品", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "認証情報を見ない"}], "cross": []}
+   ],
+   "review": ["呼び出し元の組織を表す条件キーと、アクセス先の組織を表す条件キーはそれぞれ何でしょうか?", "SCP が効く範囲に、組織外のアカウントのプリンシパルは含まれるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["エンドポイントのポリシーで、アクセス先のバケットを所有するアカウントが自社の組織に属するリクエストだけを許可する構成です。", "侵害されたインスタンスから組織外のバケットへデータを書き出されないよう、アクセス先の範囲を組織内に閉じたいときに使います。", "本問では「取引先が所有する組織外のバケットへ毎日の納品ファイルを書き込んで」おり、納品は止められません。アクセス先の組織で絞ると、正当な納品まで拒否されます。", "aws:PrincipalOrgID なら呼び出し元の組織で判定するため、自社のロールによる取引先への納品は通り、個人のキーだけが拒否されます。"],
+    "1": ["組織の SCP で、呼び出し元の組織が自社と一致しない S3 の操作を拒否し、すべてのアカウントに適用する構成です。", "SCP は、組織内のアカウントの IAM ユーザーやロールが使える権限の上限を、組織全体でそろえて決めるときに使います。", "開発者が置いたのは「個人の AWS アカウントのアクセスキー」で、そのリクエストは組織外のアカウントのものです。SCP は組織外のプリンシパルには適用されないため止められません。", "エンドポイントのポリシーはどのアカウントの認証情報でも通るリクエストに適用されるため、組織外のキーをネットワークの境界で拒否できます。"],
+    "3": ["セキュリティグループのアウトバウンドルールで、送信先を S3 のマネージドプレフィックスリストに限り、それ以外を拒否する構成です。", "インスタンスが通信できる宛先を S3 などの特定のサービスのアドレス範囲に絞り、想定外の外部への通信を防ぐときに使います。", "求められているのは「組織外のアカウントの認証情報によるリクエスト」を止めることです。宛先のアドレスが同じ S3 である以上、どの認証情報で署名されたかは区別できません。", "エンドポイントのポリシーなら、リクエストに署名したプリンシパルの組織を条件にでき、認証情報の出どころで許可と拒否を分けられます。"]
+   }
+  }
+ },
+ "SCS-C03-A613": {
+  "d": 3, "t": "ネットワークエッジのセキュリティ", "tier": "advanced", "lv": 3,
+  "c": "マネージドルールを Count にしてラベルとパスで条件付きブロック",
+  "q": "ある企業は、Application Load Balancer に AWS WAF の Web ACL を関連付け、AWS マネージドルールのコアルールセットで Web アプリケーションを保護しています。新しく公開したファイルアップロード用の /api/upload では、正当なリクエストの本文が大きく、コアルールセットの SizeRestrictions_BODY ルールでブロックされています。/api/upload 以外のパスでは、大きな本文のリクエストを引き続きブロックする必要があります。/api/upload にも、コアルールセットのほかのルールは適用し続けなければなりません。マネージドルールグループのバージョンの自動更新は止めない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "コアルールセットのルールグループにスコープダウンステートメントを追加し、パスが /api/upload 以外のリクエストだけをルールグループの評価の対象にして処理します。",
+   "ルールグループ内の SizeRestrictions_BODY ルールのアクションを Count に上書きし、大きな本文のリクエストはパスに関係なく記録だけしてアプリケーションに転送します。",
+   "コアルールセットより前に、パスが /api/upload のリクエストを Allow するルールを追加し、アップロードのリクエストを先に許可してアプリケーションに転送します。",
+   "SizeRestrictions_BODY ルールを Count に上書きし、後ろにそのルールのラベルを持ち、パスが /api/upload 以外のリクエストをブロックするルールを追加します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) /api/upload 以外では大きな本文をブロックし続ける、(2) /api/upload にもコアルールセットのほかのルールを適用する、(3) マネージドルールグループの自動更新を止めない、の 3 つです。マネージドルールグループの個々のルールは、アクションを Count に上書きしても一致したリクエストにラベルを付けます。後ろに置いたルールでそのラベルとパスの条件を組み合わせれば、/api/upload 以外でだけ大きな本文をブロックでき、ほかのルールはそのまま評価されます。スコープダウンでは /api/upload がルールグループ全体の対象外になり (2) に反します。Count にするだけでは (1) に反します。先に Allow するとその時点で評価が終わり、/api/upload にほかのルールが適用されません。仮に /api/upload にコアルールセットのほかのルールを適用しなくてよいなら、スコープダウンステートメントが正解になります。",
+  "why": {
+   "0": {"why": "/api/upload がルールグループ全体の対象外になり、ほかのルールも適用されなくなります。", "mark": ["スコープダウンステートメントを追加し"]},
+   "1": {"why": "ほかのパスでも大きな本文のリクエストが通り、ブロックを続ける要件を満たしません。", "mark": ["パスに関係なく記録だけしてアプリケーションに転送します"]},
+   "2": {"why": "Allow に一致した時点で評価が終わるため、/api/upload にはコアルールセットのほかのルールが適用されません。", "mark": ["パスが /api/upload のリクエストを Allow するルールを追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-label-match-examples.html", "https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-rule-group-override-options.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "サイズのルールだけをパスで分けて効かせられるか",
+   "reqs": ["他パスで遮断", "他ルール適用", "更新を継続"],
+   "choices": [
+    {"label": "スコープダウン", "cells": ["遮断できる", "適用されない", "継続"], "ok": [true, false, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "Web ACL"}, {"id": "crs", "svc": null, "label": "コアルール"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "alb", "to": "waf", "label": "検査", "style": "solid"}, {"from": "waf", "to": "crs", "label": "upload 以外", "style": "solid"}, {"from": "waf", "to": "app", "label": "upload", "style": "dashed"}],
+     "callouts": [{"at": "crs", "tone": "ng", "text": "upload に全ルール不適用"}], "cross": []},
+    {"label": "Count のみ", "cells": ["遮断できない", "適用される", "継続"], "ok": [false, true, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "Web ACL"}, {"id": "crs", "svc": null, "label": "コアルール"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "alb", "to": "waf", "label": "検査", "style": "solid"}, {"from": "waf", "to": "crs", "label": "評価", "style": "solid"}, {"from": "crs", "to": "app", "label": "大きな本文", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "全パスで大きな本文が通る"}], "cross": []},
+    {"label": "先に Allow", "cells": ["遮断できる", "適用されない", "継続"], "ok": [true, false, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "Web ACL"}, {"id": "allow", "svc": null, "label": "Allow ルール"}, {"id": "crs", "svc": null, "label": "コアルール"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "alb", "to": "waf", "label": "検査", "style": "solid"}, {"from": "waf", "to": "allow", "label": "先に評価", "style": "solid"}, {"from": "allow", "to": "app", "label": "upload", "style": "solid"}, {"from": "allow", "to": "crs", "label": "評価なし", "style": "dashed"}],
+     "callouts": [{"at": "allow", "tone": "ng", "text": "一致で評価が終わる"}], "cross": ["allow>crs"]},
+    {"label": "Count とラベル", "cells": ["遮断できる", "適用される", "継続"], "ok": [true, true, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "Web ACL"}, {"id": "crs", "svc": null, "label": "コアルール"}, {"id": "lbl", "svc": null, "label": "ラベル判定"}, {"id": "app", "svc": "ec2", "label": "アプリ"}],
+     "edges": [{"from": "alb", "to": "waf", "label": "検査", "style": "solid"}, {"from": "waf", "to": "crs", "label": "評価", "style": "solid"}, {"from": "crs", "to": "lbl", "label": "ラベル付与", "style": "solid"}, {"from": "lbl", "to": "app", "label": "upload のみ", "style": "solid"}],
+     "callouts": [{"at": "lbl", "tone": "ok", "text": "ラベルとパスで遮断"}], "cross": []}
+   ],
+   "review": ["Count に上書きしたルールは、一致したリクエストに何を残すでしょうか?", "Allow や Block に一致したリクエストは、そのあとのルールで評価されるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["コアルールセットのルールグループにスコープダウンを付け、/api/upload 以外のリクエストだけをグループの評価の対象にする構成です。", "コストのかかるルールグループを特定のパスやホストのリクエストにだけ適用し、評価の対象を絞り込みたいときに使います。", "本問では「/api/upload にも、コアルールセットのほかのルールは適用し続けなければなりません」。スコープダウンはグループ全体の対象を外すため、この要件を満たしません。", "Count とラベルの組み合わせなら、サイズのルールだけを /api/upload で効かせず、ほかのルールはすべてのパスで評価されます。"],
+    "1": ["コアルールセットの SizeRestrictions_BODY ルールのアクションを Count に上書きし、一致しても記録だけにする構成です。", "新しいルールの誤検知を調べる間、ブロックせずに一致の状況だけをログやメトリクスで確認したいときに使います。", "本問では「/api/upload 以外のパスでは、大きな本文のリクエストを引き続きブロックする」必要があります。Count だけではすべてのパスで大きな本文が通ります。", "Count に加えてラベルとパスを条件にブロックするルールを後ろに置けば、/api/upload 以外では大きな本文を止め続けられます。"],
+    "2": ["コアルールセットより前に、/api/upload へのリクエストを Allow するルールを置き、先に許可する構成です。", "社内の監視ツールのように信頼できる送信元を、後ろのルールで誤ってブロックされないよう先に通したいときに使います。", "Allow に一致したリクエストはその時点で評価が終わり、後ろのコアルールセットは評価されません。「コアルールセットのほかのルールは適用し続けなければなりません」に反します。", "ラベルを使う方法なら、/api/upload のリクエストもコアルールセットを通過し、サイズのルールの結果だけをパスで扱い分けられます。"]
+   }
+  }
+ },
+ "SCS-C03-A614": {
+  "d": 3, "t": "コンピューティングワークロードのセキュリティ", "tier": "advanced", "lv": 3,
+  "c": "EKS Pod Identity でクラスターごとの信頼ポリシーの更新なしに Pod 単位の権限",
+  "q": "ある企業は、Amazon EKS の 6 つのクラスターでマイクロサービスを運用しています。現在はノードのインスタンスロールに Amazon S3 と Amazon DynamoDB の権限を付与しているため、同じノード上のすべての Pod が両方のサービスにアクセスできます。各サービスアカウントの Pod に、必要な AWS の権限だけを持つ IAM ロールを割り当てる必要があります。クラスターは今後も増えるため、クラスターを追加するたびに各 IAM ロールの信頼ポリシーを更新する作業は避けたいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "ノードの起動テンプレートでインスタンスメタデータの応答ホップ数の上限を 1 にし、Pod からノードのインスタンスロールの一時的な認証情報を取得できないようにします。",
+   "各クラスターに EKS Pod Identity エージェントを導入し、pods.eks.amazonaws.com を信頼する IAM ロールを作成して、サービスアカウントとの関連付けを作成します。",
+   "各クラスターの OIDC プロバイダーを IAM に登録し、そのプロバイダーとサービスアカウントを条件に信頼する IAM ロールを作成して、サービスアカウントに注釈で関連付けます。",
+   "各クラスターで Kubernetes の Role と RoleBinding を作成し、サービスアカウントごとに S3 と DynamoDB へのアクセスに必要な操作だけを許可します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) サービスアカウントの Pod ごとに必要な AWS の権限だけを持つロールを割り当てる、(2) クラスターを追加しても信頼ポリシーを更新しない、の 2 つです。EKS Pod Identity では、IAM ロールの信頼ポリシーで EKS のサービスプリンシパル pods.eks.amazonaws.com を信頼し、クラスターごとにサービスアカウントとの関連付けを作成します。信頼ポリシーにクラスター固有の情報を含まないため、同じロールを複数のクラスターで使えます。IRSA でも Pod 単位の権限は実現できますが、信頼ポリシーにクラスターの OIDC プロバイダーを含めるため、クラスターを追加するたびに更新が必要です。ホップ数の制限はノードのロールを遮断するだけで、Pod に必要な権限は与えません。Kubernetes の RBAC はクラスター内の API の権限で、AWS の権限は制御しません。仮にクラスターが 1 つで増える予定がないなら、IRSA でも要件を満たします。",
+  "why": {
+   "0": {"why": "ノードのロールの利用は防げますが、Pod ごとに必要な AWS の権限を割り当てられません。", "mark": ["応答ホップ数の上限を 1 にし"]},
+   "2": {"why": "信頼ポリシーにクラスターの OIDC プロバイダーを含めるため、クラスターの追加ごとに更新が必要です。", "mark": ["各クラスターの OIDC プロバイダーを IAM に登録し"]},
+   "3": {"why": "Kubernetes の RBAC はクラスター内の API の権限で、S3 や DynamoDB への AWS の権限は制御しません。", "mark": ["Kubernetes の Role と RoleBinding を作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "クラスターが増えても信頼ポリシーを変えずに済むか",
+   "reqs": ["Pod 単位権限", "信頼更新なし"],
+   "choices": [
+    {"label": "ホップ数を 1 に", "cells": ["与えられない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "pod", "svc": null, "label": "Pod"}, {"id": "node", "svc": "ec2", "label": "ノード"}, {"id": "imds", "svc": null, "label": "IMDS"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "pod", "to": "node", "label": "稼働", "style": "solid"}, {"from": "pod", "to": "imds", "label": "取得不可", "style": "dashed"}, {"from": "pod", "to": "s3", "label": "権限なし", "style": "dashed"}],
+     "callouts": [{"at": "pod", "tone": "ng", "text": "必要な権限がない"}], "cross": ["pod>s3"]},
+    {"label": "EKS Pod Identity", "cells": ["ロールを関連付け", "不要"], "ok": [true, true],
+     "nodes": [{"id": "eks1", "svc": "eks", "label": "クラスターA"}, {"id": "eks2", "svc": "eks", "label": "クラスターB"}, {"id": "pod", "svc": null, "label": "Pod"}, {"id": "role", "svc": "iam-role", "label": "注文ロール"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "eks1", "to": "role", "label": "関連付け", "style": "solid"}, {"from": "eks2", "to": "role", "label": "関連付け", "style": "solid"}, {"from": "pod", "to": "role", "label": "認証情報", "style": "solid"}, {"from": "pod", "to": "s3", "label": "アクセス", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "EKS のプリンシパルを信頼"}], "cross": []},
+    {"label": "IRSA", "cells": ["ロールを注釈", "追加ごとに更新"], "ok": [true, false],
+     "nodes": [{"id": "eks1", "svc": "eks", "label": "クラスターA"}, {"id": "eks2", "svc": "eks", "label": "クラスターB"}, {"id": "oidc", "svc": "iam", "label": "OIDC 登録"}, {"id": "role", "svc": "iam-role", "label": "注文ロール"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "eks1", "to": "oidc", "label": "発行者", "style": "solid"}, {"from": "eks2", "to": "oidc", "label": "発行者", "style": "solid"}, {"from": "oidc", "to": "role", "label": "信頼", "style": "solid"}, {"from": "role", "to": "s3", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "信頼ポリシーを毎回更新"}], "cross": []},
+    {"label": "Kubernetes RBAC", "cells": ["AWS 権限なし", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "pod", "svc": null, "label": "Pod"}, {"id": "rbac", "svc": null, "label": "Role"}, {"id": "eks1", "svc": "eks", "label": "クラスターA"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "rbac", "to": "pod", "label": "API 権限", "style": "solid"}, {"from": "pod", "to": "eks1", "label": "K8s API", "style": "solid"}, {"from": "pod", "to": "s3", "label": "制御外", "style": "dashed"}],
+     "callouts": [{"at": "rbac", "tone": "ng", "text": "AWS の権限は扱わない"}], "cross": ["pod>s3"]}
+   ],
+   "review": ["IRSA と EKS Pod Identity では、ロールの信頼ポリシーが信頼する相手はそれぞれ何でしょうか?", "Kubernetes の RBAC が許可するのは、どの API に対する操作でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ノードの起動テンプレートでメタデータの応答ホップ数を 1 にし、Pod からノードのロールの認証情報を取れなくする構成です。", "コンテナがノードのインスタンスロールを借りて、想定外の AWS の権限を使うのを防ぎたいときに使う設定です。", "本問では「必要な AWS の権限だけを持つ IAM ロールを割り当てる」ことが求められています。ホップ数の制限はノードのロールを遮断するだけで、Pod に権限を与えません。", "EKS Pod Identity なら、サービスアカウントごとにロールを関連付け、Pod に必要な権限だけを持つ認証情報を渡せます。"],
+    "2": ["各クラスターの OIDC プロバイダーを IAM に登録し、そのプロバイダーとサービスアカウントを信頼するロールを注釈で関連付ける構成です。", "IRSA と呼ばれる方法で、EKS 以外の Kubernetes との互換性を保ちながら Pod 単位の権限を渡したいときに使います。", "信頼ポリシーには各クラスターの OIDC プロバイダーを書くため、「クラスターを追加するたびに各 IAM ロールの信頼ポリシーを更新する作業は避けたい」という要件に反します。", "EKS Pod Identity の信頼ポリシーは EKS のサービスプリンシパルだけを信頼するため、クラスターを増やしてもロールを変えずに済みます。"],
+    "3": ["各クラスターで Kubernetes の Role と RoleBinding を作り、サービスアカウントごとに許可する操作を定める構成です。", "Pod やユーザーが Kubernetes の API で扱えるリソースや操作を、名前空間などの単位で絞り込みたいときに使います。", "求められているのは S3 と DynamoDB への「AWS の権限」を Pod ごとに分けることです。Kubernetes の RBAC はクラスター内の API の権限で、AWS の API の認可には関わりません。", "EKS Pod Identity なら、サービスアカウントに IAM ロールを関連付け、AWS の API に対する権限を Pod ごとに分けられます。"]
+   }
+  }
+ },
+ "SCS-C03-A615": {
+  "d": 3, "t": "ネットワークセキュリティ", "tier": "advanced", "lv": 3,
+  "c": "VPC Lattice の認証ポリシーでリクエストのパスを条件に呼び出し元を分ける",
+  "q": "ある企業は、複数のアカウントの VPC でマイクロサービスを運用しており、一部の VPC の CIDR が重複しています。決済サービスの API は、注文アカウントと配送アカウントの特定の IAM ロールからだけ呼び出せるようにし、さらに /refund のパスは経理アカウントのロールだけに許可する必要があります。重複した CIDR のために VPC 間のルーティングを設計し直すことは避けたいと考えています。認可の判定のためのコードを決済サービスに追加することもできません。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "各 VPC を AWS Transit Gateway に接続してルートテーブルを分け、決済サービスのセキュリティグループで呼び出し元のサブネットの CIDR だけを許可します。",
+   "決済サービスを VPC Lattice のサービスとして登録し、認証タイプを AWS_IAM にして、呼び出し元のプリンシパルとリクエストのパスを条件にした認証ポリシーを設定します。",
+   "決済サービスを VPC Lattice のサービスとして登録し、認証タイプを AWS_IAM にして、呼び出し元のプリンシパルだけを条件にした認証ポリシーとパスのリスナールールを設定します。",
+   "決済サービスの前に Network Load Balancer を置いて PrivateLink のエンドポイントサービスを作成し、許可するプリンシパルに 3 つのアカウントを登録します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 特定のアカウントの IAM ロールだけに呼び出しを許可する、(2) /refund は経理アカウントのロールだけに許可する、(3) 重複した CIDR のルーティングを設計し直さず、サービスのコードも変えない、の 3 つです。VPC Lattice はサービスネットワークに関連付けた VPC から CIDR の重複に関係なくサービスを呼び出せます。認証タイプを AWS_IAM にすると、認証ポリシーで呼び出し元のプリンシパルに加え、vpc-lattice-svcs:RequestPath などの条件でパスごとに許可を判定できます。リスナールールのパス一致は転送先を選ぶだけで、呼び出し元を認可しません。Transit Gateway は重複した CIDR の設計し直しが必要です。PrivateLink は接続できるアカウントを絞れますが、パス単位の認可はできません。仮にパスごとの制限がなく呼び出し元のロールだけを絞ればよいなら、プリンシパルだけを条件にした認証ポリシーでも要件を満たします。",
+  "why": {
+   "0": {"why": "CIDR が重複した VPC 間のルーティングの設計し直しが必要で、IAM ロールやパスの単位の認可もできません。", "mark": ["各 VPC を AWS Transit Gateway に接続して"]},
+   "2": {"why": "リスナールールのパス一致は転送先を選ぶだけで、/refund を経理アカウントのロールだけに限る認可はできません。", "mark": ["呼び出し元のプリンシパルだけを条件にした認証ポリシーとパスのリスナールール"]},
+   "3": {"why": "接続できるアカウントは絞れますが、IAM ロールやパスの単位の認可にはサービスのコードが必要です。", "mark": ["PrivateLink のエンドポイントサービスを作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc-lattice/latest/ug/auth-policies.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "パスごとに呼び出し元のロールを分けて認可できるか",
+   "reqs": ["ロール限定", "パス単位", "経路変更なし"],
+   "choices": [
+    {"label": "Transit Gateway", "cells": ["できない", "できない", "設計し直し"], "ok": [false, false, false],
+     "nodes": [{"id": "ord", "svc": "vpc", "label": "注文 VPC"}, {"id": "shp", "svc": "vpc", "label": "配送 VPC"}, {"id": "tgw", "svc": "tgw", "label": "TGW"}, {"id": "pay", "svc": "vpc", "label": "決済 VPC"}],
+     "edges": [{"from": "ord", "to": "tgw", "label": "接続", "style": "solid"}, {"from": "shp", "to": "tgw", "label": "接続", "style": "solid"}, {"from": "tgw", "to": "pay", "label": "CIDR で許可", "style": "solid"}],
+     "callouts": [{"at": "tgw", "tone": "ng", "text": "重複 CIDR を設計し直す"}], "cross": []},
+    {"label": "パス条件の認証ポリシー", "cells": ["プリンシパル条件", "RequestPath", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "ord", "svc": "vpc", "label": "注文 VPC"}, {"id": "acc", "svc": "vpc", "label": "経理 VPC"}, {"id": "lat", "svc": "vpclattice", "label": "Lattice"}, {"id": "pay", "svc": null, "label": "決済サービス"}],
+     "edges": [{"from": "ord", "to": "lat", "label": "署名付き", "style": "solid"}, {"from": "acc", "to": "lat", "label": "/refund", "style": "solid"}, {"from": "lat", "to": "pay", "label": "認可後", "style": "solid"}],
+     "callouts": [{"at": "lat", "tone": "ok", "text": "ロールとパスで判定"}], "cross": []},
+    {"label": "リスナールール", "cells": ["プリンシパル条件", "転送のみ", "不要"], "ok": [true, false, true],
+     "nodes": [{"id": "ord", "svc": "vpc", "label": "注文 VPC"}, {"id": "acc", "svc": "vpc", "label": "経理 VPC"}, {"id": "lat", "svc": "vpclattice", "label": "Lattice"}, {"id": "pay", "svc": null, "label": "決済サービス"}],
+     "edges": [{"from": "ord", "to": "lat", "label": "/refund", "style": "solid"}, {"from": "acc", "to": "lat", "label": "/refund", "style": "solid"}, {"from": "lat", "to": "pay", "label": "パスで転送", "style": "solid"}],
+     "callouts": [{"at": "lat", "tone": "ng", "text": "注文側も /refund 可"}], "cross": []},
+    {"label": "PrivateLink", "cells": ["アカウント単位", "できない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "ord", "svc": "vpc", "label": "注文 VPC"}, {"id": "acc", "svc": "vpc", "label": "経理 VPC"}, {"id": "vpce", "svc": "vpce", "label": "エンドポイント"}, {"id": "nlb", "svc": "nlb", "label": "NLB"}, {"id": "pay", "svc": null, "label": "決済サービス"}],
+     "edges": [{"from": "ord", "to": "vpce", "label": "接続", "style": "solid"}, {"from": "acc", "to": "vpce", "label": "接続", "style": "solid"}, {"from": "vpce", "to": "nlb", "label": "TCP", "style": "solid"}, {"from": "nlb", "to": "pay", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "nlb", "tone": "ng", "text": "パス単位の認可なし"}], "cross": []}
+   ],
+   "review": ["リスナールールのパス一致と、認証ポリシーのパスの条件は、それぞれ何を決めるでしょうか?", "CIDR が重複した VPC どうしを、ルーティングを変えずにつなげる仕組みはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["各 VPC を Transit Gateway に接続してルートテーブルを分け、決済サービスのセキュリティグループで呼び出し元の CIDR を許可する構成です。", "多数の VPC やオンプレミスを 1 か所のハブでつなぎ、ルートテーブルで通信できる組み合わせを整理したいときに使います。", "本問では「重複した CIDR のために VPC 間のルーティングを設計し直すことは避けたい」とされています。さらにセキュリティグループでは IAM ロールやパスの単位で許可を分けられません。", "VPC Lattice なら CIDR が重複していてもサービスを呼び出せ、認証ポリシーでロールとパスを条件に認可できます。"],
+    "2": ["VPC Lattice で認証タイプを AWS_IAM にし、認証ポリシーは呼び出し元のプリンシパルだけで絞り、/refund はリスナールールで振り分ける構成です。", "リスナールールのパス一致は、/refund などのパスごとに異なるターゲットグループへリクエストを転送したいときに使います。", "リスナールールは転送先を選ぶだけで、呼び出し元を認可しません。注文アカウントのロールも /refund を呼べてしまい、「/refund のパスは経理アカウントのロールだけに許可する」を満たしません。", "認証ポリシーにリクエストのパスの条件を加えれば、/refund は経理アカウントのロールだけに許可し、ほかのパスは 2 つのアカウントに許可できます。"],
+    "3": ["決済サービスの前に Network Load Balancer を置いて PrivateLink のエンドポイントサービスを作り、許可するプリンシパルに 3 つのアカウントを登録する構成です。", "サービスを別のアカウントや VPC に公開し、CIDR の重複に関係なく一方向のプライベートな接続を提供したいときに使います。", "許可するプリンシパルはエンドポイントを作成できるアカウントを決めるだけです。接続後のリクエストをロールやパスで判定するには、決済サービスに「認可の判定のためのコード」が必要になります。", "VPC Lattice の認証ポリシーなら、リクエストごとに呼び出し元のロールとパスを判定でき、サービスのコードを変えずに済みます。"]
+   }
+  }
+ }
+}

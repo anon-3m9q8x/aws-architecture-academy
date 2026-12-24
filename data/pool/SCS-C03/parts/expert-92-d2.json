@@ -1,0 +1,171 @@
+{
+"SCS-C03-X620": {
+ "d": 6,
+ "t": "リソースのコンプライアンス評価",
+ "tier": "expert",
+ "lv": 4,
+ "c": "Guard のカスタムポリシールールを組織ルールで広げ組織の集約で一元的に見る",
+ "q": "ある企業は、AWS Organizations の 70 のアカウントで AWS Config を有効にし、セキュリティアカウントを Config の委任管理者に登録しています。社内基準の改定で、Amazon DynamoDB のテーブルにポイントインタイムリカバリと削除保護の両方を求めることになり、監査ではテーブルごとに 2 つの条件をまとめた 1 つの準拠判定を求めています。Lambda 関数のコードを保守する体制はありません。毎月 5 前後のアカウントが追加される予定で、新しいアカウントにも手作業なしで同じ評価を適用する必要があります。監査チームは、全アカウントの評価結果をセキュリティアカウントでまとめて確認したいと考えています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+ "o": [
+  "Lambda 関数で 2 つの条件を判定するカスタム Lambda ルールを、委任管理者から組織の Config ルールとして展開し、セキュリティアカウントに組織の集約を作成します。",
+  "Guard の構文で 2 つの条件を記述したカスタムポリシールールを StackSets で各アカウントに作成し、各アカウントが個別に承認する集約をセキュリティアカウントに作成します。",
+  "Guard の構文で 2 つの条件を記述したカスタムポリシールールを、委任管理者から組織の Config ルールとして展開し、セキュリティアカウントに組織の集約を作成します。",
+  "ポイントインタイムリカバリと削除保護を評価する 2 つのマネージドルールを組織の適合パックで展開し、セキュリティアカウントに組織の集約を作成します。"
+ ],
+ "a": [2],
+ "e": "要件は (1) 2 つの条件をテーブルごとに 1 つの判定にまとめ、Lambda のコードを持たない、(2) 追加されるアカウントにも手作業なしで適用する、(3) 全アカウントの結果をセキュリティアカウントで見る、の 3 つです。Config のカスタムポリシールールは Guard の構文で複数の設定項目を 1 つのルールで評価でき、委任管理者から組織の Config ルールとして展開すると新しいアカウントにも自動で作られます。組織の集約は Organizations と連携し、アカウントごとの承認なしに結果を集めます。カスタム Lambda ルールは (1) のコード不要に合いません。個別承認の集約は新しいアカウントごとに承認が要り (2) に合いません。マネージドルール 2 つでは判定が 2 つに分かれ (1) に合いません。仮に条件ごとの判定でよいなら、マネージドルールを組織の適合パックで展開する方法が正解になります。",
+ "why": {
+  "0": {"why": "評価はできますが、保守する体制のない Lambda 関数のコードを持つことになります。", "mark": ["Lambda 関数で 2 つの条件を判定するカスタム Lambda ルール"]},
+  "1": {"why": "個別承認の集約では、追加されるアカウントごとに承認の作業が発生します。", "mark": ["各アカウントが個別に承認する集約"]},
+  "3": {"why": "条件ごとに 2 つの判定に分かれ、テーブルごとに 1 つの準拠判定になりません。", "mark": ["2 つのマネージドルールを組織の適合パックで展開し"]}
+ },
+ "src": [
+  "https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_develop-rules_cfn-guard.html",
+  "https://docs.aws.amazon.com/config/latest/developerguide/config-rule-multi-account-deployment.html",
+  "https://docs.aws.amazon.com/config/latest/developerguide/aggregate-data.html"
+ ],
+ "date": "2026-12-11",
+ "x": {
+  "axis": "コードなしで 1 つの判定を全アカウントに広げられるか",
+  "reqs": ["1 つの判定", "コード不要", "新規も自動"],
+  "choices": [
+   {"label": "Lambda ルール", "cells": ["まとめて判定", "関数の保守が必要", "自動で展開"], "ok": [true, false, true],
+    "nodes": [{"id": "adm", "svc": "config", "label": "委任管理者"}, {"id": "fn", "svc": "lambda", "label": "判定関数"}, {"id": "acca", "svc": "config", "label": "アカウントA"}, {"id": "accb", "svc": "config", "label": "アカウントB"}, {"id": "agg", "svc": "config", "label": "組織の集約"}],
+    "edges": [{"from": "adm", "to": "acca", "label": "組織ルール", "style": "solid"}, {"from": "adm", "to": "accb", "label": "組織ルール", "style": "solid"}, {"from": "acca", "to": "fn", "label": "評価を依頼", "style": "solid"}, {"from": "acca", "to": "agg", "label": "結果", "style": "dashed"}, {"from": "accb", "to": "agg", "label": "結果", "style": "dashed"}],
+    "callouts": [{"at": "fn", "tone": "ng", "text": "コードの保守が残る"}], "cross": []},
+   {"label": "StackSets と個別承認", "cells": ["まとめて判定", "不要", "承認が都度必要"], "ok": [true, true, false],
+    "nodes": [{"id": "ss", "svc": null, "label": "StackSets"}, {"id": "acca", "svc": "config", "label": "アカウントA"}, {"id": "accb", "svc": "config", "label": "アカウントB"}, {"id": "agg", "svc": "config", "label": "個別承認の集約"}],
+    "edges": [{"from": "ss", "to": "acca", "label": "ルール作成", "style": "solid"}, {"from": "ss", "to": "accb", "label": "ルール作成", "style": "solid"}, {"from": "acca", "to": "agg", "label": "承認後に結果", "style": "dashed"}, {"from": "accb", "to": "agg", "label": "承認後に結果", "style": "dashed"}],
+    "callouts": [{"at": "agg", "tone": "ng", "text": "新規ごとに承認が要る"}], "cross": []},
+   {"label": "Guard の組織ルール", "cells": ["Guard でまとめる", "不要", "自動で作成"], "ok": [true, true, true],
+    "nodes": [{"id": "adm", "svc": "config", "label": "委任管理者"}, {"id": "acca", "svc": "config", "label": "アカウントA"}, {"id": "accb", "svc": "config", "label": "アカウントB"}, {"id": "agg", "svc": "config", "label": "組織の集約"}, {"id": "org", "svc": "orgs", "label": "組織の一覧"}],
+    "edges": [{"from": "adm", "to": "acca", "label": "組織ルール", "style": "solid"}, {"from": "adm", "to": "accb", "label": "組織ルール", "style": "solid"}, {"from": "acca", "to": "agg", "label": "結果", "style": "solid"}, {"from": "accb", "to": "agg", "label": "結果", "style": "solid"}, {"from": "org", "to": "agg", "label": "アカウント一覧", "style": "dashed"}],
+    "callouts": [{"at": "adm", "tone": "ok", "text": "Guard で 1 ルールに"}], "cross": []},
+   {"label": "マネージドルール 2 つ", "cells": ["判定が 2 つ", "不要", "自動で展開"], "ok": [false, true, true],
+    "nodes": [{"id": "adm", "svc": "config", "label": "委任管理者"}, {"id": "acca", "svc": "config", "label": "アカウントA"}, {"id": "accb", "svc": "config", "label": "アカウントB"}, {"id": "agg", "svc": "config", "label": "組織の集約"}],
+    "edges": [{"from": "adm", "to": "acca", "label": "適合パック", "style": "solid"}, {"from": "adm", "to": "accb", "label": "適合パック", "style": "solid"}, {"from": "acca", "to": "agg", "label": "判定 2 件", "style": "solid"}, {"from": "accb", "to": "agg", "label": "判定 2 件", "style": "solid"}],
+    "callouts": [{"at": "agg", "tone": "ng", "text": "テーブルの判定が分かれる"}], "cross": []}
+  ],
+  "review": ["複数の条件を 1 つのルールにまとめ、しかもコードを書かずに済む評価の書き方は?", "後から増えるアカウントで、集約の側に作業が発生するのはどの作り方でしょうか?"]
+ },
+ "w": {
+  "wrong": {
+   "0": ["Lambda 関数で 2 つの条件を判定するカスタム Lambda ルールを組織の Config ルールとして全アカウントに展開し、結果を組織の集約で見る構成です。", "カスタム Lambda ルールは、外部の情報を参照するなど、設定項目だけでは判定できない複雑な評価が必要なときに使います。", "本問では Lambda 関数のコードを保守する体制がないことが制約です。判定のロジックや実行環境の更新を関数として持ち続けることになり、この制約を満たしません。", "Guard のカスタムポリシールールなら、2 つの条件を宣言的に書くだけで同じ判定ができ、関数のコードを持たずに済みます。"],
+   "1": ["StackSets で各アカウントにカスタムポリシールールを作り、各アカウントの承認を受けて集約に結果を集める構成です。", "個別承認の集約は、Organizations に属さないアカウントや、別の組織のアカウントの結果を集めたいときに使います。", "本問では毎月 5 前後のアカウントが追加され、手作業なしで適用することが求められています。個別承認の集約では、追加のたびにアカウントの承認と集約の設定の更新が必要です。", "組織の集約は Organizations のアカウント一覧を使うため、追加されたアカウントの結果も承認の作業なしに集まります。"],
+   "3": ["ポイントインタイムリカバリと削除保護を、それぞれのマネージドルールで評価し、組織の適合パックで全アカウントに展開する構成です。", "マネージドルールの適合パックは、用意されたルールで条件を 1 つずつ評価すれば十分なときに、少ない手間で広げる方法です。", "本問の監査では、テーブルごとに 2 つの条件をまとめた 1 つの準拠判定が求められています。2 つのルールでは判定が別々に出るため、この要件に合いません。", "Guard のカスタムポリシールールなら、2 つの条件を 1 つのルールに書き、テーブルごとに 1 つの判定を返せます。"]
+  }
+ }
+},
+"SCS-C03-X621": {
+ "d": 6,
+ "t": "アカウントの一元管理",
+ "tier": "expert",
+ "lv": 4,
+ "c": "Security Hub CSPM の中央設定で一部の OU だけを自己管理に指定する",
+ "q": "ある企業は、AWS Organizations の 80 のアカウントで AWS Security Hub CSPM を使っており、セキュリティアカウントを委任管理者に登録しています。本番 OU と開発 OU では、有効にする標準とコントロールを中央でそろえ、利用中の 4 つのリージョンすべてに同じ設定を適用する方針になりました。この 2 つの OU のアカウントの管理者には、その設定を変更させないようにします。一方、研究 OU の 6 アカウントでは、独自の検証のために各アカウントの管理者が自分で標準やコントロールを選べるようにする必要があります。研究 OU を含むすべてのアカウントの検出結果は、引き続きセキュリティアカウントで確認できなければなりません。これらの要件を満たすソリューションを選択してください。",
+ "o": [
+  "中央設定を有効にして本番 OU と開発 OU に設定ポリシーを関連付け、研究 OU の 6 アカウントは組織の管理から外して各管理者に設定を任せます。",
+  "中央設定を有効にして本番 OU と開発 OU に設定ポリシーを関連付け、研究 OU は自己管理に指定して各アカウントの管理者に設定を任せます。",
+  "中央設定を有効にして本番 OU と開発 OU に設定ポリシーを関連付け、研究 OU には Security Hub CSPM を無効にする設定ポリシーを関連付けます。",
+  "ローカル設定のまま新しいアカウントの自動有効化をオンにし、本番 OU と開発 OU の標準とコントロールを StackSets で 4 つのリージョンに配布します。"
+ ],
+ "a": [1],
+ "e": "要件は (1) 本番と開発では標準とコントロールを中央でそろえ、管理者に変更させない、(2) 研究 OU では各アカウントの管理者が設定を選べる、(3) 研究 OU を含む全アカウントの検出結果をセキュリティアカウントで見る、の 3 つです。中央設定では、OU ごとに設定ポリシーを関連付けるか、自己管理に指定するかを選べます。自己管理のアカウントは委任管理者のメンバーのまま、自分で標準やコントロールを設定でき、検出結果はセキュリティアカウントに届きます。組織の管理から外すと (3) を満たせず、無効にするポリシーは (2) と (3) に合いません。ローカル設定と StackSets では、管理者が後から設定を変えられ (1) に合いません。仮に研究 OU も中央でそろえてよいなら、研究 OU にも設定ポリシーを関連付ける方法が正解になります。",
+ "why": {
+  "0": {"why": "組織の管理から外れると、研究 OU の検出結果がセキュリティアカウントに届かなくなります。", "mark": ["研究 OU の 6 アカウントは組織の管理から外して"]},
+  "2": {"why": "研究 OU で Security Hub CSPM が止まり、管理者が設定を選ぶことも検出結果を送ることもできません。", "mark": ["研究 OU には Security Hub CSPM を無効にする設定ポリシーを関連付けます"]},
+  "3": {"why": "ローカル設定では、各アカウントの管理者が配布された設定を後から変更できます。", "mark": ["ローカル設定のまま新しいアカウントの自動有効化をオンにし"]}
+ },
+ "src": [
+  "https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html",
+  "https://docs.aws.amazon.com/securityhub/latest/userguide/self-managed-accounts.html"
+ ],
+ "date": "2026-12-11",
+ "x": {
+  "axis": "OU によって中央管理と自己管理を分けられるか",
+  "reqs": ["本番は固定", "研究は自由", "結果を集約"],
+  "choices": [
+   {"label": "研究 OU を外す", "cells": ["ポリシーで固定", "自由に設定", "研究分が届かない"], "ok": [true, true, false],
+    "nodes": [{"id": "adm", "svc": "securityhub", "label": "委任管理者"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}, {"id": "rsa", "svc": "securityhub", "label": "研究アカウントA"}, {"id": "rsb", "svc": "securityhub", "label": "研究アカウントB"}],
+    "edges": [{"from": "adm", "to": "prd", "label": "設定ポリシー", "style": "solid"}, {"from": "adm", "to": "dev", "label": "設定ポリシー", "style": "solid"}, {"from": "rsa", "to": "adm", "label": "検出結果", "style": "dashed"}, {"from": "rsb", "to": "adm", "label": "検出結果", "style": "dashed"}],
+    "callouts": [{"at": "rsa", "tone": "ng", "text": "メンバーでなくなる"}], "cross": ["rsa>adm", "rsb>adm"]},
+   {"label": "研究 OU を自己管理", "cells": ["ポリシーで固定", "自分で選べる", "全結果が届く"], "ok": [true, true, true],
+    "nodes": [{"id": "adm", "svc": "securityhub", "label": "委任管理者"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}, {"id": "rsa", "svc": "securityhub", "label": "研究アカウントA"}, {"id": "rsb", "svc": "securityhub", "label": "研究アカウントB"}],
+    "edges": [{"from": "adm", "to": "prd", "label": "設定ポリシー", "style": "solid"}, {"from": "adm", "to": "dev", "label": "設定ポリシー", "style": "solid"}, {"from": "rsa", "to": "adm", "label": "検出結果", "style": "solid"}, {"from": "rsb", "to": "adm", "label": "検出結果", "style": "solid"}],
+    "callouts": [{"at": "rsa", "tone": "ok", "text": "自己管理のメンバー"}], "cross": []},
+   {"label": "研究 OU を無効化", "cells": ["ポリシーで固定", "選べない", "研究分が届かない"], "ok": [true, false, false],
+    "nodes": [{"id": "adm", "svc": "securityhub", "label": "委任管理者"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}, {"id": "rsa", "svc": "securityhub", "label": "研究アカウントA"}, {"id": "rsb", "svc": "securityhub", "label": "研究アカウントB"}],
+    "edges": [{"from": "adm", "to": "prd", "label": "設定ポリシー", "style": "solid"}, {"from": "adm", "to": "dev", "label": "設定ポリシー", "style": "solid"}, {"from": "adm", "to": "rsa", "label": "無効化", "style": "solid"}, {"from": "adm", "to": "rsb", "label": "無効化", "style": "solid"}],
+    "callouts": [{"at": "rsa", "tone": "ng", "text": "評価そのものが止まる"}], "cross": []},
+   {"label": "ローカル設定と StackSets", "cells": ["後から変更可能", "自分で選べる", "全結果が届く"], "ok": [false, true, true],
+    "nodes": [{"id": "adm", "svc": "securityhub", "label": "委任管理者"}, {"id": "ss", "svc": null, "label": "StackSets"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}],
+    "edges": [{"from": "ss", "to": "prd", "label": "設定を配布", "style": "solid"}, {"from": "ss", "to": "dev", "label": "設定を配布", "style": "solid"}, {"from": "prd", "to": "adm", "label": "検出結果", "style": "solid"}, {"from": "dev", "to": "adm", "label": "検出結果", "style": "solid"}],
+    "callouts": [{"at": "prd", "tone": "ng", "text": "管理者が変更できる"}], "cross": []}
+  ],
+  "review": ["中央設定で、ポリシーを関連付ける以外にアカウントや OU に選べる扱いは何でしょうか?", "組織の管理から外したアカウントの検出結果は、委任管理者からどう見えるでしょうか?"]
+ },
+ "w": {
+  "wrong": {
+   "0": ["本番 OU と開発 OU は設定ポリシーで中央管理し、研究 OU のアカウントは Security Hub CSPM の組織の管理から外して、それぞれの管理者に任せる構成です。", "組織の管理から外すのは、事業の売却などで、そのアカウントの検出結果をもう委任管理者で扱わなくなるときに行います。", "本問では研究 OU を含むすべてのアカウントの検出結果を、引き続きセキュリティアカウントで確認することが求められています。メンバーでなくなると結果が届かず、この要件を満たしません。", "研究 OU を自己管理に指定すれば、メンバーのまま設定を任せられ、検出結果も委任管理者に届き続けます。"],
+   "2": ["本番 OU と開発 OU は設定ポリシーで中央管理し、研究 OU には Security Hub CSPM を無効にする設定ポリシーを関連付ける構成です。", "無効にする設定ポリシーは、評価の対象にしないと決めたテスト用のアカウントなどで、Security Hub CSPM を止めたいときに使います。", "本問では研究 OU の管理者が自分で標準やコントロールを選べることと、検出結果をセキュリティアカウントで確認することが求められています。無効にすると評価が止まり、どちらも満たせません。", "自己管理に指定すれば、研究 OU でも Security Hub CSPM は動き続け、管理者が設定を選びつつ結果も集まります。"],
+   "3": ["ローカル設定のまま新しいアカウントの自動有効化をオンにし、本番 OU と開発 OU の標準とコントロールを StackSets で各リージョンに配る構成です。", "ローカル設定は、各アカウントの管理者にリージョンごとの標準やコントロールの選択を任せる、中央設定を使わない運用です。", "本問では本番 OU と開発 OU のアカウントの管理者に設定を変更させないことが求められています。ローカル設定では、配布された標準やコントロールを管理者が後から変えられます。", "中央設定の設定ポリシーで管理されるアカウントでは、管理者が自分で設定を変更できず、研究 OU だけを自己管理にできます。"]
+  }
+ }
+},
+"SCS-C03-X622": {
+ "d": 6,
+ "t": "セキュアで一貫したデプロイ戦略",
+ "tier": "expert",
+ "lv": 4,
+ "c": "Guard フックを StackSets の自動デプロイで全アカウントに広げる",
+ "q": "ある企業は、AWS Organizations の 45 のワークロード用アカウントで、複数の開発チームが AWS CloudFormation を使ってリソースをデプロイしています。AWS Config のプロアクティブ評価を導入しましたが、非準拠の判定が出てもバージョニングや暗号化のない S3 バケットが作成されてしまいました。セキュリティチームは、共有サービスアカウントの S3 バケットに保管した Guard のルールファイルを全アカウントで共通に使い、デプロイの時点で非準拠のリソースの作成を止めたいと考えています。フックのために Java や Python のコードを開発・保守する体制はなく、毎月追加されるアカウントにも手作業なしで同じ仕組みを適用する必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+ "o": [
+  "失敗モードを WARN にした Guard フックのテンプレートを、サービスマネージドの StackSets で OU に自動デプロイし、バケットポリシーで組織内の実行ロールに読み取りを許可します。",
+  "失敗モードを FAIL にした Guard フックのテンプレートを、セルフマネージドの StackSets で既存の各アカウントに配布し、バケットポリシーで組織内の実行ロールに読み取りを許可します。",
+  "ルールを判定するカスタムフックを Python で開発して失敗モードを FAIL で登録し、サービスマネージドの StackSets で OU に自動デプロイして全アカウントで有効にします。",
+  "失敗モードを FAIL にした Guard フックのテンプレートを、サービスマネージドの StackSets で OU に自動デプロイし、バケットポリシーで組織内の実行ロールに読み取りを許可します。"
+ ],
+ "a": [3],
+ "e": "要件は (1) 共通の Guard のルールでデプロイの時点で作成を止める、(2) フックのコードを持たない、(3) 追加されるアカウントにも手作業なしで適用する、の 3 つです。Guard フックは S3 に置いた Guard のルールで作成や更新の前に操作を評価するマネージドなフックで、失敗モードを FAIL にすると違反した操作は実行されません。フックの定義をサービスマネージドの StackSets で OU に自動デプロイすると、OU に加わったアカウントにも自動で作られます。各アカウントのフックの実行ロールがルールファイルを読めるよう、バケットポリシーで組織内からの読み取りを許可します。WARN は警告だけで (1) に合いません。セルフマネージドの StackSets は新しいアカウントへ自動で広がらず (3) に合いません。Python のカスタムフックは (2) に合いません。仮にアカウントが増えないなら、セルフマネージドの StackSets でも要件を満たせます。",
+ "why": {
+  "0": {"why": "WARN は警告を出すだけで、違反した操作もそのまま実行されます。", "mark": ["失敗モードを WARN にした"]},
+  "1": {"why": "セルフマネージドの StackSets は、追加されたアカウントに自動でデプロイされません。", "mark": ["セルフマネージドの StackSets で既存の各アカウントに配布し"]},
+  "2": {"why": "止めることはできますが、保守する体制のないフックのコードを開発することになります。", "mark": ["カスタムフックを Python で開発して"]}
+ },
+ "src": [
+  "https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/guard-hooks.html",
+  "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html"
+ ],
+ "date": "2026-12-11",
+ "x": {
+  "axis": "コードなしで全アカウントのデプロイを止められるか",
+  "reqs": ["作成を止める", "コード不要", "新規も自動"],
+  "choices": [
+   {"label": "WARN で自動デプロイ", "cells": ["警告だけ", "不要", "自動で展開"], "ok": [false, true, true],
+    "nodes": [{"id": "ss", "svc": null, "label": "StackSets"}, {"id": "rules", "svc": "s3", "label": "Guard ルール"}, {"id": "acca", "svc": null, "label": "アカウントA"}, {"id": "accb", "svc": null, "label": "アカウントB"}],
+    "edges": [{"from": "ss", "to": "acca", "label": "フックを作成", "style": "solid"}, {"from": "ss", "to": "accb", "label": "フックを作成", "style": "solid"}, {"from": "acca", "to": "rules", "label": "ルールを読む", "style": "dashed"}, {"from": "accb", "to": "rules", "label": "ルールを読む", "style": "dashed"}],
+    "callouts": [{"at": "acca", "tone": "ng", "text": "違反しても作成される"}], "cross": []},
+   {"label": "セルフマネージド", "cells": ["FAIL で止まる", "不要", "新規は手作業"], "ok": [true, true, false],
+    "nodes": [{"id": "ss", "svc": null, "label": "StackSets"}, {"id": "rules", "svc": "s3", "label": "Guard ルール"}, {"id": "acca", "svc": null, "label": "アカウントA"}, {"id": "accb", "svc": null, "label": "アカウントB"}, {"id": "accn", "svc": null, "label": "新規アカウント"}],
+    "edges": [{"from": "ss", "to": "acca", "label": "フックを作成", "style": "solid"}, {"from": "ss", "to": "accb", "label": "フックを作成", "style": "solid"}, {"from": "ss", "to": "accn", "label": "配布されない", "style": "dashed"}, {"from": "acca", "to": "rules", "label": "ルールを読む", "style": "dashed"}],
+    "callouts": [{"at": "accn", "tone": "ng", "text": "追加のたびに手作業"}], "cross": ["ss>accn"]},
+   {"label": "Python のフック", "cells": ["FAIL で止まる", "コードが必要", "自動で展開"], "ok": [true, false, true],
+    "nodes": [{"id": "ss", "svc": null, "label": "StackSets"}, {"id": "hook", "svc": null, "label": "カスタムフック"}, {"id": "acca", "svc": null, "label": "アカウントA"}, {"id": "accb", "svc": null, "label": "アカウントB"}],
+    "edges": [{"from": "ss", "to": "acca", "label": "登録", "style": "solid"}, {"from": "ss", "to": "accb", "label": "登録", "style": "solid"}, {"from": "acca", "to": "hook", "label": "判定", "style": "solid"}, {"from": "accb", "to": "hook", "label": "判定", "style": "solid"}],
+    "callouts": [{"at": "hook", "tone": "ng", "text": "コードの保守が残る"}], "cross": []},
+   {"label": "FAIL で自動デプロイ", "cells": ["FAIL で止まる", "不要", "自動で展開"], "ok": [true, true, true],
+    "nodes": [{"id": "ss", "svc": null, "label": "StackSets"}, {"id": "rules", "svc": "s3", "label": "Guard ルール"}, {"id": "acca", "svc": null, "label": "アカウントA"}, {"id": "accb", "svc": null, "label": "アカウントB"}, {"id": "accn", "svc": null, "label": "新規アカウント"}],
+    "edges": [{"from": "ss", "to": "acca", "label": "フックを作成", "style": "solid"}, {"from": "ss", "to": "accb", "label": "フックを作成", "style": "solid"}, {"from": "ss", "to": "accn", "label": "自動で作成", "style": "solid"}, {"from": "acca", "to": "rules", "label": "ルールを読む", "style": "dashed"}, {"from": "accn", "to": "rules", "label": "ルールを読む", "style": "dashed"}],
+    "callouts": [{"at": "ss", "tone": "ok", "text": "OU に入れば自動で作成"}], "cross": []}
+  ],
+  "review": ["フックの失敗モードの違いで、違反した操作の扱いはどう変わるでしょうか?", "OU に加わったアカウントへ自動で広がるのは、どちらの StackSets でしょうか?"]
+ },
+ "w": {
+  "wrong": {
+   "0": ["失敗モードを WARN にした Guard フックを、サービスマネージドの StackSets で全アカウントに自動デプロイする構成です。", "WARN は、新しいルールを入れる前に、どの程度のデプロイが違反になるかを止めずに確かめたいときに使います。", "本問ではデプロイの時点で非準拠のリソースの作成を止めることが求められています。WARN では警告が出るだけで、バージョニングや暗号化のないバケットも作成されてしまいます。", "失敗モードを FAIL にすれば、同じ自動デプロイの仕組みのまま、違反した操作が実行されずに止まります。"],
+   "1": ["失敗モードを FAIL にした Guard フックを、セルフマネージドの StackSets で既存のアカウントを指定して配布する構成です。", "セルフマネージドの StackSets は、組織に属さないアカウントや、配布先を個別に選びたいときに使います。", "本問では毎月追加されるアカウントにも手作業なしで同じ仕組みを適用することが求められています。セルフマネージドでは自動デプロイがなく、追加のたびに配布先を足す作業が要ります。", "サービスマネージドの StackSets で OU に自動デプロイすれば、OU に加わったアカウントにもフックが自動で作られます。"],
+   "2": ["ルールを判定するカスタムフックを Python で開発して登録し、サービスマネージドの StackSets で全アカウントに広げる構成です。", "カスタムフックは、Guard では書けない外部の情報の参照など、独自のロジックで判定したいときに使います。", "本問では、フックのために Java や Python のコードを開発・保守する体制がないことが制約です。ハンドラーの開発と更新を続けることになり、この制約を満たしません。", "Guard フックなら、保管済みの Guard のルールファイルを指定するだけで、コードを書かずに同じ判定ができます。"]
+  }
+ }
+}
+}

@@ -1421,6 +1421,391 @@
    }
   }
  },
+ "SCS-C03-X161": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "セキュアで一貫したデプロイ戦略",
+  "c": "SCP の例外を ARN のワイルドカードで StackSets の実行ロールに向ける",
+  "q": "ある製薬企業は、AWS Organizations の 38 個のアカウントに、サービスマネージド型の AWS CloudFormation StackSets でセキュリティグループの基準を配っています。各アカウントの管理者がコンソールでセキュリティグループのルールを直接変え、スタックとの差分が毎月 10 件以上見つかっています。セキュリティチームは、本番 OU のすべてのアカウントで、セキュリティグループのルールの変更を StackSets によるデプロイと、各アカウントに同じ名前で置いた break-glass ロールからの操作だけに限りたいと考えています。検証では、デプロイ時の API 呼び出しは各アカウントにある stacksets-exec- で始まる名前の実行ロールで行われていることを確認しています。今後本番 OU に追加されるアカウントにも同じ制限が自動でかかり、アカウントごとにポリシーを書き分けない構成が求められています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "本番 OU に、セキュリティグループのルールの変更を拒否する SCP を付け、aws:PrincipalArn が管理アカウントにある StackSets の管理ロールと break-glass ロールの場合を、ArnNotLike の条件で除外します。",
+   "本番 OU に、セキュリティグループのルールの変更を拒否する SCP を付け、aws:PrincipalArn が arn:aws:iam::*:role/stacksets-exec-* と break-glass ロールの場合を、ArnNotLike の条件で除外します。",
+   "本番 OU に、セキュリティグループのルールの変更を拒否する SCP を付け、aws:PrincipalServiceName が cloudformation.amazonaws.com の場合と break-glass ロールの場合を、条件で除外します。",
+   "各アカウントのすべてのロールに、セキュリティグループのルールの変更を拒否するアクセス許可の境界を付け、StackSets の実行ロールと break-glass ロールには境界を付けずに変更を許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ルールの変更を StackSets のデプロイと break-glass ロールだけに限る、(2) 今後追加されるアカウントにも自動でかける、(3) アカウントごとに書き分けない、の 3 つです。サービスマネージド型の StackSets は、各アカウントの stacksets-exec- で始まる実行ロールで API を呼びます。SCP の例外を aws:PrincipalArn と ArnNotLike で arn:aws:iam::*:role/stacksets-exec-* に向ければ、アカウント ID をワイルドカードにした 1 つのポリシーで全アカウントに効き、OU に付けるので新しいアカウントにも継承されるのが決め手です。管理ロールを除外しても実際の呼び出し元の実行ロールは拒否され、aws:PrincipalServiceName は実行ロールのセッションでは使えず、境界はアカウントごとの作業が要り新しいロールにも付きません。仮にセルフマネージド型で全アカウントに同じ名前の実行ロールを置くなら、そのロール名を除外する形が正解になります。",
+  "why": {
+   "0": {
+    "why": "対象アカウントでの API 呼び出しは各アカウントの実行ロールで行われるため、管理アカウントの管理ロールを除外しても StackSets のデプロイが拒否されます。",
+    "mark": [
+     "管理アカウントにある StackSets の管理ロールと break-glass ロールの場合"
+    ]
+   },
+   "2": {
+    "why": "StackSets は実行ロールのセッションで API を呼ぶため、サービスプリンシパルを示す aws:PrincipalServiceName の条件では除外できません。",
+    "mark": [
+     "aws:PrincipalServiceName が cloudformation.amazonaws.com の場合"
+    ]
+   },
+   "3": {
+    "why": "アカウントごとに境界を付ける作業が要り、後から作られるロールや追加されるアカウントには自動でかかりません。",
+    "mark": [
+     "各アカウントのすべてのロールに、セキュリティグループのルールの変更を拒否するアクセス許可の境界を付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_syntax.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+   "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-activate-trusted-access.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "1 つの SCP で全アカウントの実行ロールだけを例外にできるか",
+   "reqs": [
+    "配布を通す",
+    "新規に自動",
+    "書き分けない"
+   ],
+   "choices": [
+    {
+     "label": "管理ロールを除外",
+     "cells": [
+      "実行ロールが拒否",
+      "OU で継承",
+      "1 つで済む"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "本番 OU の SCP"
+      },
+      {
+       "id": "admin",
+       "svc": "iam-role",
+       "label": "管理ロール"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "アカウントA 実行"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "アカウントB 実行"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG のルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "cfn",
+       "label": "操作",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "exa",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "exb",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "exa",
+       "to": "sg",
+       "label": "拒否される",
+       "style": "dashed"
+      },
+      {
+       "from": "scp",
+       "to": "exa",
+       "label": "例外の外",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "exa",
+       "tone": "ng",
+       "text": "呼び出し元は実行ロール"
+      }
+     ],
+     "cross": [
+      "exa",
+      "exb"
+     ]
+    },
+    {
+     "label": "実行ロールを除外",
+     "cells": [
+      "実行ロールを除外",
+      "OU で継承",
+      "* で 1 つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "本番 OU の SCP"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "アカウントA 実行"
+      },
+      {
+       "id": "exb",
+       "svc": "iam-role",
+       "label": "アカウントB 実行"
+      },
+      {
+       "id": "bg",
+       "svc": "iam-role",
+       "label": "break-glass"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG のルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "exa",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "exb",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "exa",
+       "to": "sg",
+       "label": "変更",
+       "style": "solid"
+      },
+      {
+       "from": "bg",
+       "to": "sg",
+       "label": "緊急時",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "exa",
+       "label": "例外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "アカウント ID を * で指定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サービス名で除外",
+     "cells": [
+      "実行ロールが拒否",
+      "OU で継承",
+      "1 つで済む"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "本番 OU の SCP"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "アカウントA 実行"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG のルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "exa",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "exa",
+       "to": "sg",
+       "label": "拒否される",
+       "style": "dashed"
+      },
+      {
+       "from": "scp",
+       "to": "exa",
+       "label": "例外の外",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "ロールのセッションでは不在"
+      }
+     ],
+     "cross": [
+      "exa"
+     ]
+    },
+    {
+     "label": "アクセス許可の境界",
+     "cells": [
+      "除外は可能",
+      "新規に付かない",
+      "各アカウント"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "pba",
+       "svc": "iam-policy",
+       "label": "アカウントA 境界"
+      },
+      {
+       "id": "pbb",
+       "svc": "iam-policy",
+       "label": "アカウントB 境界"
+      },
+      {
+       "id": "exa",
+       "svc": "iam-role",
+       "label": "アカウントA 実行"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG のルール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pba",
+       "to": "sg",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "pbb",
+       "to": "sg",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "exa",
+       "to": "sg",
+       "label": "変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pbb",
+       "tone": "ng",
+       "text": "アカウントごとに付ける"
+      }
+     ],
+     "cross": [
+      "pba",
+      "pbb"
+     ]
+    }
+   ],
+   "review": [
+    "サービスマネージド型の StackSets は対象アカウントでどのロールとして API を呼ぶか?",
+    "SCP の例外で全アカウントの同じ名前のロールを 1 つの条件で指定するには?",
+    "aws:PrincipalServiceName が要求に含まれるのはどんな呼び出し元のときか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "本番 OU にセキュリティグループのルールの変更を拒否する SCP を付け、管理アカウントにある StackSets の管理ロールと break-glass ロールだけを例外にする構成です。",
+     "管理ロールの除外は、管理アカウントの中でそのロールが直接リソースを変える場合や、スタックセットの操作そのものを守りたいときに使います。",
+     "本問では、デプロイ時の API 呼び出しが各アカウントの stacksets-exec- で始まる実行ロールで行われることが確認されています。管理ロールを除外しても実行ロールは拒否され、StackSets のデプロイが止まります。",
+     "正解は例外を各アカウントの実行ロールに向け、アカウント ID をワイルドカードにして 1 つの SCP で全アカウントを覆います。"
+    ],
+    "2": [
+     "本番 OU にセキュリティグループのルールの変更を拒否する SCP を付け、呼び出し元が CloudFormation のサービスプリンシパルである場合を例外にする構成です。",
+     "aws:PrincipalServiceName の条件は、AWS のサービスがサービスプリンシパルとして直接リソースを操作する呼び出しを見分けるときに使います。",
+     "本問の呼び出しは各アカウントの実行ロールのセッションで行われ、サービスプリンシパルの呼び出しではありません。この条件では StackSets によるデプロイを例外にできず、「StackSets によるデプロイ」の変更が拒否されます。",
+     "正解は aws:PrincipalArn で実行ロールの名前の形を指定し、ロールのセッションからの呼び出しを例外にします。"
+    ],
+    "3": [
+     "各アカウントのすべてのロールに変更を拒否するアクセス許可の境界を付け、StackSets の実行ロールと break-glass ロールにだけ境界を付けない構成です。",
+     "アクセス許可の境界は、1 つのアカウントの中で開発者が作るロールの権限の上限を決めたいときに使います。",
+     "本問では「今後本番 OU に追加されるアカウントにも同じ制限が自動でかかり」、書き分けない構成が求められています。境界はアカウントやロールごとに付ける必要があり、新しいロールやアカウントには自動でかかりません。",
+     "正解は本番 OU に SCP を 1 つ付け、継承によって新しいアカウントにも同じ制限をかけます。"
+    ]
+   }
+  }
+ },
  "SCS-C03-X162": {
   "tier": "expert",
   "lv": 4,

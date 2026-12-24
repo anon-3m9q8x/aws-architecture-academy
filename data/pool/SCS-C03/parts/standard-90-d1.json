@@ -1,0 +1,1761 @@
+{
+ "SCS-C03-S601": {
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Config の access-keys-rotated で入れ替え期限を過ぎたアクセスキーを通知",
+  "q": "ある企業は、1 つの AWS アカウントで 40 人の開発者に IAM ユーザーのアクセスキーを発行しており、社内規程で 90 日ごとの入れ替えを定めています。先月の監査で、1 年以上入れ替えられていないアクセスキーが 6 本見つかりました。セキュリティチームは、作成から 90 日を超えたアクセスキーが生じたら、担当者にメールで知らせたいと考えています。判定のためのコードを書いて保守することは避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "IAM の認証情報レポートを毎日生成し、担当者がアクセスキーの最終ローテーション日を確認して、90 日を超えたものを開発者へメールで知らせます。",
+   "AWS Config のマネージドルール access-keys-rotated を 90 日で有効にし、非準拠への変化を EventBridge で受けて SNS でメールします。",
+   "IAM Access Analyzer の外部アクセスアナライザーを作成し、90 日を超えたアクセスキーを検出結果として EventBridge で受けて、SNS で担当者にメールします。",
+   "Lambda 関数を毎日実行して ListAccessKeys で各ユーザーのキーの作成日を調べ、90 日を超えたアクセスキーを見つけたら SNS でメールします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 作成から 90 日を超えたアクセスキーを見つける、(2) 担当者にメールで知らせる、(3) 判定のコードを書かない、の 3 つです。AWS Config のマネージドルール access-keys-rotated は、パラメーター maxAccessKeyAge の日数を超えたアクティブなアクセスキーを持つユーザーを非準拠と評価します。評価結果の変化は EventBridge にイベントとして届くため、SNS につなげば設定だけで (1)〜(3) を満たします。認証情報レポートは担当者の確認が前提で、通知が人手に依存します。外部アクセスアナライザーは組織外との共有を調べる機能で、キーの経過日数は見ません。Lambda 関数は動きますが、判定のコードを保守することになり (3) に反します。仮にルールにない独自の判定条件が必要なら、Config のカスタムルールが候補になります。",
+  "why": {
+   "0": {
+    "why": "担当者がレポートを確認する手作業が前提で、期限を過ぎたキーが生じた時点で自動的に知らせる仕組みになりません。",
+    "mark": [
+     "担当者がアクセスキーの最終ローテーション日を確認して"
+    ]
+   },
+   "2": {
+    "why": "外部アクセスアナライザーは組織外と共有されたリソースを調べる機能で、アクセスキーの経過日数は評価しません。",
+    "mark": [
+     "IAM Access Analyzer の外部アクセスアナライザーを作成し"
+    ]
+   },
+   "3": {
+    "why": "判定は可能ですが、キーの作成日を調べる関数のコードを書いて保守することになり、コードを避ける条件に反します。",
+    "mark": [
+     "Lambda 関数を毎日実行して ListAccessKeys で各ユーザーのキーの作成日を調べ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/access-keys-rotated.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/monitor-config-with-cloudwatchevents.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "コードを書かずにキーの経過日数を判定して知らせられるか",
+   "reqs": [
+    "90日超の判定",
+    "自動通知",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "認証情報レポート",
+     "cells": [
+      "人が確認",
+      "手作業",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "rep",
+       "svc": null,
+       "label": "認証情報レポート"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "rep",
+       "label": "毎日生成",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "rep",
+       "label": "目で確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "通知が人手に依存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config マネージドルール",
+     "cells": [
+      "ルールで判定",
+      "EventBridge",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "iam",
+       "label": "キーを評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ok",
+       "text": "90 日を設定だけで判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "外部アクセス分析",
+     "cells": [
+      "対象外",
+      "EventBridge",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "外部アクセス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "iam",
+       "label": "共有を分析",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ng",
+       "text": "経過日数は見ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で判定",
+     "cells": [
+      "自前で判定",
+      "SNS",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "判定関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "iam",
+       "label": "キーを列挙",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "判定コードを保守"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "経過日数をパラメーターで指定できる仕組みはどれでしょうか?",
+    "「コードを書いて保守することは避けたい」に当てはまらない選択肢はどれでしょうか?",
+    "組織外との共有を調べる機能と、キーの古さを調べる機能はどう違うでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IAM の認証情報レポートを毎日生成し、担当者がアクセスキーの最終ローテーション日を目で確認して、期限を過ぎた開発者に連絡する構成です。",
+     "認証情報レポートは、アカウント内のユーザーのパスワードやアクセスキーの状態を一覧にして、定期的な棚卸しや監査の資料にするときに使います。",
+     "本問では作成から 90 日を超えたキーが生じたら担当者にメールで知らせることが求められています。担当者の確認が前提のため、休みや見落としがあると通知が止まり、自動で知らせる仕組みになりません。",
+     "Config のマネージドルールなら、日数を超えたキーを自動で非準拠と評価し、EventBridge と SNS で人手を介さずに通知できます。"
+    ],
+    "2": [
+     "IAM Access Analyzer の外部アクセスアナライザーを作成し、その検出結果を EventBridge と SNS で担当者に知らせる構成です。",
+     "外部アクセスアナライザーは、S3 バケットや IAM ロールなどが組織やアカウントの外と共有されていないかを調べるときに使います。",
+     "本問で見つけたいのは作成から 90 日を超えたアクセスキーです。外部アクセスアナライザーは共有の範囲を分析する機能で、アクセスキーの経過日数は評価しないため、通知の元になる検出結果が生まれません。",
+     "access-keys-rotated は、アクセスキーの経過日数をパラメーターで指定した日数と比べて評価するため、要件の判定そのものを担えます。"
+    ],
+    "3": [
+     "Lambda 関数を毎日実行し、ListAccessKeys で各ユーザーのキーの作成日を調べて、期限を過ぎたキーがあれば SNS で知らせる構成です。",
+     "Lambda 関数による定期チェックは、マネージドな評価の仕組みがない独自の条件を、自前のロジックで調べたいときに使います。",
+     "本問では判定のためのコードを書いて保守することを避けたいとされています。ユーザーの増減やページングへの対応、失敗時の再実行などを関数のコードで抱えることになり、この条件に反します。",
+     "Config のマネージドルールは AWS が判定ロジックを提供するため、パラメーターに 90 を指定するだけでコードなしに同じ判定ができます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S602": {
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "lv": 2,
+  "tier": "standard",
+  "c": "AWS Health のキー漏えいイベントを EventBridge で受けて通知",
+  "q": "ある企業は、10 人の開発チームでモバイルアプリのバックエンドを AWS で運用しており、ソースコードを公開リポジトリと非公開リポジトリの両方で管理しています。他社で、公開リポジトリに誤って含めたアクセスキーが悪用される事故が起きました。セキュリティチームは、AWS が公開の場所でこのアカウントのアクセスキーを見つけたときに、数分以内に担当者へメールで知らせたいと考えています。担当者が定期的にコンソールを確認する運用は避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "EventBridge で AWS Health の AWS_RISK_CREDENTIALS_EXPOSED イベントに一致するルールを作成し、SNS で担当者にメールします。",
+   "Amazon Macie で機密データの自動検出を有効にし、アクセスキーを含むオブジェクトの検出結果を EventBridge で受けて、SNS で担当者にメールします。",
+   "Amazon GuardDuty を有効にし、アクセスキーが普段と異なる場所から使われた検出結果を EventBridge で受けて、SNS で担当者にメールします。",
+   "Trusted Advisor の公開されたアクセスキーのチェック結果を担当者が毎週コンソールで確認し、該当があれば開発チームへメールで知らせます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 公開の場所でアクセスキーが見つかったことを知る、(2) 数分以内にメールで知らせる、(3) 担当者が定期的にコンソールを確認しない、の 3 つです。AWS は公開リポジトリなどでアカウントのアクセスキーを見つけると、AWS Health に AWS_RISK_CREDENTIALS_EXPOSED のイベントを記録します。Health のイベントは EventBridge に届くため、このイベントに一致するルールから SNS へ送れば (1)〜(3) を満たせます。Macie が調べるのは自社の S3 バケットの中身で、外部の公開リポジトリは対象外です。GuardDuty はキーが使われた後の不審な振る舞いを検出するもので、見つかった時点では知らせません。Trusted Advisor のコンソールを毎週確認するのは (3) に反します。仮にキーが使われたかどうかも調べたいなら、GuardDuty の検出結果を併せて見ます。",
+  "why": {
+   "1": {
+    "why": "Macie は自社の S3 バケットに保存されたオブジェクトを調べる機能で、外部の公開リポジトリでの漏えいは見つけられません。",
+    "mark": [
+     "アクセスキーを含むオブジェクトの検出結果を EventBridge で受けて"
+    ]
+   },
+   "2": {
+    "why": "キーが実際に使われた後の振る舞いを検出するため、公開の場所で見つかった時点では知らせられません。",
+    "mark": [
+     "アクセスキーが普段と異なる場所から使われた検出結果を"
+    ]
+   },
+   "3": {
+    "why": "担当者が毎週コンソールを確認する運用で、定期的な確認を避ける条件と数分以内の通知に反します。",
+    "mark": [
+     "担当者が毎週コンソールで確認し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/health/latest/ug/cloudwatch-events-health.html",
+   "https://docs.aws.amazon.com/awssupport/latest/user/security-checks.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "キーが公開の場所で見つかった時点で自動で知らせられるか",
+   "reqs": [
+    "漏えいの把握",
+    "数分で通知",
+    "定期確認なし"
+   ],
+   "choices": [
+    {
+     "label": "Health イベント",
+     "cells": [
+      "AWS が検知",
+      "EventBridge",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": null,
+       "label": "公開リポジトリ"
+      },
+      {
+       "id": "hl",
+       "svc": "health",
+       "label": "AWS Health"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "hl",
+       "label": "キーを発見",
+       "style": "dashed"
+      },
+      {
+       "from": "hl",
+       "to": "eb",
+       "label": "RISK イベント",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hl",
+       "tone": "ok",
+       "text": "漏えいをイベントで通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Macie の検出",
+     "cells": [
+      "S3 のみ",
+      "EventBridge",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": null,
+       "label": "公開リポジトリ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "自社バケット"
+      },
+      {
+       "id": "mc",
+       "svc": null,
+       "label": "Macie"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mc",
+       "to": "s3",
+       "label": "中身を検査",
+       "style": "solid"
+      },
+      {
+       "from": "mc",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "repo",
+       "tone": "ng",
+       "text": "外部は検査対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "GuardDuty の検出",
+     "cells": [
+      "使用後のみ",
+      "EventBridge",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "API 呼び出し"
+      },
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "gd",
+       "label": "使用を分析",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ng",
+       "text": "悪用されてから検出"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Trusted Advisor",
+     "cells": [
+      "チェックあり",
+      "週次",
+      "必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ta",
+       "svc": "trustedadvisor",
+       "label": "TA チェック"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ta",
+       "label": "毎週確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "定期確認が前提"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "キーが使われる前に知りたいとき、どの仕組みがその時点のイベントを出すでしょうか?",
+    "自社の S3 バケットの中身と外部の公開リポジトリは、どの機能の対象でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Amazon Macie の機密データの自動検出を有効にし、アクセスキーを含む S3 オブジェクトの検出結果を EventBridge と SNS で知らせる構成です。",
+     "Macie は、自社の S3 バケットに保存された個人情報や認証情報などの機密データを見つけ、保存場所を把握するときに使います。",
+     "本問で知りたいのは、公開リポジトリのように AWS の外の公開の場所でキーが見つかったことです。Macie が検査するのは自社の S3 バケットの中身だけで、外部のリポジトリに置かれたキーは見つけられません。",
+     "AWS Health の AWS_RISK_CREDENTIALS_EXPOSED は、AWS が公開の場所でキーを見つけたことを知らせるイベントなので、外部での漏えいを把握できます。"
+    ],
+    "2": [
+     "Amazon GuardDuty を有効にし、アクセスキーが普段と異なる場所から使われた検出結果を EventBridge と SNS で知らせる構成です。",
+     "GuardDuty は、CloudTrail の管理イベントなどを分析し、認証情報の不審な使われ方や侵害の兆候を検出するときに使います。",
+     "本問では公開の場所でキーが見つかった時点で知らせることが求められています。GuardDuty が反応するのはキーが実際に使われてからで、悪用が始まる前の段階では通知が出ません。",
+     "Health のイベントはキーが見つかった時点で記録されるため、悪用される前にキーを無効化する判断に間に合います。"
+    ],
+    "3": [
+     "Trusted Advisor の公開されたアクセスキーのチェック結果を、担当者が毎週コンソールで確認して開発チームに連絡する構成です。",
+     "Trusted Advisor のセキュリティチェックは、アカウントの設定や公開されたキーなどの状況を一覧で見直し、改善点を洗い出すときに使います。",
+     "本問では数分以内に知らせ、担当者が定期的にコンソールを確認する運用は避けたいとされています。週に一度の確認では最大で数日の遅れが出るうえ、確認する手間が残るため、この条件に反します。",
+     "Health のイベントを EventBridge のルールで受ければ、キーが見つかったときに担当者の操作なしで数分以内にメールが届きます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S603": {
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "lv": 2,
+  "tier": "standard",
+  "c": "IAM Access Analyzer の未使用のアクセスアナライザーで使われないロールを通知",
+  "q": "ある企業は、1 つの AWS アカウントで 120 個の IAM ロールと 30 人の IAM ユーザーを運用しています。監査で、半年以上使われていないロールに管理者に近い権限が残っていることが指摘されました。セキュリティチームは、60 日間使われていないロールや、ユーザーのアクセスキー、付与されたまま使われていない権限が生じたら、担当者にメールで知らせたいと考えています。新しいサーバーやスケジュール実行の仕組みは追加しないことにしています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "IAM Access Analyzer の外部アクセスアナライザーを作成し、組織外と共有されたロールの検出結果を EventBridge で受けて、SNS で担当者にメールします。",
+   "Config のマネージドルール iam-user-unused-credentials-check を 60 日で有効にし、非準拠を EventBridge で受けて SNS でメールします。",
+   "IAM の認証情報レポートを毎週生成して S3 に保存し、担当者がロールとユーザーの最終使用日を確認して、60 日を超えたものを開発者へメールで知らせます。",
+   "IAM Access Analyzer の未使用のアクセスアナライザーを追跡期間 60 日で作成し、検出結果を EventBridge で受けて、SNS で担当者にメールします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 60 日間使われていないロール・アクセスキー・権限を見つける、(2) 担当者にメールで知らせる、(3) サーバーやスケジュール実行を足さない、の 3 つです。IAM Access Analyzer の未使用のアクセスアナライザーは、指定した追跡期間を基準に、使われていないロール、ユーザーのアクセスキーとパスワード、使われていない権限を検出結果として継続的に示します。検出結果は EventBridge に届くため、SNS につなげば (1)〜(3) を満たします。外部アクセスアナライザーは組織外との共有を見る機能で、使われていないかは判定しません。iam-user-unused-credentials-check はユーザーの認証情報だけが対象で、ロールや権限を評価しません。認証情報レポートは担当者の週次の確認が前提で、ロールも載りません。仮に対象がユーザーのパスワードとキーだけなら、Config のルールでも足ります。",
+  "why": {
+   "0": {
+    "why": "外部アクセスアナライザーは組織外との共有を調べる機能で、ロールや権限が使われていないかは判定しません。",
+    "mark": [
+     "IAM Access Analyzer の外部アクセスアナライザーを作成し"
+    ]
+   },
+   "1": {
+    "why": "このルールが評価するのは IAM ユーザーのパスワードとアクセスキーだけで、使われていないロールや権限は見つけられません。",
+    "mark": [
+     "iam-user-unused-credentials-check を 60 日で有効にし"
+    ]
+   },
+   "2": {
+    "why": "担当者が毎週確認する手作業が前提で、認証情報レポートにはロールも載らないため要件を満たせません。",
+    "mark": [
+     "担当者がロールとユーザーの最終使用日を確認して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-unused-access.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-eventbridge.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ロール・キー・権限の未使用をまとめて自動で知らせられるか",
+   "reqs": [
+    "ロールも対象",
+    "未使用を判定",
+    "自動通知"
+   ],
+   "choices": [
+    {
+     "label": "外部アクセス分析",
+     "cells": [
+      "対象",
+      "共有のみ",
+      "EventBridge"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "外部アクセス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "iam",
+       "label": "共有を分析",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ng",
+       "text": "未使用は判定しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config ルール",
+     "cells": [
+      "ユーザーのみ",
+      "認証情報のみ",
+      "EventBridge"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "iam",
+       "label": "ユーザー評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "ロールと権限は対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "認証情報レポート",
+     "cells": [
+      "載らない",
+      "人が確認",
+      "手作業"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "rep",
+       "svc": null,
+       "label": "認証情報レポート"
+      },
+      {
+       "id": "ops",
+       "svc": null,
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "rep",
+       "label": "毎週生成",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "rep",
+       "label": "目で確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "週次の手作業"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "未使用アクセス分析",
+     "cells": [
+      "対象",
+      "60 日で判定",
+      "EventBridge"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "未使用アクセス"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "iam",
+       "label": "使用状況を分析",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "メール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ok",
+       "text": "ロールと権限も継続分析"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "同じ Access Analyzer でも、共有の範囲を見るものと使用状況を見るものはどう違うでしょうか?",
+    "要件にある「ロール」と「権限」まで評価できる仕組みはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IAM Access Analyzer の外部アクセスアナライザーを作成し、組織外と共有されたロールの検出結果を EventBridge と SNS で知らせる構成です。",
+     "外部アクセスアナライザーは、ロールの信頼ポリシーやバケットポリシーが組織やアカウントの外にアクセスを許していないかを調べるときに使います。",
+     "本問で見つけたいのは 60 日間使われていないロールやアクセスキー、権限です。外部アクセスアナライザーは共有の範囲を分析するだけで、使われているかどうかは判定しないため、要件の検出結果が生まれません。",
+     "未使用のアクセスアナライザーは、追跡期間の間に使われなかったロール・キー・権限を検出結果にするため、同じ通知の流れで要件を満たせます。"
+    ],
+    "1": [
+     "AWS Config のマネージドルール iam-user-unused-credentials-check を 60 日で有効にし、非準拠の変化を EventBridge と SNS で知らせる構成です。",
+     "このルールは、IAM ユーザーのパスワードやアクセスキーが指定の日数使われていないかを評価し、ユーザーの認証情報を棚卸しするときに使います。",
+     "本問ではロールや付与されたまま使われていない権限も対象です。このルールが評価するのは IAM ユーザーの認証情報だけで、監査で指摘された使われていないロールは非準拠にならず、通知されません。",
+     "未使用のアクセスアナライザーはユーザーの認証情報に加えてロールと権限の未使用も検出するため、指摘された範囲をまとめて扱えます。"
+    ],
+    "2": [
+     "IAM の認証情報レポートを毎週生成し、担当者がロールとユーザーの最終使用日を確認して、期限を過ぎたものを知らせる構成です。",
+     "認証情報レポートは、IAM ユーザーごとのパスワードやアクセスキーの状態と最終使用日を一覧にし、監査の資料にするときに使います。",
+     "本問では使われていないロールも対象ですが、認証情報レポートに載るのはユーザーだけです。さらに担当者が毎週確認する手作業が前提のため、生じたときに自動で知らせる仕組みになりません。",
+     "未使用のアクセスアナライザーは継続的に分析して検出結果を EventBridge に送るため、人の確認なしにロールも含めて通知できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S604": {
+  "d": 1,
+  "t": "ロギングの設計と実装",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Athena のパーティション射影で CloudTrail テーブルの日付パーティション登録をなくす",
+  "q": "ある企業は、本番アカウントの AWS CloudTrail のログを S3 バケットに保存し、東京リージョンの分を Amazon Athena のテーブルで調査しています。テーブルは日付でパーティション分けしていますが、毎朝担当者が ALTER TABLE ADD PARTITION を実行して前日の分を登録しており、登録漏れで最新のログが検索できない日がありました。日付で絞った検索で読み込む量は今のまま抑えたいと考えています。パーティションの登録作業をなくす必要があります。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "Athena のテーブルでパーティション射影を有効にし、日付の範囲と形式をテーブルのプロパティで定義して、登録なしにパーティションを解決します。",
+   "EventBridge Scheduler から Lambda 関数で MSCK REPAIR TABLE を毎日実行し、S3 に増えた日付のパーティションをカタログへ自動で登録します。",
+   "テーブルをパーティションなしで作成し直し、WHERE 句で eventtime を指定して、検索のたびにすべてのログから対象の日付を絞り込みます。",
+   "AWS Glue クローラーを毎時実行して S3 のプレフィックスを読み取らせ、新しい日付のパーティションを Glue Data Catalog に自動で登録します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 日付で絞った検索で読み込む量を抑える、(2) パーティションの登録作業をなくす、(3) 運用の手間を最小にする、の 3 つです。Athena のパーティション射影は、パーティションの値の範囲と形式をテーブルのプロパティに書いておき、クエリのときに S3 の場所を計算して読む仕組みです。カタログへの登録が不要になり、日付の条件で読む範囲も絞れるため (1)〜(3) を満たします。MSCK REPAIR TABLE は key=value 形式のパスだけを認識するため、CloudTrail の年/月/日のパスでは登録されません。パーティションをなくすと毎回全件を読みます。クローラーでも登録できますが、定期実行の管理と最大 1 時間の遅れが残ります。仮にパスが key=value 形式なら、MSCK REPAIR TABLE でも登録できます。",
+  "why": {
+   "1": {
+    "why": "MSCK REPAIR TABLE は key=value 形式のパスしか認識せず、CloudTrail の年/月/日のパスではパーティションが登録されません。",
+    "mark": [
+     "Lambda 関数で MSCK REPAIR TABLE を毎日実行し"
+    ]
+   },
+   "2": {
+    "why": "パーティションがないため検索のたびにすべてのログを読み込み、読み込む量を抑える要件に反します。",
+    "mark": [
+     "テーブルをパーティションなしで作成し直し"
+    ]
+   },
+   "3": {
+    "why": "登録はできますが、クローラーの定期実行を管理する手間と、次の実行まで検索できない遅れが残ります。",
+    "mark": [
+     "AWS Glue クローラーを毎時実行して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/athena/latest/ug/create-cloudtrail-table-partition-projection.html",
+   "https://docs.aws.amazon.com/athena/latest/ug/partition-projection.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "登録作業なしに日付のパーティションで読む範囲を絞れるか",
+   "reqs": [
+    "読む量を抑制",
+    "登録不要",
+    "運用の手間"
+   ],
+   "choices": [
+    {
+     "label": "パーティション射影",
+     "cells": [
+      "日付で絞る",
+      "射影で解決",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "s3",
+       "label": "日付ごと",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "場所を計算",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ok",
+       "text": "カタログ登録が不要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "MSCK REPAIR",
+     "cells": [
+      "日付で絞る",
+      "登録されない",
+      "関数を管理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "修復関数"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "毎日",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ath",
+       "label": "REPAIR",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "年/月/日",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "key=value 形式でない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "パーティションなし",
+     "cells": [
+      "全件を読む",
+      "不要",
+      "少ない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "全件読込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ng",
+       "text": "読み込む量が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Glue クローラー",
+     "cells": [
+      "日付で絞る",
+      "自動登録",
+      "定期実行"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cr",
+       "svc": "glue",
+       "label": "クローラー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cr",
+       "to": "s3",
+       "label": "毎時読取",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "日付で絞る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cr",
+       "tone": "ng",
+       "text": "実行の管理と遅れ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "パーティションの値をカタログに登録せずにクエリのたびに計算できる仕組みはどれでしょうか?",
+    "CloudTrail のログのパスは key=value 形式になっているでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "EventBridge Scheduler から Lambda 関数を毎日起動し、MSCK REPAIR TABLE で S3 の新しいパーティションをカタログに登録させる構成です。",
+     "MSCK REPAIR TABLE は、dt=2026-12-01 のような key=value 形式のパスで保存されたデータのパーティションをまとめて登録するときに使います。",
+     "CloudTrail のログは AWSLogs/アカウント/CloudTrail/リージョン/年/月/日 のパスで保存され、key=value 形式ではありません。このコマンドではパーティションが登録されず、登録作業をなくす要件を満たせません。",
+     "パーティション射影は日付の範囲と形式をテーブルに書くだけで、パスの形式に関係なくクエリのときに場所を計算します。"
+    ],
+    "2": [
+     "テーブルをパーティションなしで作成し直し、WHERE 句で eventtime を指定して対象の日付だけを結果に残す構成です。",
+     "パーティションのないテーブルは、データ量が少なく、毎回すべてを読んでも費用や時間が問題にならないときに使います。",
+     "本問では日付で絞った検索で読み込む量を今のまま抑えたいとされています。WHERE 句で結果を絞っても、Athena はすべてのログを読み込んでから絞るため、読み込む量と費用が大きく増えます。",
+     "パーティション射影なら日付の条件から読むべきプレフィックスだけを計算するため、登録作業なしに読み込む量を抑えられます。"
+    ],
+    "3": [
+     "AWS Glue クローラーを毎時実行し、S3 のプレフィックスを読み取って新しい日付のパーティションを Glue Data Catalog に登録する構成です。",
+     "Glue クローラーは、S3 にあるデータの形式やフォルダー構成を読み取り、テーブルとパーティションをカタログに自動で作るときに使います。",
+     "本問では運用上のオーバーヘッドを最小にすることが求められています。クローラーの定期実行と失敗の監視を管理する手間が残り、次の実行までは最新のログが検索できない遅れも生じます。",
+     "パーティション射影はクエリのときに場所を計算するため、実行の管理も登録の遅れもなく、保存された直後のログから検索できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S605": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "CloudWatch Logs のエクスポートがバケットポリシーにサービスの許可がなく失敗",
+  "q": "ある企業は、監査のために Amazon CloudWatch Logs のロググループに保存したアプリケーションのログを、月に一度 Amazon S3 バケットへエクスポートしています。同じアカウントの同じリージョンに新しく作成したアーカイブ用のバケットを指定したところ、エクスポートタスクの作成が権限のエラーで失敗しました。エクスポートを実行する IAM ユーザーには logs:CreateExportTask とバケットへの s3:PutObject がすでに許可されています。バケットへの書き込みは必要な相手だけに限定する必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "IAM ユーザーのポリシーに s3:GetBucketAcl と s3:PutObjectAcl を追加し、エクスポートを実行するユーザーがバケットの ACL を読み書きできるようにします。",
+   "バケットのブロックパブリックアクセスを無効にし、バケットポリシーですべてのプリンシパルに s3:PutObject を許可して、エクスポートの書き込みを受け付けます。",
+   "バケットポリシーで CloudWatch Logs のサービスに s3:GetBucketAcl と s3:PutObject を許可し、aws:SourceAccount で自アカウントに限定します。",
+   "ロググループのリソースポリシーで S3 のサービスプリンシパルに logs:CreateExportTask を許可し、バケットからロググループのログを読み取れるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) エクスポートを成功させる、(2) バケットへの書き込みを必要な相手だけに限定する、の 2 つです。CloudWatch Logs のエクスポートでは、S3 にオブジェクトを書き込むのは CloudWatch Logs のサービスです。そのためバケットポリシーで logs.リージョン.amazonaws.com に s3:GetBucketAcl と s3:PutObject を許可する必要があり、aws:SourceAccount や aws:SourceArn の条件で自アカウントのロググループに限定できます。IAM ユーザーに ACL の権限を足しても、書き込むサービスの許可は増えません。すべてのプリンシパルへの許可は (2) に反します。ロググループのリソースポリシーは、ほかのサービスがロググループへ書き込むための許可で、エクスポートの向きとは逆です。仮にバケットが別のアカウントにあっても、同じくバケットポリシーでサービスを許可します。",
+  "why": {
+   "0": {
+    "why": "バケットに書き込むのは CloudWatch Logs のサービスで、ユーザーに ACL の権限を足してもバケット側の許可は不足したままです。",
+    "mark": [
+     "IAM ユーザーのポリシーに s3:GetBucketAcl と s3:PutObjectAcl を追加し"
+    ]
+   },
+   "1": {
+    "why": "書き込みは通るかもしれませんが、誰でも書き込めるバケットになり、必要な相手だけに限定する要件に反します。",
+    "mark": [
+     "すべてのプリンシパルに s3:PutObject を許可して"
+    ]
+   },
+   "3": {
+    "why": "ロググループのリソースポリシーはロググループへの書き込みを許す場所で、バケットへの書き込みの許可にはなりません。",
+    "mark": [
+     "ロググループのリソースポリシーで S3 のサービスプリンシパルに logs:CreateExportTask を許可し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3ExportTasksConsole.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3Export.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "S3 に書き込むのは誰で、その許可はどこに置くか",
+   "reqs": [
+    "書き込みの許可",
+    "相手を限定"
+   ],
+   "choices": [
+    {
+     "label": "ユーザーに ACL 権限",
+     "cells": [
+      "不足のまま",
+      "限定"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "logs",
+       "label": "タスク作成",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "サービスの許可がない"
+      }
+     ],
+     "cross": [
+      "logs>s3"
+     ]
+    },
+    {
+     "label": "全員に許可",
+     "cells": [
+      "許可される",
+      "誰でも可"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      },
+      {
+       "id": "any",
+       "svc": null,
+       "label": "任意の相手"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "any",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "誰でも書き込める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バケットポリシー",
+     "cells": [
+      "サービスに許可",
+      "自アカウント"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "logs",
+       "label": "タスク作成",
+       "style": "solid"
+      },
+      {
+       "from": "logs",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "logs のサービスを許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロググループ側",
+     "cells": [
+      "逆向き",
+      "限定"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "アーカイブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "logs",
+       "label": "読み取り",
+       "style": "dashed"
+      },
+      {
+       "from": "logs",
+       "to": "s3",
+       "label": "書き込み",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "許可を置く場所が違う"
+      }
+     ],
+     "cross": [
+      "logs>s3"
+     ]
+    }
+   ],
+   "review": [
+    "エクスポートでバケットに実際に書き込むのはユーザーとサービスのどちらでしょうか?",
+    "「必要な相手だけに限定」を満たすには、どの条件キーが役に立つでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エクスポートを実行する IAM ユーザーのポリシーに、バケットの ACL を読み書きする権限を足す構成です。",
+     "IAM ユーザーのポリシーは、そのユーザー自身が S3 の API を呼び出してオブジェクトや ACL を操作するときの許可に使います。",
+     "エクスポートでバケットに書き込むのはユーザーではなく CloudWatch Logs のサービスです。ユーザーに権限を足してもバケットポリシーにサービスの許可がないままなので、エクスポートタスクは同じエラーで失敗します。",
+     "バケットポリシーで CloudWatch Logs のサービスプリンシパルを許可すれば、実際に書き込む相手に許可が届きます。"
+    ],
+    "1": [
+     "ブロックパブリックアクセスを無効にし、バケットポリシーですべてのプリンシパルに s3:PutObject を許可する構成です。",
+     "誰でも書き込めるバケットは、ほぼ使いどころがなく、公開のアップロード先でも署名付き URL など別の方法を選ぶのが普通です。",
+     "本問ではバケットへの書き込みを必要な相手だけに限定する必要があります。すべてのプリンシパルに許可すると第三者も書き込めるようになり、監査用のアーカイブとしての信頼性も損なわれます。",
+     "サービスプリンシパルに許可して aws:SourceAccount で自アカウントに絞れば、書き込める相手を CloudWatch Logs だけにできます。"
+    ],
+    "3": [
+     "ロググループのリソースポリシーで S3 のサービスプリンシパルに許可を与え、バケットからログを読み取らせようとする構成です。",
+     "ロググループのリソースポリシーは、Route 53 や EventBridge などのサービスがロググループへログを書き込むことを許すときに使います。",
+     "エクスポートは CloudWatch Logs がバケットへ書き込む向きの処理で、S3 がロググループから読み取るのではありません。許可を置く場所も向きも違うため、バケット側の許可不足は解消しません。",
+     "書き込みを受ける側のバケットポリシーで CloudWatch Logs のサービスを許可するのが、エクスポートに必要な設定です。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-S606": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "lv": 2,
+  "tier": "standard",
+  "c": "Lambda へのサブスクリプションフィルターは関数のリソースベースポリシーで許可する",
+  "q": "ある企業のセキュリティチームは、VPC フローログを送っている Amazon CloudWatch Logs のロググループに、拒否された通信を抜き出す AWS Lambda 関数へのサブスクリプションフィルターを設定しようとしています。CLI でサブスクリプションフィルターを作成すると、関数を呼び出す権限がないことを示すエラーで失敗しました。関数の実行ロールには CloudWatch Logs への書き込みと、通知用の Amazon SNS への発行がすでに許可されています。関数を呼び出せる相手は、このロググループからの配信に限定する必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "関数の実行ロールのポリシーに lambda:InvokeFunction を追加し、Resource をこの関数の ARN に限定して、ロググループからの呼び出しを許可します。",
+   "関数のリソースベースポリシーで CloudWatch Logs のサービスプリンシパルに lambda:InvokeFunction を許可し、SourceArn をこのロググループに限定します。",
+   "ロググループのリソースポリシーで Lambda のサービスプリンシパルに logs:PutSubscriptionFilter を許可し、関数がロググループを購読できるようにします。",
+   "関数のタイムアウトを 15 分に延ばして予約済みの同時実行数を 100 に設定し、ロググループからの呼び出しを受け付けられるようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) サブスクリプションフィルターから関数を呼び出せるようにする、(2) 呼び出せる相手をこのロググループに限定する、の 2 つです。サブスクリプションフィルターでは、CloudWatch Logs のサービスがログを渡すために関数を呼び出します。そのため関数のリソースベースポリシーに logs.amazonaws.com からの lambda:InvokeFunction を追加し、SourceArn をロググループの ARN にすれば (1) と (2) を満たします。実行ロールは関数が他を呼ぶときの許可で、呼ばれる側の許可にはなりません。ロググループのリソースポリシーは、ほかのサービスがロググループへ書き込むための許可です。タイムアウトや同時実行数は呼び出しの許可と関係しません。仮に送信先が Firehose なら、CloudWatch Logs が引き受ける IAM ロールで許可します。",
+  "why": {
+   "0": {
+    "why": "実行ロールは関数が他のサービスを呼ぶときの許可で、CloudWatch Logs が関数を呼び出す許可にはなりません。",
+    "mark": [
+     "関数の実行ロールのポリシーに lambda:InvokeFunction を追加し"
+    ]
+   },
+   "2": {
+    "why": "ロググループのリソースポリシーはロググループへの書き込みを許す場所で、関数を呼び出す許可は関数の側に置きます。",
+    "mark": [
+     "ロググループのリソースポリシーで Lambda のサービスプリンシパルに logs:PutSubscriptionFilter を許可し"
+    ]
+   },
+   "3": {
+    "why": "タイムアウトや同時実行数は処理の能力の設定で、呼び出しの権限がないエラーは解消しません。",
+    "mark": [
+     "関数のタイムアウトを 15 分に延ばして予約済みの同時実行数を 100 に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "関数を呼び出す許可は呼ばれる側と呼ぶ側のどちらに置くか",
+   "reqs": [
+    "呼び出し許可",
+    "相手を限定"
+   ],
+   "choices": [
+    {
+     "label": "実行ロールに追加",
+     "cells": [
+      "許可にならない",
+      "限定のつもり"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "フローログ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "抽出関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "関数の権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "呼ぶ側の許可だけ"
+      }
+     ],
+     "cross": [
+      "logs>fn"
+     ]
+    },
+    {
+     "label": "リソースベース",
+     "cells": [
+      "logs を許可",
+      "SourceArn"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "フローログ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "抽出関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "関数側でロググループを許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ロググループ側",
+     "cells": [
+      "場所が違う",
+      "限定"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "フローログ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "抽出関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "許可を置く場所が違う"
+      }
+     ],
+     "cross": [
+      "logs>fn"
+     ]
+    },
+    {
+     "label": "能力を増やす",
+     "cells": [
+      "効果なし",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "フローログ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "抽出関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "logs",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "権限エラーは残る"
+      }
+     ],
+     "cross": [
+      "logs>fn"
+     ]
+    }
+   ],
+   "review": [
+    "サブスクリプションフィルターで関数を実際に呼び出すのは誰でしょうか?",
+    "実行ロールとリソースベースポリシーは、それぞれどちら向きの呼び出しを許すでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数の実行ロールのポリシーに lambda:InvokeFunction を追加し、対象をこの関数の ARN に絞って呼び出しを許そうとする構成です。",
+     "実行ロールは、関数が動いている間に SNS への発行や CloudWatch Logs への書き込みなど、関数から他のサービスを呼ぶときの許可に使います。",
+     "本問のエラーは CloudWatch Logs が関数を呼び出す権限がないことを示しています。実行ロールは呼ぶ側の関数に付く許可で、呼ばれる側として CloudWatch Logs を受け入れる許可にはならないため、エラーは解消しません。",
+     "関数のリソースベースポリシーに CloudWatch Logs のサービスを追加すれば、呼ばれる側として必要な許可が関数に付きます。"
+    ],
+    "2": [
+     "ロググループのリソースポリシーで Lambda のサービスプリンシパルを許可し、関数がロググループを購読できるようにしようとする構成です。",
+     "ロググループのリソースポリシーは、Route 53 のクエリログや EventBridge などのサービスがロググループへ書き込むことを許すときに使います。",
+     "サブスクリプションフィルターでは関数がロググループを読みに行くのではなく、CloudWatch Logs が関数を呼び出してログを渡します。許可を置く場所と向きが違うため、関数を呼び出す権限のエラーは残ります。",
+     "関数のリソースベースポリシーで SourceArn をロググループに限定すれば、呼び出しの許可と相手の限定を同時に満たせます。"
+    ],
+    "3": [
+     "関数のタイムアウトを 15 分に延ばし、予約済みの同時実行数を 100 に設定して、呼び出しを受け付けやすくする構成です。",
+     "タイムアウトや予約済みの同時実行数は、長く動く処理や急な呼び出しの増加に備えて、関数の処理能力を確保するときに使います。",
+     "本問の失敗は、関数を呼び出す権限がないことを示すエラーで起きています。処理の能力を増やしても呼び出しの許可は増えないため、サブスクリプションフィルターの作成は同じエラーで失敗します。",
+     "リソースベースポリシーで CloudWatch Logs のサービスを許可すれば、能力の設定を変えずにフィルターを作成できます。"
+    ]
+   }
+  }
+ }
+}

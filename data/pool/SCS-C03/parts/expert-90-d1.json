@@ -1,0 +1,1372 @@
+{
+ "SCS-C03-X601": {
+  "d": 1,
+  "t": "ロギングの設計と実装",
+  "tier": "expert",
+  "lv": 4,
+  "c": "送信先ポリシーを aws:PrincipalOrgID で組織に限定",
+  "q": "ある企業は、AWS Organizations で 40 のアカウントを運用し、各アカウントの Amazon CloudWatch Logs にアプリケーションの認証ログを出力しています。各アカウントのロググループには、ログ保管用アカウントにある CloudWatch Logs の送信先を宛先とするサブスクリプションフィルターが AWS CloudFormation StackSets で配置され、送信先から Amazon Data Firehose を経由して SIEM へほぼリアルタイムに転送されています。現在の送信先ポリシーには 40 のアカウント ID が列挙されており、毎月 2〜3 のアカウントが追加されるたびにポリシーの更新が漏れ、新しいアカウントのログが数日間届かない事態が起きました。セキュリティチームは、送信先ポリシーの更新作業をなくしたうえで、ログを送れる送信元を組織内のアカウントだけに限定したいと考えています。ログの経路と Firehose の設定は変えないことになっています。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "送信先ポリシーのプリンシパルは各アカウントの ID の列挙のままにし、アカウントの追加を Amazon EventBridge で検知して、AWS Lambda 関数で新しいアカウントの ID を送信先ポリシーに追記します。",
+   "送信先ポリシーのプリンシパルをすべての AWS アカウントに広げて条件は付けずに許可し、送信元の判定は SIEM 側で行って、組織外のアカウントから届いたログを取り込み時に破棄します。",
+   "送信先ポリシーのプリンシパルをすべての AWS アカウントに広げて aws:PrincipalOrgID の条件に組織の ID を指定し、組織内のアカウントからの送信だけを許可して、新しいアカウントも自動で対象にします。",
+   "送信先ポリシーのプリンシパルをすべての AWS アカウントに広げ、送信先が Firehose への書き込みに使う IAM ロールの信頼ポリシーで aws:PrincipalOrgID を条件にして、組織外からの送信を拒否します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) アカウントが増えても送信先ポリシーを更新しない、(2) 送信元を組織内のアカウントに限定する、(3) 経路と Firehose の設定を変えず運用負荷を抑える、の 3 つです。CloudWatch Logs の送信先ポリシーは、プリンシパルをすべてのアカウントにしたうえで aws:PrincipalOrgID の条件に組織の ID を書けます。組織に加わったアカウントは自動で許可され、組織外は拒否されるため (1)(2) を同時に満たします。ID を自動で追記する方法は、自前の仕組みの保守が増え (3) に反します。条件なしで許可すると、組織外のどのアカウントからも送信でき (2) を満たしません。IAM ロールは CloudWatch Logs のサービスが引き受けるもので、送信元のアカウントを判定する場所になりません。仮に組織外の取引先のアカウントからもログを受ける必要があるなら、その ID を列挙する方法が候補になります。",
+  "why": {
+   "0": {
+    "why": "追記の仕組みは動きますが、EventBridge と Lambda を自前で保守することになり、更新作業をなくす要件と運用負荷の条件に合いません。",
+    "mark": [
+     "AWS Lambda 関数で新しいアカウントの ID を送信先ポリシーに追記します"
+    ]
+   },
+   "1": {
+    "why": "条件なしで全アカウントを許可すると、組織外のアカウントからも送信できてしまい、送信元を組織内に限定できません。",
+    "mark": [
+     "条件は付けずに許可し"
+    ]
+   },
+   "3": {
+    "why": "このロールは CloudWatch Logs のサービスが Firehose に書き込むために引き受けるもので、送信元のアカウントを判定する条件になりません。",
+    "mark": [
+     "IAM ロールの信頼ポリシーで aws:PrincipalOrgID を条件にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateDestination.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions-Firehose.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "送信先ポリシーの更新なしで組織内だけに送信を許せるか",
+   "reqs": [
+    "更新不要",
+    "組織内に限定",
+    "運用負荷"
+   ],
+   "choices": [
+    {
+     "label": "ID を自動追記",
+     "cells": [
+      "自動で追記",
+      "限定できる",
+      "仕組みを保守"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "cwlogs",
+       "label": "アカウントB"
+      },
+      {
+       "id": "dst",
+       "svc": "cwlogs",
+       "label": "送信先"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "追加を検知"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ID 追記"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "dst",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "dst",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "dst",
+       "label": "ポリシー更新",
+       "style": "dashed"
+      },
+      {
+       "from": "dst",
+       "to": "fh",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "自前の仕組みを保守"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "条件なしで許可",
+     "cells": [
+      "不要",
+      "組織外も可",
+      "少ない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "組織外"
+      },
+      {
+       "id": "dst",
+       "svc": "cwlogs",
+       "label": "送信先"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "dst",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "dst",
+       "label": "送信可",
+       "style": "solid"
+      },
+      {
+       "from": "dst",
+       "to": "fh",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "組織外からも届く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "PrincipalOrgID",
+     "cells": [
+      "不要",
+      "限定できる",
+      "少ない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "cwlogs",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "組織外"
+      },
+      {
+       "id": "dst",
+       "svc": "cwlogs",
+       "label": "送信先"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "dst",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "dst",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "dst",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "dst",
+       "to": "fh",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dst",
+       "tone": "ok",
+       "text": "組織 ID で自動許可"
+      }
+     ],
+     "cross": [
+      "ext>dst"
+     ]
+    },
+    {
+     "label": "ロールに条件",
+     "cells": [
+      "不要",
+      "判定できない",
+      "少ない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "組織外"
+      },
+      {
+       "id": "dst",
+       "svc": "cwlogs",
+       "label": "送信先"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "書込ロール"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "dst",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "dst",
+       "label": "送信可",
+       "style": "solid"
+      },
+      {
+       "from": "dst",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "fh",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "送信元を判定しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "送信元のアカウントを判定するのは、送信先とロールのどちらのポリシーでしょうか?",
+    "アカウントが増えても書き換えが要らない条件キーはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "送信先ポリシーにはアカウント ID を列挙したまま、アカウントの追加を EventBridge で検知し、Lambda 関数で新しい ID をポリシーに追記する構成です。",
+     "ID の列挙は、組織の外にある決まった取引先のアカウントなど、組織の単位で指定できない送信元を許可するときに使います。",
+     "本問では送信先ポリシーの更新作業をなくし、運用上のオーバーヘッドを最小限にすることが求められています。追記する関数の失敗や権限の管理を自前で保守することになり、この条件に合いません。",
+     "aws:PrincipalOrgID の条件なら、組織に加わったアカウントがポリシーを書き換えずに許可されるため、追記の仕組みそのものが不要です。"
+    ],
+    "1": [
+     "送信先ポリシーですべてのアカウントを条件なしで許可し、組織外のログは SIEM の取り込み時に破棄しようとする構成です。",
+     "取り込み時の破棄は、受け取ったデータのうち分析に不要なものを SIEM 側で取り除くときに使う考え方です。",
+     "本問ではログを送れる送信元を組織内のアカウントに限定することが求められています。条件がなければ組織外のどのアカウントも送信先に書き込めてしまい、送信の時点で止められません。",
+     "aws:PrincipalOrgID を条件にすれば、組織外からの送信は送信先ポリシーで拒否され、SIEM に届く前に止まります。"
+    ],
+    "3": [
+     "送信先ポリシーではすべてのアカウントを許可し、Firehose への書き込みに使う IAM ロールの信頼ポリシーで aws:PrincipalOrgID を条件にする構成です。",
+     "このロールは、CloudWatch Logs のサービスが送信先から Firehose へレコードを書き込むときに引き受けるためのものです。",
+     "本問では送信元を組織内のアカウントに限定することが求められています。ロールを引き受けるのはサービスであり、送信元のアカウントを判定する場所ではないため、組織外からの送信は送信先で止まりません。",
+     "送信元を判定するのは送信先ポリシーです。そこに aws:PrincipalOrgID の条件を書くことで、組織内のアカウントだけが送信できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X602": {
+  "d": 1,
+  "t": "ロギングの設計と実装",
+  "tier": "expert",
+  "lv": 4,
+  "c": "共有した Resolver クエリログ設定の関連付け解除を SCP で防ぐ",
+  "q": "ある企業は、ネットワーク用アカウントと 25 のワークロード用アカウントを AWS Organizations で管理しています。ネットワーク用アカウントで作成した Route 53 Resolver のクエリログ設定を AWS RAM で組織に共有し、各ワークロード用アカウントの VPC を関連付けて、DNS の名前解決をネットワーク用アカウントの S3 バケットに記録しています。先月、あるワークロード用アカウントの管理者が障害対応中に自分の VPC とクエリログ設定の関連付けを解除し、その後 3 日間の記録が欠けていたことが判明しました。ワークロード用アカウントの管理者は AdministratorAccess を持ち、自分のアカウントの IAM ポリシーを変更できます。セキュリティチームは、ワークロード用アカウントで関連付けを解除できないようにし、解除はプラットフォームチームの専用ロールだけに限りたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各ワークロード用アカウントの管理者ロールに、route53resolver:DisassociateResolverQueryLogConfig を拒否する IAM ポリシーを StackSets で付けて、関連付けの解除を防ぎます。",
+   "ワークロード用 OU に、route53resolver:DisassociateResolverQueryLogConfig を拒否する SCP を付け、aws:PrincipalArn で専用ロールだけを除外して、関連付けの解除を防ぎます。",
+   "AWS Config のカスタムルールで VPC とクエリログ設定の関連付けを評価し、関連付けのない VPC を見つけたら Systems Manager Automation で関連付け直して、記録の欠落を防ぎます。",
+   "ネットワーク用アカウントの S3 バケットポリシーでワークロード用アカウントからのオブジェクトの削除と上書きを拒否し、バージョニングを有効にして、記録の欠落を防ぎます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) ワークロード用アカウントで関連付けを解除できない、(2) 管理者は自分の IAM ポリシーを変更できる、(3) 解除は専用ロールだけに許す、の 3 つです。SCP はメンバーアカウントの管理者を含むすべてのプリンシパルに効く上限で、アカウント内の IAM 操作では外せません。DisassociateResolverQueryLogConfig を拒否し、aws:PrincipalArn で専用ロールを除外すれば (1)(3) を満たし、(2) の影響も受けません。管理者ロールへの IAM ポリシーは、AdministratorAccess を持つ管理者自身が外せます。Config と Automation は解除の後で関連付け直すため、その間の記録は欠け、解除そのものを止めません。バケットポリシーは記録済みのオブジェクトを守るだけで、関連付けの解除には効きません。仮に管理者が IAM ポリシーを変更できないなら、IAM ポリシーでの拒否も候補になります。",
+  "why": {
+   "0": {
+    "why": "管理者は AdministratorAccess で自分のアカウントの IAM ポリシーを外せるため、解除を防ぎ切れません。",
+    "mark": [
+     "拒否する IAM ポリシーを StackSets で付けて"
+    ]
+   },
+   "2": {
+    "why": "解除された後に関連付け直す仕組みで、解除そのものは止められず、その間の記録が欠けます。",
+    "mark": [
+     "Systems Manager Automation で関連付け直して"
+    ]
+   },
+   "3": {
+    "why": "バケットポリシーは記録済みのオブジェクトを守るだけで、VPC とクエリログ設定の関連付けの解除には効きません。",
+    "mark": [
+     "オブジェクトの削除と上書きを拒否し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/query-logging-configurations-managing-sharing.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "管理者が外せない形で関連付けの解除を止められるか",
+   "reqs": [
+    "解除を防ぐ",
+    "管理者が外せない",
+    "専用ロールは可"
+   ],
+   "choices": [
+    {
+     "label": "IAM ポリシーで拒否",
+     "cells": [
+      "拒否する",
+      "外せる",
+      "可"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wla",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "wlb",
+       "svc": "vpc",
+       "label": "アカウントB"
+      },
+      {
+       "id": "cfg",
+       "svc": "r53resolver",
+       "label": "ログ設定"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "拒否ポリシー"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wla",
+       "to": "cfg",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "wlb",
+       "to": "cfg",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "wla",
+       "label": "管理者に付与",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "s3",
+       "label": "クエリログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "管理者が外せる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "拒否する",
+      "外せない",
+      "除外で可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wla",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "wlb",
+       "svc": "vpc",
+       "label": "アカウントB"
+      },
+      {
+       "id": "cfg",
+       "svc": "r53resolver",
+       "label": "ログ設定"
+      },
+      {
+       "id": "scp",
+       "svc": null,
+       "label": "SCP"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wla",
+       "to": "cfg",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "wlb",
+       "to": "cfg",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "wla",
+       "label": "解除を拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "scp",
+       "to": "wlb",
+       "label": "解除を拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "s3",
+       "label": "クエリログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "OU 単位の上限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config で修復",
+     "cells": [
+      "事後に戻す",
+      "対象外",
+      "可"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wla",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "cfg",
+       "svc": "r53resolver",
+       "label": "ログ設定"
+      },
+      {
+       "id": "rule",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "auto",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rule",
+       "to": "wla",
+       "label": "評価",
+       "style": "dashed"
+      },
+      {
+       "from": "rule",
+       "to": "auto",
+       "label": "修復",
+       "style": "solid"
+      },
+      {
+       "from": "auto",
+       "to": "cfg",
+       "label": "関連付け直し",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "s3",
+       "label": "クエリログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auto",
+       "tone": "ng",
+       "text": "解除は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バケットで保護",
+     "cells": [
+      "効かない",
+      "対象外",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "wla",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "cfg",
+       "svc": "r53resolver",
+       "label": "ログ設定"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記録"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wla",
+       "to": "cfg",
+       "label": "解除できる",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "s3",
+       "label": "クエリログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "関連付けは守れない"
+      }
+     ],
+     "cross": [
+      "wla>cfg"
+     ]
+    }
+   ],
+   "review": [
+    "メンバーアカウントの管理者でも外せない制限は、どこに書くものでしょうか?",
+    "検知して戻す仕組みと、操作そのものを止める仕組みの違いは?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "各ワークロード用アカウントの管理者ロールに、関連付けの解除を拒否する IAM ポリシーを StackSets で配る構成です。",
+     "IAM ポリシーでの拒否は、ポリシーを変更できない利用者や開発者のロールに対して、特定の操作を禁じるときに使います。",
+     "本問の管理者は AdministratorAccess を持ち、自分のアカウントの IAM ポリシーを変更できます。拒否ポリシーを外せば解除できてしまうため、ワークロード用アカウントで解除できないという要件を満たしません。",
+     "SCP はアカウントの外の組織側で管理され、メンバーアカウントの管理者には外せないため、管理者の権限に関係なく解除を止められます。"
+    ],
+    "2": [
+     "AWS Config のカスタムルールで関連付けの有無を評価し、外れていれば Systems Manager Automation で関連付け直す構成です。",
+     "Config と自動修復は、設定のずれを見つけて元に戻し、望ましい状態を保ち続けるときに使います。",
+     "本問ではワークロード用アカウントで関連付けを解除できないようにすることが求められています。この構成は解除された後に戻すだけで、評価から修復までの間の記録は欠けたままになります。",
+     "SCP で解除の操作そのものを拒否すれば、関連付けが外れることがなく、記録が途切れる時間も生まれません。"
+    ],
+    "3": [
+     "ネットワーク用アカウントのバケットポリシーでオブジェクトの削除を拒否し、バージョニングで記録済みのログを守る構成です。",
+     "削除の拒否とバージョニングは、保存済みのログが消されたり上書きされたりするのを防ぐときに使います。",
+     "本問で問題になったのは、VPC とクエリログ設定の関連付けが解除され、ログそのものが作られなかったことです。バケットを守っても関連付けの解除は止まらず、記録の欠落は防げません。",
+     "SCP で DisassociateResolverQueryLogConfig を拒否すれば、ログが作られなくなる原因である解除の操作を止められます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X603": {
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "tier": "expert",
+  "lv": 4,
+  "c": "フローログ用ロールの信頼ポリシーの aws:SourceArn にフローログの ARN を指定する",
+  "q": "ある企業は、本番用アカウントの 8 つの VPC で VPC フローログを Amazon CloudWatch Logs に配信し、メトリクスフィルターで拒否された通信の急増を監視しています。監査の指摘を受け、混乱した代理問題への対策として、配信用 IAM ロールの信頼ポリシーに aws:SourceAccount と aws:SourceArn の条件を追加しました。aws:SourceArn には配信先のロググループの ARN を指定しています。変更後、フローログのデータが届かなくなり、各フローログの詳細には「Access error」が表示されています。ロググループは暗号化されておらず、ロールの許可ポリシーには logs:CreateLogStream と logs:PutLogEvents が含まれています。条件による保護を残したまま、ロールを使う今の配信方式で配信を復旧する必要があります。この要件を満たすソリューションを選択してください。",
+  "o": [
+   "信頼ポリシーの aws:SourceArn を、arn:aws:logs:リージョン:アカウント ID:log-group:* のようにロググループ全体を表す ARN に広げて、配信を再開させます。",
+   "信頼ポリシーのプリンシパルを ec2.amazonaws.com に変更し、aws:SourceArn にはロググループの ARN を残して、配信を再開させます。",
+   "ロググループのリソースポリシーで delivery.logs.amazonaws.com からの書き込みを許可し、信頼ポリシーの条件はそのまま残して、配信を再開させます。",
+   "信頼ポリシーの aws:SourceArn を、arn:aws:ec2:リージョン:アカウント ID:vpc-flow-log/* の形式のフローログの ARN に修正して、配信を再開させます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 混乱した代理問題への条件を残す、(2) ロールを使う配信方式のまま、(3) Access error を解消する、の 3 つです。CloudWatch Logs へ配信するフローログでは vpc-flow-logs.amazonaws.com がロールを引き受け、その aws:SourceArn はフローログ自身の ARN(arn:aws:ec2:…:vpc-flow-log/…)です。ロググループの ARN では一致せず、引き受けに失敗して Access error になります。フローログの ARN の形式に直せば (1)〜(3) を満たします。ロググループ全体の ARN に広げても形式が違うため一致しません。ec2.amazonaws.com は引き受けるプリンシパルではありません。delivery.logs.amazonaws.com の許可はロールを使わない配信用で、原因が残ります。仮に許可ポリシーに logs:PutLogEvents が無いなら、その追加が正解になります。",
+  "why": {
+   "0": {
+    "why": "配信時の aws:SourceArn はロググループではなくフローログの ARN のため、範囲を広げても一致しません。",
+    "mark": [
+     "ロググループ全体を表す ARN に広げて"
+    ]
+   },
+   "1": {
+    "why": "ロールを引き受けるのは vpc-flow-logs.amazonaws.com で、EC2 のプリンシパルに変えると引き受けられません。",
+    "mark": [
+     "プリンシパルを ec2.amazonaws.com に変更し"
+    ]
+   },
+   "2": {
+    "why": "ロールを使う配信方式では、信頼ポリシーの条件が一致せずロールを引き受けられない原因が残ります。",
+    "mark": [
+     "delivery.logs.amazonaws.com からの書き込みを許可し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-iam-role.html",
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-troubleshooting.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ロールを引き受けるときの SourceArn に一致する値はどれか",
+   "reqs": [
+    "条件を残す",
+    "ロール方式",
+    "引き受け可"
+   ],
+   "choices": [
+    {
+     "label": "ロググループ全体",
+     "cells": [
+      "残る",
+      "そのまま",
+      "一致しない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC B"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配信ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "role",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "vpcb",
+       "to": "role",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "ARN の形式が違う"
+      }
+     ],
+     "cross": [
+      "vpca>role"
+     ]
+    },
+    {
+     "label": "EC2 プリンシパル",
+     "cells": [
+      "残る",
+      "そのまま",
+      "一致しない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配信ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "role",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "別のサービスを信頼"
+      }
+     ],
+     "cross": [
+      "vpca>role"
+     ]
+    },
+    {
+     "label": "リソースポリシー",
+     "cells": [
+      "残る",
+      "方式が違う",
+      "解消しない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配信ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "role",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lg",
+       "tone": "ng",
+       "text": "原因はロール側"
+      }
+     ],
+     "cross": [
+      "vpca>role"
+     ]
+    },
+    {
+     "label": "フローログの ARN",
+     "cells": [
+      "残る",
+      "そのまま",
+      "一致する"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC B"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "配信ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpca",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "vpcb",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "vpc-flow-log の ARN"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ロールを引き受けるとき、aws:SourceArn にはどのリソースの ARN が入るでしょうか?",
+    "許可ポリシーが足りない場合と、信頼ポリシーが一致しない場合の違いは?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "信頼ポリシーの aws:SourceArn を、ロググループ全体を表す arn:aws:logs の ARN に広げて、一致させようとする構成です。",
+     "ロググループの ARN は、ロググループのリソースポリシーや許可ポリシーで、書き込み先を絞るときに使う値です。",
+     "本問ではロールを引き受けられないことが Access error の原因です。引き受けのときの aws:SourceArn はフローログ自身の ARN であり、logs の ARN をいくら広げても一致しないため、配信は戻りません。",
+     "arn:aws:ec2:…:vpc-flow-log/* の形式に直せば、条件の保護を残したまま vpc-flow-logs.amazonaws.com がロールを引き受けられます。"
+    ],
+    "1": [
+     "信頼ポリシーのプリンシパルを ec2.amazonaws.com に変え、条件のロググループの ARN は残す構成です。",
+     "ec2.amazonaws.com を信頼するロールは、EC2 インスタンスにインスタンスプロファイルとして渡し、アプリケーションに権限を与えるときに使います。",
+     "本問ではフローログの配信でロールを引き受けるのは vpc-flow-logs.amazonaws.com です。プリンシパルを変えると引き受けがさらに失敗し、SourceArn の値の誤りも直りません。",
+     "プリンシパルは vpc-flow-logs.amazonaws.com のままにし、SourceArn の値だけをフローログの ARN に直すのが正しい修正です。"
+    ],
+    "2": [
+     "ロググループのリソースポリシーで delivery.logs.amazonaws.com からの書き込みを許可し、信頼ポリシーの条件は変えない構成です。",
+     "delivery.logs.amazonaws.com を許可するリソースポリシーは、IAM ロールを使わずにサービスがログを配信する方式で使います。",
+     "本問ではロールを使う今の配信方式を続けることが求められています。この方式では信頼ポリシーの条件が一致せずロールを引き受けられない原因が残るため、Access error は解消しません。",
+     "信頼ポリシーの aws:SourceArn をフローログの ARN に直せば、今の方式のままロールの引き受けが成功します。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X604": {
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "tier": "expert",
+  "lv": 4,
+  "c": "ALL_REGIONS_EXCEPT_SPECIFIED で 1 リージョンだけ集約から除外",
+  "q": "ある企業は、AWS Organizations の 30 のアカウントで AWS Security Hub CSPM を 12 のリージョンで有効にしています。セキュリティチームは、東京リージョンを集約リージョンにして、検出結果の確認とワークフローの状態の更新を 1 か所でまとめて行いたいと考えています。事業の拡大に伴い今後 1 年で 3 つのリージョンの利用を始める予定で、新しいリージョンの検出結果も集約の設定を変えずに含める必要があります。ただし、データの所在地に関する規制により、フランクフルトリージョンの検出結果は他のリージョンへ複製してはいけません。集約のために独自のコードは運用しない方針です。これらの要件を運用上のオーバーヘッドを最小限に抑えて満たすソリューションを選択してください。",
+  "o": [
+   "東京リージョンを集約リージョンに指定し、リンクモードを ALL_REGIONS_EXCEPT_SPECIFIED にしてフランクフルトリージョンだけを除外して、集約リージョンで検出結果を確認し更新します。",
+   "東京リージョンを集約リージョンに指定し、リンクモードを SPECIFIED_REGIONS にしてフランクフルト以外の現在のリージョンを列挙して、集約リージョンで検出結果を確認し更新します。",
+   "東京リージョンを集約リージョンに指定し、リンクモードを ALL_REGIONS にしてすべてのリージョンをリンクして、フランクフルトリージョンの検出結果は自動化ルールで抑制します。",
+   "各リージョンの EventBridge ルールで検出結果を東京リージョンのイベントバスに転送し、Lambda 関数で状態の更新を元のリージョンに書き戻して、フランクフルトだけは転送しません。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 集約リージョンで確認と更新をまとめる、(2) 新しいリージョンも設定を変えずに含める、(3) フランクフルトの検出結果は複製しない、(4) 独自のコードを運用しない、の 4 つです。クロスリージョン集約では、リンクされたリージョンの検出結果が集約リージョンへ複製され、集約リージョンでの更新も元のリージョンに反映されます。ALL_REGIONS_EXCEPT_SPECIFIED は、指定したリージョン以外を、今後利用を始めるリージョンも含めてリンクするため (1)〜(4) を満たします。SPECIFIED_REGIONS は列挙したリージョンだけが対象で、(2) に反します。ALL_REGIONS ではフランクフルトも複製され、抑制しても複製は止まらず (3) に反します。EventBridge と Lambda の転送は (4) に反します。仮に新しいリージョンを含めなくてよいなら、SPECIFIED_REGIONS でも要件を満たせます。",
+  "why": {
+   "1": {
+    "why": "列挙したリージョンだけが対象になり、新しいリージョンを使い始めるたびに集約の設定を変える必要があります。",
+    "mark": [
+     "リンクモードを SPECIFIED_REGIONS にして"
+    ]
+   },
+   "2": {
+    "why": "フランクフルトの検出結果も集約リージョンへ複製され、自動化ルールで抑制しても複製は止まりません。",
+    "mark": [
+     "リンクモードを ALL_REGIONS にしてすべてのリージョンをリンクして"
+    ]
+   },
+   "3": {
+    "why": "転送と状態の書き戻しを独自のコードで運用することになり、方針と運用負荷の条件に合いません。",
+    "mark": [
+     "Lambda 関数で状態の更新を元のリージョンに書き戻して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/finding-aggregation.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "1 リージョンだけを除き、新しいリージョンも自動で集約できるか",
+   "reqs": [
+    "新リージョン",
+    "複製しない",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "指定以外すべて",
+     "cells": [
+      "自動でリンク",
+      "除外できる",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tky",
+       "svc": "securityhub",
+       "label": "東京(集約)"
+      },
+      {
+       "id": "rga",
+       "svc": "securityhub",
+       "label": "リージョンA"
+      },
+      {
+       "id": "rgb",
+       "svc": "securityhub",
+       "label": "新リージョン"
+      },
+      {
+       "id": "fra",
+       "svc": "securityhub",
+       "label": "フランクフルト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rga",
+       "to": "tky",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "rgb",
+       "to": "tky",
+       "label": "自動で複製",
+       "style": "solid"
+      },
+      {
+       "from": "fra",
+       "to": "tky",
+       "label": "除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tky",
+       "tone": "ok",
+       "text": "除外以外を自動リンク"
+      }
+     ],
+     "cross": [
+      "fra>tky"
+     ]
+    },
+    {
+     "label": "指定したものだけ",
+     "cells": [
+      "設定変更が要る",
+      "除外できる",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tky",
+       "svc": "securityhub",
+       "label": "東京(集約)"
+      },
+      {
+       "id": "rga",
+       "svc": "securityhub",
+       "label": "リージョンA"
+      },
+      {
+       "id": "rgb",
+       "svc": "securityhub",
+       "label": "新リージョン"
+      },
+      {
+       "id": "fra",
+       "svc": "securityhub",
+       "label": "フランクフルト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rga",
+       "to": "tky",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "rgb",
+       "to": "tky",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rgb",
+       "tone": "ng",
+       "text": "列挙し直しが必要"
+      }
+     ],
+     "cross": [
+      "rgb>tky"
+     ]
+    },
+    {
+     "label": "全リージョン",
+     "cells": [
+      "自動でリンク",
+      "複製される",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tky",
+       "svc": "securityhub",
+       "label": "東京(集約)"
+      },
+      {
+       "id": "rga",
+       "svc": "securityhub",
+       "label": "リージョンA"
+      },
+      {
+       "id": "fra",
+       "svc": "securityhub",
+       "label": "フランクフルト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rga",
+       "to": "tky",
+       "label": "複製",
+       "style": "solid"
+      },
+      {
+       "from": "fra",
+       "to": "tky",
+       "label": "複製",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fra",
+       "tone": "ng",
+       "text": "抑制でも複製は続く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "独自に転送",
+     "cells": [
+      "ルール追加",
+      "除外できる",
+      "コードが必要"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "tky",
+       "svc": "eventbridge",
+       "label": "東京のバス"
+      },
+      {
+       "id": "rga",
+       "svc": "eventbridge",
+       "label": "リージョンA"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "書き戻し"
+      },
+      {
+       "id": "fra",
+       "svc": "securityhub",
+       "label": "フランクフルト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rga",
+       "to": "tky",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "tky",
+       "to": "fn",
+       "label": "更新",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "rga",
+       "label": "書き戻し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "独自コードを運用"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "今後利用を始めるリージョンを自動で含めるリンクモードはどれでしょうか?",
+    "検出結果を抑制することと、複製しないことの違いは?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "東京リージョンを集約リージョンにし、SPECIFIED_REGIONS でフランクフルト以外の現在のリージョンを列挙してリンクする構成です。",
+     "SPECIFIED_REGIONS は、集約に含めるリージョンを限られた数に絞り、それ以外が増えても含めたくないときに使います。",
+     "本問では今後利用を始める 3 つのリージョンも集約の設定を変えずに含めることが求められています。列挙したリージョンしかリンクされないため、新しいリージョンのたびに設定を変える必要があります。",
+     "ALL_REGIONS_EXCEPT_SPECIFIED なら、除外するフランクフルトだけを指定し、新しいリージョンは設定を変えずにリンクされます。"
+    ],
+    "2": [
+     "東京リージョンを集約リージョンにし、ALL_REGIONS ですべてのリージョンをリンクして、フランクフルトの検出結果は自動化ルールで抑制する構成です。",
+     "ALL_REGIONS は、データの所在地の制約がなく、利用しているすべてのリージョンの検出結果を 1 か所に集めたいときに使います。",
+     "本問ではフランクフルトの検出結果を他のリージョンへ複製してはいけません。自動化ルールの抑制はワークフローの状態を変えるだけで、検出結果そのものは東京へ複製され続けます。",
+     "ALL_REGIONS_EXCEPT_SPECIFIED でフランクフルトを除外すれば、そのリージョンの検出結果は複製されません。"
+    ],
+    "3": [
+     "各リージョンの EventBridge ルールで検出結果を東京のイベントバスへ送り、Lambda 関数で状態の更新を元のリージョンに書き戻す構成です。",
+     "EventBridge による転送は、検出結果を外部のチケット管理や通知の仕組みに流すなど、集約の機能にない連携を作るときに使います。",
+     "本問では集約のために独自のコードを運用しない方針が示されています。転送ルールと書き戻しの関数を全リージョンで保守することになり、新しいリージョンでもルールの追加が必要です。",
+     "Security Hub CSPM の集約機能なら、更新の双方向の反映を設定だけで行え、独自のコードは要りません。"
+    ]
+   }
+  }
+ }
+}

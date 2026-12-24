@@ -1,0 +1,1461 @@
+{
+ "SCS-C03-X609": {
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "lv": 4,
+  "tier": "expert",
+  "c": "宣言型ポリシーの VPC BPA で除外の作成を許可し公開 VPC を 1 つだけ残す",
+  "q": "ある物流企業は、AWS Organizations で 30 のアカウントを運用し、東京と大阪の 2 つのリージョンを使っています。調査で、12 のアカウントの VPC にインターネットゲートウェイが接続され、意図しない公開経路になっていることが分かりました。インターネットとの直接の通信は、公開ウェブサイト用アカウントにある 1 つの VPC だけに認め、それ以外は既存の VPC も含めて送受信の両方を止める必要があります。各アカウントの管理者がこの設定を変更できないようにし、30 のアカウントのルートテーブルを書き換える作業は避けたいと考えています。また、今後追加されるアカウントにも同じ設定が自動で適用される必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SCP で ec2:AttachInternetGateway と ec2:CreateInternetGateway の操作を拒否し、公開ウェブサイト用 VPC のあるアカウントだけを SCP の適用対象から外します。",
+   "EC2 の宣言型ポリシーで VPC ブロックパブリックアクセスを双方向のブロックにして除外の作成を許可せず、公開ウェブサイト用 VPC だけを双方向許可の除外に登録します。",
+   "EC2 の宣言型ポリシーで VPC ブロックパブリックアクセスを双方向のブロックにして除外の作成を許可し、公開ウェブサイト用 VPC だけを双方向許可の除外に登録します。",
+   "サービスマネージド型の StackSets で各アカウントの VPC ブロックパブリックアクセスを双方向のブロックに設定し、公開ウェブサイト用 VPC だけを除外に登録します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は (1) 既存の VPC も含めて送受信の両方を止める (2) 各アカウントの管理者に変更させず、新しいアカウントにも自動で適用する (3) 公開ウェブサイト用の 1 つの VPC だけは通信を認める、の 3 つです。VPC ブロックパブリックアクセス(BPA)はインターネットゲートウェイを通る通信をルートテーブルを変えずに止め、既存の VPC にも効きます。EC2 の宣言型ポリシーで設定すると、組織のルートや OU に付けたポリシーが望ましい状態を保ち、アカウントの管理者は設定を変えられません。除外の作成を許可しておけば、公開用 VPC だけを双方向許可の除外にできます。除外の作成を許可しない設定では除外を登録できず、公開用 VPC も止まります。SCP は新しい接続を防ぐだけで既存の経路は残り、StackSets はアカウントの管理者が後から設定を変えられます。仮に公開用 VPC が不要なら、除外の作成を許可しない設定が正解になります。",
+  "why": {
+   "0": {
+    "why": "新しい接続は防げますが、すでに接続されたインターネットゲートウェイの通信は止まりません。",
+    "mark": [
+     "ec2:AttachInternetGateway と ec2:CreateInternetGateway の操作を拒否し"
+    ]
+   },
+   "1": {
+    "why": "除外の作成を許可しない設定では除外を登録できず、公開ウェブサイト用 VPC の通信も止まります。",
+    "mark": [
+     "除外の作成を許可せず"
+    ]
+   },
+   "3": {
+    "why": "アカウントの設定として入るだけなので、各アカウントの管理者が後から変更できます。",
+    "mark": [
+     "サービスマネージド型の StackSets で各アカウントの VPC ブロックパブリックアクセスを双方向のブロックに設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "既存の経路を止め、管理者に変えさせず 1 つだけ残せるか",
+   "reqs": [
+    "既存も遮断",
+    "変更させない",
+    "公開VPCを残す"
+   ],
+   "choices": [
+    {
+     "label": "SCP で IGW 操作を拒否",
+     "cells": [
+      "既存は通る",
+      "新規のみ防止",
+      "対象外で全開"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "アカウントB"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "既存の IGW"
+      },
+      {
+       "id": "pub",
+       "svc": "vpc",
+       "label": "公開用 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "vpca",
+       "label": "SCP",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "vpcb",
+       "label": "SCP",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "vpca",
+       "label": "通信が続く",
+       "style": "dashed"
+      },
+      {
+       "from": "igw",
+       "to": "pub",
+       "label": "許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "igw",
+       "tone": "ng",
+       "text": "既存の接続は残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "宣言型・除外不可",
+     "cells": [
+      "遮断",
+      "変更不可",
+      "登録できない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "アカウントB"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "pub",
+       "svc": "vpc",
+       "label": "公開用 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "vpca",
+       "label": "宣言型ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "vpcb",
+       "label": "宣言型ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "vpca",
+       "label": "遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "igw",
+       "to": "pub",
+       "label": "遮断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pub",
+       "tone": "ng",
+       "text": "除外を作れない"
+      }
+     ],
+     "cross": [
+      "igw>vpca",
+      "igw>pub"
+     ]
+    },
+    {
+     "label": "宣言型・除外を許可",
+     "cells": [
+      "遮断",
+      "変更不可",
+      "除外で許可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "アカウントB"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "pub",
+       "svc": "vpc",
+       "label": "公開用 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "vpca",
+       "label": "宣言型ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "vpcb",
+       "label": "宣言型ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "vpca",
+       "label": "遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "igw",
+       "to": "pub",
+       "label": "除外で許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pub",
+       "tone": "ok",
+       "text": "この VPC だけ除外"
+      }
+     ],
+     "cross": [
+      "igw>vpca"
+     ]
+    },
+    {
+     "label": "StackSets で設定",
+     "cells": [
+      "遮断",
+      "後から変更可",
+      "除外で許可"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "アカウントA"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "アカウントB"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      },
+      {
+       "id": "pub",
+       "svc": "vpc",
+       "label": "公開用 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "vpca",
+       "label": "スタック",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "vpcb",
+       "label": "スタック",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "vpca",
+       "label": "遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "igw",
+       "to": "pub",
+       "label": "除外で許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpcb",
+       "tone": "ng",
+       "text": "管理者が設定を戻せる"
+      }
+     ],
+     "cross": [
+      "igw>vpca"
+     ]
+    }
+   ],
+   "review": [
+    "すでに付いているインターネットゲートウェイを止められるのはどの仕組みでしょうか?",
+    "組織のポリシーで固定した設定に、例外の VPC を残すには何を許可しておく必要がありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SCP でインターネットゲートウェイの作成と接続の操作を拒否し、公開ウェブサイト用のアカウントだけを SCP の対象から外す構成です。",
+     "SCP は、組織のアカウントで今後行われる API の操作を、管理者を含めて止めたいときに使います。",
+     "本問では既存の VPC も含めて送受信を止めることが求められています。すでに接続された 12 のアカウントのインターネットゲートウェイの通信は残り、対象外にしたアカウントでは公開用以外の VPC も止まりません。",
+     "宣言型ポリシーの VPC BPA は既存の VPC の通信も止め、公開用の 1 つの VPC だけを除外として残せます。"
+    ],
+    "1": [
+     "宣言型ポリシーで VPC BPA を双方向のブロックにし、アカウントでの除外の作成を許可しない設定にする構成です。",
+     "除外の作成を許可しない設定は、組織のどの VPC にもインターネットとの直接の通信を認めないときに使います。",
+     "本問では公開ウェブサイト用アカウントの 1 つの VPC だけは通信を認める必要があります。除外を作れないため公開用 VPC の除外を登録できず、公開ウェブサイトも止まってしまいます。",
+     "正解は同じ宣言型ポリシーで除外の作成を許可するため、公開用 VPC だけを双方向許可の除外として残せます。"
+    ],
+    "3": [
+     "サービスマネージド型の StackSets で、各アカウントのリージョンに VPC BPA の設定と除外を配る構成です。",
+     "StackSets は、組織の多くのアカウントとリージョンに同じリソースや設定を一度に配りたいときに使います。",
+     "本問では各アカウントの管理者がこの設定を変更できないことが求められています。StackSets で入れた設定はアカウントの設定にすぎず、管理者が API やコンソールで後から無効にできます。",
+     "宣言型ポリシーで設定すれば、組織のポリシーが望ましい状態を保ち、アカウントの管理者は設定を変えられません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X610": {
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "lv": 4,
+  "tier": "expert",
+  "c": "ハイブリッドスキャン中の一部の EC2 を除外タグで Inspector の検査から外す",
+  "q": "ある製造企業は、1 つのアカウントで 300 台の Amazon EC2 インスタンスを運用し、Amazon Inspector の EC2 スキャンをハイブリッドモードで有効にしています。220 台は Systems Manager のマネージドノードとしてエージェントで、残りの 80 台は EBS スナップショットを使うエージェントレスで検査されています。監査で、80 台のうちベンダーが提供する 15 台のアプライアンスは、契約でスナップショットの取得や外部からの検査が禁じられていることが分かりました。15 台だけを検査の対象から外し、ほかの 285 台は引き続き継続的に検査する必要があります。15 台の OS には手を加えられず、EC2 スキャンをアカウントごと止めることも避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon Inspector の EC2 スキャンのモードをエージェントベースに切り替え、マネージドノードでない 80 台をエージェントレスの検査から外して、220 台だけを検査します。",
+   "15 台のアプライアンスに InspectorEc2Exclusion のキーのタグを付け、ハイブリッドモードのまま、ほかの 285 台をエージェントとエージェントレスで検査します。",
+   "Amazon Inspector の抑制ルールで 15 台のインスタンス ID に一致する検出結果を抑制し、ハイブリッドモードのまま、ほかの 285 台を検査します。",
+   "Amazon Inspector の EC2 スキャンを無効にし、15 台を除く 285 台は Systems Manager の Patch Manager のスキャン操作で不足しているパッチを検査します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は (1) 契約のある 15 台だけを検査とスナップショットの取得の対象から外す (2) ほかの 285 台は継続的に検査する (3) 15 台の OS に手を加えず、EC2 スキャンを止めない、の 3 つです。EC2 インスタンスに InspectorEc2Exclusion のキーのタグを付けると、Amazon Inspector はそのインスタンスを検査の対象から外します。ハイブリッドモードはそのままなので、ほかのインスタンスはエージェントかエージェントレスで検査され続けます。エージェントベースに切り替えると、15 台以外の 65 台も検査されなくなります。抑制ルールは検出結果を隠すだけで、検査とスナップショットの取得は続きます。EC2 スキャンを止めて Patch Manager に頼ると、マネージドノードでない 65 台を検査できません。仮にエージェントのない 80 台すべてを外してよいなら、エージェントベースへの切り替えが正解になります。",
+  "why": {
+   "0": {
+    "why": "マネージドノードでない 80 台がすべて外れ、検査を続けるべき 65 台も検査されなくなります。",
+    "mark": [
+     "EC2 スキャンのモードをエージェントベースに切り替え"
+    ]
+   },
+   "2": {
+    "why": "抑制ルールは検出結果を隠すだけで、15 台の検査とスナップショットの取得は続きます。",
+    "mark": [
+     "抑制ルールで 15 台のインスタンス ID に一致する検出結果を抑制し"
+    ]
+   },
+   "3": {
+    "why": "EC2 スキャンを止めることになり、Patch Manager はマネージドノードでない 65 台を検査できません。",
+    "mark": [
+     "Amazon Inspector の EC2 スキャンを無効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html",
+   "https://docs.aws.amazon.com/inspector/latest/user/findings-managing-supression-rules.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "15 台だけを外し、ほかの 285 台の検査を続けられるか",
+   "reqs": [
+    "15台を外す",
+    "285台を検査",
+    "スキャン継続"
+   ],
+   "choices": [
+    {
+     "label": "エージェントベースへ",
+     "cells": [
+      "外れる",
+      "220台のみ",
+      "継続"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ins",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "mn",
+       "svc": "ec2",
+       "label": "マネージド 220 台"
+      },
+      {
+       "id": "nm",
+       "svc": "ec2",
+       "label": "非マネージド 65 台"
+      },
+      {
+       "id": "ap",
+       "svc": "ec2",
+       "label": "アプライアンス 15 台"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "SSM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "mn",
+       "label": "エージェント",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "mn",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "nm",
+       "label": "検査なし",
+       "style": "dashed"
+      },
+      {
+       "from": "ins",
+       "to": "ap",
+       "label": "検査なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nm",
+       "tone": "ng",
+       "text": "65 台も外れる"
+      }
+     ],
+     "cross": [
+      "ins>nm"
+     ]
+    },
+    {
+     "label": "除外タグを付ける",
+     "cells": [
+      "外れる",
+      "続く",
+      "継続"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ins",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "mn",
+       "svc": "ec2",
+       "label": "マネージド 220 台"
+      },
+      {
+       "id": "nm",
+       "svc": "ec2",
+       "label": "非マネージド 65 台"
+      },
+      {
+       "id": "ap",
+       "svc": "ec2",
+       "label": "アプライアンス 15 台"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ins",
+       "to": "mn",
+       "label": "エージェント",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "ebs",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "nm",
+       "label": "エージェントレス",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "ap",
+       "label": "タグで除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ap",
+       "tone": "ok",
+       "text": "タグの付いた 15 台だけ外す"
+      }
+     ],
+     "cross": [
+      "ins>ap"
+     ]
+    },
+    {
+     "label": "抑制ルール",
+     "cells": [
+      "検査は続く",
+      "続く",
+      "継続"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ins",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "mn",
+       "svc": "ec2",
+       "label": "マネージド 220 台"
+      },
+      {
+       "id": "nm",
+       "svc": "ec2",
+       "label": "非マネージド 65 台"
+      },
+      {
+       "id": "ap",
+       "svc": "ec2",
+       "label": "アプライアンス 15 台"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "スナップショット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ins",
+       "to": "mn",
+       "label": "エージェント",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "ebs",
+       "label": "取得",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "nm",
+       "label": "エージェントレス",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "ap",
+       "label": "取得が続く",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ap",
+       "tone": "ng",
+       "text": "結果を隠すだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Patch Manager に移す",
+     "cells": [
+      "外れる",
+      "65台が漏れる",
+      "止まる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ins",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "mn",
+       "svc": "ec2",
+       "label": "マネージド 220 台"
+      },
+      {
+       "id": "nm",
+       "svc": "ec2",
+       "label": "非マネージド 65 台"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "パッチ管理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "mn",
+       "label": "スキャン操作",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "nm",
+       "label": "エージェントなし",
+       "style": "dashed"
+      },
+      {
+       "from": "ins",
+       "to": "mn",
+       "label": "無効",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nm",
+       "tone": "ng",
+       "text": "SSM で管理されていない"
+      }
+     ],
+     "cross": [
+      "ssm>nm",
+      "ins>mn"
+     ]
+    }
+   ],
+   "review": [
+    "検出結果を隠すことと、検査の対象から外すことの違いは何でしょうか?",
+    "エージェントのないインスタンスがハイブリッドモードでどのように検査されるかを説明できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Amazon Inspector の EC2 スキャンをエージェントベースのモードに戻し、SSM のマネージドノードの 220 台だけを検査する構成です。",
+     "エージェントベースのモードは、すべてのインスタンスが SSM のマネージドノードで、スナップショットによる検査が要らないときに使います。",
+     "本問では 15 台以外の 285 台を継続的に検査することが求められています。モードを切り替えると、エージェントのない 80 台がすべて外れ、契約の制約がない 65 台も検査されなくなります。",
+     "除外タグなら 15 台だけを外し、ハイブリッドモードのまま 65 台のエージェントレスの検査を続けられます。"
+    ],
+    "2": [
+     "Amazon Inspector の抑制ルールで 15 台のインスタンス ID に一致する検出結果を、一覧に出ないようにする構成です。",
+     "抑制ルールは、リスクを受け入れた検出結果や対応しない検出結果を、記録を残したまま一覧から隠すときに使います。",
+     "本問では契約によりスナップショットの取得や検査そのものを止める必要があります。抑制ルールは結果の表示を変えるだけで、15 台のスナップショットの取得と検査は続きます。",
+     "除外タグは検査の対象そのものから 15 台を外すため、スナップショットも取得されなくなります。"
+    ],
+    "3": [
+     "Amazon Inspector の EC2 スキャンを止め、代わりに Patch Manager のスキャン操作で 285 台の不足しているパッチを調べる構成です。",
+     "Patch Manager のスキャン操作は、SSM のマネージドノードでパッチの適用状況を確かめ、承認したパッチを当てるときに使います。",
+     "本問では EC2 スキャンをアカウントごと止めることを避ける必要があります。さらに Patch Manager は SSM Agent が必要で、マネージドノードでない 65 台は検査できません。",
+     "除外タグなら EC2 スキャンを止めずに、285 台をエージェントとエージェントレスで検査し続けられます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X611": {
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "lv": 4,
+  "tier": "expert",
+  "c": "ローテーション後の値を ECS の新しいデプロイの強制でタスクの環境変数に反映",
+  "q": "ある決済代行企業は、Amazon ECS on AWS Fargate で 12 個のサービスを運用し、タスク定義の secrets で AWS Secrets Manager のデータベースのパスワードを環境変数として渡しています。シークレットは 30 日ごとに自動でローテーションしており、タスク実行ロールの権限に問題はありません。先月のローテーションの後、実行中のタスクが古いパスワードを使い続け、データベースへの接続に失敗する障害が起きました。アプリケーションのコードとローテーション関数は変えずに、ローテーションが成功するたびに 12 個のサービスのタスクが新しい値を使うようにする必要があります。サービスを止める時間は作らないようにしたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "タスク定義の secrets の valueFrom にシークレットの ARN と AWSCURRENT のステージを明示し、実行中のタスクの環境変数をローテーションに合わせて更新させます。",
+   "タスク実行ロールに secretsmanager:DescribeSecret の許可を追加し、ECS のエージェントにシークレットのバージョンの変化を定期的に確かめさせて値を更新させます。",
+   "シークレットのローテーションの間隔を 30 日から 1 日に短くし、実行中のタスクが新しい値を取り込むまでの時間を短くして、接続の失敗が続く時間を減らします。",
+   "RotationSucceeded のイベントを EventBridge のルールで検知し、Lambda 関数から 12 個の ECS サービスの新しいデプロイを強制してタスクを入れ替えます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は (1) ローテーションのたびに 12 個のサービスのタスクが新しい値を使う (2) アプリケーションのコードとローテーション関数を変えない (3) サービスを止めない、の 3 つです。タスク定義の secrets で渡す値は、タスクの起動時に一度だけ取得されて環境変数に入り、実行中には変わりません。そのため、Secrets Manager が CloudTrail に記録する RotationSucceeded のイベントを EventBridge で検知し、Lambda 関数から各サービスの新しいデプロイを強制すれば、ローリング更新で止めずに新しい値のタスクへ入れ替えられます。AWSCURRENT のステージを明示しても、ECS のエージェントに確かめさせても、実行中のタスクの環境変数は変わりません。間隔を短くするとローテーションが増え、古い値を使う時間はむしろ増えます。仮にアプリケーションのコードを変えてよいなら、実行時に Secrets Manager から値を取得する方法も正解になります。",
+  "why": {
+   "0": {
+    "why": "環境変数は起動時に一度だけ入るため、ステージを明示しても実行中のタスクの値は変わりません。",
+    "mark": [
+     "実行中のタスクの環境変数をローテーションに合わせて更新させます"
+    ]
+   },
+   "1": {
+    "why": "ECS のエージェントはシークレットの変化を確かめて実行中のタスクの環境変数を更新しません。",
+    "mark": [
+     "ECS のエージェントにシークレットのバージョンの変化を定期的に確かめさせて値を更新させます"
+    ]
+   },
+   "2": {
+    "why": "実行中のタスクは新しい値を取り込まないため、ローテーションが増えるほど古い値を使う時間が増えます。",
+    "mark": [
+     "実行中のタスクが新しい値を取り込むまでの時間を短くして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-secrets-manager.html",
+   "https://docs.aws.amazon.com/secretsmanager/latest/userguide/monitoring-eventbridge.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ローテーションのたびに止めずに新しい値のタスクへ替えられるか",
+   "reqs": [
+    "新しい値",
+    "コード不変",
+    "止めない"
+   ],
+   "choices": [
+    {
+     "label": "AWSCURRENT を明示",
+     "cells": [
+      "古いまま",
+      "変えない",
+      "止めない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "ta",
+       "svc": "fargate",
+       "label": "タスクA"
+      },
+      {
+       "id": "tb",
+       "svc": "fargate",
+       "label": "タスクB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "ta",
+       "label": "起動時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "tb",
+       "label": "起動時のみ",
+       "style": "solid"
+      },
+      {
+       "from": "ecs",
+       "to": "ta",
+       "label": "実行中",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ta",
+       "tone": "ng",
+       "text": "環境変数は起動時に固定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エージェントに確認",
+     "cells": [
+      "古いまま",
+      "変えない",
+      "止めない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "ta",
+       "svc": "fargate",
+       "label": "タスクA"
+      },
+      {
+       "id": "tb",
+       "svc": "fargate",
+       "label": "タスクB"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "sm",
+       "label": "版を確認",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ta",
+       "label": "更新されない",
+       "style": "dashed"
+      },
+      {
+       "from": "ecs",
+       "to": "ta",
+       "label": "実行中",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ta",
+       "tone": "ng",
+       "text": "実行中は値が変わらない"
+      }
+     ],
+     "cross": [
+      "sm>ta"
+     ]
+    },
+    {
+     "label": "間隔を 1 日に短縮",
+     "cells": [
+      "古いまま",
+      "変えない",
+      "失敗が増える"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ローテーション"
+      },
+      {
+       "id": "ta",
+       "svc": "fargate",
+       "label": "タスクA"
+      },
+      {
+       "id": "tb",
+       "svc": "fargate",
+       "label": "タスクB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "sm",
+       "label": "毎日更新",
+       "style": "solid"
+      },
+      {
+       "from": "sm",
+       "to": "ta",
+       "label": "起動時のみ",
+       "style": "dashed"
+      },
+      {
+       "from": "sm",
+       "to": "tb",
+       "label": "起動時のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "古い値の期間が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "イベントで再デプロイ",
+     "cells": [
+      "入れ替わる",
+      "変えない",
+      "ローリング"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "デプロイ関数"
+      },
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "ECS サービス"
+      },
+      {
+       "id": "ta",
+       "svc": "fargate",
+       "label": "タスクA"
+      },
+      {
+       "id": "tb",
+       "svc": "fargate",
+       "label": "タスクB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "eb",
+       "label": "成功イベント",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ecs",
+       "label": "デプロイを強制",
+       "style": "solid"
+      },
+      {
+       "from": "ecs",
+       "to": "ta",
+       "label": "入れ替え",
+       "style": "solid"
+      },
+      {
+       "from": "ecs",
+       "to": "tb",
+       "label": "入れ替え",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "成功のたびに入れ替え"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "タスク定義の secrets の値は、どの時点で環境変数に入るでしょうか?",
+    "ローテーションの成功を合図に動かすには、どのイベントを使えばよいでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "タスク定義の secrets の valueFrom に、シークレットの ARN と AWSCURRENT のステージを明示して参照する構成です。",
+     "ステージやバージョンの指定は、タスクの起動時にどの版のシークレットを取得するかを決めたいときに使います。",
+     "本問ではローテーションのたびにタスクが新しい値を使う必要があります。環境変数は起動時に一度だけ入るため、ステージを明示しても実行中のタスクは古いパスワードを使い続けます。",
+     "正解は新しいデプロイを強制してタスクを起動し直すため、起動時に新しい値が環境変数に入ります。"
+    ],
+    "1": [
+     "タスク実行ロールに DescribeSecret の許可を足し、ECS のエージェントにシークレットの版の変化を確かめさせようとする構成です。",
+     "DescribeSecret は、シークレットのローテーションの設定や版のステージなど、値以外の情報を調べるときに使います。",
+     "本問では実行中のタスクに新しい値を使わせる必要があります。ECS のエージェントは起動後にシークレットを確かめ直さないため、権限を足しても環境変数は古いままです。",
+     "正解はローテーションの成功を EventBridge で検知し、タスクの入れ替えで新しい値を渡します。"
+    ],
+    "2": [
+     "自動ローテーションの間隔を 30 日から 1 日に短くし、パスワードを毎日新しくする構成です。",
+     "間隔の短縮は、漏えいしたパスワードが使える期間を短くしたいときに使います。",
+     "本問の障害は、実行中のタスクが新しい値を取り込まないことが原因です。間隔を短くするとローテーションの回数が増え、古い値で接続に失敗する機会はむしろ増えます。",
+     "正解はローテーションの間隔を変えずに、成功のたびにタスクを入れ替えて新しい値を使わせます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X612": {
+  "d": 4,
+  "t": "認可戦略",
+  "lv": 4,
+  "tier": "expert",
+  "c": "aws:CalledVia で分析者のロールの S3 読み取りを Athena 経由に限る",
+  "q": "ある保険会社は、分析者用の IAM ロールで Amazon Athena のクエリを実行し、SSE-S3 で暗号化した S3 バケットにある 3 年分の契約データを集計しています。監査で、分析者が同じロールを使って AWS CLI から S3 のオブジェクトを直接ダウンロードし、個人のパソコンに保存していたことが分かりました。同じバケットは AWS Glue の ETL ジョブも別のロールで毎晩読み取っており、このジョブの動作は変えられません。分析者のロールによる S3 の読み取りを Athena を通したクエリの場合だけに限定し、ほかの AWS のサービスを経由した読み取りも認めない必要があります。Athena のワークグループやネットワークの構成は変えたくないと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "分析者のロールの s3:GetObject の許可に、ForAnyValue:StringEquals で aws:CalledVia が athena.amazonaws.com であることの条件を付けます。",
+   "分析者のロールの s3:GetObject の許可に、Bool で aws:ViaAWSService が true であることの条件を付け、AWS のサービスを経由した読み取りだけを許可します。",
+   "分析者のロールの s3:GetObject の許可に、ArnLike で aws:SourceArn が分析者の使う Athena のワークグループの ARN であることの条件を付けます。",
+   "バケットポリシーで、分析者のロールからの s3:GetObject を、aws:SourceVpce で Athena 用の VPC エンドポイント経由のリクエストだけに限定する条件を付けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は (1) 分析者のロールの読み取りを Athena を通したクエリだけに限る (2) ほかのサービスを経由した読み取りも認めない (3) Glue のジョブ、ワークグループ、ネットワークの構成を変えない、の 3 つです。Athena がクエリの実行中に分析者の認証情報で S3 にアクセスすると、そのリクエストの aws:CalledVia に athena.amazonaws.com が入ります。この値を条件にすれば、CLI からの直接のダウンロードは拒否され、Athena を通した読み取りだけが許可されます。条件は分析者のロールにだけ付くため、Glue のジョブには影響しません。aws:ViaAWSService は経由するサービスを区別しないため、Athena 以外のサービスを通した読み取りも許可します。aws:SourceArn はサービスプリンシパルがリクエストするときの条件で、分析者のロールのリクエストには一致しません。Athena は利用者の VPC エンドポイントを通らないため、SourceVpce の条件ではクエリも失敗します。仮にどのサービス経由でもよいなら、aws:ViaAWSService の条件でも要件を満たします。",
+  "why": {
+   "1": {
+    "why": "どのサービスを経由したかを区別しないため、Athena 以外のサービスを通した読み取りも許可されます。",
+    "mark": [
+     "Bool で aws:ViaAWSService が true であることの条件を付け"
+    ]
+   },
+   "2": {
+    "why": "aws:SourceArn はサービスプリンシパルのリクエストで使う条件で、分析者のロールのリクエストには一致しません。",
+    "mark": [
+     "ArnLike で aws:SourceArn が分析者の使う Athena のワークグループの ARN であることの条件を付けます"
+    ]
+   },
+   "3": {
+    "why": "Athena は利用者の VPC エンドポイントを通って S3 にアクセスしないため、クエリも失敗します。",
+    "mark": [
+     "aws:SourceVpce で Athena 用の VPC エンドポイント経由のリクエストだけに限定する条件を付けます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "分析者の読み取りを Athena 経由だけに絞れるか",
+   "reqs": [
+    "CLI を拒否",
+    "他サービス拒否",
+    "構成を維持"
+   ],
+   "choices": [
+    {
+     "label": "aws:CalledVia",
+     "cells": [
+      "拒否",
+      "拒否",
+      "ロールのみ変更"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "an",
+       "svc": "iam-role",
+       "label": "分析者ロール"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約データ"
+      },
+      {
+       "id": "gl",
+       "svc": "glue",
+       "label": "Glue ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "an",
+       "to": "ath",
+       "label": "クエリ",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "経由で読取",
+       "style": "solid"
+      },
+      {
+       "from": "an",
+       "to": "s3",
+       "label": "CLI で直接",
+       "style": "dashed"
+      },
+      {
+       "from": "gl",
+       "to": "s3",
+       "label": "別ロール",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ok",
+       "text": "Athena 経由だけ許可"
+      }
+     ],
+     "cross": [
+      "an>s3"
+     ]
+    },
+    {
+     "label": "aws:ViaAWSService",
+     "cells": [
+      "拒否",
+      "許可される",
+      "ロールのみ変更"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "an",
+       "svc": "iam-role",
+       "label": "分析者ロール"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約データ"
+      },
+      {
+       "id": "oth",
+       "svc": "glue",
+       "label": "他のサービス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "an",
+       "to": "ath",
+       "label": "クエリ",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "oth",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "an",
+       "to": "s3",
+       "label": "CLI で直接",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "oth",
+       "tone": "ng",
+       "text": "経由先を区別しない"
+      }
+     ],
+     "cross": [
+      "an>s3"
+     ]
+    },
+    {
+     "label": "aws:SourceArn",
+     "cells": [
+      "拒否",
+      "拒否",
+      "クエリも失敗"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "an",
+       "svc": "iam-role",
+       "label": "分析者ロール"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "an",
+       "to": "ath",
+       "label": "クエリ",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "一致しない",
+       "style": "dashed"
+      },
+      {
+       "from": "an",
+       "to": "s3",
+       "label": "CLI で直接",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ng",
+       "text": "ロールのリクエストに値がない"
+      }
+     ],
+     "cross": [
+      "ath>s3",
+      "an>s3"
+     ]
+    },
+    {
+     "label": "aws:SourceVpce",
+     "cells": [
+      "拒否",
+      "拒否",
+      "クエリも失敗"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "an",
+       "svc": "iam-role",
+       "label": "分析者ロール"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "an",
+       "to": "ath",
+       "label": "クエリ",
+       "style": "solid"
+      },
+      {
+       "from": "ath",
+       "to": "s3",
+       "label": "エンドポイント外",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ath",
+       "tone": "ng",
+       "text": "利用者の VPC を通らない"
+      }
+     ],
+     "cross": [
+      "ath>s3"
+     ]
+    }
+   ],
+   "review": [
+    "サービスが利用者の認証情報で代わりにリクエストするとき、どの条件キーに値が入るでしょうか?",
+    "経由したサービスを区別する条件と、区別しない条件はそれぞれどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "分析者のロールの s3:GetObject に、aws:ViaAWSService が true の場合だけ許可する条件を付ける構成です。",
+     "aws:ViaAWSService は、IP アドレスなどの制限からサービスを経由したリクエストをまとめて除きたいときに使います。",
+     "本問では Athena 以外のサービスを経由した読み取りも認めない必要があります。この条件はどのサービスを経由したかを区別しないため、ほかのサービスを通した読み取りも許可されます。",
+     "aws:CalledVia は経由したサービスの名前を持つため、athena.amazonaws.com だけに絞れます。"
+    ],
+    "2": [
+     "分析者のロールの s3:GetObject に、aws:SourceArn が Athena のワークグループの ARN の場合だけ許可する条件を付ける構成です。",
+     "aws:SourceArn は、サービスプリンシパルが利用者のリソースに代わりにアクセスするとき、どのリソースのためかを絞るときに使います。",
+     "本問の読み取りは、Athena が分析者のロールの認証情報で行うリクエストです。このリクエストには SourceArn にワークグループの ARN が入らず、Athena のクエリも拒否されます。",
+     "aws:CalledVia は利用者の認証情報で Athena が送るリクエストに値が入るため、クエリだけを許可できます。"
+    ],
+    "3": [
+     "バケットポリシーで、分析者のロールからの読み取りを特定の VPC エンドポイントを通るリクエストだけに絞る構成です。",
+     "aws:SourceVpce は、社内の VPC から S3 へのアクセスを決めたエンドポイント経由に限りたいときに使います。",
+     "本問ではネットワークの構成を変えずに Athena のクエリを続ける必要があります。Athena は利用者の VPC エンドポイントを通らずに S3 にアクセスするため、クエリも拒否されます。",
+     "aws:CalledVia ならネットワークの経路に関係なく、Athena を経由したリクエストかどうかで許可を決められます。"
+    ]
+   }
+  }
+ }
+}
