@@ -708,7 +708,9 @@ function openDetail(s) {
   const exts = extOf(s.id);
   const labSet = labsFor(s.id);
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ["design", "設計パターン"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["memo", "メモ"]];
+  const pbs = BUILD.filter((pb) => pb.palette.includes(s.id) && pb.slots.some((x) => x.any.includes(s.id)));
+  const labs = LAB_QUESTIONS.filter((q) => q.services.includes(s.id));
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ["design", "設計パターン"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ...(pbs.length || labs.length ? [["practice", "問題演習"]] : []), ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -1035,7 +1037,7 @@ function openDetail(s) {
   });
   secC.append(secA, el("h3", "ex-link-h", "つながるサービスと理由"), rl);
 
-  // 4. 設計パターン(SAP 正解構成図から整理した既習パターン)と、このサービスを使う構築問題
+  // 4. 設計パターン(SAP 正解構成図から整理した既習パターン)
   const secD = section("design", `SAP 設計パターン(${pats.length} 件)`, "DESIGN PATTERNS");
   const dz = el("div", "pt-list");
   // アニメーションは選んだパターンのカードの中(説明の下)に出す。再生枠は 1 つを使い回す。
@@ -1084,7 +1086,10 @@ function openDetail(s) {
     dz.append(c);
   });
   if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
-  const pbs = BUILD.filter((pb) => pb.palette.includes(s.id) && pb.slots.some((x) => x.any.includes(s.id)));
+  secD.append(dz);
+
+  // このサービスを使う構築問題と、コマンド・ポリシー演習(メモの直前に置く)
+  const practice = el("div", "pt-list");
   if (pbs.length) {
     const b = el("div", "ex-box wide");
     b.append(el("h3", "", "このサービスを使う構築問題"));
@@ -1095,10 +1100,9 @@ function openDetail(s) {
       ul.append(a);
     });
     b.append(ul);
-    dz.append(b);
+    practice.append(b);
   }
   // コマンド・ポリシー演習のうち、このサービスを扱う問題
-  const labs = LAB_QUESTIONS.filter((q) => q.services.includes(s.id));
   if (labs.length) {
     const done = store.get("aaa.commandLab.progress.v1", null)?.items || {};
     const b = el("div", "ex-box wide");
@@ -1110,9 +1114,13 @@ function openDetail(s) {
       ul.append(a);
     });
     b.append(ul);
-    dz.append(b);
+    practice.append(b);
   }
-  secD.append(dz);
+  let secP = null;
+  if (practice.childElementCount) {
+    secP = section("practice", "問題で確かめる", "PRACTICE");
+    secP.append(practice);
+  }
 
   // 操作型ラボ(設定を変えて結果を確かめる)と障害対応(調査 → 修復 → 再テスト → 採点)
   let secL = null;
@@ -1180,7 +1188,7 @@ function openDetail(s) {
   const pnTop = pn.cloneNode(true);
   pnTop.classList.add("ex-pn-top");
   pnTop.setAttribute("aria-label", "前後の項目(ページの上)");
-  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secD, secL, secK, secS, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secD, secL, secK, secS, secP, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -1190,7 +1198,7 @@ function openDetail(s) {
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secD, secL, secK, secS, secM]).filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secD, secL, secK, secS, secP, secM]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
