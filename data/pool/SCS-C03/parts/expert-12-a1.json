@@ -333,6 +333,325 @@
    }
   }
  },
+ "SCS-C03-X125": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "保管中データの保護",
+  "c": "SSE-C による上書きを RCP の条件キーで組織全体から拒否する",
+  "q": "ある映像制作会社は、AWS Organizations で 40 のアカウントを運用し、全アカウントで合計約 600 の Amazon S3 バケットに素材を保存しています。同業他社で、漏えいしたアクセスキーを使った攻撃者が SSE-C(お客様が用意したキーによるサーバー側の暗号化)で既存のオブジェクトを上書きし、持ち主が復号できなくする被害が報じられました。この会社のバケットには、外部の編集プロダクション 6 社の AWS アカウントのロールにも書き込みを許可しているものがあり、SSE-C を正当に使うアプリケーションはありません。対策は今後作られるアカウントとバケットにも自動で効き、各バケットのポリシーを個別に書き換える運用は避ける必要があります。また、SSE-KMS による通常の書き込みは止めてはいけません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに SCP を付け、s3:x-amz-server-side-encryption-customer-algorithm 条件キーが要求にあるときに s3:PutObject を拒否する文を Null 条件で置き、組織のプリンシパルに適用します。",
+   "全アカウントのバケットのデフォルト暗号化を SSE-KMS とバケットキーに統一し、AWS Config のルールで設定の変更を検出して、SSE-C の指定がある書き込みも KMS で暗号化させます。",
+   "各バケットのバケットポリシーに、s3:x-amz-server-side-encryption-customer-algorithm 条件キーがあるときに s3:PutObject を拒否する文を加え、StackSets で 600 のバケットへ配ります。",
+   "組織のルートに RCP を付け、s3:x-amz-server-side-encryption-customer-algorithm 条件キーが要求にあるときに s3:PutObject を拒否する文を Null 条件で置き、外部のロールにも適用します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 外部の 6 社のロールを含むどの書き込みでも SSE-C を使わせない、(2) 今後のアカウントとバケットにも自動で効き、バケットごとの書き換えを避ける、(3) SSE-KMS の書き込みは止めない、の 3 つです。RCP は組織のリソースへの要求を、呼び出し元がどのアカウントのプリンシパルかを問わず制限できます。SSE-C の要求だけに付く s3:x-amz-server-side-encryption-customer-algorithm 条件キーを Null 条件で見て拒否すれば (1)〜(3) を満たします。SCP は組織外のロールに効かず、デフォルト暗号化は要求で明示された SSE-C を上書きしません。バケットポリシーの配布は新しいバケットに自動では効きません。仮に外部のロールに書き込みを許可していなければ、SCP の案も正解になります。",
+  "why": {
+   "0": {
+    "why": "SCP は組織内のプリンシパルだけを制限するため、外部の 6 社のロールが SSE-C で上書きする要求は止まりません。",
+    "mark": [
+     "組織のルートに SCP を付け"
+    ]
+   },
+   "1": {
+    "why": "デフォルト暗号化は暗号化の指定がない要求にだけ効き、要求で明示された SSE-C を KMS に置き換えません。",
+    "mark": [
+     "SSE-C の指定がある書き込みも KMS で暗号化させます"
+    ]
+   },
+   "2": {
+    "why": "バケットポリシーの配布はバケットごとの書き換えで、今後作られるバケットに自動では効きません。",
+    "mark": [
+     "各バケットのバケットポリシーに",
+     "StackSets で 600 のバケットへ配ります"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerSideEncryptionCustomerKeys.html",
+   "https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "外部のロールも含めて SSE-C の上書きを組織全体で拒否できるか",
+   "reqs": [
+    "外部も拒否",
+    "自動で適用",
+    "KMS は通す"
+   ],
+   "choices": [
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "外部は素通り",
+      "自動",
+      "通す"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "ext",
+       "svc": "iam-role",
+       "label": "外部のロール"
+      },
+      {
+       "id": "inr",
+       "svc": "iam-role",
+       "label": "社内のロール"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "素材バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "inr",
+       "label": "SCP",
+       "style": "dashed"
+      },
+      {
+       "from": "inr",
+       "to": "bkt",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "SSE-C で上書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "SCP の対象外"
+      }
+     ],
+     "cross": [
+      "inr>bkt"
+     ]
+    },
+    {
+     "label": "既定の暗号化",
+     "cells": [
+      "止まらない",
+      "設定の統一",
+      "通す"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "iam-role",
+       "label": "外部のロール"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "素材バケット"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "SSE-C で上書き",
+       "style": "solid"
+      },
+      {
+       "from": "bkt",
+       "to": "kms",
+       "label": "既定の暗号化",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ng",
+       "text": "明示の SSE-C が優先"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "バケットごとの拒否",
+     "cells": [
+      "拒否する",
+      "新規は漏れる",
+      "通す"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "iam-role",
+       "label": "外部のロール"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "素材バケット"
+      },
+      {
+       "id": "cfn",
+       "svc": null,
+       "label": "StackSets"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "bkt",
+       "label": "ポリシーを配布",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "SSE-C で上書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "600 を個別に管理"
+      }
+     ],
+     "cross": [
+      "ext>bkt"
+     ]
+    },
+    {
+     "label": "RCP で拒否",
+     "cells": [
+      "拒否する",
+      "自動",
+      "通す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "ext",
+       "svc": "iam-role",
+       "label": "外部のロール"
+      },
+      {
+       "id": "inr",
+       "svc": "iam-role",
+       "label": "社内のロール"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "素材バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "bkt",
+       "label": "RCP",
+       "style": "dashed"
+      },
+      {
+       "from": "inr",
+       "to": "bkt",
+       "label": "SSE-C で上書き",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "SSE-C で上書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ok",
+       "text": "誰の要求でも拒否"
+      }
+     ],
+     "cross": [
+      "ext>bkt",
+      "inr>bkt"
+     ]
+    }
+   ],
+   "review": [
+    "SCP と RCP では、制限できる要求の範囲がどう違いますか?",
+    "要求で SSE-C を明示したとき、バケットのデフォルト暗号化は効きますか?",
+    "SSE-C の要求だけに含まれるヘッダーは、どの条件キーで見分けられますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "組織のルートに SCP を付け、SSE-C の要求に付く条件キーがあるときに s3:PutObject を拒否して、組織内のプリンシパルの書き込みを制限する構成です。",
+     "SCP は、自社のアカウントのユーザーやロールが使える操作の上限を、組織や OU の単位でまとめて決めたいときに使います。",
+     "SCP は組織外のプリンシパルには効かないため、外部の 6 社のロールによる SSE-C の上書きは止まりません。外部のロールにも書き込みを許可しているバケットがあるという状況に合いません。",
+     "正解は RCP でリソース側を制限するため、要求を出したのがどのアカウントのロールでも SSE-C の上書きを拒否できます。"
+    ],
+    "1": [
+     "全バケットのデフォルト暗号化を SSE-KMS とバケットキーにそろえ、AWS Config で設定の変更を検出する構成です。",
+     "デフォルト暗号化は、暗号化の指定がないアップロードを自動で SSE-KMS などで暗号化し、暗号化の漏れを防ぎたいときに使います。",
+     "デフォルト暗号化は要求で明示された SSE-C を上書きしないため、攻撃者の SSE-C による上書きは成功します。どの書き込みでも SSE-C を使わせないという要件を満たしません。",
+     "正解は SSE-C の要求そのものを拒否するため、要求の中で暗号化方式を指定されても上書きを止められます。"
+    ],
+    "2": [
+     "600 のバケットのバケットポリシーに SSE-C の要求を拒否する文を加え、CloudFormation StackSets で配る構成です。",
+     "バケットポリシーでの拒否は、特定のバケットだけに、そのバケットの用途に合わせた条件を付けたいときに使います。",
+     "バケットごとにポリシーを書き換えて配る運用で、今後作られるバケットには自動で効きません。今後のアカウントとバケットにも自動で効き、個別の書き換えを避けるという要件を満たしません。",
+     "正解は組織のルートに付けた 1 つの RCP で、既存と今後のすべてのアカウントのバケットに同じ拒否を効かせます。"
+    ]
+   }
+  }
+ },
  "SCS-C03-X126": {
   "tier": "expert",
   "lv": 4,
@@ -1303,6 +1622,406 @@
      "レプリケーションは、すでに 1 つのバケットにあるデータを、別のアカウントやリージョンへ継続して複製したいときに使います。",
      "エクスポートのファイルが本番アカウントのバケットに残るため、注文履歴のコピーを本番アカウントの S3 に残してはならないという規程に反します。",
      "正解はエクスポートの出力先に分析アカウントのバケットを直接指定するため、本番アカウントの S3 を経由しません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X129": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 5,
+  "t": "保管中データの保護",
+  "c": "Kinesis のサーバー側の暗号化で書き込み側と別アカウントの読み取り側に要る KMS の権限",
+  "q": "ある電力会社は、データ収集アカウントの東京リージョンで、スマートメーター約 80 万台の計測値を Amazon Kinesis Data Streams のストリームに書き込んでいます。書き込みは収集用の AWS Lambda 関数 4 つが実行ロール meter-ingest で行い、読み取りは分析アカウントの Lambda 関数がイベントソースマッピングで、ストリームのリソースベースポリシーで許可された実行ロール meter-analyze を使って行っています。新しい規程で、ストリームのサーバー側の暗号化をデータ収集アカウントのカスタマーマネージドキーで有効にすることになりました。キーの権限は、書き込み側には暗号化に必要なものだけ、読み取り側には復号に必要なものだけを、Kinesis 経由の利用に限って与える必要があります。関数のコードは変更しません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "キーポリシーで meter-ingest に kms:GenerateDataKey を許可し、条件で kms:ViaService を kinesis.ap-northeast-1.amazonaws.com に限って、実行ロールのポリシーにも同じ許可を加えます。",
+   "キーポリシーで meter-ingest に kms:Encrypt だけを許可し、条件で kms:ViaService を kinesis.ap-northeast-1.amazonaws.com に限って、実行ロールのポリシーにも同じ許可を加えます。",
+   "キーポリシーで分析アカウントの meter-analyze に kms:Decrypt を許可し、分析アカウント側の実行ロールのポリシーにはこのキーへの許可を加えずに、キーポリシーだけで済ませます。",
+   "キーポリシーで分析アカウントの meter-analyze に kms:Decrypt を許可し、条件で kms:ViaService を限って、分析アカウント側の実行ロールのポリシーにもこのキーへの kms:Decrypt を加えます。",
+   "ストリームの暗号化に AWS マネージドキーの aws/kinesis を指定し、分析アカウントの meter-analyze の実行ロールのポリシーに aws/kinesis のキーへの kms:Decrypt を加えます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) データ収集アカウントのカスタマーマネージドキーで暗号化する、(2) 書き込み側は暗号化、読み取り側は復号に必要な権限だけを Kinesis 経由に限る、(3) 別アカウントの読み取りを続け、コードは変えない、の 3 つです。Kinesis はレコードの書き込み時に kms:GenerateDataKey でデータキーを作り、読み取り時に kms:Decrypt で復号します。書き込み側に GenerateDataKey、読み取り側に Decrypt を kms:ViaService 付きで許可すると (1)(2) を満たし、別アカウントの読み取り側はキーポリシーと自分の ID ベースのポリシーの両方で許可して (3) を満たします。kms:Encrypt だけでは書き込めず、キーポリシーだけでは別アカウントから使えません。AWS マネージドキーは別アカウントに使わせられません。仮に読み取り側が同じアカウントにあれば、キーポリシーだけで許可する案も成り立ちます。",
+  "why": {
+   "1": {
+    "why": "Kinesis はレコードの暗号化に kms:GenerateDataKey を使うため、kms:Encrypt だけでは書き込みが失敗します。",
+    "mark": [
+     "kms:Encrypt だけを許可し"
+    ]
+   },
+   "2": {
+    "why": "別アカウントのプリンシパルには、キーポリシーに加えて自分のアカウントの ID ベースのポリシーでの許可も必要です。",
+    "mark": [
+     "このキーへの許可を加えずに、キーポリシーだけで済ませます"
+    ]
+   },
+   "4": {
+    "why": "AWS マネージドキーはキーポリシーを変更できず、別アカウントのロールに使わせられず、カスタマーマネージドキーの規程にも合いません。",
+    "mark": [
+     "AWS マネージドキーの aws/kinesis を指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/streams/latest/dev/permissions-user-key-KMS.html",
+   "https://docs.aws.amazon.com/streams/latest/dev/what-is-sse.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-modifying-external-accounts.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "書き込み側と別アカウントの読み取り側に、どのキーの権限をどこで与えるか",
+   "reqs": [
+    "自社のキー",
+    "最小の権限",
+    "別アカウント"
+   ],
+   "choices": [
+    {
+     "label": "書き込みにデータキー",
+     "cells": [
+      "対応",
+      "暗号化だけ",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ing",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "ストリーム"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "収集のキー"
+      },
+      {
+       "id": "ana",
+       "svc": "lambda",
+       "label": "分析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ing",
+       "to": "kds",
+       "label": "PutRecords",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "kms",
+       "label": "データキー",
+       "style": "solid"
+      },
+      {
+       "from": "ana",
+       "to": "kds",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "Kinesis 経由に限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "書き込みに Encrypt",
+     "cells": [
+      "対応",
+      "書き込めない",
+      "該当なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ing",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "ストリーム"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "収集のキー"
+      },
+      {
+       "id": "ana",
+       "svc": "lambda",
+       "label": "分析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ing",
+       "to": "kds",
+       "label": "PutRecords",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "kms",
+       "label": "Encrypt のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ing",
+       "tone": "ng",
+       "text": "データキーを作れない"
+      }
+     ],
+     "cross": [
+      "ing>kds"
+     ]
+    },
+    {
+     "label": "キーポリシーだけ",
+     "cells": [
+      "対応",
+      "復号だけ",
+      "許可が片方"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ing",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "ストリーム"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "収集のキー"
+      },
+      {
+       "id": "ana",
+       "svc": "lambda",
+       "label": "分析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ana",
+       "to": "kds",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ana",
+       "tone": "ng",
+       "text": "自分の側の許可がない"
+      }
+     ],
+     "cross": [
+      "ana>kds"
+     ]
+    },
+    {
+     "label": "両側で Decrypt",
+     "cells": [
+      "対応",
+      "復号だけ",
+      "両側で許可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ing",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "ストリーム"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "収集のキー"
+      },
+      {
+       "id": "ana",
+       "svc": "lambda",
+       "label": "分析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ana",
+       "to": "kds",
+       "label": "読み取り",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ana",
+       "tone": "ok",
+       "text": "キーと ID の両方で許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws/kinesis を使う",
+     "cells": [
+      "自社のキーでない",
+      "該当なし",
+      "使わせられない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ing",
+       "svc": "lambda",
+       "label": "収集関数"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "ストリーム"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "aws/kinesis"
+      },
+      {
+       "id": "ana",
+       "svc": "lambda",
+       "label": "分析関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ing",
+       "to": "kds",
+       "label": "PutRecords",
+       "style": "solid"
+      },
+      {
+       "from": "kds",
+       "to": "kms",
+       "label": "マネージドキー",
+       "style": "solid"
+      },
+      {
+       "from": "ana",
+       "to": "kds",
+       "label": "読み取り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "別アカウントに渡せない"
+      }
+     ],
+     "cross": [
+      "ana>kds"
+     ]
+    }
+   ],
+   "review": [
+    "Kinesis はレコードを書き込むとき、KMS のどの操作でデータキーを得ますか?",
+    "別アカウントのロールにキーを使わせるには、どこに許可が要りますか?",
+    "AWS マネージドキーのキーポリシーは変更できますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "書き込み側の実行ロールに、キーポリシーと ID ベースのポリシーで kms:Encrypt だけを Kinesis 経由に限って許可する構成です。",
+     "kms:Encrypt は、4 KB までの小さなデータをアプリケーションが KMS のキーで直接暗号化するときに使います。",
+     "Kinesis はレコードの暗号化に kms:GenerateDataKey で作ったデータキーを使うため、Encrypt だけでは書き込みが失敗します。書き込み側に暗号化に必要なものだけを与えるという要件を満たしません。",
+     "正解の組み合わせは書き込み側に GenerateDataKey を許可するため、Kinesis がデータキーを作ってレコードを暗号化できます。"
+    ],
+    "2": [
+     "キーポリシーで分析アカウントのロールに kms:Decrypt を許可し、分析アカウント側の ID ベースのポリシーには何も加えない構成です。",
+     "キーポリシーだけでの許可は、キーと同じアカウントのプリンシパルにキーを使わせたいときに使います。",
+     "別アカウントのプリンシパルは、キーポリシーと自分のアカウントの ID ベースのポリシーの両方で許可されないとキーを使えません。分析アカウントからの読み取りを続けるという要件を満たしません。",
+     "正解の組み合わせは分析アカウント側の実行ロールにも kms:Decrypt を加えるため、別アカウントから復号できます。"
+    ],
+    "4": [
+     "ストリームの暗号化に AWS マネージドキーの aws/kinesis を使い、分析アカウントのロールの ID ベースのポリシーで復号を許可する構成です。",
+     "AWS マネージドキーは、キーの管理をせずに、同じアカウントの中だけでサーバー側の暗号化を手軽に有効にしたいときに使います。",
+     "AWS マネージドキーはキーポリシーを変更できず、別アカウントのロールに使わせられません。データ収集アカウントのカスタマーマネージドキーで暗号化するという規程にも合いません。",
+     "正解の組み合わせはカスタマーマネージドキーのキーポリシーで、書き込み側と別アカウントの読み取り側に必要な権限だけを与えます。"
+    ]
+   },
+   "alone": {
+    "0": "書き込み側に GenerateDataKey を許可すれば暗号化して書き込めますが、分析アカウントの読み取り側には復号の許可が別に必要です。",
+    "3": "読み取り側の復号は両側の許可で動きますが、ストリームに書き込むには書き込み側に GenerateDataKey の許可が別に必要です。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "書き込み側",
+     "不足",
+     "不足",
+     "読み取り側",
+     "該当なし"
     ]
    }
   }

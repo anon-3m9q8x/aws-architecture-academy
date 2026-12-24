@@ -1124,5 +1124,751 @@
     ]
    }
   }
+ },
+ "SCS-C03-X149": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "OU 単位のリージョン拒否コントロールで OU ごとに許可リージョンと例外ロールを指定する",
+  "q": "ある保険グループは、AWS Control Tower で 64 個のアカウントを 3 つの OU に分けて管理し、東京、大阪、シンガポール、フランクフルト、バージニア北部の 5 つをガバナンス対象のリージョンにしています。新しい規程で、国内事業の OU は東京と大阪、海外事業の OU は東京とシンガポールとフランクフルト、研究開発の OU は東京とバージニア北部だけを使うことになりました。ランディングゾーンの設定でリージョン拒否を有効にすると、すべての OU に同じリージョンの組み合わせしか指定できないことが検証で分かっています。各 OU に今後作るアカウントにも同じ制限がかかり、全 OU で共通のデプロイ用パイプラインロールだけはリージョンの制限から外す必要があります。自作の SCP を増やして Control Tower のドリフトの管理から外れる運用は避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ランディングゾーンの設定でリージョン拒否を有効にして 5 つのリージョンを許可し、パイプラインロールには各アカウントの IAM ポリシーで全リージョンの操作を許可して、例外にします。",
+   "各 OU に aws:RequestedRegion で許可外のリージョンを拒否する SCP を自作して付け、パイプラインロールを aws:PrincipalArn の条件で除外して、OU ごとにリージョンを書き分けます。",
+   "各 OU で Control Tower の OU 単位のリージョン拒否コントロールを有効にし、AllowedRegions に OU ごとのリージョンを、ExemptedPrincipalArns にパイプラインロールを指定します。",
+   "各 OU で Control Tower の検出のコントロールを有効にして許可外のリージョンのリソースを見つけ、EventBridge から Lambda を呼んで、見つかったリソースを削除します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) OU ごとに使えるリージョンを変える、(2) 今後作るアカウントにも同じ制限をかける、(3) 共通のパイプラインロールだけ例外にする、(4) 自作の SCP を増やさず Control Tower の管理の中で行う、の 4 つです。OU 単位のリージョン拒否コントロールは、OU に有効にする設定可能なコントロールで、AllowedRegions と ExemptedPrincipalArns のパラメータを OU ごとに変えられます。Control Tower が管理する SCP として OU に付くため、新しいアカウントにも継承され、ドリフトも検出されます。ランディングゾーンの設定は全 OU に同じリージョンしか指定できず、IAM の許可では SCP の拒否を覆せません。自作の SCP は動きますが (4) に反し、検出と削除では作成そのものを止められません。仮に全 OU で同じリージョンだけを使うなら、ランディングゾーンの設定でリージョン拒否を有効にする方法が正解になります。",
+  "why": {
+   "0": {
+    "why": "全 OU に同じリージョンの組み合わせしか指定できず、IAM ポリシーの許可では SCP による拒否を覆せません。",
+    "mark": [
+     "各アカウントの IAM ポリシーで全リージョンの操作を許可して"
+    ]
+   },
+   "1": {
+    "why": "制限は効きますが、Control Tower の外で SCP を自作して増やすことになり、ドリフトの管理から外れる運用を避ける方針に反します。",
+    "mark": [
+     "SCP を自作して付け"
+    ]
+   },
+   "3": {
+    "why": "作られたリソースを後から見つけて削除するだけで、許可外のリージョンでの操作そのものを止められません。",
+    "mark": [
+     "見つかったリソースを削除します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/controltower/latest/userguide/region-deny.html",
+   "https://docs.aws.amazon.com/controltower/latest/controlreference/ou-region-deny.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "OU ごとに許可リージョンと例外を変えられるか",
+   "reqs": [
+    "OU ごとに変更",
+    "例外ロール",
+    "CT の管理内"
+   ],
+   "choices": [
+    {
+     "label": "LZ のリージョン拒否",
+     "cells": [
+      "全 OU で共通",
+      "IAM では覆せない",
+      "管理内"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "CT 管理 SCP"
+      },
+      {
+       "id": "ou1",
+       "svc": "orgs",
+       "label": "国内 OU"
+      },
+      {
+       "id": "ou2",
+       "svc": "orgs",
+       "label": "海外 OU"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "パイプラインロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ou1",
+       "label": "同じ 5 リージョン",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "ou2",
+       "label": "同じ 5 リージョン",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ou1",
+       "label": "IAM で許可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "OU ごとに変えられない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自作の SCP",
+     "cells": [
+      "OU ごとに可",
+      "条件で除外",
+      "管理外"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "scp1",
+       "svc": "iam-policy",
+       "label": "自作 SCP 国内"
+      },
+      {
+       "id": "scp2",
+       "svc": "iam-policy",
+       "label": "自作 SCP 海外"
+      },
+      {
+       "id": "ou1",
+       "svc": "orgs",
+       "label": "国内 OU"
+      },
+      {
+       "id": "ou2",
+       "svc": "orgs",
+       "label": "海外 OU"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "パイプラインロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp1",
+       "to": "ou1",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "scp2",
+       "to": "ou2",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "scp1",
+       "label": "除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp1",
+       "tone": "ng",
+       "text": "ドリフト管理の外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OU 単位のコントロール",
+     "cells": [
+      "パラメータで可",
+      "ARN で除外",
+      "管理内"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "CT 管理 SCP"
+      },
+      {
+       "id": "ou1",
+       "svc": "orgs",
+       "label": "国内 OU"
+      },
+      {
+       "id": "ou2",
+       "svc": "orgs",
+       "label": "海外 OU"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "パイプラインロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ou1",
+       "label": "東京・大阪",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "ou2",
+       "label": "東京・SG・FRA",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "Exempted",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ok",
+       "text": "OU ごとにパラメータ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "検出して削除",
+     "cells": [
+      "OU ごとに可",
+      "該当しない",
+      "止められない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "検出のコントロール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "削除の関数"
+      },
+      {
+       "id": "ou1",
+       "svc": "orgs",
+       "label": "国内 OU"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ou1",
+       "label": "削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "作成は止まらない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ランディングゾーンの設定と OU に有効にするコントロールでは、指定できる範囲はどう違うでしょうか?",
+    "SCP による拒否を IAM ポリシーの許可で覆せるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ランディングゾーンの設定でリージョン拒否を有効にし、パイプラインロールには IAM ポリシーで全リージョンを許可する構成です。",
+     "ランディングゾーンのリージョン拒否は、登録済みのすべての OU に同じ許可リージョンを一括で当てるときに使います。",
+     "本問は「OU ごと」に異なる組み合わせが必要で、全 OU 共通の設定では満たせません。さらに SCP の拒否は IAM ポリシーの許可では覆らないため、パイプラインロールを例外にできません。",
+     "OU 単位のコントロールなら OU ごとに AllowedRegions を変え、例外のロールも ExemptedPrincipalArns で外せます。"
+    ],
+    "1": [
+     "OU ごとに aws:RequestedRegion で拒否する SCP を自作して付け、パイプラインロールを aws:PrincipalArn で除外する構成です。",
+     "自作の SCP は、Control Tower を使わない組織や、Control Tower のコントロールに無い条件を足したいときに使います。",
+     "リージョンの制限と例外は満たせますが、「自作の SCP を増やして Control Tower のドリフトの管理から外れる運用は避けたい」という方針に反します。",
+     "OU 単位のリージョン拒否コントロールなら、同じ制限を Control Tower が管理する SCP として付けられます。"
+    ],
+    "3": [
+     "検出のコントロールで許可外のリージョンのリソースを見つけ、EventBridge と Lambda で削除する構成です。",
+     "検出のコントロールは、すでにあるリソースの状態を評価し、違反を一覧にして是正のきっかけにするときに使います。",
+     "作られた後に削除するだけで、許可外のリージョンでの「使う」操作そのものは止まりません。削除までの間はリソースが動き、データが置かれる可能性も残ります。",
+     "OU 単位のリージョン拒否コントロールは予防のコントロールで、許可外のリージョンへの要求を作成の前に拒否します。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X151": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "RAM の組織共有で OU に共有し SCP で組織外を含む共有の作成を拒否する",
+  "q": "ある物流企業は、AWS Organizations で 40 個のアカウントを管理し、ネットワークアカウントの Transit Gateway と共有用のサブネットを AWS RAM で各アカウントに共有しています。現在は共有先のアカウント ID を 1 つずつ指定し、各アカウントで招待を承諾しているため、ワークロードの OU に毎月 2〜3 個増えるアカウントへの共有が数日遅れています。また、ある開発チームが自分の VPC のサブネットを取引先の AWS アカウントに RAM で共有していたことが監査で見つかりました。新しいアカウントには作成と同時に招待なしで共有が届くようにし、組織の外のアカウントを共有先に含められる共有の作成と更新は、どのアカウントでも止める必要があります。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "EventBridge でアカウント作成の完了を受けて Lambda を呼び、新しいアカウントの ID を既存の共有先に追加して、各アカウントで招待を自動で承諾させます。",
+   "管理アカウントで RAM の Organizations との共有を有効にし、共有先にワークロードの OU の ARN を指定して、招待なしで共有します。",
+   "組織のルートに RCP を付け、aws:PrincipalOrgID が組織と異なるプリンシパルへの ram:AssociateResourceShare を拒否して、組織外への共有を止めます。",
+   "AWS Config の定期実行のカスタムルールで組織外のアカウントを含む共有を検出し、Systems Manager の自動修復で、該当する共有を削除します。",
+   "組織のルートに SCP を付け、ram:RequestedAllowsExternalPrincipals が true の共有の作成と更新を拒否します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) 新しいアカウントに作成と同時に共有を届ける、(2) 招待の承諾をなくす、(3) 組織外を共有先に含められる共有の作成と更新をどのアカウントでも止める、の 3 つです。RAM で Organizations との共有を有効にして OU の ARN を共有先にすると、その OU に後から入るアカウントにも招待なしで共有が届き、(1) と (2) を満たします。SCP で ram:RequestedAllowsExternalPrincipals が true の作成と更新を拒否すれば、組織外を許す共有そのものが作れなくなり (3) を満たします。Lambda で ID を足す方法は承諾の仕組みが残り、RCP は RAM に対応していません。Config の検出は共有の作成を止めません。仮に組織外の特定の取引先への共有だけを認めるなら、SCP に例外の条件を加える設計が必要になります。",
+  "why": {
+   "0": {
+    "why": "ID を 1 つずつ足す仕組みのままで招待の承諾も残り、組織外を含む共有を止める手段もありません。",
+    "mark": [
+     "各アカウントで招待を自動で承諾させます"
+    ]
+   },
+   "2": {
+    "why": "RCP が対応するサービスに RAM は含まれず、RAM の共有の作成をこのポリシーでは止められません。",
+    "mark": [
+     "組織のルートに RCP を付け"
+    ]
+   },
+   "3": {
+    "why": "作られた共有を後から見つけて削除するだけで、組織外を含む共有の作成と更新そのものは止まりません。",
+    "mark": [
+     "該当する共有を削除します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/ram/latest/userguide/getting-started-sharing.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "OU への自動の共有と組織外の共有の予防を両立できるか",
+   "reqs": [
+    "新規に自動",
+    "招待なし",
+    "組織外を予防"
+   ],
+   "choices": [
+    {
+     "label": "Lambda で ID 追加",
+     "cells": [
+      "関数で追加",
+      "承諾が残る",
+      "止めない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "追加の関数"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM 共有"
+      },
+      {
+       "id": "acta",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "作成完了",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ram",
+       "label": "ID 追加",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "acta",
+       "label": "招待",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ram",
+       "tone": "ng",
+       "text": "招待の承諾が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OU に組織共有",
+     "cells": [
+      "OU で自動",
+      "招待なし",
+      "該当しない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "net",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM 共有"
+      },
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "ワークロード OU"
+      },
+      {
+       "id": "acta",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "actb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "net",
+       "to": "ram",
+       "label": "共有",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "ou",
+       "label": "OU の ARN",
+       "style": "solid"
+      },
+      {
+       "from": "ou",
+       "to": "acta",
+       "label": "自動",
+       "style": "solid"
+      },
+      {
+       "from": "ou",
+       "to": "actb",
+       "label": "自動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ou",
+       "tone": "ok",
+       "text": "後から入るアカウントにも"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RCP で拒否",
+     "cells": [
+      "該当しない",
+      "該当しない",
+      "RAM 非対応"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "rcp",
+       "svc": "orgs",
+       "label": "RCP"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM 共有"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "取引先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "rcp",
+       "to": "ram",
+       "label": "対象外",
+       "style": "dashed"
+      },
+      {
+       "from": "ram",
+       "to": "ext",
+       "label": "共有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rcp",
+       "tone": "ng",
+       "text": "RAM には効かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config で検出",
+     "cells": [
+      "該当しない",
+      "該当しない",
+      "後から削除"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "カスタムルール"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "自動修復"
+      },
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM 共有"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "取引先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "ram",
+       "label": "評価",
+       "style": "dashed"
+      },
+      {
+       "from": "ssm",
+       "to": "ram",
+       "label": "削除",
+       "style": "solid"
+      },
+      {
+       "from": "ram",
+       "to": "ext",
+       "label": "共有",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "作成は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP で予防",
+     "cells": [
+      "該当しない",
+      "該当しない",
+      "作成を拒否"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "組織ルート SCP"
+      },
+      {
+       "id": "acta",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "actb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "取引先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "acta",
+       "label": "外部共有を拒否",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "actb",
+       "label": "外部共有を拒否",
+       "style": "solid"
+      },
+      {
+       "from": "acta",
+       "to": "ext",
+       "label": "共有できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "作成と更新の時点で拒否"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "共有先にアカウント ID ではなく OU を指定すると、後から加わるアカウントはどう扱われるでしょうか?",
+    "組織外を許す共有を作らせないための条件キーは、どの API の要求に付くでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "アカウント作成の完了を EventBridge で受け、Lambda で新しいアカウントの ID を共有先に足し、招待を自動で承諾させる構成です。",
+     "この形は、Organizations との共有を有効にできない場合や、組織の外のアカウントへ個別に共有するときに使います。",
+     "新しいアカウントへは届くものの「招待なしで」の要件に反し、承諾の処理を各アカウントに置く必要があります。組織外を含む共有の作成を止める手段もありません。",
+     "OU の ARN を共有先にすれば、関数を作らずに招待なしで新しいアカウントへ共有が届きます。"
+    ],
+    "2": [
+     "組織のルートに RCP を付け、組織外のプリンシパルへの RAM の関連付けを拒否しようとする構成です。",
+     "RCP は、S3 や KMS など対応するサービスのリソースに、組織の外からのアクセスの上限をかけるときに使います。",
+     "RAM は RCP が対応するサービスに含まれないため、取引先を共有先に含む共有の作成と更新を「どのアカウントでも止める」ことができません。",
+     "SCP なら、共有を作るアカウント側のプリンシパルの要求を、条件キーで拒否できます。"
+    ],
+    "3": [
+     "定期実行の Config のカスタムルールで組織外を含む共有を見つけ、Systems Manager の自動修復で削除する構成です。",
+     "検出と修復は、すでにある共有を洗い出し、予防を入れる前の違反を片付けるときに使います。",
+     "評価までの間は取引先に共有が届いたままで、組織外を含む共有の「作成と更新」を止める要件を満たせません。",
+     "SCP の拒否なら、共有の作成と更新の要求そのものがその場で失敗します。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では新しいアカウントに共有は届きますが、各アカウントが組織外を含む共有を作るのは止められません。",
+    "4": "この選択肢単独では組織外への共有は止まりますが、新しいアカウントへの共有は今までどおり ID の追加と承諾が必要です。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "OU への共有",
+     "該当なし",
+     "該当なし",
+     "外部共有の予防"
+    ]
+   }
+  }
  }
 }
