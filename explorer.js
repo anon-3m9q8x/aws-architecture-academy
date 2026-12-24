@@ -815,8 +815,7 @@ function openDetail(s) {
   const beginner = el("div", "ex-box wide ex-beginner");
   beginner.append(el("h3", "", "初学者向け：イメージで理解する"), el("p", "ex-beginner-example", s.example), el("p", "muted ex-beginner-note", "イメージをつかむための比喩・利用例です。正確な仕様や制限は上の公式解説・公式資料を確認してください。"));
   grid2.append(beginner);
-  const isCloud = s.id === "cloud-basics";
-  if (isCloud) grid2.append(serviceModels());
+  if (s.id === "cloud-basics") grid2.append(serviceModels());
   if (s.foundation) {
     if (["region","az","resource-scope","subnet","multi-az"].includes(s.id)) {
       const illustration = el("div", "ex-box wide ex-foundation-illustration");
@@ -854,19 +853,9 @@ function openDetail(s) {
     b.append(ul, el("h3", "", "運用で気をつけること"), el("p", "", pr.ops), el("p", "ex-practice-note", "学習用に一般的な利用例をまとめたものです。仕様や料金は公式ドキュメントで確認してください。"));
     grid2.append(b);
   }
-  // クラウドコンピューティングは利用モデルの図で説明するため、目的・使いどころは出さない
-  if (s.purpose && !isCloud) {
-    const b = el("div", "ex-box");
-    b.append(el("h3", "", "目的"), el("p", "", s.purpose));
-    grid2.append(b);
-  }
-  if (s.useCases && !isCloud) {
-    const b = el("div", "ex-box");
-    b.append(el("h3", "", "使いどころ"), el("p", "", s.useCases));
-    grid2.append(b);
-  }
+  // 目的・使いどころは画面に出さない(データは検索・一覧の説明・問題作成で使う)
   if (s.features?.length) {
-    const b = el("div", "ex-box ex-feats");
+    const b = el("div", "ex-box wide ex-feats");
     const ul = el("ul", "feat-list");
     s.features.forEach((f, i) => {
       const li = el("li");
