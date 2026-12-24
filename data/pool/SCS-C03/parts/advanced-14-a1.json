@@ -1,0 +1,1413 @@
+{
+ "SCS-C03-A255": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "リージョン制限の SCP でグローバルサービスを NotAction で除く",
+  "q": "ある旅行会社は、AWS Organizations で 45 個のアカウントを管理し、データの所在の規程により東京と大阪のリージョン以外での操作を止める必要があります。試しに aws:RequestedRegion だけを条件にした拒否の SCP を検証用 OU に付けたところ、IAM のロール作成や Route 53 のレコード変更まで失敗しました。同社は AWS Control Tower を導入しておらず、今後も導入の予定はありません。グローバルサービスの操作は従来どおり行え、障害対応用の 1 つのロールだけはどのリージョンでも操作できる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "aws:RequestedRegion が東京と大阪以外の要求を Action \"*\" で拒否する SCP をルートに付け、障害対応用ロールの例外を aws:PrincipalArn で書いて、全アカウントへ適用します。",
+   "AWS Control Tower のランディングゾーンを有効にし、リージョン拒否の設定で東京と大阪だけを許可して、障害対応用ロールを例外のロールとして登録します。",
+   "NotAction で IAM や Route 53 などのグローバルサービスを除いた拒否の SCP をルートに付け、障害対応用ロールの例外を aws:PrincipalArn で書いて、適用します。",
+   "各アカウントの IAM ロールに東京と大阪以外を拒否するインラインポリシーを付け、障害対応用ロールだけには付けずに、StackSets で全アカウントへ配布します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 東京と大阪以外の操作を止める、(2) グローバルサービスの操作は従来どおり行う、(3) 障害対応用ロールだけは例外にする、(4) Control Tower を使わない、の 4 つです。IAM や Route 53 などのグローバルサービスは要求が us-east-1 などの決まったリージョンで処理されるため、Action \"*\" のまま拒否すると (2) が壊れます。NotAction でグローバルサービスを除き、aws:PrincipalArn で障害対応用ロールを除外した SCP なら、すべての要件を満たします。Action \"*\" の SCP は検証で起きた失敗をそのまま繰り返します。Control Tower のリージョン拒否は (4) に反します。IAM のインラインポリシーは各アカウントの管理者が外せるうえ、新しいロールには付きません。仮に Control Tower を使っている環境なら、ランディングゾーンのリージョン拒否が正解になります。",
+  "why": {
+   "0": {
+    "why": "グローバルサービスの要求も東京と大阪以外のリージョンで処理されるため、IAM や Route 53 の操作まで拒否されます。",
+    "mark": [
+     "Action \"*\" で拒否する SCP をルートに付け"
+    ]
+   },
+   "1": {
+    "why": "Control Tower を導入しないという条件に反します。",
+    "mark": [
+     "AWS Control Tower のランディングゾーンを有効にし"
+    ]
+   },
+   "3": {
+    "why": "アカウントの管理者がポリシーを外せるうえ、後から作るロールには付かず、組織として強制できません。",
+    "mark": [
+     "各アカウントの IAM ロールに東京と大阪以外を拒否するインラインポリシーを付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html"
+  ],
+  "x": {
+   "axis": "グローバルサービスを止めずにリージョンを制限できるか",
+   "reqs": [
+    "地域外を拒否",
+    "グローバル可",
+    "CT 不使用"
+   ],
+   "choices": [
+    {
+     "label": "Action * で拒否",
+     "cells": [
+      "拒否できる",
+      "IAM も失敗",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "scp",
+       "svc": null,
+       "label": "リージョンSCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "scp",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "継承",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "accb",
+       "label": "継承",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "iam",
+       "label": "ロール作成",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "グローバルも拒否"
+      }
+     ],
+     "cross": [
+      "acca>iam"
+     ]
+    },
+    {
+     "label": "CT のリージョン拒否",
+     "cells": [
+      "拒否できる",
+      "除外あり",
+      "導入が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "ControlTower"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "org",
+       "label": "管理",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "制限",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "accb",
+       "label": "制限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "導入しない条件に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NotAction で除外",
+     "cells": [
+      "拒否できる",
+      "従来どおり",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "scp",
+       "svc": null,
+       "label": "リージョンSCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "障害対応ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "scp",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "継承",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "accb",
+       "label": "継承",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "iam",
+       "label": "ロール作成",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "accb",
+       "label": "例外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "グローバルを除外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM で個別に拒否",
+     "cells": [
+      "外せる",
+      "従来どおり",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "インライン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "acca",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "accb",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "pol",
+       "label": "付与",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "管理者が外せる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "IAM や Route 53 の要求はどのリージョンで処理されるでしょうか?",
+    "「Control Tower を導入しない」で外れる選択肢はどれでしょうか?",
+    "アカウントの管理者が外せない制限はどこに置くものでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "東京と大阪以外のリージョンへの要求を、サービスを区別せずに Action \"*\" で拒否する SCP をルートに付ける構成です。",
+     "aws:RequestedRegion による拒否は、使うリージョンを組織全体で絞るときの基本の書き方で、除外するサービスと組み合わせて使います。",
+     "IAM や Route 53 などのグローバルサービスは、要求が us-east-1 などで処理されます。Action \"*\" のままでは、検証で起きたロール作成やレコード変更の失敗が全アカウントで起き、「グローバルサービスの操作は従来どおり行え」を満たしません。",
+     "正解は NotAction でグローバルサービスを拒否の対象から外すため、リージョンを絞りながら IAM や Route 53 を使い続けられます。"
+    ],
+    "1": [
+     "AWS Control Tower のランディングゾーンを有効にし、リージョン拒否の設定で東京と大阪だけを許可する構成です。",
+     "Control Tower のリージョン拒否は、グローバルサービスの除外を含む SCP を自動で付けるため、Control Tower で組織を管理している場合に便利です。",
+     "本問の企業は Control Tower を導入しておらず、今後も導入しないと明言しています。リージョンを絞るためだけにランディングゾーンを作ることは、この制約に反します。",
+     "正解は Organizations の SCP を自分で書く方法なので、Control Tower を使わずに同じ制限を組織全体へ適用できます。"
+    ],
+    "3": [
+     "各アカウントの IAM ロールに、東京と大阪以外を拒否するインラインポリシーを StackSets で配る構成です。",
+     "IAM のポリシーは、アカウントの中で特定のロールの権限を細かく調整するときに使います。",
+     "インラインポリシーは各アカウントの管理者が外したり書き換えたりでき、後から作られたロールには付きません。データの所在の規程を組織として守らせる仕組みになりません。",
+     "SCP はメンバーアカウントの管理者でも外せず、後から作られたロールやユーザーにも自動で効きます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A256": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "RCP の組織外拒否で AWS サービスを除外し SourceOrgID で絞る",
+  "q": "ある保険会社は、AWS Organizations の組織全体に、組織外のプリンシパルからの S3 へのアクセスを拒否する RCP を aws:PrincipalOrgID の条件で付ける予定です。ログアーカイブ用のアカウントのバケットには、組織の CloudTrail の証跡と AWS Config がサービスプリンシパルとしてログを書き込んでいます。検証環境で RCP を付けたところ、この 2 つの配信が止まりました。各バケットのバケットポリシーは変更せず、他社の AWS アカウントのためにサービスが動く場合のアクセスは引き続き拒否する必要があります。RCP に加える条件の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "aws:PrincipalOrgID の拒否文を aws:PrincipalAccount の条件に置き換え、ログアーカイブ用のアカウント ID だけを許可して、組織外からの要求を拒否します。",
+   "組織外を拒否する文に aws:PrincipalIsAWSService が false の条件を加え、サービスプリンシパルからの要求を、この拒否文の対象から外します。",
+   "ログアーカイブ用のアカウントを RCP の対象から外すために別の OU へ移し、その OU には RCP を付けずに、サービスからの配信を受けます。",
+   "サービスプリンシパルからの要求について、aws:SourceOrgID が自社の組織 ID と一致しない場合を拒否する文を加え、他社のための操作を止めます。",
+   "サービスプリンシパルからの要求について、aws:SourceIp が AWS の公開範囲と一致しない場合を拒否する文を加え、他社のための操作を止めます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) 組織外のプリンシパルを拒否する、(2) CloudTrail と Config のサービスプリンシパルからの配信を止めない、(3) バケットポリシーを変えない、(4) 他社のアカウントのためにサービスが動く要求(混乱した代理)は拒否する、の 4 つです。サービスプリンシパルには組織 ID がないため、aws:PrincipalOrgID だけの拒否文に当たります。aws:PrincipalIsAWSService が false の条件で拒否文の対象を人やロールに絞ると (2) を満たし、サービスからの要求は別の文で aws:SourceOrgID を自社の組織に限ると (4) を満たします。アカウント ID の条件に置き換えても、サービスプリンシパルにはアカウントがないため配信は止まったままです。OU を移すと、ログアーカイブのバケットが組織外に開いたままになります。サービスからの要求は送信元 IP で組織を区別できません。仮に組織外を拒否するだけで混乱した代理を考えなくてよいなら、除外の条件 1 つで足ります。",
+  "why": {
+   "0": {
+    "why": "サービスプリンシパルにはアカウント ID がないため、条件を置き換えても配信は拒否されたままです。",
+    "mark": [
+     "aws:PrincipalAccount の条件に置き換え"
+    ]
+   },
+   "2": {
+    "why": "最も守るべきログアーカイブのバケットが、組織外からのアクセスに対して無防備になります。",
+    "mark": [
+     "その OU には RCP を付けずに"
+    ]
+   },
+   "4": {
+    "why": "サービスからの要求は送信元 IP で自社のためか他社のためかを区別できません。",
+    "mark": [
+     "aws:SourceIp が AWS の公開範囲と一致しない場合を拒否する文を加え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "サービスからの配信を通しつつ他社のための要求を止めるには",
+   "reqs": [
+    "組織外を拒否",
+    "配信を通す",
+    "代理を防ぐ"
+   ],
+   "choices": [
+    {
+     "label": "アカウント条件",
+     "cells": [
+      "拒否できる",
+      "止まったまま",
+      "不明"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "rcp",
+       "svc": "orgs",
+       "label": "RCP"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "rcp",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "rcp",
+       "to": "bkt",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rcp",
+       "tone": "ng",
+       "text": "サービスに口座なし"
+      }
+     ],
+     "cross": [
+      "rcp>bkt"
+     ]
+    },
+    {
+     "label": "AWS サービスを除外",
+     "cells": [
+      "拒否できる",
+      "通る",
+      "単独では不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "rcp",
+       "svc": "orgs",
+       "label": "RCP"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "rcp",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "rcp",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "rcp",
+       "to": "bkt",
+       "label": "許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rcp",
+       "tone": "ok",
+       "text": "サービスを対象外に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RCP なしの OU",
+     "cells": [
+      "バケットは無防備",
+      "通る",
+      "防げない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "例外 OU"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ext",
+       "svc": "user",
+       "label": "組織外"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ou",
+       "to": "bkt",
+       "label": "RCP なし",
+       "style": "dashed"
+      },
+      {
+       "from": "ct",
+       "to": "bkt",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "bkt",
+       "label": "アクセス",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ng",
+       "text": "組織外に開いたまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SourceOrgID で限定",
+     "cells": [
+      "拒否できる",
+      "自社分は通る",
+      "防げる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "rcp",
+       "svc": "orgs",
+       "label": "RCP"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "他社のため"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "rcp",
+       "label": "自社の配信",
+       "style": "solid"
+      },
+      {
+       "from": "rcp",
+       "to": "bkt",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "rcp",
+       "label": "代理要求",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rcp",
+       "tone": "ok",
+       "text": "組織 ID で限定"
+      }
+     ],
+     "cross": [
+      "ext>rcp"
+     ]
+    },
+    {
+     "label": "送信元 IP で限定",
+     "cells": [
+      "拒否できる",
+      "通る",
+      "区別できない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "rcp",
+       "svc": "orgs",
+       "label": "RCP"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "rcp",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "rcp",
+       "to": "bkt",
+       "label": "IP で判定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rcp",
+       "tone": "ng",
+       "text": "IP では組織が不明"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "サービスプリンシパルからの要求に組織 ID は付いているでしょうか?",
+    "サービスが自社のために動いているかは、どの条件キーで確かめられるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "拒否の条件を aws:PrincipalOrgID からアカウント ID の条件に置き換え、ログアーカイブ用のアカウントだけを許可する構成です。",
+     "アカウント ID の条件は、特定のアカウントのロールやユーザーだけにアクセスを絞るときに使います。",
+     "CloudTrail や Config のサービスプリンシパルには所属するアカウントがないため、条件を置き換えても拒否文に当たり続けます。「配信が止まりました」という症状はなくならず、組織の他のアカウントからのアクセスも止まります。",
+     "正解は aws:PrincipalIsAWSService でサービスを拒否文の対象から外し、サービスは aws:SourceOrgID で自社の分だけに絞ります。"
+    ],
+    "2": [
+     "ログアーカイブ用のアカウントを別の OU に移し、その OU には RCP を付けずにサービスからの配信を受ける構成です。",
+     "RCP を付けない OU は、組織外との共有が業務で必要なアカウントを例外として扱うときに使われます。",
+     "ログアーカイブのバケットは、証跡と設定の記録が集まる最も守るべき場所です。ここだけ RCP を外すと、組織外のプリンシパルからのアクセスを拒否する仕組みがなくなり、本来の目的に反します。",
+     "正解は RCP をすべてのアカウントに付けたまま、条件でサービスからの自社の配信だけを通すため、バケットの保護を保てます。"
+    ],
+    "4": [
+     "サービスプリンシパルからの要求を、AWS の公開 IP の範囲かどうかで判定して拒否する構成です。",
+     "aws:SourceIp は、人や社内システムからの要求を、会社のネットワークの IP アドレスに絞るときに使います。",
+     "サービスが他社のアカウントのために動くときも、要求は同じ AWS のサービスから届きます。IP アドレスでは自社のためか他社のためかを区別できず、「他社の AWS アカウントのためにサービスが動く場合のアクセスは拒否」を満たしません。",
+     "aws:SourceOrgID は、サービスがどの組織のリソースのために動いているかを表すため、混乱した代理を組織の単位で防げます。"
+    ]
+   },
+   "alone": {
+    "1": "サービスを拒否文の対象から外すだけでは、他社のアカウントのために動くサービスからの要求も通ってしまい、混乱した代理を防げません。",
+    "3": "サービスからの要求を自社の組織に限る文だけでは、組織外を拒否する文にサービスが当たり続け、CloudTrail と Config の配信は止まったままです。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "サービスを除外",
+     "該当なし",
+     "代理を防ぐ",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A257": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "宣言型ポリシーで IMDS の既定値を組織全体で IMDSv2 にする",
+  "q": "ある製薬会社は、AWS Organizations で 70 個のアカウントを管理し、各チームが起動テンプレートから Amazon EC2 インスタンスを起動しています。監査で、メタデータのオプションを指定していない起動テンプレートが多く、IMDSv1 が使えるインスタンスが増えていると指摘されました。起動テンプレートは各チームの持ち物で、セキュリティチームは書き換えられません。全アカウントでインスタンスメタデータの既定値を IMDSv2 必須にし、各アカウントの管理者がその既定値を変更できない状態にする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "EC2 の宣言型ポリシーでインスタンスメタデータの既定値を IMDSv2 必須に設定し、組織のルートに付けて、各アカウントの既定値をまとめて固定します。",
+   "StackSets で各アカウントに Lambda 関数を配り、インスタンスメタデータの既定値を IMDSv2 必須に変更して、各アカウントの設定を一度だけ書き換えます。",
+   "ec2:ModifyInstanceMetadataDefaults を拒否する SCP を組織のルートに付け、各アカウントの管理者がインスタンスメタデータの既定値を変えられないようにします。",
+   "Config の ec2-imdsv2-check ルールを組織に配り、IMDSv1 が使えるインスタンスを見つけて、自動修復でメタデータのオプションを IMDSv2 必須に変えます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 起動テンプレートを書き換えない、(2) 全アカウントの既定値を IMDSv2 必須にする、(3) 各アカウントの管理者が既定値を変えられない、の 3 つです。EC2 の宣言型ポリシーは、インスタンスメタデータの既定値などのサービスの設定を組織から指定し、アカウント側での変更を受け付けない状態で保つため、(1)〜(3) をまとめて満たします。Lambda で一度だけ書き換える方法は (2) を満たしますが、管理者が後から戻せるため (3) を満たしません。既定値の変更を拒否する SCP は (3) だけを満たし、既定値そのものは IMDSv1 を許すままです。Config の自動修復は起動した後で直す検出側の仕組みで、既定値は変わりません。仮に既定値の固定ではなく起動要求の拒否が求められるなら、SCP の条件で RunInstances を止める方法が候補になります。",
+  "why": {
+   "1": {
+    "why": "既定値は変わりますが、各アカウントの管理者が後から元に戻せるため、変更できない状態になりません。",
+    "mark": [
+     "各アカウントの設定を一度だけ書き換えます"
+    ]
+   },
+   "2": {
+    "why": "変更を止めるだけで、既定値そのものは IMDSv1 を許したままです。",
+    "mark": [
+     "ec2:ModifyInstanceMetadataDefaults を拒否する SCP"
+    ]
+   },
+   "3": {
+    "why": "起動した後で検出して直す仕組みで、アカウントの既定値は IMDSv1 を許したままです。",
+    "mark": [
+     "IMDSv1 が使えるインスタンスを見つけて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative_syntax.html"
+  ],
+  "x": {
+   "axis": "既定値を設定しつつアカウント側の変更も防げるか",
+   "reqs": [
+    "既定値を設定",
+    "変更を防ぐ",
+    "テンプレ不変"
+   ],
+   "choices": [
+    {
+     "label": "宣言型ポリシー",
+     "cells": [
+      "IMDSv2 必須",
+      "変更不可",
+      "書き換えなし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "dp",
+       "svc": null,
+       "label": "宣言型"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "dp",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "dp",
+       "to": "acca",
+       "label": "既定値固定",
+       "style": "solid"
+      },
+      {
+       "from": "dp",
+       "to": "accb",
+       "label": "既定値固定",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dp",
+       "tone": "ok",
+       "text": "設定と固定を両立"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で書き換え",
+     "cells": [
+      "IMDSv2 必須",
+      "戻せる",
+      "書き換えなし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "変更関数"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "fn",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "acca",
+       "label": "一度変更",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "accb",
+       "label": "一度変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "管理者が戻せる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "変更拒否の SCP",
+     "cells": [
+      "v1 を許す",
+      "変更不可",
+      "書き換えなし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "scp",
+       "svc": null,
+       "label": "変更拒否SCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "scp",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "変更拒否",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "accb",
+       "label": "変更拒否",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "既定値は v1 のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config で修復",
+     "cells": [
+      "既定値は不変",
+      "対象外",
+      "書き換えなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "自動修復"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "ec2",
+       "label": "評価",
+       "style": "dashed"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2",
+       "label": "後から修正",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "起動後の検出のみ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "設定の値を決めることと、変更を止めることは同じ仕組みでできるでしょうか?",
+    "「変更できない状態」を保てるのは、組織のどの種類のポリシーでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "StackSets で各アカウントに Lambda 関数を配り、インスタンスメタデータの既定値を一度だけ IMDSv2 必須に書き換える構成です。",
+     "アカウント単位の既定値を API で変える方法は、少数のアカウントで設定をそろえるときの手軽な手段です。",
+     "書き換えた既定値は、各アカウントの管理者が同じ API で元に戻せます。「各アカウントの管理者がその既定値を変更できない状態にする」を満たさず、関数とスタックの保守も増えます。",
+     "宣言型ポリシーは既定値を組織から指定し、アカウント側の変更を受け付けないため、戻される心配がありません。"
+    ],
+    "2": [
+     "既定値を変える API を SCP で拒否し、各アカウントの管理者が既定値を触れないようにする構成です。",
+     "API の拒否の SCP は、組織として許さない操作を全アカウントで止めるときに使います。",
+     "変更を止めるだけで、既定値そのものは今の IMDSv1 を許す状態のまま固まります。メタデータのオプションを指定しない起動テンプレートからは、引き続き IMDSv1 が使えるインスタンスが起動します。",
+     "宣言型ポリシーは既定値を IMDSv2 必須に設定することと、その変更を防ぐことを 1 つのポリシーで行えます。"
+    ],
+    "3": [
+     "Config の ec2-imdsv2-check ルールで IMDSv1 が使えるインスタンスを見つけ、自動修復で後から設定を変える構成です。",
+     "Config のルールと自動修復は、すでにあるリソースの設定のずれを見つけて直すときに使う検出側の仕組みです。",
+     "インスタンスは IMDSv1 が使える状態でいったん起動し、修復までの間は弱いままです。アカウントの既定値は変わらず、「全アカウントでインスタンスメタデータの既定値を IMDSv2 必須に」を満たしません。",
+     "宣言型ポリシーは既定値そのものを変えるため、オプションを指定しない起動でも最初から IMDSv2 必須になります。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A258": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "aws:PrincipalOrgPaths で特定の OU のアカウントだけに共有する",
+  "q": "ある通信会社は、AWS Organizations の共有ツール用アカウントの S3 バケットに、本番用のエージェントの設定ファイルを置いています。このファイルは本番 OU にある 25 個のアカウントからだけ読み取れる必要があり、開発 OU のアカウントからは読ませたくありません。本番 OU には毎月 2〜3 個のアカウントが追加されますが、そのたびにポリシーを書き換える運用は避けたいと考えています。共有ツール用アカウントの外に新しい仕組みを作らないことも求められています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーの Principal に本番 OU の 25 個のアカウント ID を並べ、s3:GetObject を許可して、アカウントが追加されたら一覧に書き足します。",
+   "バケットポリシーで aws:PrincipalOrgID が自社の組織 ID と一致する場合に s3:GetObject を許可し、組織内のアカウントから読み取らせます。",
+   "AWS RAM でバケットを本番 OU と共有し、リソース共有の対象を OU にして、追加されたアカウントにも自動で共有を広げて読み取らせます。",
+   "バケットポリシーで aws:PrincipalOrgPaths が本番 OU のパスに一致する場合に s3:GetObject を許可し、OU 内のアカウントから読み取らせます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 本番 OU のアカウントだけが読み取れる、(2) アカウントが増えてもポリシーを書き換えない、(3) 共有ツール用アカウントの外に仕組みを作らない、の 3 つです。aws:PrincipalOrgPaths は、要求したプリンシパルのアカウントが組織のどの OU の下にあるかを表す条件キーで、本番 OU のパスを指定すれば、OU に追加されたアカウントにも自動で許可が広がります。アカウント ID の一覧は (1) を満たしますが、追加のたびに書き足すため (2) に反します。aws:PrincipalOrgID は組織全体を対象にするため、開発 OU からも読めて (1) に反します。S3 のバケットは RAM で共有できるリソースではありません。仮に組織のすべてのアカウントに読ませてよいなら、aws:PrincipalOrgID が正解になります。",
+  "why": {
+   "0": {
+    "why": "本番 OU に絞れますが、アカウントが追加されるたびにポリシーを書き足す運用になります。",
+    "mark": [
+     "アカウントが追加されたら一覧に書き足します"
+    ]
+   },
+   "1": {
+    "why": "組織全体が対象になるため、開発 OU のアカウントからも読み取れてしまいます。",
+    "mark": [
+     "aws:PrincipalOrgID が自社の組織 ID と一致する場合"
+    ]
+   },
+   "2": {
+    "why": "S3 のバケットは AWS RAM で共有できるリソースではありません。",
+    "mark": [
+     "AWS RAM でバケットを本番 OU と共有し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_permissions_overview.html"
+  ],
+  "x": {
+   "axis": "OU の単位で、追加されたアカウントにも自動で許可できるか",
+   "reqs": [
+    "本番 OU のみ",
+    "書き換え不要",
+    "外に作らない"
+   ],
+   "choices": [
+    {
+     "label": "ID の一覧",
+     "cells": [
+      "絞れる",
+      "毎回書き足す",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "本番A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "本番B"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "設定バケット"
+      },
+      {
+       "id": "new",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "bkt",
+       "label": "未登録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "追加ごとに書き足す"
+      }
+     ],
+     "cross": [
+      "new>bkt"
+     ]
+    },
+    {
+     "label": "組織 ID で許可",
+     "cells": [
+      "開発も読める",
+      "書き換え不要",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "本番A"
+      },
+      {
+       "id": "dev",
+       "svc": "aws-account",
+       "label": "開発A"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "設定バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "開発 OU も読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RAM で共有",
+     "cells": [
+      "共有不可",
+      "対象外",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ram",
+       "svc": "ram",
+       "label": "RAM"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "設定バケット"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "本番A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bkt",
+       "to": "ram",
+       "label": "共有登録",
+       "style": "dashed"
+      },
+      {
+       "from": "ram",
+       "to": "acca",
+       "label": "共有",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ram",
+       "tone": "ng",
+       "text": "S3 は共有対象外"
+      }
+     ],
+     "cross": [
+      "bkt>ram"
+     ]
+    },
+    {
+     "label": "OU パスで許可",
+     "cells": [
+      "絞れる",
+      "書き換え不要",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "本番A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "本番B"
+      },
+      {
+       "id": "new",
+       "svc": "aws-account",
+       "label": "追加アカウント"
+      },
+      {
+       "id": "dev",
+       "svc": "aws-account",
+       "label": "開発A"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "設定バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      },
+      {
+       "from": "new",
+       "to": "bkt",
+       "label": "読取",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "bkt",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ok",
+       "text": "OU のパスで判定"
+      }
+     ],
+     "cross": [
+      "dev>bkt"
+     ]
+    }
+   ],
+   "review": [
+    "組織全体と特定の OU を区別できる条件キーはどれでしょうか?",
+    "「そのたびにポリシーを書き換える運用は避けたい」に合わない選択肢はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バケットポリシーの Principal に本番 OU のアカウント ID を並べ、アカウントが増えたら一覧に書き足す構成です。",
+     "アカウント ID の一覧は、共有先が少なく、ほとんど増減しない場合に分かりやすい書き方です。",
+     "本番 OU には毎月 2〜3 個のアカウントが追加されます。そのたびにバケットポリシーを書き換える必要があり、「そのたびにポリシーを書き換える運用は避けたい」に反し、書き忘れると新しいアカウントが読めません。",
+     "aws:PrincipalOrgPaths で本番 OU のパスを指定すれば、OU に追加されたアカウントにも書き換えなしで許可が広がります。"
+    ],
+    "1": [
+     "aws:PrincipalOrgID の条件で、自社の組織に属するすべてのアカウントからの読み取りを許可する構成です。",
+     "aws:PrincipalOrgID は、組織の外からのアクセスを止め、組織内のどのアカウントにも共有するときに使います。",
+     "条件が組織全体なので、本番 OU だけでなく開発 OU のアカウントからも設定ファイルを読み取れます。「開発 OU のアカウントからは読ませたくありません」を満たしません。",
+     "aws:PrincipalOrgPaths は組織の中の OU のパスで絞れるため、本番 OU の下のアカウントだけに許可を限れます。"
+    ],
+    "2": [
+     "AWS RAM のリソース共有で、バケットを本番 OU に共有しようとする構成です。",
+     "AWS RAM は、サブネットや Transit Gateway などの共有に対応したリソースを、組織の OU やアカウントに共有するときに使います。",
+     "S3 のバケットは RAM で共有できるリソースの種類に含まれていないため、この共有は作れません。共有ツール用アカウントの設定だけで本番 OU に読ませる手段になりません。",
+     "S3 のバケットは、バケットポリシーに aws:PrincipalOrgPaths の条件を書いて OU の単位で共有します。"
+    ]
+   }
+  }
+ }
+}

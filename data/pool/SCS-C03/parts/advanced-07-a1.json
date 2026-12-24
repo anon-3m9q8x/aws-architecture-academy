@@ -1,0 +1,1556 @@
+{
+ "SCS-C03-A121": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "Inspector の ECR 継続スキャンと再スキャン期間で公開後の CVE を検出",
+  "q": "ある決済代行企業は、Amazon ECR の基本スキャンをプッシュ時に実行しています。本番のコンテナイメージは一度プッシュすると数か月作り直さずに使うため、プッシュ後に公表された脆弱性が検出されないまま稼働していることが監査で指摘されました。イメージを作り直したり再プッシュしたりせずに、新しい CVE が公表されたら既存のイメージも検査し直す必要があります。定期実行のコードやサーバーは運用したくありません。また、費用を抑えるため、検査し直す対象はプッシュから 180 日以内のイメージに限ります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ECR の基本スキャンをプッシュ時のまま使い、EventBridge のスケジュールで Lambda 関数を毎日実行して、180 日以内のイメージに StartImageScan を呼び出します。",
+   "レジストリのスキャン設定を拡張スキャンに切り替え、本番リポジトリのフィルターをプッシュ時スキャンにして、Inspector で 180 日以内のイメージを検査します。",
+   "レジストリのスキャン設定を拡張スキャンに切り替え、本番リポジトリのフィルターを継続スキャンにして、Inspector の ECR 再スキャン期間を 180 日にします。",
+   "GuardDuty Runtime Monitoring を本番の ECS クラスターで有効にし、稼働中のコンテナの挙動を監視して、180 日以内のイメージの検出結果を通知します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 再プッシュせずに新しい CVE で既存イメージを検査し直す、(2) 定期実行のコードを運用しない、(3) 対象をプッシュから 180 日以内に限る、の 3 つです。拡張スキャンの継続スキャンでは、Inspector が新しい脆弱性情報の公表に合わせて既存イメージを自動で再評価し、(1)(2) を満たします。再スキャン期間を 180 日にすれば、それを過ぎたイメージは再評価の対象から外れ (3) も満たします。プッシュ時スキャンのフィルターではプッシュの時点で 1 回検査するだけで (1) に反します。Lambda で StartImageScan を呼ぶ方法は (2) に反します。Runtime Monitoring は実行時の脅威検出で、脆弱性の検査ではありません。仮に検査がプッシュ時だけでよいなら、プッシュ時スキャンのフィルターが正解になります。",
+  "why": {
+   "0": {
+    "why": "スケジュールで Lambda 関数を動かして検査を呼び出す方法で、定期実行のコードを運用しない条件に反します。",
+    "mark": [
+     "EventBridge のスケジュールで Lambda 関数を毎日実行して"
+    ]
+   },
+   "1": {
+    "why": "プッシュ時スキャンはプッシュの時点で 1 回検査するだけで、その後に公表された CVE では検査し直されません。",
+    "mark": [
+     "本番リポジトリのフィルターをプッシュ時スキャンにして"
+    ]
+   },
+   "3": {
+    "why": "Runtime Monitoring は稼働中の挙動から脅威を検出する機能で、イメージの脆弱性を検査するものではありません。",
+    "mark": [
+     "稼働中のコンテナの挙動を監視して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/inspector/latest/user/scanning-ecr.html",
+   "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html"
+  ],
+  "x": {
+   "axis": "公表後の CVE で既存イメージを自動で検査し直せるか",
+   "reqs": [
+    "再評価",
+    "コード不要",
+    "180日に限定"
+   ],
+   "choices": [
+    {
+     "label": "基本スキャン+Lambda",
+     "cells": [
+      "毎日呼び出し",
+      "関数を運用",
+      "関数で絞込"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "スケジュール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "検査関数"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "本番リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "毎日",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ecr",
+       "label": "検査を呼出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "定期実行のコード"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拡張・プッシュ時",
+     "cells": [
+      "されない",
+      "不要",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "本番リポジトリ"
+      },
+      {
+       "id": "insp",
+       "svc": "inspector",
+       "label": "Inspector"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "insp",
+       "label": "プッシュ時のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insp",
+       "tone": "ng",
+       "text": "公表後は検査されない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拡張・継続スキャン",
+     "cells": [
+      "自動で再評価",
+      "不要",
+      "期間で限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "本番リポジトリ"
+      },
+      {
+       "id": "insp",
+       "svc": "inspector",
+       "label": "Inspector"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecr",
+       "to": "insp",
+       "label": "継続スキャン",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "ecr",
+       "label": "新 CVE で再評価",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insp",
+       "tone": "ok",
+       "text": "再スキャン期間 180 日"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Runtime Monitoring",
+     "cells": [
+      "検査しない",
+      "不要",
+      "対象外"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "ecs",
+       "label": "本番クラスター"
+      },
+      {
+       "id": "gd",
+       "svc": null,
+       "label": "GuardDuty"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "本番リポジトリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "gd",
+       "label": "実行時の挙動",
+       "style": "solid"
+      },
+      {
+       "from": "gd",
+       "to": "ecr",
+       "label": "検査なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ng",
+       "text": "脆弱性は見ない"
+      }
+     ],
+     "cross": [
+      "gd>ecr"
+     ]
+    }
+   ],
+   "review": [
+    "プッシュ後に公表された脆弱性で検査し直されるのは、どのスキャン頻度でしょうか?",
+    "検査し直す対象を日数で限る設定はどこにあるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "基本スキャンのまま、EventBridge のスケジュールで Lambda 関数を毎日動かし、180 日以内のイメージに手動スキャンを呼び出す構成です。",
+     "基本スキャンの手動実行は、拡張スキャンを使えない環境で特定のイメージをその場で検査したいときに使います。",
+     "本問では定期実行のコードやサーバーを運用しないことが求められています。関数の保守と、対象イメージの絞り込みを自前で続けることになり、この条件を満たしません。",
+     "継続スキャンなら、新しい CVE の公表に合わせて Inspector が既存イメージを自動で再評価するため、コードは要りません。"
+    ],
+    "1": [
+     "拡張スキャンに切り替えたうえで、本番リポジトリのフィルターをプッシュ時スキャンにする構成です。",
+     "プッシュ時スキャンは、新しいイメージを登録した時点の脆弱性だけを確認できればよい開発用リポジトリなどで使います。",
+     "本問は、プッシュ後に公表された脆弱性が検出されないことが指摘の内容です。プッシュ時の 1 回だけでは、作り直さずに数か月使うイメージを検査し直せません。",
+     "継続スキャンのフィルターにすれば、プッシュ後も新しい CVE に合わせて再評価され、再スキャン期間で対象を 180 日に限れます。"
+    ],
+    "3": [
+     "GuardDuty Runtime Monitoring を本番の ECS クラスターで有効にし、稼働中のコンテナの挙動を監視する構成です。",
+     "Runtime Monitoring は、コンテナ内での不審なプロセスの実行や通信など、実行時の脅威を検出するときに使います。",
+     "本問の要件は、新しい CVE が公表されたときに既存のイメージを検査し直すことです。実行時の挙動の監視では、イメージに含まれるパッケージの脆弱性は評価されません。",
+     "Inspector の継続スキャンは、イメージに含まれるパッケージを脆弱性情報と照合し続ける点で、実行時の監視と役割が違います。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A122": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "ec2:RoleDelivery 条件で IMDSv1 経由の認証情報による API 呼び出しを拒否",
+  "q": "ある製造企業は、AWS Organizations の 25 アカウントで約 400 台の EC2 インスタンスを動かしています。古い業務アプリケーションの一部は IMDSv1 でインスタンス ID やリージョンを読み取っており、改修が終わるまでの半年間は IMDSv2 の必須化ができません。一方で、SSRF の脆弱性を突いて IMDSv1 からロールの認証情報を盗まれる事態を防ぐ必要があります。古いアプリケーションの動作は止めず、設定は組織全体に一度で適用したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SCP で ec2:RoleDelivery が 2.0 未満のリクエストを拒否するステートメントを作り、組織のルートにアタッチして、IMDSv1 で渡された認証情報の API 呼び出しを止めます。",
+   "SCP で ec2:MetadataHttpTokens が required でない RunInstances を拒否するステートメントを作り、組織のルートにアタッチして、IMDSv1 での起動を止めます。",
+   "Systems Manager Automation で全インスタンスのメタデータオプションを HttpTokens required に変更し、各アカウントで実行して、IMDSv1 の応答を止めます。",
+   "全インスタンスのメタデータオプションで応答のホップ数の上限を 1 に変更し、Systems Manager Automation で各アカウントに適用して、IMDSv1 の悪用を止めます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) IMDSv1 から盗まれた認証情報を使わせない、(2) IMDSv1 でメタデータを読む古いアプリケーションを止めない、(3) 組織全体に一度で適用する、の 3 つです。ec2:RoleDelivery はインスタンスのロールの認証情報がどの版の IMDS で渡されたかを示す条件キーで、2.0 未満を拒否する SCP をルートに付ければ IMDSv1 経由の認証情報では API を呼べなくなります。メタデータの読み取り自体は止めないため (2) を満たし、SCP なので (3) も満たします。RunInstances を拒否する SCP は新しい起動だけが対象で、既存の 400 台は守れません。HttpTokens required は古いアプリケーションを止め (2) に反します。ホップ数の上限はコンテナなどからの到達を制限するだけで、インスタンス上の IMDSv1 はそのまま使えます。仮に古いアプリケーションがなければ、HttpTokens required への変更が正解になります。",
+  "why": {
+   "1": {
+    "why": "RunInstances の拒否は新しく起動するインスタンスだけが対象で、稼働中の 400 台の IMDSv1 は残ります。",
+    "mark": [
+     "ec2:MetadataHttpTokens が required でない RunInstances を拒否する"
+    ]
+   },
+   "2": {
+    "why": "IMDSv2 を必須にすると IMDSv1 でメタデータを読む古いアプリケーションが動かなくなり、業務を止めない条件に反します。",
+    "mark": [
+     "HttpTokens required に変更し"
+    ]
+   },
+   "3": {
+    "why": "ホップ数の上限はコンテナなど一段先からの到達を制限するだけで、インスタンス上のプロセスは IMDSv1 で認証情報を取得できます。",
+    "mark": [
+     "応答のホップ数の上限を 1 に変更し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html",
+   "https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html"
+  ],
+  "x": {
+   "axis": "IMDSv1 を残したまま盗まれた認証情報を無効にできるか",
+   "reqs": [
+    "認証情報を封じる",
+    "旧アプリ継続",
+    "組織で一度に"
+   ],
+   "choices": [
+    {
+     "label": "RoleDelivery の SCP",
+     "cells": [
+      "API を拒否",
+      "影響なし",
+      "SCP で一括"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": null,
+       "label": "SCP"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "アカウントB"
+      },
+      {
+       "id": "api",
+       "svc": "iam-role",
+       "label": "ロールの認証情報"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "ec2a",
+       "label": "適用",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ec2b",
+       "label": "適用",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "scp",
+       "label": "v1 由来は拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "2.0 未満を拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "起動時の SCP",
+     "cells": [
+      "既存は残る",
+      "影響なし",
+      "SCP で一括"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": null,
+       "label": "SCP"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "ec2a",
+       "label": "新規起動のみ",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ec2b",
+       "label": "新規起動のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "稼働中は v1 のまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HttpTokens 必須",
+     "cells": [
+      "v1 を停止",
+      "旧アプリ停止",
+      "各アカウント"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "ec2a",
+       "label": "required",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2b",
+       "label": "required",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "旧アプリが動かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ホップ数 1",
+     "cells": [
+      "取得できる",
+      "影響なし",
+      "各アカウント"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ssm",
+       "to": "ec2a",
+       "label": "ホップ 1",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2b",
+       "label": "ホップ 1",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2b",
+       "tone": "ng",
+       "text": "インスタンス上は v1 可"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "認証情報がどの版の IMDS で渡されたかを見分ける条件キーは何でしょうか?",
+    "稼働中のインスタンスにも効くのは、起動時の条件と API 呼び出し時の条件のどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ec2:MetadataHttpTokens を条件に、IMDSv2 必須でない RunInstances を SCP で拒否する構成です。",
+     "この SCP は、これから起動するインスタンスに IMDSv2 の必須化を強制し、設定漏れのある起動を防ぎたいときに使います。",
+     "本問で守る必要があるのは、すでに稼働している約 400 台です。起動時の拒否では既存のインスタンスの IMDSv1 は残り、盗まれた認証情報も使えるままです。",
+     "ec2:RoleDelivery の条件は API 呼び出しのたびに評価されるため、既存のインスタンスから盗まれた認証情報にも効きます。"
+    ],
+    "2": [
+     "Systems Manager Automation で全インスタンスのメタデータオプションを HttpTokens required に変え、IMDSv1 の応答を止める構成です。",
+     "HttpTokens required は、IMDSv1 を使うソフトウェアが残っていないことを確かめたうえで、IMDSv2 だけにするときに使います。",
+     "本問では、古い業務アプリケーションが IMDSv1 でメタデータを読んでおり、動作を止めないことが条件です。必須化するとそのアプリケーションが動かなくなります。",
+     "ec2:RoleDelivery の SCP は IMDSv1 の応答を残したまま、そこで渡された認証情報の API 呼び出しだけを拒否します。"
+    ],
+    "3": [
+     "全インスタンスで IMDS の応答のホップ数の上限を 1 に下げ、Automation で各アカウントに適用する構成です。",
+     "ホップ数の上限は、インスタンス上のコンテナなど一段先からメタデータに届かないようにしたいときに使う設定です。",
+     "SSRF の脆弱性はインスタンス上のアプリケーション自身に IMDS へ問い合わせさせるため、ホップ数 1 でも届きます。IMDSv1 から認証情報を盗まれる事態は防げません。",
+     "ec2:RoleDelivery の条件で拒否すれば、IMDSv1 で取得された認証情報はどこから使われても API を呼べなくなります。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A123": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "経路のないサブネットで Session Manager とログ保存に要るエンドポイント",
+  "q": "ある医療機関は、患者情報を扱う EC2 インスタンスを、インターネットへの経路がないプライベートサブネットで動かしています。運用担当者がサーバーに接続するため Session Manager を導入しようとしましたが、インスタンスがマネージドノードとして表示されません。NAT ゲートウェイやインターネットゲートウェイは追加できず、インバウンドの SSH も開けられません。また、すべてのセッションログを S3 バケットへ保存する必要があります。これらの要件を満たすために必要な設定の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "パブリックサブネットに NAT ゲートウェイを作り、プライベートサブネットのルートテーブルで既定のルートを向けて、Systems Manager へ HTTPS で接続させます。",
+   "ssm、ssmmessages、ec2messages のインターフェイス VPC エンドポイントを作り、インスタンスからの HTTPS を許可して、Session Manager に接続させます。",
+   "ec2、sts、logs のインターフェイス VPC エンドポイントを作り、インスタンスからの HTTPS を許可して、Session Manager に接続させます。",
+   "S3 のゲートウェイエンドポイントをルートテーブルに追加し、インスタンスプロファイルにログバケットへの書き込み権限を付けて、セッションログを保存させます。",
+   "S3 のゲートウェイエンドポイントをルートテーブルに追加し、バケットポリシーで ssm.amazonaws.com に書き込みを許可して、セッションログを保存させます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) インターネット経路なしで Session Manager に接続する、(2) SSH を開けない、(3) セッションログを S3 に保存する、の 3 つです。SSM Agent は ssm、ssmmessages、ec2messages の各エンドポイントへ外向きの HTTPS で接続するため、この 3 つのインターフェイスエンドポイントで (1)(2) を満たします。セッションログはインスタンス上の SSM Agent がインスタンスプロファイルの権限で S3 に書き込むので、S3 のゲートウェイエンドポイントと書き込み権限で (3) を満たします。NAT ゲートウェイは追加できない条件に反します。ec2・sts・logs では Session Manager の通信先が足りません。ログを書くのはサービスプリンシパルではないため、バケットポリシーで ssm.amazonaws.com を許可しても保存されません。仮に NAT ゲートウェイを使えるなら、S3 のゲートウェイエンドポイントは不要になります。",
+  "why": {
+   "0": {
+    "why": "NAT ゲートウェイを追加することになり、インターネットへの経路を追加できない条件に反します。",
+    "mark": [
+     "パブリックサブネットに NAT ゲートウェイを作り"
+    ]
+   },
+   "2": {
+    "why": "Session Manager の接続に使う ssm、ssmmessages、ec2messages が含まれておらず、マネージドノードとして登録されません。",
+    "mark": [
+     "ec2、sts、logs のインターフェイス VPC エンドポイントを作り"
+    ]
+   },
+   "4": {
+    "why": "セッションログを書き込むのはインスタンス上の SSM Agent で、使うのはインスタンスプロファイルの権限です。",
+    "mark": [
+     "バケットポリシーで ssm.amazonaws.com に書き込みを許可して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging-s3.html"
+  ],
+  "x": {
+   "axis": "インターネットなしで接続とログ保存の両方の通信先があるか",
+   "reqs": [
+    "経路追加なし",
+    "接続できる",
+    "ログを保存"
+   ],
+   "choices": [
+    {
+     "label": "NAT ゲートウェイ",
+     "cells": [
+      "NAT を追加",
+      "できる",
+      "できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "患者情報サーバー"
+      },
+      {
+       "id": "nat",
+       "svc": "public-private-subnet",
+       "label": "NAT"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Session Mgr"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "nat",
+       "label": "既定ルート",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "ssm",
+       "label": "HTTPS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "経路の追加は不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSM 用エンドポイント",
+     "cells": [
+      "追加なし",
+      "できる",
+      "これだけでは不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "患者情報サーバー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ssm 系 3 つ"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Session Mgr"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "接続の通信先"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ec2・sts・logs",
+     "cells": [
+      "追加なし",
+      "できない",
+      "不足"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "患者情報サーバー"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "ec2・sts・logs"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Session Mgr"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "vpce",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "ssm",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ng",
+       "text": "ssm 系がない"
+      }
+     ],
+     "cross": [
+      "vpce>ssm"
+     ]
+    },
+    {
+     "label": "S3 GW+プロファイル",
+     "cells": [
+      "追加なし",
+      "これだけでは不足",
+      "できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "患者情報サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "S3 ゲートウェイ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "s3",
+       "label": "PutObject",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ec2",
+       "label": "書込権限",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "Agent がこの権限で書く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 GW+バケットポリシー",
+     "cells": [
+      "追加なし",
+      "不足",
+      "書けない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "患者情報サーバー"
+      },
+      {
+       "id": "gw",
+       "svc": "vpce",
+       "label": "S3 ゲートウェイ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログバケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "gw",
+       "label": "ログ",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "s3",
+       "label": "権限なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "書くのはサービスではない"
+      }
+     ],
+     "cross": [
+      "gw>s3"
+     ]
+    }
+   ],
+   "review": [
+    "SSM Agent が接続に使うエンドポイントはいくつあり、何でしょうか?",
+    "セッションログを S3 に書き込むのは誰の権限でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "パブリックサブネットに NAT ゲートウェイを作り、プライベートサブネットからの既定のルートを向けて Systems Manager へ接続させる構成です。",
+     "NAT ゲートウェイは、プライベートサブネットのインスタンスがインターネット上の多くの宛先へ外向きに通信する必要があるときに使います。",
+     "本問では NAT ゲートウェイやインターネットゲートウェイは追加できないことが条件です。患者情報を扱うサブネットにインターネットへの経路を作ることになります。",
+     "VPC エンドポイントなら、通信は AWS のネットワーク内で完結し、インターネットへの経路を追加せずに接続とログの保存ができます。"
+    ],
+    "2": [
+     "ec2、sts、logs のインターフェイスエンドポイントを作り、インスタンスからの HTTPS を許可する構成です。",
+     "これらのエンドポイントは、プライベートサブネットから EC2 の API、一時的な認証情報の取得、CloudWatch Logs への送信を行うときに使います。",
+     "SSM Agent がマネージドノードとして登録し、セッションの通信を行う通信先は ssm、ssmmessages、ec2messages です。これらがないため、インスタンスは表示されないままです。",
+     "Session Manager 用の 3 つのエンドポイントを作れば、エージェントは外向きの HTTPS だけで登録とセッションの通信ができます。"
+    ],
+    "4": [
+     "S3 のゲートウェイエンドポイントを追加し、バケットポリシーで ssm.amazonaws.com に書き込みを許可する構成です。",
+     "サービスプリンシパルへの許可は、CloudTrail や Config のように AWS のサービス自身がバケットへ配信する場合に使います。",
+     "本問のセッションログは、インスタンス上の SSM Agent がインスタンスプロファイルの権限で S3 に書き込みます。サービスプリンシパルを許可しても、ログの保存に必要な権限になりません。",
+     "インスタンスプロファイルにログバケットへの書き込み権限を付ければ、エージェントがゲートウェイエンドポイント経由で保存できます。"
+    ]
+   },
+   "alone": {
+    "1": "接続はできるようになりますが、セッションログを S3 へ届ける経路と、エージェントが書き込む権限がありません。",
+    "3": "ログの保存先への経路と権限はそろいますが、エージェントが Session Manager に接続する通信先がなく、セッションを開けません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "接続の通信先",
+     "不足",
+     "ログの保存",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A124": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "宣言型ポリシーで AMI のブロックパブリックアクセスを組織全体に固定",
+  "q": "あるゲーム開発企業は、AWS Organizations で 60 アカウントを運用しており、毎月新しいアカウントが増えています。先月、あるアカウントの開発者が設定ファイルを含む AMI を誤って公開していました。公開済みの AMI はすでに棚卸しで非公開に戻しています。今後は全アカウントで AMI の新たな公開を防ぐ必要がありますが、組織内の特定のアカウントへの AMI の共有は業務で使い続けます。各アカウントの管理者が設定を解除できないようにし、新しいアカウントにも自動で適用したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CloudFormation StackSets で全アカウントの AMI のブロックパブリックアクセスを有効にし、新しいアカウントへの自動デプロイを設定して、公開を防ぎます。",
+   "SCP で ec2:ModifyImageAttribute を拒否するステートメントを作り、組織のルートにアタッチして、AMI の起動許可の変更を全アカウントで止めます。",
+   "Config ルールで公開されている AMI を評価し、Systems Manager Automation の自動修復を設定して、公開された AMI の起動許可を元に戻します。",
+   "Organizations の EC2 の宣言型ポリシーで AMI のブロックパブリックアクセスを新たな公開の拒否に設定し、組織のルートにアタッチして、全アカウントで公開を防ぎます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) AMI の新たな公開を防ぐ、(2) 組織内の特定アカウントへの共有は続ける、(3) 各アカウントの管理者が解除できず、新しいアカウントにも自動で適用する、の 3 つです。宣言型ポリシーは EC2 のアカウント設定を組織で固定する仕組みで、AMI のブロックパブリックアクセスを新たな公開の拒否にすると、公開だけを防ぎ特定アカウントへの共有は残ります。メンバーアカウントでは設定を変えられず、ルートに付ければ新しいアカウントにも効くため (3) を満たします。StackSets の設定は各アカウントの管理者が後から無効にできます。ModifyImageAttribute の拒否は共有も止め (2) に反します。Config の自動修復は公開された後に戻すもので、一時的に公開されます。仮に各アカウントの管理者を信頼できるなら、StackSets でアカウント設定を有効にする方法でも足ります。",
+  "why": {
+   "0": {
+    "why": "StackSets で有効にしたアカウント設定は、各アカウントの管理者が後から無効にでき、解除できないようにする条件に反します。",
+    "mark": [
+     "CloudFormation StackSets で全アカウントの AMI のブロックパブリックアクセスを有効にし"
+    ]
+   },
+   "1": {
+    "why": "起動許可の変更をすべて拒否すると、業務で使う特定アカウントへの AMI の共有もできなくなります。",
+    "mark": [
+     "ec2:ModifyImageAttribute を拒否する"
+    ]
+   },
+   "2": {
+    "why": "公開されたことを評価してから戻す仕組みで、修復までの間は AMI が公開されたままになります。",
+    "mark": [
+     "公開された AMI の起動許可を元に戻します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html",
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-public-access-to-amis.html"
+  ],
+  "x": {
+   "axis": "公開だけを止め、管理者が解除できない形で配れるか",
+   "reqs": [
+    "公開を防ぐ",
+    "共有は継続",
+    "解除できない"
+   ],
+   "choices": [
+    {
+     "label": "StackSets で有効化",
+     "cells": [
+      "防げる",
+      "続けられる",
+      "解除できる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": null,
+       "label": "管理アカウント"
+      },
+      {
+       "id": "accta",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acctb",
+       "svc": "ec2",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "accta",
+       "label": "StackSets",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acctb",
+       "label": "StackSets",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "accta",
+       "tone": "ng",
+       "text": "管理者が無効にできる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP で属性変更を拒否",
+     "cells": [
+      "防げる",
+      "共有も止まる",
+      "解除できない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": null,
+       "label": "SCP"
+      },
+      {
+       "id": "accta",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acctb",
+       "svc": "ec2",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "accta",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "accta",
+       "to": "acctb",
+       "label": "共有不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acctb",
+       "tone": "ng",
+       "text": "業務の共有が止まる"
+      }
+     ],
+     "cross": [
+      "accta>acctb"
+     ]
+    },
+    {
+     "label": "Config 自動修復",
+     "cells": [
+      "後から戻す",
+      "続けられる",
+      "事後対応"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "accta",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "accta",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "accta",
+       "label": "非公開に戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "accta",
+       "tone": "ng",
+       "text": "一時的に公開される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "宣言型ポリシー",
+     "cells": [
+      "防げる",
+      "続けられる",
+      "解除できない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": null,
+       "label": "宣言型ポリシー"
+      },
+      {
+       "id": "accta",
+       "svc": "ec2",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acctb",
+       "svc": "ec2",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "accta",
+       "label": "設定を固定",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acctb",
+       "label": "設定を固定",
+       "style": "solid"
+      },
+      {
+       "from": "accta",
+       "to": "acctb",
+       "label": "共有は可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "新たな公開を拒否"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アカウント設定を各アカウントの管理者が変えられない形で配るには、どの種類の組織のポリシーを使うでしょうか?",
+    "公開を止める方法のうち、特定アカウントへの共有まで止めてしまうのはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CloudFormation StackSets で全アカウントの AMI のブロックパブリックアクセスを有効にし、新しいアカウントにも自動デプロイする構成です。",
+     "StackSets は、同じ設定やリソースを多数のアカウントとリージョンへまとめて配り、新しいアカウントにも展開したいときに使います。",
+     "本問では、各アカウントの管理者が設定を解除できないことが求められています。StackSets で有効にしたアカウント設定は、管理者権限があれば後から無効にできます。",
+     "宣言型ポリシーは設定をサービス側で固定するため、メンバーアカウントの管理者でも変更できません。"
+    ],
+    "1": [
+     "SCP で ec2:ModifyImageAttribute を拒否し、AMI の起動許可の変更を全アカウントで止める構成です。",
+     "API の拒否は、AMI の属性や共有をどのアカウントでも変えさせたくない、固定された環境で使います。",
+     "本問では、組織内の特定のアカウントへの AMI の共有を業務で使い続けることが条件です。起動許可の変更をすべて拒否すると、その共有もできなくなります。",
+     "ブロックパブリックアクセスは公開だけを防ぎ、特定のアカウントへの共有は今までどおり行えます。"
+    ],
+    "2": [
+     "Config ルールで公開されている AMI を評価し、Systems Manager Automation で起動許可を元に戻す自動修復の構成です。",
+     "Config の自動修復は、予防の仕組みがない設定について、違反を見つけたら決まった手順で直したいときに使います。",
+     "本問の要件は、今後の AMI の公開そのものを防ぐことです。評価と修復には時間差があり、その間は設定ファイルを含む AMI が公開された状態になります。",
+     "宣言型ポリシーで新たな公開を拒否すれば、公開の操作そのものが受け付けられません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A125": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "ECS Exec はタスクロールに ssmmessages 権限を付けクラスターでログを設定",
+  "q": "ある物流企業は、Amazon ECS on AWS Fargate で配送管理のサービスを動かしています。障害の調査のため、開発者が稼働中のコンテナでコマンドを実行できるようにする必要があります。セキュリティ方針で、コンテナに SSH サーバーを入れることやインバウンドのポートを開けることは禁止されています。また、実行されたコマンドの出力はすべて CloudWatch Logs に残し、KMS キーで暗号化しなければなりません。コンテナイメージは変更しないこととします。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "サービスで ECS Exec を有効にし、タスク実行ロールに ssmmessages のチャネル作成の権限を付けて、クラスターでログと KMS キーを設定します。",
+   "サービスで ECS Exec を有効にし、タスクロールに ssmmessages のチャネル作成の権限を付けて、クラスターでログと KMS キーを設定します。",
+   "タスク定義に SSH サーバーのサイドカーを追加し、セキュリティグループで踏み台からのポート 22 を許可して、操作を CloudWatch Logs に送ります。",
+   "クラスターで Container Insights を有効にし、タスクのプロセスとメトリクスを収集して、CloudWatch Logs のロググループを KMS キーで暗号化します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 稼働中のコンテナでコマンドを実行する、(2) SSH やインバウンドのポートを使わない、(3) 出力を KMS で暗号化した CloudWatch Logs に残す、の 3 つです。ECS Exec は Fargate に組み込まれた SSM Agent を使い、外向きの通信だけでセッションを張るため (1)(2) を満たします。コンテナ内のエージェントはタスクロールの権限で ssmmessages のチャネルを作るので、権限はタスクロールに付けます。クラスターの実行コマンドの設定でロググループと KMS キーを指定すれば (3) も満たします。タスク実行ロールはイメージの取得やログドライバーに使うロールで、ここに付けてもセッションは張れません。SSH のサイドカーは (2) に反します。Container Insights はメトリクスの収集で、コマンドは実行できません。仮に EC2 起動タイプでホストに入ればよいなら、Session Manager でインスタンスに接続する方法も考えられます。",
+  "why": {
+   "0": {
+    "why": "ssmmessages のチャネルを作るのはコンテナ内のエージェントで、使われるのはタスクロールの権限です。",
+    "mark": [
+     "タスク実行ロールに ssmmessages のチャネル作成の権限を付けて"
+    ]
+   },
+   "2": {
+    "why": "SSH サーバーとポート 22 を使うため、SSH やインバウンドのポートを禁止する方針に反します。",
+    "mark": [
+     "セキュリティグループで踏み台からのポート 22 を許可して"
+    ]
+   },
+   "3": {
+    "why": "Container Insights はメトリクスやパフォーマンスのデータを集める機能で、コンテナでコマンドを実行できません。",
+    "mark": [
+     "タスクのプロセスとメトリクスを収集して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-exec.html"
+  ],
+  "x": {
+   "axis": "ポートを開けずにコマンドを実行し、出力を暗号化して残せるか",
+   "reqs": [
+    "コマンド実行",
+    "ポート不要",
+    "暗号化ログ"
+   ],
+   "choices": [
+    {
+     "label": "ECS Exec+実行ロール",
+     "cells": [
+      "接続できない",
+      "不要",
+      "設定あり"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "開発者"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "配送タスク"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスク実行ロール"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "ssmmessages"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ssm",
+       "label": "コマンド実行",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "ssm",
+       "label": "権限なし",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "task",
+       "label": "付与",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "使うのはタスクロール"
+      }
+     ],
+     "cross": [
+      "task>ssm"
+     ]
+    },
+    {
+     "label": "ECS Exec+タスクロール",
+     "cells": [
+      "できる",
+      "不要",
+      "KMS で暗号化"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "開発者"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "配送タスク"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "ssmmessages"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "ssm",
+       "label": "コマンド実行",
+       "style": "solid"
+      },
+      {
+       "from": "task",
+       "to": "ssm",
+       "label": "外向き",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "task",
+       "label": "付与",
+       "style": "dashed"
+      },
+      {
+       "from": "task",
+       "to": "cw",
+       "label": "出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "KMS で暗号化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SSH サイドカー",
+     "cells": [
+      "できる",
+      "22 を開ける",
+      "送れる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "開発者"
+      },
+      {
+       "id": "bas",
+       "svc": "ec2",
+       "label": "踏み台"
+      },
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "配送タスク"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "bas",
+       "label": "SSH",
+       "style": "solid"
+      },
+      {
+       "from": "bas",
+       "to": "task",
+       "label": "ポート 22",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "task",
+       "tone": "ng",
+       "text": "SSH とポートは禁止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Container Insights",
+     "cells": [
+      "できない",
+      "不要",
+      "暗号化のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "task",
+       "svc": "fargate",
+       "label": "配送タスク"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "Insights"
+      },
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "task",
+       "to": "cw",
+       "label": "メトリクス",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "task",
+       "label": "実行不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "コマンドは打てない"
+      }
+     ],
+     "cross": [
+      "dev>task"
+     ]
+    }
+   ],
+   "review": [
+    "コンテナ内のエージェントが使う権限は、タスクロールとタスク実行ロールのどちらでしょうか?",
+    "コマンドの出力を暗号化して残す設定は、サービスとクラスターのどちらにあるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ECS Exec を有効にしたうえで、ssmmessages の権限をタスク実行ロールに付け、クラスターでログと KMS キーを設定する構成です。",
+     "タスク実行ロールは、ECS エージェントがイメージの取得、ログドライバーでの送信、シークレットの取得を行うときに使うロールです。",
+     "本問のセッションは、コンテナ内の SSM Agent が ssmmessages のチャネルを作って張ります。エージェントが使うのはタスクロールの権限なので、実行ロールに付けても接続できません。",
+     "タスクロールに同じ権限を付ければ、エージェントがチャネルを作れるようになり、残りの設定はそのまま使えます。"
+    ],
+    "2": [
+     "タスク定義に SSH サーバーのサイドカーを加え、踏み台からポート 22 を許可して接続する構成です。",
+     "SSH での接続は、エージェントを使えない環境で、鍵の管理とポートの公開を受け入れて運用する場合に使われます。",
+     "本問のセキュリティ方針は、コンテナに SSH サーバーを入れることとインバウンドのポートを開けることを禁止しています。この構成はその両方に反します。",
+     "ECS Exec はエージェントからの外向きの通信だけでセッションを張るため、ポートも SSH サーバーも要りません。"
+    ],
+    "3": [
+     "クラスターで Container Insights を有効にし、タスクのメトリクスを集めてロググループを KMS キーで暗号化する構成です。",
+     "Container Insights は、CPU やメモリなどのメトリクスとパフォーマンスのデータを集め、タスクの状態を把握するときに使います。",
+     "本問の要件は、障害の調査で開発者が稼働中のコンテナでコマンドを実行することです。メトリクスを集めてもコマンドは実行できず、その出力も残りません。",
+     "ECS Exec ならコンテナで対話的にコマンドを実行でき、その出力をクラスターの設定でロググループへ残せます。"
+    ]
+   }
+  }
+ }
+}

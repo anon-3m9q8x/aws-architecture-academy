@@ -1,0 +1,257 @@
+{
+ "SCS-C03-A081": {
+  "tier": "advanced", "lv": 3, "d": 2, "t": "セキュリティイベントへの対応",
+  "c": "侵害された EKS のポッドをラベルの付け替えとネットワークポリシーで隔離する",
+  "q": "ある動画配信企業は、Amazon EKS のクラスターで字幕生成のサービスを 6 個のレプリカで動かしており、Amazon VPC CNI のネットワークポリシー機能を有効にしています。GuardDuty Runtime Monitoring が、1 個のポッドから暗号通貨のマイニングプールへの通信を検出しました。調査チームは、このポッドのメモリとファイルを後で調べるため、ポッドを削除せずに残すよう求めています。サービスはレプリカの数を保ったまま提供を続ける必要があり、同じノードで動く他のサービスのポッドの通信は止めてはいけません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "問題のポッドを kubectl delete で削除し、Deployment が新しいポッドを作るのを待って、ノードのログを S3 に保存して調査に回します。",
+   "問題のポッドが動くノードのセキュリティグループからアウトバウンドルールをすべて外し、ノードを cordon して、新しいポッドが載らないようにします。",
+   "問題のポッドのラベルを付け替えて Deployment から外し、隔離用ラベルの通信をすべて拒否するネットワークポリシーを適用して、ノードを cordon します。",
+   "Deployment のレプリカ数を 0 に変更して問題のポッドを止め、隔離用ラベルの通信をすべて拒否するネットワークポリシーを適用して、調査を始めます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) ポッドを削除せずに残す、(2) レプリカの数を保ってサービスを続ける、(3) 同じノードの他のポッドの通信を止めない、の 3 つです。ポッドのラベルを Deployment のセレクターに合わない値に付け替えると、ReplicaSet はそのポッドを管理から外して代わりのポッドを作るため (1) と (2) を満たします。隔離用ラベルを対象に全通信を拒否するネットワークポリシーはそのポッドだけに効くので (3) も満たし、cordon で新しいポッドがノードに載るのを防げます。削除は (1) に反し、メモリなどの証拠が失われます。ノードのセキュリティグループはノード上のすべてのポッドに効くため (3) に反します。レプリカ数 0 ではポッドが終了し (1) と (2) の両方に反します。仮にポッドを残す必要がなければ、削除して作り直すだけでも封じ込めになります。",
+  "why": {
+   "0": {"why": "ポッドを削除するとメモリや一時ファイルが失われ、ポッドを残して調べるという要件に反します。", "mark": ["問題のポッドを kubectl delete で削除し"]},
+   "1": {"why": "ノードのセキュリティグループはノード上のすべてのポッドの通信に効くため、他のサービスのポッドまで止まります。", "mark": ["ノードのセキュリティグループからアウトバウンドルールをすべて外し"]},
+   "3": {"why": "レプリカ数を 0 にすると問題のポッドも終了し、証拠が残らないうえにサービスも止まります。", "mark": ["Deployment のレプリカ数を 0 に変更して問題のポッドを止め"]}
+  },
+  "src": ["https://docs.aws.amazon.com/eks/latest/best-practices/incident-response-and-forensics.html", "https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html"],
+  "x": {
+   "axis": "ポッドを残したまま、そのポッドだけ通信を断てるか",
+   "reqs": ["ポッドを保全", "サービス継続", "他は影響なし"],
+   "choices": [
+    {"label": "ポッドを削除", "cells": ["証拠が消える", "継続できる", "影響なし"], "ok": [false, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "podx", "svc": "eks", "label": "問題のポッド"}, {"id": "poda", "svc": "eks", "label": "レプリカA"}, {"id": "s3", "svc": "s3", "label": "ノードのログ"}],
+     "edges": [{"from": "gd", "to": "podx", "label": "検出", "style": "solid"}, {"from": "podx", "to": "s3", "label": "ログのみ", "style": "dashed"}, {"from": "gd", "to": "poda", "label": "対象外", "style": "dashed"}],
+     "callouts": [{"at": "podx", "tone": "ng", "text": "メモリが失われる"}], "cross": ["podx"]},
+    {"label": "ノード SG を閉じる", "cells": ["残る", "継続できる", "全ポッド停止"], "ok": [true, true, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "node", "svc": "ec2", "label": "ノード"}, {"id": "podx", "svc": "eks", "label": "問題のポッド"}, {"id": "podo", "svc": "eks", "label": "他サービス"}, {"id": "sg", "svc": "security-group", "label": "ノード SG"}],
+     "edges": [{"from": "gd", "to": "podx", "label": "検出", "style": "solid"}, {"from": "sg", "to": "node", "label": "送信を全拒否", "style": "solid"}, {"from": "node", "to": "podo", "label": "巻き込み", "style": "dashed"}],
+     "callouts": [{"at": "podo", "tone": "ng", "text": "他のポッドも遮断"}], "cross": []},
+    {"label": "ラベル変更とポリシー", "cells": ["残る", "代わりを作成", "対象ポッドだけ"], "ok": [true, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "podx", "svc": "eks", "label": "問題のポッド"}, {"id": "poda", "svc": "eks", "label": "レプリカA"}, {"id": "podb", "svc": "eks", "label": "新しいレプリカ"}, {"id": "np", "svc": "network-acl", "label": "拒否ポリシー"}],
+     "edges": [{"from": "gd", "to": "podx", "label": "検出", "style": "solid"}, {"from": "np", "to": "podx", "label": "全通信を拒否", "style": "solid"}, {"from": "poda", "to": "podb", "label": "数を維持", "style": "solid"}],
+     "callouts": [{"at": "podx", "tone": "ok", "text": "管理から外して隔離"}], "cross": []},
+    {"label": "レプリカ数 0", "cells": ["終了する", "止まる", "影響なし"], "ok": [false, false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "podx", "svc": "eks", "label": "問題のポッド"}, {"id": "poda", "svc": "eks", "label": "レプリカA"}, {"id": "np", "svc": "network-acl", "label": "拒否ポリシー"}],
+     "edges": [{"from": "gd", "to": "podx", "label": "検出", "style": "solid"}, {"from": "np", "to": "podx", "label": "適用", "style": "dashed"}, {"from": "gd", "to": "poda", "label": "停止", "style": "dashed"}],
+     "callouts": [{"at": "poda", "tone": "ng", "text": "全レプリカが終了"}], "cross": ["podx", "poda"]}
+   ],
+   "review": ["ポッドを Deployment の管理から外すには、何を変えればよいでしょうか?", "ノード単位の遮断とポッド単位の遮断では、影響の範囲はどう違いますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["問題のポッドを削除して Deployment に作り直させ、ノードのログだけを S3 に残して調べる構成です。", "削除と再作成は、証拠を残す必要がなく、早く正常な状態に戻すことだけが目的のときの封じ込めとして使えます。", "本問では「ポッドのメモリとファイルを後で調べる」ためにポッドを削除せずに残すことが求められています。削除するとメモリの内容や一時ファイルが失われます。", "ラベルを付け替えて管理から外せば、ポッドは動いたまま残り、代わりのポッドでサービスも続けられます。"],
+    "1": ["問題のポッドが載っているノードのセキュリティグループで送信をすべて止め、ノードを cordon する構成です。", "ノードのセキュリティグループは、ノード全体を外部から切り離したいとき、たとえばノード自体が侵害されたときの隔離に使います。", "本問では「同じノードで動く他のサービスのポッドの通信は止めてはいけません」とあります。ノードのセキュリティグループはノード上のすべてのポッドに効くため、この条件に反します。", "ネットワークポリシーなら、隔離用ラベルの付いたポッドだけを対象に通信を拒否できます。"],
+    "3": ["Deployment のレプリカ数を 0 にして問題のポッドを止め、あわせて拒否のネットワークポリシーを適用する構成です。", "レプリカ数 0 は、サービス全体を一時的に止めてよい場合に、すべてのポッドをまとめて終了させるときに使います。", "本問では「ポッドを削除せずに残す」ことと「レプリカの数を保ったまま提供を続ける」ことが求められています。レプリカ数 0 では問題のポッドも終了し、サービスも止まります。", "ラベルの付け替えなら問題のポッドだけが管理から外れ、残りのレプリカと代わりのポッドで提供を続けられます。"]
+   }
+  }
+ },
+ "SCS-C03-A082": {
+  "tier": "advanced", "lv": 3, "d": 2, "t": "セキュリティイベントへの対応",
+  "c": "検証用アカウントの特定コントロールの検出結果を自動化ルールで抑制する",
+  "q": "あるソフトウェア企業は、AWS Organizations の 40 アカウントで AWS Security Hub CSPM を有効にし、委任管理者アカウントで検出結果を集約しています。検証用の 3 アカウントでは、意図して公開している S3 バケットについて、ブロックパブリックアクセスのコントロールの検出結果が毎日大量に出て、トリアージの妨げになっています。今後作られる検出結果にも同じ扱いを自動で当てはめ、Lambda 関数などのコードは運用しない方針です。他のアカウントでは同じコントロールの評価を続ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "委任管理者アカウントで、そのコントロールを組織の全アカウントで無効にし、検証用アカウントの検出結果が作られないように設定します。",
+   "委任管理者アカウントで自動化ルールを作り、アカウント ID とコントロール ID を条件にして、ワークフローの状態を SUPPRESSED に更新します。",
+   "委任管理者アカウントでカスタムアクションを作り、担当者が対象の検出結果を選んで送ると、EventBridge から Lambda で状態を更新します。",
+   "委任管理者アカウントで EventBridge ルールを作り、検出結果のイベントを Lambda 関数に送って、アカウント ID を見て状態を更新します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 検証用 3 アカウントのそのコントロールの検出結果を今後も自動で抑制する、(2) コードを運用しない、(3) 他のアカウントでは評価を続ける、の 3 つです。Security Hub CSPM の自動化ルールは、委任管理者アカウントで条件(アカウント ID、コントロール ID など)と操作(ワークフローの状態や重大度の更新)を設定するだけで、新しく作られた検出結果や更新された検出結果に自動で適用されます。条件で 3 アカウントに絞るので (3) も満たします。全アカウントで無効にすると (3) に反します。カスタムアクションは担当者が選んで送る手作業で、Lambda のコードも要ります。EventBridge と Lambda は自動ですが (2) に反します。仮に検証用アカウントだけでコントロールを無効にしてよいなら、そのアカウントの設定で無効にする方法も選べます。",
+  "why": {
+   "0": {"why": "全アカウントで無効にすると、他のアカウントでも評価が止まり、評価を続ける要件に反します。", "mark": ["そのコントロールを組織の全アカウントで無効にし"]},
+   "2": {"why": "カスタムアクションは担当者が検出結果を選んで送る手作業で、今後の検出結果に自動で当てはまらず、Lambda のコードも要ります。", "mark": ["担当者が対象の検出結果を選んで送ると"]},
+   "3": {"why": "自動では動きますが、Lambda 関数のコードを運用することになり、コードを運用しない方針に反します。", "mark": ["検出結果のイベントを Lambda 関数に送って"]}
+  },
+  "src": ["https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html"],
+  "x": {
+   "axis": "コードなしで条件に合う今後の検出結果を自動で抑制できるか",
+   "reqs": ["自動で抑制", "コード不要", "他は評価継続"],
+   "choices": [
+    {"label": "全アカウントで無効", "cells": ["作られない", "不要", "評価が止まる"], "ok": [true, true, false],
+     "nodes": [{"id": "admin", "svc": "securityhub", "label": "委任管理者"}, {"id": "aca", "svc": "aws-account", "label": "検証アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "本番アカウントB"}],
+     "edges": [{"from": "admin", "to": "aca", "label": "無効化", "style": "solid"}, {"from": "admin", "to": "acb", "label": "無効化", "style": "solid"}],
+     "callouts": [{"at": "acb", "tone": "ng", "text": "本番も評価停止"}], "cross": []},
+    {"label": "自動化ルール", "cells": ["条件で自動", "設定のみ", "3 件だけ対象"], "ok": [true, true, true],
+     "nodes": [{"id": "admin", "svc": "securityhub", "label": "委任管理者"}, {"id": "rule", "svc": "securityhub", "label": "自動化ルール"}, {"id": "aca", "svc": "aws-account", "label": "検証アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "本番アカウントB"}],
+     "edges": [{"from": "aca", "to": "admin", "label": "検出結果", "style": "solid"}, {"from": "acb", "to": "admin", "label": "検出結果", "style": "solid"}, {"from": "admin", "to": "rule", "label": "条件一致で抑制", "style": "solid"}],
+     "callouts": [{"at": "rule", "tone": "ok", "text": "ID の条件で自動更新"}], "cross": []},
+    {"label": "カスタムアクション", "cells": ["手作業", "Lambda が必要", "評価は続く"], "ok": [false, false, true],
+     "nodes": [{"id": "user", "svc": "user", "label": "担当者"}, {"id": "admin", "svc": "securityhub", "label": "委任管理者"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "fn", "svc": "lambda", "label": "更新関数"}],
+     "edges": [{"from": "user", "to": "admin", "label": "選んで送る", "style": "solid"}, {"from": "admin", "to": "eb", "label": "アクション", "style": "solid"}, {"from": "eb", "to": "fn", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "毎日の手作業"}], "cross": []},
+    {"label": "EventBridge と Lambda", "cells": ["自動", "コード運用", "評価は続く"], "ok": [true, false, true],
+     "nodes": [{"id": "admin", "svc": "securityhub", "label": "委任管理者"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "fn", "svc": "lambda", "label": "更新関数"}],
+     "edges": [{"from": "admin", "to": "eb", "label": "全イベント", "style": "solid"}, {"from": "eb", "to": "fn", "label": "起動", "style": "solid"}, {"from": "fn", "to": "admin", "label": "状態更新", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "コードの保守が残る"}], "cross": []}
+   ],
+   "review": ["今後作られる検出結果に自動で当てはまる仕組みはどれでしょうか?", "「他のアカウントでは評価を続ける」を満たすには、何を条件にすればよいですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["委任管理者アカウントから、対象のコントロールを組織のすべてのアカウントで無効にする構成です。", "コントロールの無効化は、そのコントロールが組織の環境に当てはまらず、どのアカウントでも評価する必要がないときに使います。", "本問では「他のアカウントでは同じコントロールの評価を続ける必要があります」とあります。全アカウントで無効にすると本番のアカウントでも評価が止まります。", "自動化ルールならアカウント ID を条件に検証用の 3 アカウントだけを抑制し、他のアカウントの評価はそのまま続けられます。"],
+    "2": ["Security Hub CSPM のカスタムアクションを作り、担当者が選んだ検出結果を EventBridge 経由で Lambda に渡して状態を更新する構成です。", "カスタムアクションは、担当者が個々の検出結果を見て判断し、その場でチケット作成などの処理を起動したいときに使います。", "本問では「今後作られる検出結果にも同じ扱いを自動で当てはめ」、コードは運用しない方針です。人が毎回選ぶ手作業になり、Lambda のコードも必要です。", "自動化ルールは条件に合う検出結果に人の操作なしで適用され、コードも要りません。"],
+    "3": ["EventBridge ルールで検出結果のイベントを Lambda 関数に送り、関数の中でアカウント ID を見て状態を更新する構成です。", "EventBridge と Lambda の組み合わせは、チケット発行や外部システムへの連携など、Security Hub CSPM の設定だけではできない処理に使います。", "本問では「Lambda 関数などのコードは運用しない方針」です。抑制は自動で動きますが、関数のコードと権限を保守し続けることになります。", "自動化ルールなら同じ抑制を Security Hub CSPM の設定だけで行え、コードの運用は残りません。"]
+   }
+  }
+ },
+ "SCS-C03-A083": {
+  "tier": "advanced", "lv": 3, "d": 2, "t": "セキュリティイベントへの対応",
+  "c": "公開されたアクセスキー ID の所有アカウントを GetAccessKeyInfo で特定する",
+  "q": "ある人材サービス企業は、AWS Organizations で 120 のメンバーアカウントを運用しています。外部の研究者から、公開されたブログ記事に同社のものと思われるアクセスキー ID とシークレットアクセスキーが載っているという連絡がありました。どのアカウントのキーかは分かっておらず、各アカウントにサインインして順に調べる時間はなく、まず所有アカウントを特定して担当者に連絡したいと考えています。また、確認のために漏えいしたキーそのものを使って API を呼び出すことは避ける方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "120 のアカウントそれぞれで IAM の認証情報レポートを作成し、アクセスキーの一覧を突き合わせて、該当するアカウントを特定します。",
+   "漏えいしたキーを AWS CLI のプロファイルに設定して GetCallerIdentity を呼び出し、返されたアカウント ID から該当するアカウントを特定します。",
+   "管理アカウントで IAM Access Analyzer の外部アクセスアナライザーを作成し、検出結果からアクセスキーの所有アカウントを特定します。",
+   "セキュリティチームの認証情報で STS の GetAccessKeyInfo にアクセスキー ID を渡し、返されたアカウント ID から該当するアカウントを特定します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 120 アカウントのどれのキーかを特定する、(2) 各アカウントを順に調べない、(3) 漏えいしたキーそのものを使わない、の 3 つです。STS の GetAccessKeyInfo は、アクセスキー ID を渡すと、そのキーが属するアカウント ID を返す API で、呼び出しには自分の認証情報を使います。どのアカウントから呼んでも答えが得られるため (2) と (3) を満たします。認証情報レポートの突き合わせは確実ですが 120 アカウントで作業が必要で (2) に反します。GetCallerIdentity でもアカウント ID は分かりますが、漏えいしたキーで API を呼ぶため (3) に反します。Access Analyzer の外部アクセスはリソースの共有を調べる機能で、アクセスキーの所有者は分かりません。仮にアカウントが分かっているなら、そのアカウントでキーの最終使用日時を確認する段階に進みます。",
+  "why": {
+   "0": {"why": "突き合わせで特定はできますが、120 のアカウントそれぞれで作業が必要になり、順に調べる時間はないという条件に反します。", "mark": ["120 のアカウントそれぞれで IAM の認証情報レポートを作成し"]},
+   "1": {"why": "アカウント ID は分かりますが、漏えいしたキーそのもので API を呼び出すことになり、避ける方針に反します。", "mark": ["漏えいしたキーを AWS CLI のプロファイルに設定して"]},
+   "2": {"why": "外部アクセスアナライザーはリソースが組織の外と共有されているかを調べる機能で、アクセスキーの所有アカウントは分かりません。", "mark": ["検出結果からアクセスキーの所有アカウントを特定します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/STS/latest/APIReference/API_GetAccessKeyInfo.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html"],
+  "x": {
+   "axis": "漏えいキーを使わずに、ID だけで所有アカウントが分かるか",
+   "reqs": ["所有者を特定", "順に調べない", "漏えいキー不使用"],
+   "choices": [
+    {"label": "認証情報レポート", "cells": ["突き合わせ", "120 件の作業", "使わない"], "ok": [true, false, true],
+     "nodes": [{"id": "sec", "svc": "user", "label": "セキュリティ"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}, {"id": "acc", "svc": "aws-account", "label": "アカウントC"}],
+     "edges": [{"from": "sec", "to": "aca", "label": "レポート", "style": "solid"}, {"from": "sec", "to": "acb", "label": "レポート", "style": "solid"}, {"from": "sec", "to": "acc", "label": "レポート", "style": "solid"}],
+     "callouts": [{"at": "sec", "tone": "ng", "text": "120 回の作業"}], "cross": []},
+    {"label": "GetCallerIdentity", "cells": ["分かる", "1 回で済む", "漏えいキー使用"], "ok": [true, true, false],
+     "nodes": [{"id": "leak", "svc": "iam", "label": "漏えいキー"}, {"id": "sts", "svc": "sts", "label": "STS"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}],
+     "edges": [{"from": "leak", "to": "sts", "label": "署名して呼出", "style": "solid"}, {"from": "sts", "to": "aca", "label": "ID を返す", "style": "solid"}],
+     "callouts": [{"at": "leak", "tone": "ng", "text": "漏えいキーで呼び出す"}], "cross": []},
+    {"label": "外部アクセス分析", "cells": ["分からない", "1 回で済む", "使わない"], "ok": [false, true, true],
+     "nodes": [{"id": "sec", "svc": "user", "label": "セキュリティ"}, {"id": "aa", "svc": "accessanalyzer", "label": "アナライザー"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}],
+     "edges": [{"from": "sec", "to": "aa", "label": "分析", "style": "solid"}, {"from": "aa", "to": "aca", "label": "共有を調査", "style": "dashed"}],
+     "callouts": [{"at": "aa", "tone": "ng", "text": "キーの所有者は対象外"}], "cross": []},
+    {"label": "GetAccessKeyInfo", "cells": ["ID から判明", "1 回で済む", "使わない"], "ok": [true, true, true],
+     "nodes": [{"id": "sec", "svc": "user", "label": "セキュリティ"}, {"id": "sts", "svc": "sts", "label": "STS"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}],
+     "edges": [{"from": "sec", "to": "sts", "label": "キー ID を渡す", "style": "solid"}, {"from": "sts", "to": "aca", "label": "所有者を返す", "style": "solid"}],
+     "callouts": [{"at": "sts", "tone": "ok", "text": "自分の認証情報で照会"}], "cross": []}
+   ],
+   "review": ["アクセスキー ID だけを渡して所有アカウントを返す API は何でしょうか?", "「漏えいしたキーそのものを使わない」に当てはまらない選択肢はどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["すべてのメンバーアカウントで IAM の認証情報レポートを作り、各ユーザーのアクセスキーを漏えいした ID と突き合わせる構成です。", "認証情報レポートは、1 つのアカウントのユーザーとパスワード、アクセスキーの状態や最終使用日時を一覧で監査するときに使います。", "本問では「各アカウントにサインインして順に調べる時間はなく」とあります。120 のアカウントでレポートを作って突き合わせる作業は、この条件に合いません。", "GetAccessKeyInfo ならキー ID を 1 回渡すだけで所有アカウントが返ります。"],
+    "1": ["漏えいしたキーを CLI のプロファイルに設定し、GetCallerIdentity で呼び出し元のアカウント ID を確かめる構成です。", "GetCallerIdentity は、自分が今どの認証情報で操作しているかを確かめるときに使う API です。", "本問では「漏えいしたキーそのものを使って API を呼び出すことは避ける方針」です。この方法は漏えいしたキーで署名したリクエストを送ることになります。", "GetAccessKeyInfo はセキュリティチーム自身の認証情報で呼び出し、キー ID は引数として渡すだけです。"],
+    "2": ["管理アカウントで IAM Access Analyzer の外部アクセスアナライザーを作り、その検出結果から所有アカウントを探す構成です。", "外部アクセスアナライザーは、S3 バケットや IAM ロールなどのリソースが組織やアカウントの外と共有されていないかを調べるときに使います。", "本問で求められているのは、漏えいしたアクセスキーが「どのアカウントのキーか」を特定することです。外部アクセスの分析はアクセスキーの所有者を扱いません。", "GetAccessKeyInfo はアクセスキー ID から所有アカウント ID を直接返すため、目的に合っています。"]
+   }
+  }
+ },
+ "SCS-C03-A084": {
+  "tier": "advanced", "lv": 3, "d": 2, "t": "セキュリティイベントへの対応",
+  "c": "GuardDuty の攻撃シーケンスの検出結果でまとめてトリアージする",
+  "q": "ある旅行予約企業のセキュリティチームは、25 アカウントの Amazon GuardDuty の検出結果を委任管理者アカウントで受け取っています。1 日に数百件の検出結果が届いており、同じ攻撃の一部として起きた複数の不審な操作を担当者が手で結び付けるのに毎回数時間かかっています。追加の調査サービスは有効にせず、検出結果を相関させるコードも書かない方針です。複数の検出結果とシグナルにまたがる一連の攻撃を優先して調べられるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の Extended Threat Detection が作る攻撃シーケンスの検出結果を確認し、関連するシグナルの一覧から一連の攻撃を優先して調べます。",
+   "Amazon Detective を有効にして検出結果グループを確認し、関連する検出結果とリソースのまとまりから一連の攻撃を優先して調べます。",
+   "GuardDuty の検出結果を EventBridge で Lambda 関数に送り、リソースと時刻で関連付けて、一連の攻撃ごとにまとめて優先して調べます。",
+   "GuardDuty の検出結果を重大度の高い順に並べ、担当者が上位の検出結果から CloudTrail を確認して、一連の攻撃を手作業でまとめて調べます。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 複数の検出結果とシグナルにまたがる一連の攻撃を優先して調べる、(2) 追加の調査サービスを有効にしない、(3) 相関のコードを書かない、の 3 つです。GuardDuty の Extended Threat Detection は、GuardDuty を有効にしたアカウントで追加の設定なしに動き、複数のシグナルを相関させて攻撃シーケンスの検出結果(重大度 Critical)を作ります。関連するシグナルとリソースが 1 件の検出結果にまとまるため、3 つの要件を満たします。Detective の検出結果グループも相関には役立ちますが、Detective を有効にするため (2) に反します。EventBridge と Lambda は (3) に反します。重大度順の手作業は今の課題そのもので (1) を満たしません。仮に追加サービスを使ってよく、行動の可視化まで必要なら Detective が候補になります。",
+  "why": {
+   "1": {"why": "相関はできますが、Amazon Detective という追加の調査サービスを有効にすることになり、方針に反します。", "mark": ["Amazon Detective を有効にして検出結果グループを確認し"]},
+   "2": {"why": "検出結果を関連付ける処理を Lambda 関数のコードで書くことになり、相関のコードを書かない方針に反します。", "mark": ["リソースと時刻で関連付けて"]},
+   "3": {"why": "担当者が手で結び付ける今のやり方と変わらず、一連の攻撃を優先して調べられるようにはなりません。", "mark": ["一連の攻撃を手作業でまとめて調べます"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-extended-threat-detection.html"],
+  "x": {
+   "axis": "追加サービスもコードもなしに、攻撃のまとまりが得られるか",
+   "reqs": ["攻撃を相関", "追加サービス", "コード不要"],
+   "choices": [
+    {"label": "攻撃シーケンス", "cells": ["自動で相関", "不要", "設定も不要"], "ok": [true, true, true],
+     "nodes": [{"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}, {"id": "gd", "svc": "guardduty", "label": "委任管理者"}, {"id": "seq", "svc": "guardduty", "label": "攻撃シーケンス"}],
+     "edges": [{"from": "aca", "to": "gd", "label": "シグナル", "style": "solid"}, {"from": "acb", "to": "gd", "label": "シグナル", "style": "solid"}, {"from": "gd", "to": "seq", "label": "相関", "style": "solid"}],
+     "callouts": [{"at": "seq", "tone": "ok", "text": "一連の攻撃を 1 件に"}], "cross": []},
+    {"label": "Detective のグループ", "cells": ["相関できる", "有効化が必要", "コード不要"], "ok": [true, false, true],
+     "nodes": [{"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "gd", "svc": "guardduty", "label": "委任管理者"}, {"id": "det", "svc": "detective", "label": "Detective"}],
+     "edges": [{"from": "aca", "to": "gd", "label": "検出結果", "style": "solid"}, {"from": "gd", "to": "det", "label": "取り込み", "style": "solid"}],
+     "callouts": [{"at": "det", "tone": "ng", "text": "追加サービスを有効化"}], "cross": []},
+    {"label": "Lambda で関連付け", "cells": ["自作で相関", "不要", "コードが必要"], "ok": [true, true, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "委任管理者"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "fn", "svc": "lambda", "label": "相関関数"}],
+     "edges": [{"from": "gd", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "fn", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "相関ロジックを自作"}], "cross": []},
+    {"label": "重大度順の手作業", "cells": ["手で結び付け", "不要", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "委任管理者"}, {"id": "user", "svc": "user", "label": "担当者"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}],
+     "edges": [{"from": "gd", "to": "user", "label": "上位から", "style": "solid"}, {"from": "user", "to": "ct", "label": "手で確認", "style": "solid"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "今の課題のまま"}], "cross": []}
+   ],
+   "review": ["GuardDuty だけで複数のシグナルをまとめる検出結果は何と呼ばれますか?", "「追加の調査サービスは有効にせず」に当たる選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Amazon Detective を有効にし、検出結果グループで関連する検出結果とリソースのまとまりを確認する構成です。", "Detective の検出結果グループは、行動グラフを使って関連する検出結果やエンティティを可視化し、詳しく調査するときに使います。", "本問では「追加の調査サービスは有効にせず」とあります。相関はできますが、Detective を新たに有効にして料金と運用が増えるため、この方針に反します。", "Extended Threat Detection は GuardDuty の中で動くため、追加のサービスを有効にせずに攻撃のまとまりが得られます。"],
+    "2": ["GuardDuty の検出結果を EventBridge で Lambda 関数に送り、関数の中でリソースと時刻をもとに関連付ける構成です。", "EventBridge と Lambda は、GuardDuty にない独自の処理、たとえば社内システムへの通知や独自の分類を加えたいときに使います。", "本問では「検出結果を相関させるコードも書かない方針」です。関連付けのロジックを関数で作り、保守し続けることになります。", "攻撃シーケンスの検出結果は GuardDuty 自身が相関させて作るため、コードは要りません。"],
+    "3": ["検出結果を重大度の高い順に並べ、担当者が上位から CloudTrail を見て、一連の攻撃を手作業でまとめる構成です。", "重大度順の確認は、件数が少なく、1 件ずつの検出結果で判断できる環境でのトリアージに向いています。", "本問の課題は「担当者が手で結び付けるのに時間がかかっています」という点です。同じ手作業を続けても、一連の攻撃を優先して調べられるようにはなりません。", "攻撃シーケンスの検出結果なら、関連するシグナルが最初から 1 件にまとまって届きます。"]
+   }
+  }
+ },
+ "SCS-C03-A085": {
+  "tier": "advanced", "lv": 3, "d": 2, "t": "セキュリティイベントへの対応",
+  "c": "漏えいキーで作られた永続化の痕跡をイベント履歴と Access Analyzer で探す",
+  "q": "ある教育サービス企業では、管理者権限を持つ IAM ユーザーのアクセスキーが 3 日前に漏えいしていたことが分かり、キーはすでに無効にしました。攻撃者がキーを無効にされた後も入り込めるよう、新しい認証情報を作ったり、ロールを組織外のアカウントから引き受けられるようにしたりした可能性があります。CloudTrail は管理イベントだけを記録しており、新しいログ基盤は作らない方針です。調査は 1 日以内に終える必要があります。攻撃者が残した侵入経路を見つける方法の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "GuardDuty を新しく有効にし、過去 3 日間の CloudTrail の記録を分析させて、漏えいしたキーで行われた操作の検出結果を確認します。",
+   "CloudTrail のイベント履歴をアクセスキー ID で絞り込み、CreateAccessKey や CreateUser などの、認証情報を作る操作を確認します。",
+   "Amazon Inspector を有効にしてアカウントのワークロードを調べ、漏えいしたキーで作られた認証情報の検出結果を確認します。",
+   "CloudTrail の証跡を S3 に出力し直して Athena のテーブルを作り、データイベントから、認証情報を作る操作を確認します。",
+   "IAM Access Analyzer の外部アクセスアナライザーで、組織外のアカウントから引き受けられるロールの検出結果を確認します。"
+  ],
+  "a": [1, 4],
+  "e": "要件は、(1) 新しい認証情報の作成を見つける、(2) 組織外から引き受けられるロールを見つける、(3) 新しいログ基盤を作らず 1 日以内に終える、の 3 つです。イベント履歴は過去 90 日の管理イベントをアクセスキー ID で絞り込めるため、CreateAccessKey や CreateUser などを (1) として追えます。IAM Access Analyzer の外部アクセスアナライザーは、信頼ポリシーで組織外に引き受けを許すロールを検出結果として示し、(2) を満たします。GuardDuty は有効にした後の活動しか分析しないので、過去 3 日は調べられません。Inspector は脆弱性のスキャンで、認証情報の作成は扱いません。Athena の構成は新しい基盤にあたり、データイベントも記録されていません。仮に 90 日より前の操作を調べるなら、S3 の証跡ログと Athena が必要になります。",
+  "why": {
+   "0": {"why": "GuardDuty は有効にした後の活動を分析するため、有効にする前の 3 日間の操作は検出結果になりません。", "mark": ["過去 3 日間の CloudTrail の記録を分析させて"]},
+   "2": {"why": "Inspector はソフトウェアの脆弱性やネットワークの到達性を調べるサービスで、作られた認証情報は扱いません。", "mark": ["漏えいしたキーで作られた認証情報の検出結果を確認します"]},
+   "3": {"why": "新しいログ基盤を作ることになるうえ、データイベントは記録されておらず、認証情報の作成も管理イベントです。", "mark": ["CloudTrail の証跡を S3 に出力し直して Athena のテーブルを作り"]}
+  },
+  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-resources.html"],
+  "x": {
+   "axis": "既存の記録だけで、新しい認証情報と外部への信頼を見つけられるか",
+   "reqs": ["新しい認証情報", "外部への信頼", "基盤を作らない"],
+   "choices": [
+    {"label": "GuardDuty を有効化", "cells": ["過去は対象外", "対象外", "作らない"], "ok": [false, false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}],
+     "edges": [{"from": "ct", "to": "gd", "label": "有効化後のみ", "style": "dashed"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "過去 3 日は分析しない"}], "cross": []},
+    {"label": "イベント履歴", "cells": ["キー ID で検索", "対象外", "既存の機能"], "ok": [true, false, true],
+     "nodes": [{"id": "sec", "svc": "user", "label": "調査担当"}, {"id": "ct", "svc": "cloudtrail", "label": "イベント履歴"}, {"id": "iam", "svc": "iam", "label": "IAM"}],
+     "edges": [{"from": "sec", "to": "ct", "label": "キー ID で絞込", "style": "solid"}, {"from": "ct", "to": "iam", "label": "作成操作", "style": "solid"}],
+     "callouts": [{"at": "ct", "tone": "ok", "text": "90 日の管理イベント"}], "cross": []},
+    {"label": "Inspector", "cells": ["扱わない", "扱わない", "作らない"], "ok": [false, false, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ec2", "svc": "ec2", "label": "ワークロード"}],
+     "edges": [{"from": "insp", "to": "ec2", "label": "脆弱性スキャン", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "認証情報は対象外"}], "cross": []},
+    {"label": "Athena で分析", "cells": ["データ外", "対象外", "新しい基盤"], "ok": [false, false, false],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}, {"id": "s3", "svc": "s3", "label": "証跡ログ"}, {"id": "ath", "svc": "athena", "label": "Athena"}],
+     "edges": [{"from": "ct", "to": "s3", "label": "出力し直す", "style": "solid"}, {"from": "ath", "to": "s3", "label": "クエリ", "style": "solid"}],
+     "callouts": [{"at": "ath", "tone": "ng", "text": "新しい基盤が必要"}], "cross": []},
+    {"label": "外部アクセス分析", "cells": ["対象外", "ロールを検出", "既存の機能"], "ok": [false, true, true],
+     "nodes": [{"id": "aa", "svc": "accessanalyzer", "label": "アナライザー"}, {"id": "role", "svc": "iam-role", "label": "IAM ロール"}, {"id": "ext", "svc": "aws-account", "label": "組織外アカウント"}],
+     "edges": [{"from": "aa", "to": "role", "label": "信頼を分析", "style": "solid"}, {"from": "ext", "to": "role", "label": "引き受け可", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "外部への信頼を検出"}], "cross": []}
+   ],
+   "review": ["キーを無効にした後も攻撃者が使える経路には、どんな種類がありますか?", "有効にする前の活動を分析できないサービスはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty を今から有効にし、過去 3 日間の操作を分析させて検出結果を確認しようとする構成です。", "GuardDuty は、有効にした後に CloudTrail や VPC フローログなどのデータを継続して分析し、脅威を検出するときに使います。", "本問の調査対象は、キーが漏えいしていた過去 3 日間の操作です。GuardDuty は有効にする前の活動をさかのぼって分析しないため、作られた認証情報を見つけられません。", "イベント履歴なら、すでに記録された 90 日分の管理イベントをアクセスキー ID で絞り込めます。"],
+    "2": ["Amazon Inspector を有効にして、アカウントのワークロードを調べ、作られた認証情報を探そうとする構成です。", "Inspector は、EC2 やコンテナイメージ、Lambda 関数のソフトウェアの脆弱性やネットワークの到達性を継続してスキャンするときに使います。", "本問で探すのは「新しい認証情報」と「組織外のアカウントから引き受けられる」ロールです。Inspector はこれらを検出の対象にしていません。", "イベント履歴と外部アクセスアナライザーなら、作られた認証情報と外部への信頼をそれぞれ直接確認できます。"],
+    "3": ["証跡を S3 に出力し直して Athena のテーブルを作り、データイベントから認証情報の作成を探す構成です。", "S3 の証跡ログと Athena は、90 日より前の操作や大量の記録を SQL で集計して調べるときに使います。", "本問では「新しいログ基盤は作らない方針」で、CloudTrail は「管理イベントだけを記録」しています。新しい基盤が必要なうえ、データイベントは存在せず、認証情報の作成も管理イベントです。", "3 日前からの操作であれば、イベント履歴で基盤を作らずにすぐ確認できます。"]
+   },
+   "alone": {
+    "1": "イベント履歴で新しいアクセスキーやユーザーの作成は見つかりますが、既存ロールの信頼ポリシーに外部アカウントが加わったかを一覧で確かめるには不足します。",
+    "4": "外部アクセスアナライザーで組織外から引き受けられるロールは見つかりますが、新しく作られたアクセスキーや IAM ユーザーは検出結果になりません。"
+   },
+   "role": {"head": "見つける経路", "cells": ["該当なし", "新しい認証情報", "該当なし", "該当なし", "外部への信頼"]}
+  }
+ }
+}

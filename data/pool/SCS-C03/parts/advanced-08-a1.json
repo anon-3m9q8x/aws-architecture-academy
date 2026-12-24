@@ -1,0 +1,257 @@
+{
+ "SCS-C03-A141": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークセキュリティ",
+  "c": "アプリ層 SG のアウトバウンドを DB の SG 参照だけに絞る",
+  "q": "ある医療系 SaaS 企業は、プライベートサブネットの Amazon EC2 インスタンスでアプリケーションを動かし、ALB から HTTPS を受けて Amazon Aurora PostgreSQL に接続しています。監査で、アプリ層のセキュリティグループのアウトバウンドがすべての宛先への全通信を許可していると指摘されました。来月にサブネットの再設計が予定されているため、IP アドレスの範囲を書いたルールは使わない方針です。また、ALB から受けた要求への応答は今までどおり返せる必要があります。アプリ層からの送信を Aurora の 5432 番だけに限るには、どうすればよいですか。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "アプリ層のセキュリティグループのアウトバウンドを削除し、Aurora のサブネットの CIDR への 5432 番と、ALB への戻りの 1024〜65535 番を許可するルールを追加します。",
+   "アプリ層のセキュリティグループに 0.0.0.0/0 への拒否ルールを追加し、Aurora のセキュリティグループへの 5432 番の許可ルールを残して、拒否より優先させます。",
+   "アプリ層のセキュリティグループのアウトバウンドの全許可を削除し、送信先に Aurora のセキュリティグループを指定した 5432 番の許可ルールを 1 つだけ追加します。",
+   "アプリ層のサブネットのネットワーク ACL で 5432 番以外の送信を拒否し、セキュリティグループのアウトバウンドの全許可はそのまま残して運用を続けます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) アプリ層からの送信を Aurora の 5432 番だけにする、(2) IP アドレスの範囲を書かない、(3) ALB への応答は返せる、の 3 つです。セキュリティグループはステートフルなので、許可された受信への応答はアウトバウンドのルールに関係なく返ります。そのため、全許可を削除して送信先に Aurora のセキュリティグループを参照するルールだけを置けば、(1)〜(3) をすべて満たします。CIDR を書く案は (2) に反し、戻りのポートを開けるルールも不要です。セキュリティグループには拒否ルールがありません。ネットワーク ACL はステートレスで CIDR を書くため、(2) に反し、応答の一時ポートも止めてしまいます。仮に IP アドレスの範囲を使ってよく、サブネット単位で追加の防御を求められているなら、ネットワーク ACL の追加が候補になります。",
+  "why": {
+   "0": {"why": "IP アドレスの範囲を書かない方針に反し、ステートフルなセキュリティグループでは戻りのポートを開ける必要もありません。", "mark": ["Aurora のサブネットの CIDR への 5432 番"]},
+   "1": {"why": "セキュリティグループには許可ルールしかなく、拒否ルールを追加することはできません。", "mark": ["0.0.0.0/0 への拒否ルールを追加し"]},
+   "3": {"why": "ネットワーク ACL は CIDR で書くうえステートレスなので、ALB への応答の一時ポートまで止めてしまいます。", "mark": ["ネットワーク ACL で 5432 番以外の送信を拒否し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html", "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html"],
+  "x": {
+   "axis": "IP 範囲を書かずに送信先を DB だけにできるか",
+   "reqs": ["送信を限定", "IP 範囲不要", "応答を返す"],
+   "choices": [
+    {"label": "CIDR と戻りポート", "cells": ["限定できる", "CIDR を記述", "不要な開放"], "ok": [true, false, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "app2", "svc": "ec2", "label": "アプリB"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "alb", "to": "app", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "app2", "label": "HTTPS", "style": "solid"}, {"from": "app", "to": "db", "label": "CIDR 指定", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "IP 範囲に依存する"}], "cross": []},
+    {"label": "SG の拒否ルール", "cells": ["設定できない", "SG 参照", "返る"], "ok": [false, true, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "sg", "svc": "security-group", "label": "アプリ層 SG"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "alb", "to": "app", "label": "HTTPS", "style": "solid"}, {"from": "sg", "to": "app", "label": "拒否?", "style": "dashed"}, {"from": "app", "to": "db", "label": "5432", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "SG に拒否ルールはない"}], "cross": []},
+    {"label": "SG 参照だけ許可", "cells": ["5432 だけ", "SG 参照", "自動で返る"], "ok": [true, true, true],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "app2", "svc": "ec2", "label": "アプリB"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "alb", "to": "app", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "app2", "label": "HTTPS", "style": "solid"}, {"from": "app", "to": "db", "label": "SG 参照", "style": "solid"}, {"from": "app2", "to": "db", "label": "SG 参照", "style": "solid"}],
+     "callouts": [{"at": "db", "tone": "ok", "text": "DB の SG を宛先に参照"}], "cross": []},
+    {"label": "NACL で拒否", "cells": ["SG は全許可", "CIDR を記述", "一時ポート遮断"], "ok": [false, false, false],
+     "nodes": [{"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "acl", "svc": "network-acl", "label": "NACL"}, {"id": "app", "svc": "ec2", "label": "アプリA"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "alb", "to": "app", "label": "HTTPS", "style": "solid"}, {"from": "app", "to": "acl", "label": "応答", "style": "dashed"}, {"from": "acl", "to": "db", "label": "5432", "style": "solid"}],
+     "callouts": [{"at": "acl", "tone": "ng", "text": "ステートレスで応答も止まる"}], "cross": ["app>acl"]}
+   ],
+   "review": ["ステートフルなルールでは、受けた要求への応答をどう扱いますか?", "「IP アドレスの範囲を書いたルールは使わない」に合う宛先の指定方法は?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["アウトバウンドを作り直し、Aurora のサブネットの CIDR への 5432 番と、ALB への戻りの一時ポートを許可する構成です。", "CIDR を宛先にしたルールは、オンプレミスのネットワークなどセキュリティグループを参照できない宛先を許可するときに使います。", "本問は「IP アドレスの範囲を書いたルールは使わない」方針で、サブネットの再設計で CIDR が変わると通信が止まります。さらにセキュリティグループはステートフルなので、戻りのポートを開けるルールは不要な開放になります。", "正解は Aurora のセキュリティグループを宛先に参照するため、IP アドレスが変わってもルールを直す必要がありません。"],
+    "1": ["アプリ層のセキュリティグループに 0.0.0.0/0 への拒否ルールを足し、Aurora への許可を優先させようとする構成です。", "拒否のルールを書いて特定の通信を止めたいときは、サブネット単位で評価されるネットワーク ACL を使います。", "セキュリティグループには許可ルールしかなく、拒否ルールやルールの優先順位という設定はありません。この構成は作れないため、送信を 5432 番だけに限るという要件を満たせません。", "正解は全許可を削除して必要な許可だけを残すため、許可されていない送信は暗黙に拒否されます。"],
+    "3": ["セキュリティグループの全許可は残し、サブネットのネットワーク ACL で 5432 番以外の送信を拒否する構成です。", "ネットワーク ACL は、サブネットの境界で特定の CIDR やポートを拒否する追加の防御層として使います。", "ネットワーク ACL のルールは CIDR で書くため「IP アドレスの範囲を書いたルールは使わない」に反します。ステートレスなので、ALB への応答の一時ポートも拒否され、今までどおり応答を返すという要件も満たせません。", "正解はステートフルなセキュリティグループで送信先を絞るため、応答は自動で返り、CIDR も書きません。"]
+   }
+  }
+ },
+ "SCS-C03-A142": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークセキュリティ",
+  "c": "Network Firewall の TLS 検査で暗号化された送信の URI を照合",
+  "q": "ある証券会社は、検査用 VPC の AWS Network Firewall を経由して、全ワークロードのインターネットへの送信をドメインの許可リストで制限しています。許可リストにある外部のファイル共有サービスに、社内データがアップロードされていたことが分かりました。このサービスは業務で閲覧に使うため、ドメインは許可したまま、アップロード用の URI パスへの送信だけを止める必要があります。通信はすべて HTTPS で、アプリケーションの変更やプロキシサーバーの運用は認められていません。社内 CA のルート証明書はすでに全インスタンスに配布済みです。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Network Firewall に TLS 検査設定を作成して ACM の CA 証明書を関連付け、復号した HTTP の URI を Suricata 互換ルールで照合して、該当パスへの送信を拒否します。",
+   "Network Firewall のドメインリストのルールグループにファイル共有サービスのドメインを拒否として追加し、SNI が一致した TLS の送信を接続の開始時点で拒否します。",
+   "Network Firewall のステートフルルールで TLS の SNI と宛先の 443 番を照合し、http.uri キーワードで該当パスを指定して、暗号化されたままの送信を拒否します。",
+   "Route 53 Resolver DNS Firewall にファイル共有サービスのドメインを登録し、アップロード用のパスを含む DNS クエリだけを BLOCK 応答で拒否して送信を止めます。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) ドメインは許可したまま特定の URI パスへの送信だけを止める、(2) 通信は HTTPS、(3) アプリケーションの変更やプロキシの運用をしない、の 3 つです。HTTPS の URI パスは暗号化されているため、見るには復号が必要です。Network Firewall の TLS 検査設定に ACM の CA 証明書を関連付けると、ファイアウォールが送信の TLS を復号し、中の HTTP を Suricata 互換ルールで照合できます。クライアントは配布済みのルート証明書で再署名された証明書を信頼するため、(3) も満たします。ドメインを拒否すると閲覧まで止まり (1) に反します。暗号化されたままでは http.uri は照合できません。DNS クエリにはパスが含まれません。仮に閲覧も含めてサービス全体を止めてよいなら、ドメインリストでの拒否が正解になります。",
+  "why": {
+   "1": {"why": "ドメインごと拒否するため、業務で必要な閲覧まで止まり、ドメインを許可したままという要件に反します。", "mark": ["ファイル共有サービスのドメインを拒否として追加し"]},
+   "2": {"why": "URI パスは TLS の中で暗号化されているため、復号しないままでは http.uri キーワードで照合できません。", "mark": ["暗号化されたままの送信を拒否します"]},
+   "3": {"why": "DNS クエリに含まれるのはドメイン名だけで、URI パスは含まれないためパスでは止められません。", "mark": ["アップロード用のパスを含む DNS クエリだけを"]}
+  },
+  "src": ["https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html", "https://docs.aws.amazon.com/network-firewall/latest/developerguide/stateful-rule-groups-ips.html"],
+  "x": {
+   "axis": "HTTPS の中の URI パスまで見て止められるか",
+   "reqs": ["パスで判定", "閲覧は継続", "アプリ不変"],
+   "choices": [
+    {"label": "TLS 検査で復号", "cells": ["復号して照合", "続けられる", "変更なし"], "ok": [true, true, true],
+     "nodes": [{"id": "wa", "svc": "ec2", "label": "業務A"}, {"id": "wb", "svc": "ec2", "label": "業務B"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "acm", "svc": "acm", "label": "CA 証明書"}, {"id": "ext", "svc": "internet", "label": "共有サービス"}],
+     "edges": [{"from": "wa", "to": "nfw", "label": "HTTPS", "style": "solid"}, {"from": "wb", "to": "nfw", "label": "HTTPS", "style": "solid"}, {"from": "acm", "to": "nfw", "label": "再署名", "style": "dashed"}, {"from": "nfw", "to": "ext", "label": "閲覧のみ", "style": "solid"}],
+     "callouts": [{"at": "nfw", "tone": "ok", "text": "復号して URI を照合"}], "cross": []},
+    {"label": "ドメインを拒否", "cells": ["ドメイン単位", "止まる", "変更なし"], "ok": [false, false, true],
+     "nodes": [{"id": "wa", "svc": "ec2", "label": "業務A"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "ext", "svc": "internet", "label": "共有サービス"}],
+     "edges": [{"from": "wa", "to": "nfw", "label": "HTTPS", "style": "solid"}, {"from": "nfw", "to": "ext", "label": "SNI で拒否", "style": "dashed"}],
+     "callouts": [{"at": "ext", "tone": "ng", "text": "閲覧まで止まる"}], "cross": ["nfw>ext"]},
+    {"label": "暗号化のまま照合", "cells": ["パスが見えない", "続けられる", "変更なし"], "ok": [false, true, true],
+     "nodes": [{"id": "wa", "svc": "ec2", "label": "業務A"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "ext", "svc": "internet", "label": "共有サービス"}],
+     "edges": [{"from": "wa", "to": "nfw", "label": "HTTPS", "style": "solid"}, {"from": "nfw", "to": "ext", "label": "暗号化のまま", "style": "solid"}],
+     "callouts": [{"at": "nfw", "tone": "ng", "text": "URI は暗号化されている"}], "cross": []},
+    {"label": "DNS Firewall", "cells": ["パスがない", "続けられる", "変更なし"], "ok": [false, true, true],
+     "nodes": [{"id": "wa", "svc": "ec2", "label": "業務A"}, {"id": "dnsfw", "svc": "r53resolver", "label": "DNS FW"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "ext", "svc": "internet", "label": "共有サービス"}],
+     "edges": [{"from": "wa", "to": "dnsfw", "label": "名前解決", "style": "dashed"}, {"from": "wa", "to": "nfw", "label": "HTTPS", "style": "solid"}, {"from": "nfw", "to": "ext", "label": "通過", "style": "solid"}],
+     "callouts": [{"at": "dnsfw", "tone": "ng", "text": "クエリにパスはない"}], "cross": []}
+   ],
+   "review": ["HTTPS の通信で、暗号化されずに見える情報はどこまでですか?", "「ドメインは許可したまま」を満たすには、どの単位で止める必要がありますか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["ドメインリストのルールグループでファイル共有サービスのドメインを拒否し、SNI が一致した TLS の送信を止める構成です。", "ドメインリストは、送信先のサービスそのものを許可または拒否したいときに、復号せずに SNI や Host ヘッダーで判定するために使います。", "本問はサービスを業務の閲覧に使うため「ドメインは許可したまま」パスだけを止める必要があります。ドメインごと拒否すると閲覧もできなくなり、業務が止まります。", "正解は TLS を復号して URI パスまで照合するため、閲覧は通したままアップロードだけを止められます。"],
+    "2": ["ステートフルルールで SNI と 443 番を照合し、http.uri キーワードでパスを指定して、復号せずに止めようとする構成です。", "http.uri などの HTTP のキーワードは、暗号化されていない HTTP か、TLS 検査で復号した通信の中身を照合するときに使います。", "HTTPS では URI パスは TLS の中で暗号化されており、復号しないファイアウォールからは見えません。このルールは一致せず「アップロード用の URI パスへの送信だけを止める」を満たせません。", "正解は TLS 検査設定で復号してから同じ種類のルールを当てるため、パスを照合できます。"],
+    "3": ["DNS Firewall にファイル共有サービスのドメインを登録し、パスを含むクエリだけを BLOCK 応答で止めようとする構成です。", "DNS Firewall は、悪性のドメインや許可していないドメインの名前解決を VPC から止めたいときに使います。", "DNS クエリに含まれるのはドメイン名だけで、URI パスは含まれません。パスで区別することはできず、ドメインを止めれば閲覧まで止まるため、本問の要件を満たせません。", "正解は HTTP の要求そのものを復号して見るため、同じドメインの中でパスごとに扱いを変えられます。"]
+   }
+  }
+ },
+ "SCS-C03-A143": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークセキュリティ",
+  "c": "Network Firewall の IP セット参照でプレフィックスリストを使う",
+  "q": "ある小売企業は、AWS Network Firewall のステートフルルールで、決済バッチ用のサーバーからだけ取引先の SFTP サーバーへの送信を許可しています。バッチ用サーバーは毎週入れ替わり、そのたびに担当者がルールグループの IP アドレスを書き換えていますが、更新漏れで送信が止まる事故が 2 回起きました。サーバーの IP アドレスは、セキュリティグループでも使っているカスタマーマネージドプレフィックスリストで管理されています。同じサブネットには別の用途のサーバーもあり、ルールグループの内容を毎週編集する運用はやめたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Network Firewall のステートフルルールの送信元にバッチ用サーバーのセキュリティグループ ID を直接書き、メンバーの増減をルールに自動で反映させます。",
+   "EventBridge のスケジュールで Lambda 関数を毎日実行し、プレフィックスリストの内容を読み取って、ルールグループの IP 変数を書き換えます。",
+   "ルールグループの HOME_NET 変数にバッチ用サーバーのサブネットの CIDR を設定し、Suricata 互換ルールの送信元を $HOME_NET にして送信を許可します。",
+   "ルールグループに IP セット参照を追加してプレフィックスリストの ARN を指定し、Suricata 互換ルールの送信元を @参照名にして送信を許可します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) バッチ用サーバーからだけ送信を許可する、(2) 入れ替えのたびにルールグループを編集しない、(3) 同じサブネットの別用途のサーバーは含めない、の 3 つです。Network Firewall のルールグループには IP セット参照があり、VPC のプレフィックスリストを参照すると、リストの更新がルールに自動で反映されます。Suricata 互換ルールでは @ を付けた参照名で使います。すでにセキュリティグループでも使っているリストを共有できるため、管理する場所も 1 つです。Network Firewall のルールにセキュリティグループ ID は書けません。Lambda で書き換える案は動きますが、毎日ルールグループを編集し続けることになり (2) に反します。サブネットの CIDR では (3) に反します。仮にサブネットにバッチ用サーバーしか置かないなら、CIDR の変数でも足ります。",
+  "why": {
+   "0": {"why": "Network Firewall のルールはセキュリティグループ ID を送信元に指定できず、この構成は作れません。", "mark": ["セキュリティグループ ID を直接書き"]},
+   "1": {"why": "動きはしますが、Lambda がルールグループを毎日書き換えることになり、ルールグループを編集しない運用にはなりません。", "mark": ["ルールグループの IP 変数を書き換えます"]},
+   "2": {"why": "サブネットの CIDR には別用途のサーバーも含まれ、バッチ用サーバーからだけ許可するという要件に反します。", "mark": ["バッチ用サーバーのサブネットの CIDR を設定し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/network-firewall/latest/developerguide/stateful-rule-groups-ips.html", "https://docs.aws.amazon.com/vpc/latest/userguide/managed-prefix-lists.html"],
+  "x": {
+   "axis": "編集なしでサーバーの入れ替えを追従できるか",
+   "reqs": ["対象を限定", "編集不要", "実現できる"],
+   "choices": [
+    {"label": "SG ID を直接記述", "cells": ["限定できる", "不要", "指定できない"], "ok": [true, true, false],
+     "nodes": [{"id": "ba", "svc": "ec2", "label": "バッチA"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "sg", "svc": "security-group", "label": "バッチ用 SG"}, {"id": "sftp", "svc": "internet", "label": "取引先 SFTP"}],
+     "edges": [{"from": "ba", "to": "nfw", "label": "SFTP", "style": "solid"}, {"from": "sg", "to": "nfw", "label": "参照?", "style": "dashed"}, {"from": "nfw", "to": "sftp", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "ルールに SG は書けない"}], "cross": ["sg>nfw"]},
+    {"label": "Lambda で毎日更新", "cells": ["限定できる", "毎日編集", "動く"], "ok": [true, false, true],
+     "nodes": [{"id": "eb", "svc": "eventbridge", "label": "スケジュール"}, {"id": "fn", "svc": "lambda", "label": "更新関数"}, {"id": "pl", "svc": "vpc", "label": "プレフィックス"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}],
+     "edges": [{"from": "eb", "to": "fn", "label": "毎日", "style": "solid"}, {"from": "fn", "to": "pl", "label": "読取", "style": "dashed"}, {"from": "fn", "to": "nfw", "label": "書き換え", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "ルールを編集し続ける"}], "cross": []},
+    {"label": "HOME_NET に CIDR", "cells": ["別用途も含む", "不要", "動く"], "ok": [false, true, true],
+     "nodes": [{"id": "ba", "svc": "ec2", "label": "バッチA"}, {"id": "oth", "svc": "ec2", "label": "別用途"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "sftp", "svc": "internet", "label": "取引先 SFTP"}],
+     "edges": [{"from": "ba", "to": "nfw", "label": "SFTP", "style": "solid"}, {"from": "oth", "to": "nfw", "label": "SFTP", "style": "solid"}, {"from": "nfw", "to": "sftp", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "oth", "tone": "ng", "text": "別用途の送信も通る"}], "cross": []},
+    {"label": "IP セット参照", "cells": ["リストの分だけ", "自動で反映", "動く"], "ok": [true, true, true],
+     "nodes": [{"id": "ba", "svc": "ec2", "label": "バッチA"}, {"id": "bb", "svc": "ec2", "label": "バッチB"}, {"id": "pl", "svc": "vpc", "label": "プレフィックス"}, {"id": "nfw", "svc": "networkfirewall", "label": "Network FW"}, {"id": "sftp", "svc": "internet", "label": "取引先 SFTP"}],
+     "edges": [{"from": "ba", "to": "nfw", "label": "SFTP", "style": "solid"}, {"from": "bb", "to": "nfw", "label": "SFTP", "style": "solid"}, {"from": "pl", "to": "nfw", "label": "参照", "style": "dashed"}, {"from": "nfw", "to": "sftp", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "nfw", "tone": "ok", "text": "リストの更新を自動反映"}], "cross": []}
+   ],
+   "review": ["ルールの外にある一覧を参照させると、更新の手間はどう変わりますか?", "「同じサブネットには別の用途のサーバーもある」で外れる指定方法は?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Network Firewall のステートフルルールの送信元に、バッチ用サーバーのセキュリティグループ ID を書こうとする構成です。", "セキュリティグループの参照は、セキュリティグループのルールの中で、別のグループに属するリソースを送信元や宛先に指定するときに使います。", "Network Firewall のルールにはセキュリティグループ ID を送信元として書く機能がなく、この構成は作れません。そのため「バッチ用サーバーからだけ送信を許可」を実現できません。", "正解はプレフィックスリストを IP セット参照で読み込むため、セキュリティグループと同じ一覧をルールに使えます。"],
+    "1": ["EventBridge のスケジュールで Lambda 関数を毎日動かし、プレフィックスリストの内容をルールグループの IP 変数に書き写す構成です。", "スケジュールで動く Lambda は、参照の仕組みがない設定を外部の情報源と定期的に合わせたいときに使います。", "動きはしますが、ルールグループを毎日書き換える処理を自前で持つことになり「ルールグループの内容を毎週編集する運用はやめたい」の狙いに合いません。実行の間に入れ替えがあると更新漏れも残ります。", "正解は参照の仕組みでリストの変更がそのまま反映されるため、書き換えの処理も時間差もありません。"],
+    "2": ["ルールグループの HOME_NET 変数にサブネットの CIDR を入れ、ルールの送信元をその変数にする構成です。", "HOME_NET は、保護する内部のネットワーク全体を表す変数で、集約型の構成で検査対象の範囲を広げるときに使います。", "本問では「同じサブネットには別の用途のサーバーもある」ため、サブネットの CIDR を許可すると別用途のサーバーからも取引先へ送信できます。バッチ用サーバーからだけという要件を満たせません。", "正解はバッチ用サーバーの IP アドレスだけを持つプレフィックスリストを参照するため、対象を絞ったまま入れ替えにも追従します。"]
+   }
+  }
+ },
+ "SCS-C03-A144": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークセキュリティ",
+  "c": "バケットポリシーの aws:SourceVpce で特定のエンドポイント経由に限定",
+  "q": "ある製薬企業は、研究データを Amazon S3 バケットに保存し、分析用 VPC の Amazon EC2 インスタンスから S3 のゲートウェイエンドポイント経由で読み書きしています。同じ VPC には、別のルートテーブルに関連付けた別チーム用の S3 ゲートウェイエンドポイントもあり、そちら経由のアクセスは認めません。正しい認証情報が漏えいしても、研究用のエンドポイント以外の経路からはバケットを操作できないようにする必要があります。ただし、バケットの設定を管理する専用のロールは例外とします。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーに、aws:SourceIp が分析用 VPC の CIDR と一致しない要求を拒否する Deny を書き、管理用ロールを aws:PrincipalArn の条件で除外します。",
+   "バケットポリシーに、aws:SourceVpce が研究用エンドポイントの ID と一致しない要求を拒否する Deny を書き、管理用ロールを aws:PrincipalArn の条件で除外します。",
+   "研究用のゲートウェイエンドポイントのポリシーで研究用バケットへの操作だけを許可し、管理用ロールを除くほかのプリンシパルの要求をエンドポイントで拒否します。",
+   "バケットポリシーに、aws:SourceVpc が分析用 VPC の ID と一致しない要求を拒否する Deny を書き、管理用ロールを aws:PrincipalArn の条件で除外します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 研究用のエンドポイント経由以外の要求を拒否する、(2) 同じ VPC の別チーム用エンドポイント経由も拒否する、(3) 管理用ロールは例外、の 3 つです。バケットポリシーで aws:SourceVpce を研究用エンドポイントの ID と比べて Deny すると、バケット側でエンドポイント単位に経路を絞れ、aws:PrincipalArn の除外で (3) も満たします。aws:SourceIp はエンドポイント経由の要求では VPC のプライベート IP アドレスと比べられないため、正しい要求まで拒否されます。エンドポイントポリシーはそのエンドポイントを通る要求を絞るだけで、ほかの経路からのバケット操作は止められません。aws:SourceVpc は VPC 単位なので (2) に反します。仮に VPC に S3 のエンドポイントが 1 つしかないなら、aws:SourceVpc でも要件を満たします。",
+  "why": {
+   "0": {"why": "エンドポイント経由の要求では aws:SourceIp を VPC のプライベート IP アドレスと比べられず、正しい要求まで拒否されます。", "mark": ["aws:SourceIp が分析用 VPC の CIDR と一致しない"]},
+   "2": {"why": "エンドポイントポリシーはそのエンドポイントを通る要求だけを絞り、インターネットなどほかの経路からの操作は止められません。", "mark": ["ゲートウェイエンドポイントのポリシーで研究用バケットへの操作だけを許可し"]},
+   "3": {"why": "VPC 単位の条件なので、同じ VPC にある別チーム用のエンドポイント経由のアクセスも許可されてしまいます。", "mark": ["aws:SourceVpc が分析用 VPC の ID と一致しない"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"],
+  "x": {
+   "axis": "バケット側でエンドポイント単位に経路を絞れるか",
+   "reqs": ["他経路を拒否", "別 EP を拒否", "管理用は例外"],
+   "choices": [
+    {"label": "aws:SourceIp", "cells": ["正規も拒否", "判定できない", "除外できる"], "ok": [false, false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "分析用 EC2"}, {"id": "epa", "svc": "vpce", "label": "研究用 EP"}, {"id": "s3", "svc": "s3", "label": "研究データ"}],
+     "edges": [{"from": "ec2", "to": "epa", "label": "私有 IP", "style": "solid"}, {"from": "epa", "to": "s3", "label": "IP 照合", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "私有 IP は比べられない"}], "cross": ["epa>s3"]},
+    {"label": "aws:SourceVpce", "cells": ["拒否できる", "拒否できる", "除外できる"], "ok": [true, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "分析用 EC2"}, {"id": "epa", "svc": "vpce", "label": "研究用 EP"}, {"id": "epb", "svc": "vpce", "label": "別チーム EP"}, {"id": "s3", "svc": "s3", "label": "研究データ"}, {"id": "out", "svc": "internet", "label": "外部"}],
+     "edges": [{"from": "ec2", "to": "epa", "label": "読み書き", "style": "solid"}, {"from": "epa", "to": "s3", "label": "許可", "style": "solid"}, {"from": "epb", "to": "s3", "label": "拒否", "style": "dashed"}, {"from": "out", "to": "s3", "label": "拒否", "style": "dashed"}],
+     "callouts": [{"at": "s3", "tone": "ok", "text": "エンドポイント ID で判定"}], "cross": ["epb>s3", "out>s3"]},
+    {"label": "エンドポイントポリシー", "cells": ["止められない", "止められない", "除外できる"], "ok": [false, false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "分析用 EC2"}, {"id": "epa", "svc": "vpce", "label": "研究用 EP"}, {"id": "s3", "svc": "s3", "label": "研究データ"}, {"id": "out", "svc": "internet", "label": "外部"}],
+     "edges": [{"from": "ec2", "to": "epa", "label": "読み書き", "style": "solid"}, {"from": "epa", "to": "s3", "label": "許可", "style": "solid"}, {"from": "out", "to": "s3", "label": "素通り", "style": "solid"}],
+     "callouts": [{"at": "out", "tone": "ng", "text": "ほかの経路は対象外"}], "cross": []},
+    {"label": "aws:SourceVpc", "cells": ["拒否できる", "許可してしまう", "除外できる"], "ok": [true, false, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "分析用 EC2"}, {"id": "epa", "svc": "vpce", "label": "研究用 EP"}, {"id": "epb", "svc": "vpce", "label": "別チーム EP"}, {"id": "s3", "svc": "s3", "label": "研究データ"}],
+     "edges": [{"from": "ec2", "to": "epa", "label": "読み書き", "style": "solid"}, {"from": "epa", "to": "s3", "label": "許可", "style": "solid"}, {"from": "epb", "to": "s3", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "epb", "tone": "ng", "text": "同じ VPC なので通る"}], "cross": []}
+   ],
+   "review": ["エンドポイント経由の要求で、送信元の IP アドレスはどう見えますか?", "「別チーム用の S3 ゲートウェイエンドポイント」と区別するには、どの単位で判定しますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["バケットポリシーで aws:SourceIp を分析用 VPC の CIDR と比べ、一致しない要求を拒否する構成です。", "aws:SourceIp は、オフィスのグローバル IP アドレスなど、インターネット経由の要求の送信元を絞るときに使う条件キーです。", "ゲートウェイエンドポイント経由の要求では、aws:SourceIp を VPC のプライベート IP アドレスと比べることはできません。研究用エンドポイントからの正しい要求まで拒否され、業務が止まります。", "正解は aws:SourceVpce でエンドポイントの ID を比べるため、エンドポイント経由の要求を正しく見分けられます。"],
+    "2": ["研究用のゲートウェイエンドポイントのポリシーで、研究用バケットへの操作だけを許可する構成です。", "エンドポイントポリシーは、VPC の中からそのエンドポイントを通って届く要求の宛先や操作を絞り、持ち出しを防ぐときに使います。", "エンドポイントポリシーはそのエンドポイントを通る要求にしか効きません。漏えいした認証情報でインターネットや別チーム用のエンドポイントから操作されても止められず「研究用のエンドポイント以外の経路からは操作できない」を満たしません。", "正解はバケットポリシーで判定するため、どの経路から届いた要求にも同じ条件が当たります。"],
+    "3": ["バケットポリシーで aws:SourceVpc を分析用 VPC の ID と比べ、一致しない要求を拒否する構成です。", "aws:SourceVpc は、特定の VPC からのエンドポイント経由のアクセスに限りたいとき、VPC 単位で経路を絞るために使います。", "本問の VPC には「別のルートテーブルに関連付けた別チーム用の S3 ゲートウェイエンドポイント」があります。どちらも同じ VPC の ID になるため、別チーム用のエンドポイント経由のアクセスも許可されます。", "正解はエンドポイントの ID で判定するため、同じ VPC の中でも研究用のエンドポイントだけに限れます。"]
+   }
+  }
+ },
+ "SCS-C03-A145": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークセキュリティ",
+  "c": "CIDR が重複する多数の顧客 VPC に PrivateLink で一方向に API を公開",
+  "q": "ある決済代行企業は、自社 VPC の Amazon EC2 で動く決済 API を、それぞれ別の AWS アカウントを持つ 40 の加盟店に提供する計画です。加盟店の VPC の多くは 10.0.0.0/16 を使っており、自社 VPC とも CIDR が重複しています。通信はインターネットを経由させず、加盟店からは決済 API 以外の自社リソースに到達できないようにし、自社から加盟店の VPC へも接続できない一方向の構成にする必要があります。加盟店の VPC の CIDR を変更してもらうことはできません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "自社 VPC と各加盟店の VPC を VPC ピアリングで接続し、加盟店ごとのセキュリティグループで決済 API の 443 番だけを許可します。",
+   "自社側で決済 API の前に Network Load Balancer を置いて VPC エンドポイントサービスを作成し、加盟店のアカウントを許可プリンシパルに登録します。",
+   "自社と加盟店の VPC を Transit Gateway に接続し、加盟店ごとのルートテーブルに決済 API のサブネットへの経路だけを伝播させて通信させます。",
+   "加盟店側でエンドポイントサービス名を指定してインターフェイス VPC エンドポイントを作成し、自分の VPC のプライベート IP アドレスで API を呼び出します。",
+   "自社側で決済 API の前に Application Load Balancer を置き、加盟店のアカウントを許可プリンシパルに登録したゲートウェイ VPC エンドポイントを作成します。"
+  ],
+  "a": [1, 3],
+  "e": "要件は、(1) インターネットを経由しない、(2) CIDR の重複を変えずに接続する、(3) 加盟店からは決済 API にだけ届き、自社から加盟店へは接続できない一方向にする、の 3 つです。AWS PrivateLink では、提供側が NLB の前にエンドポイントサービスを作って加盟店のアカウントを許可し、加盟店側が自分の VPC にインターフェイスエンドポイントを作ります。加盟店はエンドポイントの ENI のプライベート IP アドレスで呼び出すため、CIDR が重複していても動き、届くのはサービスだけです。VPC ピアリングと Transit Gateway は CIDR が重複した VPC 間では経路を作れず、双方向の到達性も生じます。ゲートウェイエンドポイントは S3 と DynamoDB 用で、ALB をサービスにする仕組みではありません。仮に CIDR が重複せず双方向の通信が必要なら、Transit Gateway が候補になります。",
+  "why": {
+   "0": {"why": "VPC ピアリングは CIDR が重複する VPC 間では作れず、作れても双方向の到達性が生じます。", "mark": ["VPC ピアリングで接続し"]},
+   "2": {"why": "CIDR が重複した VPC 間では経路が衝突し、Transit Gateway 経由でも正しく通信できません。", "mark": ["Transit Gateway に接続し"]},
+   "4": {"why": "ゲートウェイエンドポイントは S3 と DynamoDB 用で、自社のサービスを公開する仕組みではありません。", "mark": ["ゲートウェイ VPC エンドポイントを作成します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html", "https://docs.aws.amazon.com/vpc/latest/privatelink/create-endpoint-service.html"],
+  "x": {
+   "axis": "CIDR が重複しても一方向にサービスだけを渡せるか",
+   "reqs": ["重複でも可", "一方向", "API だけ"],
+   "choices": [
+    {"label": "VPC ピアリング", "cells": ["作れない", "双方向", "SG で絞る"], "ok": [false, false, true],
+     "nodes": [{"id": "api", "svc": "ec2", "label": "決済 API"}, {"id": "ma", "svc": "vpc", "label": "加盟店A"}, {"id": "mb", "svc": "vpc", "label": "加盟店B"}, {"id": "peer", "svc": "vpcpeer", "label": "ピアリング"}],
+     "edges": [{"from": "ma", "to": "peer", "label": "10.0/16", "style": "solid"}, {"from": "mb", "to": "peer", "label": "10.0/16", "style": "solid"}, {"from": "peer", "to": "api", "label": "10.0/16", "style": "solid"}],
+     "callouts": [{"at": "peer", "tone": "ng", "text": "CIDR 重複で作れない"}], "cross": ["peer>api"]},
+    {"label": "エンドポイントサービス", "cells": ["重複でも可", "一方向", "API だけ"], "ok": [true, true, true],
+     "nodes": [{"id": "api", "svc": "ec2", "label": "決済 API"}, {"id": "nlb", "svc": "nlb", "label": "NLB"}, {"id": "svc", "svc": "vpce", "label": "サービス"}, {"id": "ma", "svc": "vpc", "label": "加盟店A"}],
+     "edges": [{"from": "svc", "to": "nlb", "label": "公開", "style": "solid"}, {"from": "nlb", "to": "api", "label": "443", "style": "solid"}, {"from": "ma", "to": "svc", "label": "許可済み", "style": "dashed"}],
+     "callouts": [{"at": "svc", "tone": "ok", "text": "許可した加盟店に公開"}], "cross": []},
+    {"label": "Transit Gateway", "cells": ["経路が衝突", "双方向", "経路で絞る"], "ok": [false, false, true],
+     "nodes": [{"id": "api", "svc": "ec2", "label": "決済 API"}, {"id": "tgw", "svc": "tgw", "label": "TGW"}, {"id": "ma", "svc": "vpc", "label": "加盟店A"}, {"id": "mb", "svc": "vpc", "label": "加盟店B"}],
+     "edges": [{"from": "ma", "to": "tgw", "label": "10.0/16", "style": "solid"}, {"from": "mb", "to": "tgw", "label": "10.0/16", "style": "solid"}, {"from": "tgw", "to": "api", "label": "伝播", "style": "solid"}],
+     "callouts": [{"at": "tgw", "tone": "ng", "text": "重複した経路が衝突"}], "cross": ["tgw>api"]},
+    {"label": "インターフェイス EP", "cells": ["重複でも可", "一方向", "API だけ"], "ok": [true, true, true],
+     "nodes": [{"id": "ma", "svc": "vpc", "label": "加盟店A"}, {"id": "mb", "svc": "vpc", "label": "加盟店B"}, {"id": "ep", "svc": "vpce", "label": "IF エンドポイント"}, {"id": "svc", "svc": "vpce", "label": "サービス"}],
+     "edges": [{"from": "ma", "to": "ep", "label": "私有 IP", "style": "solid"}, {"from": "mb", "to": "ep", "label": "私有 IP", "style": "solid"}, {"from": "ep", "to": "svc", "label": "専用接続", "style": "solid"}],
+     "callouts": [{"at": "ep", "tone": "ok", "text": "自 VPC の IP で呼び出す"}], "cross": []},
+    {"label": "ゲートウェイ EP", "cells": ["作れない", "一方向", "対象外"], "ok": [false, true, false],
+     "nodes": [{"id": "api", "svc": "ec2", "label": "決済 API"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "gw", "svc": "vpce", "label": "GW エンドポイント"}, {"id": "ma", "svc": "vpc", "label": "加盟店A"}],
+     "edges": [{"from": "ma", "to": "gw", "label": "呼び出し", "style": "dashed"}, {"from": "gw", "to": "alb", "label": "?", "style": "dashed"}, {"from": "alb", "to": "api", "label": "443", "style": "solid"}],
+     "callouts": [{"at": "gw", "tone": "ng", "text": "S3 と DynamoDB 専用"}], "cross": ["gw>alb"]}
+   ],
+   "review": ["CIDR が重複していても通信できるのは、呼び出し側がどの IP アドレスを使うからですか?", "提供する側と使う側で、それぞれ何を作る必要がありますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["自社 VPC と各加盟店の VPC を VPC ピアリングでつなぎ、セキュリティグループで 443 番だけを許可する構成です。", "VPC ピアリングは、CIDR が重複しない少数の VPC どうしを、双方向にプライベートにつなぐときに使います。", "本問では「加盟店の VPC の多くは 10.0.0.0/16」で自社とも重複しており、CIDR が重複した VPC の間ではピアリングを作れません。作れたとしても経路は双方向で、一方向の要件にも合いません。", "正解の PrivateLink は加盟店の VPC の中のプライベート IP アドレスで呼び出すため、CIDR の重複に影響されません。"],
+    "2": ["自社と加盟店の VPC を Transit Gateway に接続し、ルートテーブルで決済 API のサブネットへの経路だけを伝播させる構成です。", "Transit Gateway は、CIDR が重複しない多数の VPC やオンプレミスをハブでつなぎ、ルートテーブルで到達範囲を分けるときに使います。", "CIDR が重複した VPC を接続すると、同じ宛先への経路が衝突し、正しく通信できません。さらにルーティングは双方向が前提で「自社から加盟店の VPC へも接続できない」を満たすには別の制御が要ります。", "正解はサービス単位の接続なので、ネットワーク全体をつながずに決済 API だけを一方向に提供できます。"],
+    "4": ["自社側で ALB を置き、加盟店のアカウントを許可したゲートウェイ VPC エンドポイントを作ろうとする構成です。", "ゲートウェイエンドポイントは、VPC から Amazon S3 や DynamoDB へインターネットを経由せずにアクセスするために、ルートテーブルに経路を足すものです。", "ゲートウェイエンドポイントは S3 と DynamoDB 専用で、自社のサービスを他のアカウントに公開する機能はありません。この構成は作れず、決済 API を提供できません。", "正解は NLB の前にエンドポイントサービスを作り、加盟店がインターフェイスエンドポイントで接続する PrivateLink の構成です。"]
+   },
+   "alone": {
+    "1": "提供側にエンドポイントサービスを作っただけでは、加盟店の VPC に接続の入口がなく、加盟店のアプリケーションは API を呼び出せません。",
+    "3": "加盟店側でインターフェイスエンドポイントを作るには、接続先のエンドポイントサービスが提供側に作られ、加盟店のアカウントが許可されている必要があります。"
+   },
+   "role": {"head": "担う役割", "cells": ["該当なし", "提供側の公開", "該当なし", "加盟店の接続", "該当なし"]}
+  }
+ }
+}

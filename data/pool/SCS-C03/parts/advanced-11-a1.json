@@ -1,0 +1,257 @@
+{
+ "SCS-C03-A198": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "ALB のセキュリティポリシーで TLS 1.2 と 1.3 だけを受け付ける",
+  "q": "ある企業は、会員向けの予約サイトを Application Load Balancer(ALB)の HTTPS リスナーで公開しており、リスナーには数年前の作成時に選んだ古いセキュリティポリシーが設定されたままです。外部の診断で、TLS 1.0 と TLS 1.1 による接続を受け付けていることが指摘されました。アクセスログを調べると、会員の一部は TLS 1.3 に対応していない業務端末から TLS 1.2 で接続しています。アプリケーションのコードは変更せず、新しいサービスも追加せずに、ALB への直接の接続も含めて古いプロトコルを拒否し、TLS 1.2 と TLS 1.3 の接続は受け付ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB の HTTPS リスナーのセキュリティポリシーを ELBSecurityPolicy-TLS13-1-3-2021-06 に変更し、TLS 1.3 だけで接続を受け付けて、古いプロトコルを拒否します。",
+   "ALB の HTTPS リスナーのセキュリティポリシーを ELBSecurityPolicy-TLS13-1-2-2021-06 に変更し、TLS 1.2 以上で接続を受け付けて、古いプロトコルを拒否します。",
+   "ALB の前に Amazon CloudFront を配置し、ビューワーのセキュリティポリシーを TLSv1.2_2021 に設定して、ALB のリスナーは現在のポリシーのままにします。",
+   "ALB のセキュリティグループに TLS 1.1 以下のハンドシェイクを拒否するルールを追加し、443 番ポートへの TLS 1.2 以上の接続だけを許可します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) TLS 1.0 と 1.1 を拒否する、(2) TLS 1.2 と 1.3 は受け付ける、(3) コード変更も新しいサービスの追加もせず ALB の設定で行う、の 3 つです。ALB が受け付けるプロトコルと暗号スイートはリスナーのセキュリティポリシーで決まり、ELBSecurityPolicy-TLS13-1-2-2021-06 は TLS 1.2 と 1.3 だけを許可するため、ポリシーを差し替えるだけで (1)〜(3) を満たします。TLS13-1-3 のポリシーは TLS 1.3 だけになり、TLS 1.2 の業務端末がつながらなくなります。CloudFront を前に置く案はサービスの追加で、ALB への直接の接続は古いポリシーのまま残ります。セキュリティグループは送信元とポートで許可する仕組みで、拒否ルールも TLS のバージョンの判定もありません。仮に全端末が TLS 1.3 に対応していれば、TLS13-1-3 のポリシーが正解になります。",
+  "why": {
+   "0": {"why": "TLS 1.3 だけを受け付けるポリシーで、TLS 1.2 で接続している業務端末がつながらなくなります。", "mark": ["TLS 1.3 だけで接続を受け付けて"]},
+   "2": {"why": "新しいサービスの追加になり、ALB に直接つなぐ経路では古いプロトコルを受け付けたままです。", "mark": ["ALB のリスナーは現在のポリシーのままにします"]},
+   "3": {"why": "セキュリティグループには拒否ルールがなく、TLS のバージョンも判定できません。", "mark": ["TLS 1.1 以下のハンドシェイクを拒否するルールを追加し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html"],
+  "x": {
+   "axis": "TLS 1.2 の端末を残して古いプロトコルだけ止められるか",
+   "reqs": ["1.0/1.1 拒否", "1.2 を受付", "ALB の設定のみ"],
+   "choices": [
+    {"label": "TLS13-1-3 ポリシー", "cells": ["拒否できる", "受け付けない", "設定のみ"], "ok": [true, false, true],
+     "nodes": [{"id": "pc", "svc": null, "label": "業務端末"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "予約サイト"}],
+     "edges": [{"from": "pc", "to": "alb", "label": "TLS 1.2", "style": "dashed"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "TLS 1.2 も拒否"}], "cross": ["pc>alb"]},
+    {"label": "TLS13-1-2 ポリシー", "cells": ["拒否できる", "受け付ける", "設定のみ"], "ok": [true, true, true],
+     "nodes": [{"id": "pc", "svc": null, "label": "業務端末"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "予約サイト"}],
+     "edges": [{"from": "pc", "to": "alb", "label": "TLS 1.2", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ok", "text": "1.2 と 1.3 だけ許可"}], "cross": []},
+    {"label": "CloudFront を前段に", "cells": ["直結は残る", "受け付ける", "サービス追加"], "ok": [false, true, false],
+     "nodes": [{"id": "pc", "svc": null, "label": "業務端末"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "予約サイト"}],
+     "edges": [{"from": "pc", "to": "cf", "label": "TLS 1.2", "style": "solid"}, {"from": "cf", "to": "alb", "label": "オリジン", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "古いポリシーのまま"}], "cross": []},
+    {"label": "SG で拒否", "cells": ["判定できない", "受け付ける", "設定のみ"], "ok": [false, true, true],
+     "nodes": [{"id": "pc", "svc": null, "label": "業務端末"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "pc", "to": "sg", "label": "443", "style": "solid"}, {"from": "sg", "to": "alb", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "TLS の版は見えない"}], "cross": []}
+   ],
+   "review": ["受け付けるプロトコルを決めているのは ALB のどの設定でしょうか?", "「TLS 1.2 で接続している」端末を残すには、どのポリシーの名前に注目しますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ALB のリスナーに TLS 1.3 だけを許可するセキュリティポリシーを設定し、それより古いプロトコルをすべて拒否する構成です。", "TLS13-1-3 のポリシーは、接続してくる端末やライブラリがすべて TLS 1.3 に対応しているときに、最も新しいプロトコルだけに絞るために使います。", "本問では「TLS 1.3 に対応していない業務端末から TLS 1.2 で接続」している会員がいて、TLS 1.2 の接続は受け付ける必要があります。このポリシーではその端末のハンドシェイクが失敗します。", "TLS13-1-2 のポリシーなら TLS 1.0 と 1.1 だけを止め、TLS 1.2 と 1.3 の接続はそのまま受け付けます。"],
+    "2": ["ALB の前に CloudFront を置き、ビューワー側のセキュリティポリシーで TLS 1.2 以上に絞り、ALB 自体の設定は変えない構成です。", "CloudFront のセキュリティポリシーは、ディストリビューションに接続してくるビューワーとの TLS の最小バージョンを決めるために使います。", "本問は「新しいサービスも追加せずに」「ALB への直接の接続も含めて」古いプロトコルを拒否する必要があります。CloudFront の追加は前者に反し、ALB に直接つなげば TLS 1.0 のままです。", "ALB のリスナーのポリシーを差し替えれば、どの経路で来ても ALB 自身が古いプロトコルを拒否します。"],
+    "3": ["ALB に関連付けたセキュリティグループに、TLS 1.1 以下のハンドシェイクを拒否するルールを書こうとする構成です。", "セキュリティグループは、送信元やポート、プロトコルを指定して通信を許可するステートフルなファイアウォールとして使います。", "セキュリティグループには許可のルールしかなく、拒否ルールは書けません。また TCP の 443 番までしか見ないため、その上で交わされる TLS のバージョンは判定できず、古いプロトコルは止まりません。", "TLS のバージョンを選ぶのは TLS を終端する ALB のリスナーで、そのセキュリティポリシーを変えるのが正しい場所です。"]
+   }
+  }
+ },
+ "SCS-C03-A199": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "OpenSearch Service で HTTPS の必須化とノード間の暗号化を両方行う",
+  "q": "ある企業は、コールセンターの通話の文字起こしを Amazon OpenSearch Service のドメインに保存し、社内の分析ツールから検索しています。ドメインは保管時の暗号化を有効にしていますが、エンドポイントでは HTTP の接続も受け付けており、ノード間の通信も暗号化していません。セキュリティ規程では、クライアントからドメインまでと、ドメインの中のノードどうしの通信の両方を暗号化することが求められています。検索の業務は止めずに、ドメインの設定だけで対応する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ドメインのエンドポイントで HTTPS を必須にし、TLS 1.2 以上のセキュリティポリシーを選んで、ノード間の通信は現在の設定のままにします。",
+   "ドメインのノード間の暗号化を有効にし、データノードどうしの通信を TLS にして、エンドポイントの HTTP の接続は現在の設定のままにします。",
+   "ドメインの保管時の暗号化をカスタマーマネージドキーに切り替え、キーのローテーションを有効にして、通信の設定は現在のままにします。",
+   "ドメインのエンドポイントで HTTPS を必須にし、ノード間の暗号化も有効にして、Blue/Green デプロイで検索を止めずに設定を反映します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) クライアントからドメインまでの暗号化、(2) ノード間の通信の暗号化、(3) 業務を止めずにドメインの設定で行う、の 3 つです。OpenSearch Service では、エンドポイントの HTTPS 必須化で (1) を、ノード間の暗号化で (2) を満たします。どちらも既存のドメインで有効にでき、変更は Blue/Green デプロイで反映されるため検索は続けられ (3) も満たします。HTTPS の必須化だけでは (2) が、ノード間の暗号化だけでは (1) が残ります。保管時の暗号化のキーを替えても、通信の暗号化には影響しません。仮に規程がクライアントとの経路だけを求めていれば、HTTPS の必須化だけで足ります。",
+  "why": {
+   "0": {"why": "クライアントからの経路は暗号化されますが、ノード間の通信は平文のまま残ります。", "mark": ["ノード間の通信は現在の設定のままにします"]},
+   "1": {"why": "ノード間は暗号化されますが、クライアントは HTTP で接続できたままです。", "mark": ["エンドポイントの HTTP の接続は現在の設定のままにします"]},
+   "2": {"why": "保管時の暗号化のキーを替えても、通信の暗号化には何の効果もありません。", "mark": ["保管時の暗号化をカスタマーマネージドキーに切り替え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ntn.html", "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/infrastructure-security.html"],
+  "x": {
+   "axis": "クライアントの経路とノード間の両方を暗号化できるか",
+   "reqs": ["クライアント経路", "ノード間", "業務継続"],
+   "choices": [
+    {"label": "HTTPS 必須のみ", "cells": ["暗号化", "平文のまま", "止まらない"], "ok": [true, false, true],
+     "nodes": [{"id": "tool", "svc": null, "label": "分析ツール"}, {"id": "n1", "svc": "opensearch", "label": "ノードA"}, {"id": "n2", "svc": "opensearch", "label": "ノードB"}],
+     "edges": [{"from": "tool", "to": "n1", "label": "HTTPS", "style": "solid"}, {"from": "n1", "to": "n2", "label": "平文", "style": "dashed"}],
+     "callouts": [{"at": "n2", "tone": "ng", "text": "ノード間は平文"}], "cross": []},
+    {"label": "ノード間のみ", "cells": ["HTTP が残る", "暗号化", "止まらない"], "ok": [false, true, true],
+     "nodes": [{"id": "tool", "svc": null, "label": "分析ツール"}, {"id": "n1", "svc": "opensearch", "label": "ノードA"}, {"id": "n2", "svc": "opensearch", "label": "ノードB"}],
+     "edges": [{"from": "tool", "to": "n1", "label": "HTTP", "style": "dashed"}, {"from": "n1", "to": "n2", "label": "TLS", "style": "solid"}],
+     "callouts": [{"at": "tool", "tone": "ng", "text": "HTTP で接続できる"}], "cross": []},
+    {"label": "保管時のキー変更", "cells": ["HTTP が残る", "平文のまま", "止まらない"], "ok": [false, false, true],
+     "nodes": [{"id": "tool", "svc": null, "label": "分析ツール"}, {"id": "n1", "svc": "opensearch", "label": "ノードA"}, {"id": "key", "svc": "kms", "label": "KMS キー"}],
+     "edges": [{"from": "tool", "to": "n1", "label": "HTTP", "style": "dashed"}, {"from": "key", "to": "n1", "label": "保管時", "style": "solid"}],
+     "callouts": [{"at": "key", "tone": "ng", "text": "通信には効かない"}], "cross": []},
+    {"label": "HTTPS + ノード間", "cells": ["暗号化", "暗号化", "Blue/Green"], "ok": [true, true, true],
+     "nodes": [{"id": "tool", "svc": null, "label": "分析ツール"}, {"id": "n1", "svc": "opensearch", "label": "ノードA"}, {"id": "n2", "svc": "opensearch", "label": "ノードB"}],
+     "edges": [{"from": "tool", "to": "n1", "label": "HTTPS", "style": "solid"}, {"from": "n1", "to": "n2", "label": "TLS", "style": "solid"}],
+     "callouts": [{"at": "n1", "tone": "ok", "text": "両方の経路を暗号化"}], "cross": []}
+   ],
+   "review": ["規程が求める「両方の通信」とは、どことどこの間でしょうか?", "保管時の暗号化と転送中の暗号化は、それぞれ何を守る設定でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ドメインのエンドポイントで HTTPS を必須にし、クライアントとの TLS の最小バージョンを決める構成です。", "HTTPS の必須化は、アプリケーションやダッシュボードからドメインへの要求を平文で受け付けないようにするときに使います。", "本問の規程は「ドメインの中のノードどうしの通信」の暗号化も求めています。この構成ではデータノード間の複製や検索の通信が平文のまま残ります。", "正解はノード間の暗号化も合わせて有効にし、クライアントの経路と内部の経路の両方を TLS にします。"],
+    "1": ["ドメインのノード間の暗号化を有効にし、データノードどうしの通信を TLS で保護する構成です。", "ノード間の暗号化は、ドメインの内部で行われる複製や検索の通信を、ほかのトラフィックから守るために使います。", "本問ではエンドポイントが「HTTP の接続も受け付けて」いて、クライアントからドメインまでの暗号化も求められています。HTTP を残したままでは、分析ツールからの経路が平文のままです。", "正解はエンドポイントでも HTTPS を必須にし、外側と内側の両方の経路を暗号化します。"],
+    "2": ["ドメインの保管時の暗号化に使うキーをカスタマーマネージドキーに替え、自動ローテーションを有効にする構成です。", "カスタマーマネージドキーは、保存されたデータを暗号化するキーの権限や利用記録を自社で管理したいときに使います。", "本問で求められているのは通信の暗号化で、保管時のキーの種類は関係ありません。キーを替えても、HTTP の接続とノード間の平文の通信はそのまま残ります。", "正解は HTTPS の必須化とノード間の暗号化という、転送中の暗号化の設定を使います。"]
+   }
+  }
+ },
+ "SCS-C03-A200": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "ACM の DNS 検証で自動更新し、インポートした証明書は期限イベントで通知",
+  "q": "ある企業は、12 のドメインのウェブサイトを複数の Application Load Balancer で公開しており、証明書は外部の認証局から購入して AWS Certificate Manager(ACM)にインポートしています。先月、1 つの証明書の更新を忘れて期限が切れ、サイトが閲覧できなくなりました。10 のドメインは ACM が発行する証明書に切り替えて更新の作業をなくし、残る 2 つのドメインは取引先との契約で指定された外部の認証局の証明書を使い続けます。外部の証明書は、期限が近づいたら担当者へ自動で通知する必要があります。これらの要件を満たすソリューションを選択してください。(2 つ選択)",
+  "o": [
+   "10 のドメインは ACM でパブリック証明書を DNS 検証で発行し、検証用の CNAME レコードを残して、リスナーに設定します。",
+   "10 のドメインは ACM でパブリック証明書を E メール検証で発行し、ドメインの管理者が承認のメールに応答して、リスナーに設定します。",
+   "外部の認証局の証明書は ACM にインポートし直し、ACM のマネージド更新を有効にして、期限の前に ACM に再発行させます。",
+   "外部の認証局の証明書は ACM のインポートのままにし、期限前の ACM のイベントを EventBridge で受けて、SNS で通知します。",
+   "外部の認証局の証明書は ACM のインポートのままにし、AWS Config のルールで期限を評価して、担当者が結果をコンソールで確認します。"
+  ],
+  "a": [0, 3],
+  "e": "要件は、(1) 10 のドメインで更新作業をなくす、(2) 2 つのドメインは外部の認証局の証明書を使い続ける、(3) その期限が近づいたら自動で通知する、の 3 つです。ACM のパブリック証明書を DNS 検証で発行し、検証用の CNAME レコードを残しておけば、ACM が期限前に自動で更新し (1) を満たします。インポートした証明書は ACM が更新しませんが、期限が近づくと ACM Certificate Approaching Expiration のイベントが出るため、EventBridge から SNS へつなげば (2)(3) を満たします。E メール検証は更新のたびに承認が要ります。インポートした証明書はマネージド更新の対象外です。Config の結果を人が見に行く方法は自動の通知になりません。仮に外部の証明書が不要になれば、12 すべてを DNS 検証に切り替えるだけで済みます。",
+  "why": {
+   "1": {"why": "E メール検証の証明書は、更新のたびに承認のメールへの応答が必要で、更新作業がなくなりません。", "mark": ["ドメインの管理者が承認のメールに応答して"]},
+   "2": {"why": "インポートした証明書は ACM のマネージド更新の対象外で、ACM は外部の認証局の証明書を再発行できません。", "mark": ["ACM のマネージド更新を有効にして"]},
+   "4": {"why": "担当者がコンソールを見に行く運用で、期限が近づいたときの自動の通知になりません。", "mark": ["担当者が結果をコンソールで確認します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/acm/latest/userguide/dns-renewal-validation.html", "https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html"],
+  "x": {
+   "axis": "誰が更新し、誰が期限を知らせるのか",
+   "reqs": ["更新作業なし", "外部 CA を継続", "自動で通知"],
+   "choices": [
+    {"label": "DNS 検証で発行", "cells": ["自動更新", "対象外", "対象外"], "ok": [true, true, true],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "r53", "svc": "route53", "label": "CNAME"}, {"id": "alb1", "svc": "alb", "label": "ALB-A"}, {"id": "alb2", "svc": "alb", "label": "ALB-B"}],
+     "edges": [{"from": "acm", "to": "r53", "label": "検証", "style": "solid"}, {"from": "acm", "to": "alb1", "label": "証明書", "style": "solid"}, {"from": "acm", "to": "alb2", "label": "証明書", "style": "solid"}],
+     "callouts": [{"at": "acm", "tone": "ok", "text": "期限前に自動更新"}], "cross": []},
+    {"label": "E メール検証で発行", "cells": ["承認が要る", "対象外", "対象外"], "ok": [false, true, true],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "admin", "svc": "user", "label": "管理者"}, {"id": "alb1", "svc": "alb", "label": "ALB-A"}],
+     "edges": [{"from": "acm", "to": "admin", "label": "承認メール", "style": "dashed"}, {"from": "acm", "to": "alb1", "label": "証明書", "style": "solid"}],
+     "callouts": [{"at": "admin", "tone": "ng", "text": "更新ごとに承認"}], "cross": []},
+    {"label": "インポートで自動更新", "cells": ["対象外", "再発行不可", "なし"], "ok": [true, false, false],
+     "nodes": [{"id": "ca", "svc": null, "label": "外部 CA"}, {"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "alb3", "svc": "alb", "label": "ALB-C"}],
+     "edges": [{"from": "ca", "to": "acm", "label": "インポート", "style": "solid"}, {"from": "acm", "to": "alb3", "label": "証明書", "style": "solid"}],
+     "callouts": [{"at": "acm", "tone": "ng", "text": "マネージド更新の対象外"}], "cross": []},
+    {"label": "期限イベントで通知", "cells": ["対象外", "継続できる", "自動"], "ok": [true, true, true],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "staff", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "acm", "to": "eb", "label": "期限イベント", "style": "solid"}, {"from": "eb", "to": "sns", "label": "ルール", "style": "solid"}, {"from": "sns", "to": "staff", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "eb", "tone": "ok", "text": "期限前に自動で通知"}], "cross": []},
+    {"label": "Config で確認", "cells": ["対象外", "継続できる", "人が確認"], "ok": [true, true, false],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "cfg", "svc": "config", "label": "Config"}, {"id": "staff", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "cfg", "to": "acm", "label": "評価", "style": "solid"}, {"from": "staff", "to": "cfg", "label": "コンソール", "style": "dashed"}],
+     "callouts": [{"at": "staff", "tone": "ng", "text": "見に行かないと分からない"}], "cross": []}
+   ],
+   "review": ["ACM が自分で更新できる証明書と、できない証明書の違いは何でしょうか?", "「自動で通知」を満たすには、誰が期限を知らせる仕組みが必要でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["10 のドメインの証明書を ACM で発行し、ドメインの所有確認を E メールの承認で行う構成です。", "E メール検証は、DNS のレコードを追加できないドメインで、管理者のメールアドレスで所有を確かめるときに使います。", "本問では「更新の作業をなくし」たいと考えています。E メール検証の証明書は更新のたびに承認のメールが届き、管理者が応答しないと更新されず、期限切れの原因が残ります。", "DNS 検証なら CNAME レコードを残しておくだけで、ACM が人の操作なしに更新を続けます。"],
+    "2": ["外部の認証局の証明書を ACM にインポートし直し、ACM のマネージド更新で自動的に再発行させようとする構成です。", "マネージド更新は、ACM 自身が発行したパブリック証明書やプライベート証明書を、期限の前に自動で更新するときに使います。", "インポートした証明書はマネージド更新の対象外で、ACM は外部の認証局に代わって証明書を発行できません。この構成では期限の通知も自動の更新も得られず、「担当者へ自動で通知」を満たしません。", "インポートのまま期限のイベントを EventBridge で受ければ、外部の証明書を使い続けながら担当者に知らせられます。"],
+    "4": ["インポートした証明書の期限を AWS Config のルールで評価し、担当者がコンソールで結果を確認する構成です。", "Config のルールは、証明書の期限を含むリソースの設定が規程に合っているかを評価し、記録として残すときに使います。", "本問では期限が近づいたら「担当者へ自動で通知」する必要があります。担当者がコンソールを見に行く運用では、見落とせば先月と同じ期限切れが起きます。", "ACM の期限のイベントを EventBridge から SNS に送れば、担当者は何もしなくても期限の前に知らせを受け取れます。"]
+   },
+   "alone": {
+    "0": "10 のドメインの更新作業はなくなりますが、外部の認証局の 2 つの証明書には期限の通知がありません。",
+    "3": "外部の証明書の期限は通知されますが、10 のドメインは ACM の証明書に切り替わらず、更新作業が残ります。"
+   },
+   "role": {"head": "役割", "cells": ["自動の更新", "不足", "不足", "期限の通知", "不足"]}
+  }
+ },
+ "SCS-C03-A201": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "プライベート IP の VPN で Direct Connect 上の通信を IPsec で暗号化",
+  "q": "ある金融機関は、データセンターと AWS を、パートナー経由の 1 Gbps のホスト型の AWS Direct Connect 接続とトランジット仮想インターフェイスでつなぎ、AWS Transit Gateway から複数の VPC に届けています。新しい規程で、Direct Connect の回線を流れる通信の暗号化が求められました。社内のネットワーク規程では、VPN の終端にパブリック IP アドレスを使うことが禁じられています。利用者の端末やサーバーには何も導入しない必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Direct Connect 接続にパブリック仮想インターフェイスを追加し、AWS のパブリック IP アドレスで終端する Site-to-Site VPN を作成して、IPsec で暗号化します。",
+   "Direct Connect 接続で MACsec を有効にし、オンプレミスのルーターと CKN と CAK を関連付けて、データセンターから AWS までの回線を暗号化します。",
+   "Transit Gateway に Site-to-Site VPN をアタッチし、Direct Connect ゲートウェイのアタッチメントを外側の経路に指定して、プライベート IP アドレスで IPsec を張ります。",
+   "AWS Client VPN のエンドポイントを VPC に作成し、データセンターの端末に VPN クライアントを配布して、Direct Connect 経由で TLS のトンネルを張ります。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) Direct Connect の回線上の通信を暗号化する、(2) VPN の終端にパブリック IP アドレスを使わない、(3) 端末やサーバーに何も導入しない、の 3 つです。プライベート IP の VPN は、Transit Gateway の Site-to-Site VPN の外側の経路に Direct Connect ゲートウェイのアタッチメントを使い、プライベート IP アドレスで IPsec のトンネルを張る機能で、(1)〜(3) を満たします。パブリック仮想インターフェイス上の VPN は (2) に反します。MACsec は対応する拠点の専用接続で使う機能で、1 Gbps のホスト型接続では使えません。Client VPN は端末ごとにクライアントが必要で (3) に反します。仮に 10 Gbps 以上の専用接続であれば、MACsec も候補になります。",
+  "why": {
+   "0": {"why": "VPN の終端が AWS のパブリック IP アドレスになり、パブリック IP を使わない規程に反します。", "mark": ["AWS のパブリック IP アドレスで終端する Site-to-Site VPN を作成して"]},
+   "1": {"why": "MACsec は対応する拠点の専用接続で使う機能で、パートナー経由のホスト型接続では有効にできません。", "mark": ["Direct Connect 接続で MACsec を有効にし"]},
+   "3": {"why": "端末ごとに VPN クライアントの導入が必要で、何も導入しない条件に反します。", "mark": ["データセンターの端末に VPN クライアントを配布して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpn/latest/s2svpn/private-ip-dx.html", "https://docs.aws.amazon.com/directconnect/latest/UserGuide/MACsec.html"],
+  "x": {
+   "axis": "パブリック IP を使わずに DX の上を IPsec にできるか",
+   "reqs": ["回線を暗号化", "公開 IP なし", "導入なし"],
+   "choices": [
+    {"label": "パブリック VIF の VPN", "cells": ["IPsec", "公開 IP を使う", "ルーターのみ"], "ok": [true, false, true],
+     "nodes": [{"id": "dc", "svc": "onprem", "label": "データセンター"}, {"id": "dx", "svc": "dx", "label": "DX 接続"}, {"id": "vpn", "svc": "vpn", "label": "VPN 公開 IP"}, {"id": "tgw", "svc": "tgw", "label": "Transit GW"}],
+     "edges": [{"from": "dc", "to": "dx", "label": "パブリック VIF", "style": "solid"}, {"from": "dx", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "tgw", "label": "接続", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ng", "text": "終端が公開 IP"}], "cross": []},
+    {"label": "MACsec", "cells": ["使えない", "不要", "ルーターのみ"], "ok": [false, true, true],
+     "nodes": [{"id": "dc", "svc": "onprem", "label": "データセンター"}, {"id": "dx", "svc": "dx", "label": "ホスト型 1G"}, {"id": "tgw", "svc": "tgw", "label": "Transit GW"}],
+     "edges": [{"from": "dc", "to": "dx", "label": "MACsec", "style": "dashed"}, {"from": "dx", "to": "tgw", "label": "トランジット VIF", "style": "solid"}],
+     "callouts": [{"at": "dx", "tone": "ng", "text": "ホスト型は非対応"}], "cross": ["dc>dx"]},
+    {"label": "プライベート IP VPN", "cells": ["IPsec", "私有 IP", "ルーターのみ"], "ok": [true, true, true],
+     "nodes": [{"id": "dc", "svc": "onprem", "label": "データセンター"}, {"id": "dx", "svc": "dx", "label": "DX 接続"}, {"id": "vpn", "svc": "vpn", "label": "VPN 私有 IP"}, {"id": "tgw", "svc": "tgw", "label": "Transit GW"}],
+     "edges": [{"from": "dc", "to": "dx", "label": "トランジット VIF", "style": "solid"}, {"from": "dx", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "tgw", "label": "アタッチ", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ok", "text": "私有 IP で IPsec"}], "cross": []},
+    {"label": "Client VPN", "cells": ["TLS", "不要", "端末に導入"], "ok": [true, true, false],
+     "nodes": [{"id": "pc1", "svc": null, "label": "端末A"}, {"id": "pc2", "svc": null, "label": "端末B"}, {"id": "cvpn", "svc": "clientvpn", "label": "Client VPN"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "pc1", "to": "cvpn", "label": "TLS", "style": "solid"}, {"from": "pc2", "to": "cvpn", "label": "TLS", "style": "solid"}, {"from": "cvpn", "to": "vpc", "label": "接続", "style": "solid"}],
+     "callouts": [{"at": "pc1", "tone": "ng", "text": "端末ごとに導入"}], "cross": []}
+   ],
+   "review": ["「ホスト型の 1 Gbps」という条件で使えなくなる暗号化はどれでしょうか?", "VPN の外側の経路を Direct Connect にすると、終端のアドレスはどう変わるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Direct Connect にパブリック仮想インターフェイスを追加し、その上で AWS のパブリック IP アドレスを終端とする Site-to-Site VPN を張る構成です。", "パブリック仮想インターフェイス上の VPN は、Direct Connect の専用の経路を使いながら IPsec で暗号化したいときの、以前からある方法です。", "本問の社内規程は「VPN の終端にパブリック IP アドレスを使うことが禁じられて」います。この構成ではトンネルの両端がパブリック IP アドレスになり、規程に反します。", "プライベート IP の VPN なら、既存のトランジット仮想インターフェイスの上で、私有のアドレスだけを使って IPsec を張れます。"],
+    "1": ["Direct Connect 接続で MACsec を有効にし、オンプレミスのルーターとの間の回線をレイヤー 2 で暗号化しようとする構成です。", "MACsec は、対応するロケーションの高速な専用接続で、回線そのものを暗号化したいときに使います。", "本問の接続は「パートナー経由の 1 Gbps のホスト型」です。MACsec はこの種類の接続では有効にできないため、回線の暗号化という要件を満たせません。", "プライベート IP の VPN はホスト型の接続でもトランジット仮想インターフェイスの上で使え、IPsec で暗号化できます。"],
+    "3": ["VPC に Client VPN のエンドポイントを作り、データセンターの各端末から TLS のトンネルを張る構成です。", "Client VPN は、在宅勤務の社員など個々の端末から VPC に安全に接続させたいときに使います。", "本問では「利用者の端末やサーバーには何も導入しない」必要があります。この構成では端末ごとに VPN クライアントの導入と設定が必要で、サーバー間の通信も対象になりません。", "プライベート IP の VPN は拠点のルーターと Transit Gateway の間で暗号化するため、端末側には何も入れずに済みます。"]
+   }
+  }
+ },
+ "SCS-C03-A202": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "Direct Connect の暗号化モードを must_encrypt にして平文の送信を止める",
+  "q": "ある企業は、100 Gbps の AWS Direct Connect の専用接続で MACsec を有効にし、暗号化モードを should_encrypt にしています。先週、オンプレミスのルーターを交換した際に CAK の設定を誤り、MACsec のセッションが確立しないまま、通信が平文で数時間流れていたことが分かりました。規程では、この回線で暗号化されていない通信を流してはなりません。ピーク時に 40 Gbps ある転送量を下げることはできず、人の操作に頼らない仕組みが求められています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Direct Connect 接続の暗号化モードを must_encrypt に変更し、MACsec のセッションが確立しているときだけ通信を流して、平文での送信を止めます。",
+   "Direct Connect 接続の暗号化モードを should_encrypt のままにし、MACsec の状態を CloudWatch のアラームで検知して、担当者が回線を止めます。",
+   "Direct Connect 接続の暗号化モードを no_encrypt に変更し、接続の上に Site-to-Site VPN を追加して、IPsec のトンネルで通信を暗号化します。",
+   "Direct Connect ゲートウェイに新しい CKN と CAK を関連付け、既存の鍵との関連付けを解除して、MACsec の鍵を正しい値に更新します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 暗号化されていない通信を流さない、(2) 40 Gbps の転送量を保つ、(3) 人の操作に頼らない、の 3 つです。Direct Connect の暗号化モードを must_encrypt にすると、MACsec のセッションが確立していない間は通信が流れないため、鍵の誤りがあっても平文では送られず (1)(3) を満たします。MACsec は回線の速度のまま暗号化するので (2) も満たします。should_encrypt のままアラームで人が止める方法は、気づくまで平文が流れます。VPN はトンネルあたりの帯域が小さく、40 Gbps を保てません。CKN と CAK は接続や LAG に関連付けるもので、Direct Connect ゲートウェイには関連付けられません。仮に一時的に暗号化なしでも通信の継続を優先するなら、should_encrypt が選ばれます。",
+  "why": {
+   "1": {"why": "アラームが鳴って担当者が止めるまでは平文の通信が流れ、人の操作にも頼っています。", "mark": ["担当者が回線を止めます"]},
+   "2": {"why": "Site-to-Site VPN はトンネルあたりの帯域が小さく、40 Gbps の転送量を保てません。", "mark": ["接続の上に Site-to-Site VPN を追加して"]},
+   "3": {"why": "CKN と CAK は接続や LAG に関連付けるもので、Direct Connect ゲートウェイには関連付けられず、平文への切り替わりも防げません。", "mark": ["Direct Connect ゲートウェイに新しい CKN と CAK を関連付け"]}
+  },
+  "src": ["https://docs.aws.amazon.com/directconnect/latest/UserGuide/MACsec.html", "https://docs.aws.amazon.com/directconnect/latest/UserGuide/macsec-key-pair.html"],
+  "x": {
+   "axis": "MACsec が切れたときに平文を流さない設定はどれか",
+   "reqs": ["平文を流さない", "40 Gbps", "人手なし"],
+   "choices": [
+    {"label": "must_encrypt", "cells": ["流れない", "回線の速度", "自動"], "ok": [true, true, true],
+     "nodes": [{"id": "rt", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "DX 100G"}, {"id": "tgw", "svc": "tgw", "label": "Transit GW"}],
+     "edges": [{"from": "rt", "to": "dx", "label": "MACsec", "style": "solid"}, {"from": "dx", "to": "tgw", "label": "VIF", "style": "solid"}],
+     "callouts": [{"at": "dx", "tone": "ok", "text": "未確立なら止まる"}], "cross": []},
+    {"label": "アラームで停止", "cells": ["気づくまで流れる", "回線の速度", "人が止める"], "ok": [false, true, false],
+     "nodes": [{"id": "rt", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "DX 100G"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}, {"id": "ops", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "rt", "to": "dx", "label": "平文", "style": "dashed"}, {"from": "dx", "to": "cw", "label": "状態", "style": "solid"}, {"from": "cw", "to": "ops", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "止めるまで平文"}], "cross": []},
+    {"label": "VPN に切り替え", "cells": ["IPsec", "帯域が足りない", "自動"], "ok": [true, false, true],
+     "nodes": [{"id": "rt", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "DX 100G"}, {"id": "vpn", "svc": "vpn", "label": "VPN"}, {"id": "tgw", "svc": "tgw", "label": "Transit GW"}],
+     "edges": [{"from": "rt", "to": "dx", "label": "平文の回線", "style": "solid"}, {"from": "dx", "to": "vpn", "label": "IPsec", "style": "solid"}, {"from": "vpn", "to": "tgw", "label": "接続", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ng", "text": "トンネルの帯域が上限"}], "cross": []},
+    {"label": "DX GW に鍵", "cells": ["防げない", "回線の速度", "自動"], "ok": [false, true, true],
+     "nodes": [{"id": "rt", "svc": "onprem", "label": "ルーター"}, {"id": "dx", "svc": "dx", "label": "DX 100G"}, {"id": "dxgw", "svc": "dx", "label": "DX GW"}],
+     "edges": [{"from": "rt", "to": "dx", "label": "MACsec", "style": "solid"}, {"from": "dx", "to": "dxgw", "label": "VIF", "style": "solid"}],
+     "callouts": [{"at": "dxgw", "tone": "ng", "text": "鍵は関連付けられない"}], "cross": []}
+   ],
+   "review": ["should_encrypt と must_encrypt は、MACsec が切れたときの動きがどう違うでしょうか?", "「40 Gbps」という数字で外れる暗号化の方法はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["暗号化モードを should_encrypt のままにし、MACsec の状態を CloudWatch のアラームで見張って、異常があれば担当者が回線を止める構成です。", "アラームによる監視は、回線の状態の変化に気づき、調査や切り替えを人が判断したいときに使います。", "本問では「暗号化されていない通信を流してはなりません」とあり、「人の操作に頼らない」仕組みも求められています。アラームが鳴って担当者が止めるまでの間は、先週と同じく平文が流れます。", "must_encrypt にすれば、MACsec が確立していない間は Direct Connect 自身が通信を流さないため、人の判断を待たずに平文を防げます。"],
+    "2": ["MACsec をやめて no_encrypt にし、Direct Connect の上に Site-to-Site VPN を張って IPsec で暗号化する構成です。", "Direct Connect の上の VPN は、MACsec を使えない接続で回線上の通信を暗号化したいときに使います。", "本問では「ピーク時に 40 Gbps ある転送量を下げることはできず」とあります。Site-to-Site VPN はトンネルあたりの帯域が小さく、この転送量を一つの接続で運べません。", "MACsec は回線の速度のまま暗号化でき、must_encrypt と組み合わせれば平文の送信も防げます。"],
+    "3": ["Direct Connect ゲートウェイに新しい CKN と CAK を関連付けて、MACsec の鍵を入れ替えようとする構成です。", "CKN と CAK の入れ替えは、MACsec の鍵を定期的に更新したり、漏えいが疑われる鍵を替えたりするときに、接続や LAG に対して行います。", "Direct Connect ゲートウェイは鍵を関連付ける場所ではありません。また鍵を正しくしても、次に設定を誤れば should_encrypt のまま平文で流れ、「暗号化されていない通信を流してはなりません」を満たしません。", "正解は暗号化モードそのものを must_encrypt に変え、鍵の誤りがあっても平文が流れない状態にします。"]
+   }
+  }
+ }
+}

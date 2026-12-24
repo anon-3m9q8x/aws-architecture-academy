@@ -1,0 +1,247 @@
+{
+ "SCS-C03-A101": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "WAF のレートベースルールを Cookie の値で集計する",
+  "q": "ある企業は、スマートフォン向けのクーポン配布サイトを Amazon CloudFront で公開し、AWS WAF のウェブ ACL を関連付けています。利用者の多くはモバイル回線のキャリアグレード NAT を経由しており、数千人が同じ送信元 IP アドレスを共有しています。最近、一部の利用者がスクリプトで同じクーポンの取得を繰り返し、在庫がすぐになくなりました。送信元 IP アドレスで数えると、同じ回線の正当な利用者まで止まってしまいます。ログイン後の要求には session-id の Cookie が付いており、アプリケーションのコードは変更しない方針です。要求の多すぎるセッションだけを WAF で一時的にブロックするソリューションを選択してください。",
+  "o": [
+   "レートベースルールの集計キーを送信元 IP アドレスにし、しきい値を 5 分あたり 20,000 件に引き上げて、超えた IP アドレスからの要求をブロックします。",
+   "レートベースルールの集計キーを X-Forwarded-For ヘッダーの転送元 IP にし、しきい値を 5 分あたり 300 件にして、超えた送信元からの要求をブロックします。",
+   "レートベースルールの集計キーを session-id の Cookie を使うカスタムキーにし、しきい値を 5 分あたり 300 件にして、超えたセッションの要求をブロックします。",
+   "AWS Shield Advanced を有効にし、アプリケーション層の DDoS 自動緩和を設定して、session-id の Cookie ごとの要求数で超えたセッションをブロックします。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 要求の多すぎるセッションだけを止める、(2) 同じ IP を共有する正当な利用者は止めない、(3) コードを変更しない、の 3 つです。レートベースルールは集計キーにカスタムキーを指定でき、Cookie の値ごとに要求数を数えて、しきい値を超えた値の要求だけをブロックします。WAF の設定だけで済むため (3) も満たします。送信元 IP のまましきい値を上げると、NAT の向こうの多数の利用者とスクリプトの区別がつかず (1) を満たしません。X-Forwarded-For は CloudFront に直接届く要求では NAT のアドレスか偽装された値になり、(2) を守れません。Shield Advanced の自動緩和は大規模な攻撃の検出を起点に動く仕組みで、Cookie ごとに数える設定はありません。仮に利用者ごとに固有の IP を持つ社内システムなら、送信元 IP の集計でも足ります。",
+  "why": {
+   "0": {"why": "送信元 IP では数千人の利用者が 1 つにまとめられ、しきい値を上げるとスクリプトも止まらず、下げると正当な利用者が止まります。", "mark": ["しきい値を 5 分あたり 20,000 件に引き上げて"]},
+   "1": {"why": "CloudFront に直接届く要求の X-Forwarded-For は信頼できる転送元ではなく、NAT のアドレスか利用者が自由に書ける値になります。", "mark": ["X-Forwarded-For ヘッダーの転送元 IP にし"]},
+   "3": {"why": "Shield Advanced の自動緩和は大規模な攻撃の検出を起点に動くもので、Cookie ごとに要求数を数える設定はありません。", "mark": ["session-id の Cookie ごとの要求数で"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based-aggregation-options.html"],
+  "x": {
+   "axis": "同じ IP を共有する利用者を分けて数えられるか",
+   "reqs": ["セッション単位", "正当な利用者", "コード不要"],
+   "choices": [
+    {"label": "IP 集計で上限緩和", "cells": ["IP 単位のみ", "巻き添えあり", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "ua", "svc": null, "label": "利用者A"}, {"id": "ub", "svc": null, "label": "利用者B"}, {"id": "nat", "svc": null, "label": "回線の NAT"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "ua", "to": "nat", "label": "要求", "style": "solid"}, {"from": "ub", "to": "nat", "label": "要求", "style": "solid"}, {"from": "nat", "to": "cf", "label": "同じ IP", "style": "solid"}, {"from": "waf", "to": "cf", "label": "IP で集計", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "利用者を区別できない"}], "cross": []},
+    {"label": "転送元 IP で集計", "cells": ["IP 単位のみ", "偽装が可能", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "ua", "svc": null, "label": "利用者A"}, {"id": "nat", "svc": null, "label": "回線の NAT"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "ua", "to": "nat", "label": "要求", "style": "solid"}, {"from": "nat", "to": "cf", "label": "同じ IP", "style": "solid"}, {"from": "waf", "to": "cf", "label": "XFF で集計", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "ヘッダーは信頼できない"}], "cross": []},
+    {"label": "Cookie で集計", "cells": ["セッション単位", "止めない", "設定のみ"], "ok": [true, true, true],
+     "nodes": [{"id": "ua", "svc": null, "label": "利用者A"}, {"id": "ub", "svc": null, "label": "利用者B"}, {"id": "nat", "svc": null, "label": "回線の NAT"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "ua", "to": "nat", "label": "要求", "style": "solid"}, {"from": "ub", "to": "nat", "label": "要求", "style": "solid"}, {"from": "nat", "to": "cf", "label": "同じ IP", "style": "solid"}, {"from": "waf", "to": "cf", "label": "Cookie集計", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "セッションごとに数える"}], "cross": []},
+    {"label": "Shield 自動緩和", "cells": ["機能がない", "対象外", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "nat", "svc": null, "label": "回線の NAT"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "sh", "svc": "shield", "label": "Shield Adv"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "nat", "to": "cf", "label": "同じ IP", "style": "solid"}, {"from": "sh", "to": "waf", "label": "自動緩和", "style": "dashed"}, {"from": "waf", "to": "cf", "label": "保護", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "Cookie で数えない"}], "cross": []}
+   ],
+   "review": ["多数の利用者が同じ IP を共有するとき、何を単位に数えれば区別できますか?", "CloudFront に直接届く要求のヘッダーは、誰が書いた値でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["レートベースルールを送信元 IP アドレスで数えたまま、しきい値を大きく引き上げて正当な利用者を止めないようにする構成です。", "送信元 IP での集計は、攻撃元ごとに固有のアドレスを持つ一般的な大量要求やログインの総当たりを抑えるときに使います。", "本問ではキャリアグレード NAT で数千人が同じ IP を共有しています。しきい値を上げるとスクリプトの要求も埋もれて止まらず、「要求の多すぎるセッションだけ」を止める要件を満たせません。", "Cookie の値をカスタムキーにすれば、同じ IP の中でもセッションごとに数えて、超えたものだけを止められます。"],
+    "1": ["X-Forwarded-For ヘッダーに書かれた転送元 IP を集計キーにして、セッションを区別しようとする構成です。", "転送元 IP での集計は、他社の CDN やプロキシーを経由して届き、その転送元がヘッダーに利用者の IP を書く構成で使います。", "本問の要求は利用者から CloudFront に直接届くため、ヘッダーは利用者が自由に書ける値か、付いていても NAT のアドレスです。偽装で回避でき、「同じ回線の正当な利用者」を守ることもできません。", "session-id の Cookie で数えれば、アプリケーションが発行した値ごとに要求数を数えられます。"],
+    "3": ["Shield Advanced のアプリケーション層の自動緩和を有効にし、Cookie ごとの要求数でセッションを止めようとする構成です。", "自動緩和は、Shield Advanced が保護対象への大規模な DDoS 攻撃を検出したときに、WAF のルールを自動で作って適用する機能です。", "本問は一部の利用者による繰り返しの取得で、大規模な攻撃ではありません。また自動緩和に Cookie ごとに数える設定はなく、「要求の多すぎるセッションだけ」を止める要件に合いません。", "レートベースルールのカスタムキーなら、WAF の設定だけで Cookie ごとに数えてブロックできます。"]
+   }
+  }
+ },
+ "SCS-C03-A102": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "マネージドルールグループのバージョン固定と更新の通知",
+  "q": "ある企業のセキュリティチームは、Amazon CloudFront に関連付けた AWS WAF のウェブ ACL で、AWS マネージドルールの SQL データベース用のルールグループを既定のバージョンのまま使っています。先月、ルールグループが自動で更新された直後に、正当な検索の要求の一部がブロックされて障害になりました。社内の変更管理の規程では、本番に適用するルールの変更は検証環境で 1 週間確認してから反映することになっています。新しいバージョンが出たことは、担当者がコンソールを見に行かなくても分かるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "本番のウェブ ACL でルールグループのバージョンを固定し、ルールグループの SNS トピックをサブスクライブして、新しい版を検証用のウェブ ACL で確かめてから上げます。",
+   "本番のウェブ ACL でルールグループを既定のバージョンのまま Count に上書きし、ルールグループの SNS トピックをサブスクライブして、新しい版を検証してから戻します。",
+   "本番のウェブ ACL でルールグループのバージョンを固定し、Lambda 関数で利用できるバージョンの一覧を毎日問い合わせて、新しい版があれば担当者にメールで知らせます。",
+   "マネージドルールグループのルールの内容をエクスポートしてカスタムルールグループに複製し、本番のウェブ ACL で置き換えて、変更を自社の手順で検証します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 検証してから本番のルールを変える、(2) その間も保護を続ける、(3) 新しいバージョンを人が見に行かずに知る、の 3 つです。バージョン管理のある AWS マネージドルールのルールグループは、ウェブ ACL で静的なバージョンを指定して固定でき、固定している間は自動で更新されません。ルールグループには更新を知らせる SNS トピックがあり、サブスクライブすれば (3) を満たします。Count に上書きすると検証の間 SQL インジェクションを止められず (2) に反します。Lambda で毎日問い合わせる方法は動きますが、通知の仕組みがあるのにポーリングを作り込むことになります。AWS マネージドルールの中身は公開されておらず、エクスポートして複製することはできません。仮に自動更新を受け入れられる環境なら、既定のバージョンのままでも構いません。",
+  "why": {
+   "1": {"why": "Count に上書きすると検証の期間中は SQL インジェクションをブロックせず、本番の保護が止まります。", "mark": ["既定のバージョンのまま Count に上書きし"]},
+   "2": {"why": "動きはしますが、ルールグループが更新を知らせる SNS トピックを持っているのに、毎日のポーリングを作って保守することになります。", "mark": ["Lambda 関数で利用できるバージョンの一覧を毎日問い合わせて"]},
+   "3": {"why": "AWS マネージドルールのルールの中身は公開されておらず、エクスポートしてカスタムルールグループに複製することはできません。", "mark": ["ルールの内容をエクスポートしてカスタムルールグループに複製し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-managed-rule-groups-versioning.html", "https://docs.aws.amazon.com/waf/latest/developerguide/waf-using-managed-rule-groups-sns-topic.html"],
+  "x": {
+   "axis": "保護を続けたまま更新の時期を自社で決められるか",
+   "reqs": ["検証後に反映", "保護の継続", "通知で知る"],
+   "choices": [
+    {"label": "版の固定と SNS 通知", "cells": ["固定して検証", "固定版で保護", "SNS で受信"], "ok": [true, true, true],
+     "nodes": [{"id": "mr", "svc": "waf", "label": "管理ルール"}, {"id": "prod", "svc": "waf", "label": "本番 ACL"}, {"id": "stg", "svc": "waf", "label": "検証 ACL"}, {"id": "sns", "svc": "sns", "label": "更新通知"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}],
+     "edges": [{"from": "mr", "to": "sns", "label": "新しい版", "style": "solid"}, {"from": "mr", "to": "stg", "label": "新版を試す", "style": "solid"}, {"from": "mr", "to": "prod", "label": "固定の版", "style": "solid"}, {"from": "prod", "to": "cf", "label": "保護", "style": "solid"}],
+     "callouts": [{"at": "prod", "tone": "ok", "text": "検証まで版を固定"}], "cross": []},
+    {"label": "Count に上書き", "cells": ["検証は可能", "ブロック停止", "SNS で受信"], "ok": [true, false, true],
+     "nodes": [{"id": "mr", "svc": "waf", "label": "管理ルール"}, {"id": "prod", "svc": "waf", "label": "本番 ACL"}, {"id": "sns", "svc": "sns", "label": "更新通知"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}],
+     "edges": [{"from": "mr", "to": "sns", "label": "新しい版", "style": "solid"}, {"from": "mr", "to": "prod", "label": "Count", "style": "dashed"}, {"from": "prod", "to": "cf", "label": "数えるだけ", "style": "dashed"}],
+     "callouts": [{"at": "prod", "tone": "ng", "text": "検証中は止めない"}], "cross": []},
+    {"label": "Lambda で日次確認", "cells": ["固定して検証", "固定版で保護", "ポーリング"], "ok": [true, true, false],
+     "nodes": [{"id": "mr", "svc": "waf", "label": "管理ルール"}, {"id": "prod", "svc": "waf", "label": "本番 ACL"}, {"id": "fn", "svc": "lambda", "label": "確認関数"}, {"id": "eb", "svc": "eventbridge", "label": "毎日起動"}],
+     "edges": [{"from": "eb", "to": "fn", "label": "毎日", "style": "solid"}, {"from": "fn", "to": "mr", "label": "版を照会", "style": "dashed"}, {"from": "mr", "to": "prod", "label": "固定の版", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "ポーリングを保守"}], "cross": []},
+    {"label": "中身を複製", "cells": ["複製できない", "保護に穴", "仕組みなし"], "ok": [false, false, false],
+     "nodes": [{"id": "mr", "svc": "waf", "label": "管理ルール"}, {"id": "own", "svc": "waf", "label": "自社ルール"}, {"id": "prod", "svc": "waf", "label": "本番 ACL"}],
+     "edges": [{"from": "mr", "to": "own", "label": "エクスポート", "style": "dashed"}, {"from": "own", "to": "prod", "label": "置き換え", "style": "solid"}],
+     "callouts": [{"at": "mr", "tone": "ng", "text": "中身は公開されない"}], "cross": ["mr>own"]}
+   ],
+   "review": ["自動の更新を止めたまま、保護を続ける設定はどれでしょうか?", "「見に行かなくても分かる」に合う仕組みは、ポーリングと通知のどちらですか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["ルールグループを既定のバージョンのまま使い、ルールのアクションを Count に上書きして、検証が終わるまでブロックを止める構成です。", "Count への上書きは、新しく追加するルールグループが正当な要求を誤検知しないかを、本番の通信で試すときに使います。", "本問ではルールの変更を検証してから反映する間も、SQL インジェクションからの保護を続ける必要があります。Count では検出しても止めないため、その期間の攻撃が通ってしまいます。", "バージョンを固定すれば、検証済みの版でブロックを続けながら、新しい版だけを検証用のウェブ ACL で試せます。"],
+    "2": ["バージョンを固定したうえで、Lambda 関数を毎日起動して利用できるバージョンの一覧を問い合わせ、新しい版を担当者に知らせる構成です。", "定期的な問い合わせは、変更を通知する仕組みを持たないサービスの状態を、自分で追いかけるときに使う方法です。", "AWS マネージドルールのルールグループは、更新を知らせる SNS トピックを持っています。関数とスケジュールを作って保守する必要はなく、「コンソールを見に行かなくても分かる」を満たすならより簡単な方法があります。", "SNS トピックをサブスクライブすれば、新しい版の公開や既定の版の変更を、作り込みなしで受け取れます。"],
+    "3": ["マネージドルールグループのルールをエクスポートしてカスタムルールグループに写し、変更を自社で管理しようとする構成です。", "カスタムルールグループは、自社のアプリケーションに固有の条件を、自分たちで書いて管理するときに使います。", "AWS マネージドルールのルールの中身は公開されておらず、エクスポートして複製する手段はありません。自前で書き直すと検出の精度も落ち、検証してから反映する要件の前提が成り立ちません。", "バージョンの固定なら、AWS が保守するルールの精度を保ったまま、反映の時期だけを自社で決められます。"]
+   }
+  }
+ },
+ "SCS-C03-A103": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "WAF の ATP で漏えいした認証情報のログインを止める",
+  "q": "ある企業は、アウトドア用品の通販サイトを Amazon CloudFront と AWS WAF で公開しています。最近、他社のサービスから漏えいしたメールアドレスとパスワードの組を使ったログインの試行が増えました。試行は数万の IP アドレスに分散しており、1 つの IP アドレスからは 1 時間に数回しか送られていません。ログインはフォームから /account/login に JSON で送られており、アプリケーションのコードは変更しない方針です。漏えいが知られている認証情報を使ったログインの試行を、WAF で検出してブロックする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "レートベースルールを /account/login の要求だけに絞り込み、送信元 IP アドレスごとのしきい値を 5 分あたり 10 件に下げて、超えた IP をブロックします。",
+   "AWS マネージドルールの匿名 IP リストのルールグループを追加し、VPN やホスティング事業者からのログインの試行を見つけて、該当する要求をブロックします。",
+   "AWS Shield Advanced を有効にし、ログインのページを保護対象に加えて、アプリケーション層の DDoS 自動緩和でログインの試行をブロックします。",
+   "AWS WAF Fraud Control のアカウント乗っ取り防止のルールグループを追加し、ログインのパスと項目の位置を指定して、漏えいした認証情報の試行をブロックします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 漏えいが知られている認証情報を使った試行を見つける、(2) 分散した少数ずつの試行にも効く、(3) コードを変更しない、の 3 つです。アカウント乗っ取り防止(ATP)のルールグループは、ログインのパスとユーザー名・パスワードの項目の位置を設定すると、要求の認証情報を漏えいした認証情報のデータベースと照合し、該当する試行にラベルを付けてブロックします。IP の数に関係なく判定するため (2) も満たし、WAF の設定だけで済みます。IP ごとのしきい値を下げても、1 時間に数回の試行は止まらず正当な利用者を巻き込みます。匿名 IP リストは送信元の種類で判定し、認証情報は見ません。Shield Advanced の自動緩和は大規模な攻撃の検出が起点で、少数ずつの試行は対象外です。仮に試行が少数の IP から大量に届くなら、レートベースルールでも抑えられます。",
+  "why": {
+   "0": {"why": "1 つの IP からは 1 時間に数回しか届かないため、しきい値を下げても止まらず、共有 IP の正当な利用者を巻き込みます。", "mark": ["送信元 IP アドレスごとのしきい値を 5 分あたり 10 件に下げて"]},
+   "1": {"why": "匿名 IP リストは送信元の種類で判定するもので、要求に含まれる認証情報が漏えいしたものかは調べません。", "mark": ["VPN やホスティング事業者からのログインの試行を見つけて"]},
+   "2": {"why": "自動緩和は大規模な DDoS 攻撃の検出を起点に動くため、分散した少数ずつのログインの試行は対象になりません。", "mark": ["アプリケーション層の DDoS 自動緩和でログインの試行をブロックします"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-atp.html"],
+  "x": {
+   "axis": "認証情報そのものが漏えいしたものかを確かめられるか",
+   "reqs": ["漏えいの照合", "分散に有効", "コード不要"],
+   "choices": [
+    {"label": "IP ごとの上限", "cells": ["照合しない", "数回では無効", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元A"}, {"id": "atk2", "svc": null, "label": "攻撃元B"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "atk", "to": "cf", "label": "数回ずつ", "style": "solid"}, {"from": "atk2", "to": "cf", "label": "数回ずつ", "style": "solid"}, {"from": "waf", "to": "cf", "label": "IP で集計", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "しきい値に届かない"}], "cross": []},
+    {"label": "匿名 IP リスト", "cells": ["照合しない", "一部だけ", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元A"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "app", "svc": null, "label": "ログイン"}],
+     "edges": [{"from": "atk", "to": "cf", "label": "ログイン", "style": "solid"}, {"from": "waf", "to": "cf", "label": "送信元判定", "style": "dashed"}, {"from": "cf", "to": "app", "label": "通過", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "認証情報は見ない"}], "cross": []},
+    {"label": "Shield 自動緩和", "cells": ["照合しない", "対象外", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元A"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "sh", "svc": "shield", "label": "Shield Adv"}, {"id": "app", "svc": null, "label": "ログイン"}],
+     "edges": [{"from": "atk", "to": "cf", "label": "数回ずつ", "style": "solid"}, {"from": "sh", "to": "cf", "label": "攻撃検出", "style": "dashed"}, {"from": "cf", "to": "app", "label": "通過", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "大規模攻撃が起点"}], "cross": []},
+    {"label": "ATP ルールグループ", "cells": ["データと照合", "IP に依存せず", "設定のみ"], "ok": [true, true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元A"}, {"id": "atk2", "svc": null, "label": "攻撃元B"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF の ATP"}, {"id": "app", "svc": null, "label": "ログイン"}],
+     "edges": [{"from": "atk", "to": "cf", "label": "数回ずつ", "style": "solid"}, {"from": "atk2", "to": "cf", "label": "数回ずつ", "style": "solid"}, {"from": "waf", "to": "cf", "label": "照合", "style": "solid"}, {"from": "cf", "to": "app", "label": "正当のみ", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "漏えい情報と照合"}], "cross": []}
+   ],
+   "review": ["攻撃元が数万に分散すると、IP ごとの数え方はどうなりますか?", "送信元の種類ではなく、要求の中身を調べる必要があるのはなぜでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ログインのパスに絞ったレートベースルールで、送信元 IP ごとのしきい値を低くしてブロックする構成です。", "IP ごとの低いしきい値は、少数の攻撃元から同じページに大量の要求が届く総当たりを抑えるときに使います。", "本問の試行は数万の IP に分散し、1 つの IP からは 1 時間に数回しか届きません。しきい値に届かないため止まらず、「漏えいが知られている認証情報を使った試行」を見分けることもできません。", "ATP のルールグループは IP の数に関係なく、要求の認証情報を漏えいした認証情報と照合して判定します。"],
+    "1": ["匿名 IP リストのマネージドルールグループで、VPN やホスティング事業者から届くログインの試行をブロックする構成です。", "匿名 IP リストは、送信元を隠すサービスや、クラウドのホスティング事業者からのアクセスを入口で減らしたいときに使います。", "本問で見分ける必要があるのは、送信元の種類ではなく「漏えいが知られている認証情報」です。一般の回線から届く試行は通り、正当な VPN 利用者は止まってしまいます。", "ATP のルールグループは、ログインの要求に含まれる認証情報そのものを照合するため、送信元に関係なく判定できます。"],
+    "2": ["Shield Advanced でログインのページを保護し、アプリケーション層の DDoS 自動緩和で試行を止めようとする構成です。", "自動緩和は、保護対象への大規模な HTTP フラッドを Shield Advanced が検出したときに、WAF のルールを自動で作って適用する機能です。", "本問の試行は分散した少数ずつのログインで、DDoS 攻撃として検出される量ではありません。また認証情報が漏えいしたものかは調べないため、要件の (1) を満たしません。", "ATP のルールグループなら、量の多少に関係なく漏えいした認証情報を使った試行をブロックできます。"]
+   }
+  }
+ },
+ "SCS-C03-A104": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "WAF の本文の検査サイズとオーバーサイズの処理",
+  "q": "ある自治体は、住民向けの電子申請のフォームを Amazon CloudFront で公開し、AWS WAF のウェブ ACL で SQL インジェクションを検査しています。外部の診断で、JSON の本文の先頭 16 KB より後ろに置いた攻撃の文字列が WAF を通過することが分かりました。正当な申請の本文は最大でも 40 KB です。オリジンのアプリケーションは改修の予定がなく、WAF の設定だけで対処する必要があります。検査できる大きさを超えた本文の要求は、正当なものではないとしてブロックすることになりました。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ウェブ ACL で CloudFront の本文の検査サイズを 48 KB に引き上げ、SQL インジェクションを検査するルールのオーバーサイズの処理を続行にして、ブロックします。",
+   "ウェブ ACL で CloudFront の本文の検査サイズを 48 KB に引き上げ、SQL インジェクションを検査するルールのオーバーサイズの処理を一致にして、ブロックします。",
+   "ウェブ ACL の関連付けを CloudFront からオリジンの Application Load Balancer に移し、本文の全体を検査させて、SQL インジェクションをブロックします。",
+   "サイズ制約のルールを追加し、本文が 16 KB を超える要求をすべてブロックして、検査できる範囲の中だけで SQL インジェクションを判定します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 正当な最大 40 KB の本文を最後まで検査する、(2) 検査できる大きさを超えた要求はブロックする、(3) WAF の設定だけで対処する、の 3 つです。CloudFront に関連付けたウェブ ACL は、本文の検査サイズを既定の 16 KB から 64 KB まで 16 KB 単位で引き上げられ、48 KB にすれば (1) を満たします。オーバーサイズの処理を一致にすると、検査サイズを超えた本文はルールに一致したとして扱われ、ブロックされます。続行にすると検査できた範囲だけで判定し、超えた部分に置いた攻撃は通るため (2) を満たしません。ALB に関連付けた場合の検査サイズは 8 KB で、逆に狭くなります。16 KB を超える要求を一律にブロックすると、正当な申請まで止まります。仮に正当な本文が 16 KB 以内なら、検査サイズを変えずに済みます。",
+  "why": {
+   "0": {"why": "続行では検査サイズを超えた部分を見ずに判定するため、48 KB より後ろに置いた攻撃の文字列が通過します。", "mark": ["オーバーサイズの処理を続行にして"]},
+   "2": {"why": "ALB に関連付けたウェブ ACL の本文の検査サイズは 8 KB で、CloudFront の既定より狭くなります。", "mark": ["本文の全体を検査させて"]},
+   "3": {"why": "正当な申請の本文は最大 40 KB あるため、16 KB を超える要求を一律にブロックすると正当な申請まで止まります。", "mark": ["本文が 16 KB を超える要求をすべてブロックして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/web-request-body-inspection.html", "https://docs.aws.amazon.com/waf/latest/developerguide/waf-oversize-request-components.html"],
+  "x": {
+   "axis": "検査しきれない本文をどう扱うかまで決められるか",
+   "reqs": ["40KB まで検査", "超過は拒否", "設定のみ"],
+   "choices": [
+    {"label": "48 KB と続行", "cells": ["検査できる", "超過は通過", "設定のみ"], "ok": [true, false, true],
+     "nodes": [{"id": "usr", "svc": null, "label": "申請者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "オリジン"}],
+     "edges": [{"from": "usr", "to": "cf", "label": "JSON 本文", "style": "solid"}, {"from": "waf", "to": "cf", "label": "48KB まで", "style": "solid"}, {"from": "cf", "to": "alb", "label": "超過も通過", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "超えた部分は見ない"}], "cross": []},
+    {"label": "48 KB と一致", "cells": ["検査できる", "ブロック", "設定のみ"], "ok": [true, true, true],
+     "nodes": [{"id": "usr", "svc": null, "label": "申請者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "オリジン"}],
+     "edges": [{"from": "usr", "to": "cf", "label": "JSON 本文", "style": "solid"}, {"from": "waf", "to": "cf", "label": "48KB まで", "style": "solid"}, {"from": "cf", "to": "alb", "label": "検査済み", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "超過は一致として拒否"}], "cross": []},
+    {"label": "ALB へ移す", "cells": ["8 KB まで", "設定次第", "設定のみ"], "ok": [false, true, true],
+     "nodes": [{"id": "usr", "svc": null, "label": "申請者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "オリジン"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "usr", "to": "cf", "label": "JSON 本文", "style": "solid"}, {"from": "cf", "to": "alb", "label": "転送", "style": "solid"}, {"from": "waf", "to": "alb", "label": "8KB まで", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "検査範囲が狭くなる"}], "cross": []},
+    {"label": "16 KB 超を拒否", "cells": ["16 KB まで", "正当も拒否", "設定のみ"], "ok": [false, false, true],
+     "nodes": [{"id": "usr", "svc": null, "label": "申請者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "オリジン"}],
+     "edges": [{"from": "usr", "to": "cf", "label": "40KB の申請", "style": "solid"}, {"from": "waf", "to": "cf", "label": "サイズ制約", "style": "solid"}, {"from": "cf", "to": "alb", "label": "届かない", "style": "dashed"}],
+     "callouts": [{"at": "usr", "tone": "ng", "text": "正当な申請も拒否"}], "cross": ["cf>alb"]}
+   ],
+   "review": ["正当な本文の最大の大きさは、検査サイズの何と比べるべきでしょうか?", "検査しきれなかった部分を「一致」と「続行」のどちらで扱うと、要件の (2) に合いますか?", "関連付ける先によって、本文の検査サイズは変わりますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["本文の検査サイズを 48 KB に引き上げ、超えた本文はオーバーサイズの処理を続行にして、検査できた範囲だけで判定する構成です。", "続行は、検査サイズを超える大きな本文が正当な要求として普通に届き、先頭の範囲だけを調べれば十分な場合に使います。", "本問では「検査できる大きさを超えた本文の要求は、正当なものではないとしてブロックする」と決めています。続行では 48 KB より後ろに置いた攻撃の文字列が通過し、この要件を満たしません。", "オーバーサイズの処理を一致にすれば、超えた本文の要求はルールに一致したとして扱われ、ブロックされます。"],
+    "2": ["ウェブ ACL の関連付けをオリジンの ALB に移し、CloudFront を経由した後で本文を検査しようとする構成です。", "ALB への関連付けは、CloudFront を使わずに ALB で直接アプリケーションを公開している場合に WAF で保護するときに使います。", "ALB に関連付けたウェブ ACL の本文の検査サイズは 8 KB で変えられず、本文の全体は検査されません。「最大 40 KB」の正当な本文を最後まで調べる要件から、かえって遠ざかります。", "CloudFront に関連付けたまま検査サイズを 48 KB に引き上げれば、正当な本文の最後まで検査できます。"],
+    "3": ["サイズ制約のルールで本文が 16 KB を超える要求をすべてブロックし、既定の検査サイズの中だけで判定する構成です。", "サイズ制約のルールは、正当な要求の大きさが小さく決まっているときに、それを超える要求を入口で落とすために使います。", "本問の正当な申請の本文は「最大でも 40 KB」です。16 KB を超える要求を一律にブロックすると、正当な住民の申請まで受け付けられなくなります。", "検査サイズを 48 KB に引き上げれば、正当な申請は検査したうえで通し、それを超えるものだけをブロックできます。"]
+   }
+  }
+ },
+ "SCS-C03-A105": {
+  "tier": "advanced", "lv": 3, "d": 3, "t": "ネットワークエッジのセキュリティ",
+  "c": "UDP のゲームサーバーを Shield Advanced で EIP ごとに保護する",
+  "q": "あるオンラインゲームの企業は、東京リージョンの Amazon EC2 インスタンス 12 台で UDP の対戦サーバーを運用し、各インスタンスに Elastic IP アドレスを割り当てています。先月、UDP の反射型攻撃で一部のサーバーが応答しなくなりました。クライアントのアプリケーションには接続先の IP アドレスが組み込まれて配布済みで、変更できません。攻撃の間は AWS の専門チームに相談でき、ネットワーク層の攻撃を検出して緩和できる仕組みが必要です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS WAF のウェブ ACL を作成し、各インスタンスの Elastic IP アドレスに関連付けて、UDP の反射型攻撃の送信元をレートベースルールでブロックします。",
+   "Amazon CloudFront のディストリビューションを作成し、インスタンスをオリジンにして、UDP の通信をエッジロケーションで受けて攻撃を吸収します。",
+   "AWS Shield Advanced をサブスクライブし、各インスタンスの Elastic IP アドレスを保護対象に追加して、ネットワーク層の攻撃の検出と緩和を受けます。",
+   "AWS Global Accelerator のアクセラレーターを作成し、インスタンスをエンドポイントに登録して、Shield Standard の保護で UDP の攻撃を緩和します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) UDP の通信を守る、(2) 配布済みの接続先 IP アドレスを変えない、(3) 攻撃の間に専門チームに相談でき、ネットワーク層の攻撃を検出・緩和する、の 3 つです。Shield Advanced は EC2 インスタンスに割り当てた Elastic IP アドレスを保護対象にでき、そのアドレスへのネットワーク層の攻撃を検出して緩和します。アドレスはそのままなので (2) を満たし、購読すると Shield Response Team(SRT)に相談できるため (3) も満たします。WAF のウェブ ACL は Elastic IP アドレスには関連付けられず、UDP も検査しません。CloudFront は HTTP と HTTPS の配信で、UDP の対戦の通信は扱えません。Global Accelerator は新しい静的 IP アドレスを使うため (2) に反し、Shield Standard だけでは専門チームへの相談もできません。仮に接続先を変えられるなら、Global Accelerator を Shield Advanced で保護する構成も選べます。",
+  "why": {
+   "0": {"why": "WAF のウェブ ACL は Elastic IP アドレスに関連付けられず、HTTP の要求を検査する仕組みのため UDP の攻撃は扱えません。", "mark": ["各インスタンスの Elastic IP アドレスに関連付けて"]},
+   "1": {"why": "CloudFront は HTTP と HTTPS の配信のための仕組みで、UDP の対戦の通信を受けることはできません。", "mark": ["UDP の通信をエッジロケーションで受けて"]},
+   "3": {"why": "アクセラレーターは新しい静的 IP アドレスを使うため配布済みの接続先が変わり、Shield Standard だけでは専門チームに相談できません。", "mark": ["Shield Standard の保護で UDP の攻撃を緩和します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary-protected-resources.html", "https://docs.aws.amazon.com/waf/latest/developerguide/ddos-srt-support.html"],
+  "x": {
+   "axis": "IP を変えずに UDP のサーバーを専門の支援付きで守れるか",
+   "reqs": ["UDP を保護", "IP を維持", "専門チーム"],
+   "choices": [
+    {"label": "WAF を EIP に関連付け", "cells": ["関連付け不可", "維持", "相談できない"], "ok": [false, true, false],
+     "nodes": [{"id": "pl", "svc": null, "label": "プレイヤー"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "pl", "to": "ec2a", "label": "UDP", "style": "solid"}, {"from": "pl", "to": "ec2b", "label": "UDP", "style": "solid"}, {"from": "waf", "to": "ec2a", "label": "関連付け", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "EIP には付かない"}], "cross": ["waf>ec2a"]},
+    {"label": "CloudFront で吸収", "cells": ["UDP は不可", "変わる", "相談できない"], "ok": [false, false, false],
+     "nodes": [{"id": "pl", "svc": null, "label": "プレイヤー"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}],
+     "edges": [{"from": "pl", "to": "cf", "label": "UDP", "style": "dashed"}, {"from": "cf", "to": "ec2a", "label": "HTTP のみ", "style": "dashed"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "UDP を扱えない"}], "cross": ["pl>cf"]},
+    {"label": "Shield Adv で EIP 保護", "cells": ["検出と緩和", "維持", "SRT に相談"], "ok": [true, true, true],
+     "nodes": [{"id": "pl", "svc": null, "label": "プレイヤー"}, {"id": "sh", "svc": "shield", "label": "Shield Adv"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}, {"id": "srt", "svc": null, "label": "SRT"}],
+     "edges": [{"from": "pl", "to": "ec2a", "label": "UDP", "style": "solid"}, {"from": "pl", "to": "ec2b", "label": "UDP", "style": "solid"}, {"from": "sh", "to": "ec2a", "label": "EIP を保護", "style": "solid"}, {"from": "sh", "to": "ec2b", "label": "EIP を保護", "style": "solid"}, {"from": "srt", "to": "sh", "label": "支援", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ok", "text": "EIP のまま検出と緩和"}], "cross": []},
+    {"label": "Global Accelerator", "cells": ["緩和は基本", "IP が変わる", "相談できない"], "ok": [true, false, false],
+     "nodes": [{"id": "pl", "svc": null, "label": "プレイヤー"}, {"id": "ga", "svc": "globalacc", "label": "アクセラ"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}],
+     "edges": [{"from": "pl", "to": "ga", "label": "新しい IP", "style": "dashed"}, {"from": "ga", "to": "ec2a", "label": "UDP", "style": "solid"}, {"from": "ga", "to": "ec2b", "label": "UDP", "style": "solid"}],
+     "callouts": [{"at": "pl", "tone": "ng", "text": "接続先が変わる"}], "cross": []}
+   ],
+   "review": ["UDP の通信の前に置けるサービスと置けないサービスは、どれでしょうか?", "「接続先の IP アドレスは変更できない」を満たすのは、どの資源を守る方法ですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["WAF のウェブ ACL をインスタンスの Elastic IP アドレスに関連付け、レートベースルールで攻撃の送信元を止めようとする構成です。", "WAF のウェブ ACL は、CloudFront や ALB、API Gateway などに関連付けて、HTTP の要求を検査するときに使います。", "ウェブ ACL を Elastic IP アドレスに関連付ける機能はなく、WAF は UDP の通信も検査しません。「UDP の反射型攻撃」を検出して緩和する要件を満たせません。", "Shield Advanced なら Elastic IP アドレスを保護対象にして、ネットワーク層の攻撃をアドレスのまま緩和できます。"],
+    "1": ["CloudFront のディストリビューションをインスタンスの前に置き、攻撃をエッジロケーションで吸収しようとする構成です。", "CloudFront は、ウェブサイトや API など HTTP と HTTPS のコンテンツを配信し、エッジで大量の要求を受け止めるときに使います。", "UDP の対戦の通信は CloudFront では扱えず、接続先もディストリビューションのドメインに変わります。「UDP の通信を守る」と「接続先の IP アドレスは変えない」の両方を満たせません。", "Shield Advanced で Elastic IP アドレスを保護すれば、通信の経路も接続先も変えずに守れます。"],
+    "3": ["Global Accelerator を前に置いてインスタンスをエンドポイントにし、Shield Standard の保護で UDP の攻撃を緩和する構成です。", "Global Accelerator は、TCP や UDP のアプリケーションに固定の入口の IP アドレスを用意し、AWS のネットワークで届けたいときに使います。", "アクセラレーターは新しい静的 IP アドレスを使うため、「クライアントに組み込まれて配布済み」の接続先が変わってしまいます。また Shield Standard だけでは攻撃の間に専門チームへ相談できません。", "Shield Advanced で既存の Elastic IP アドレスを保護すれば、接続先を変えずに SRT の支援も受けられます。"]
+   }
+  }
+ }
+}

@@ -1,0 +1,257 @@
+{
+ "SCS-C03-A203": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "ALB の相互 TLS のパススルーモードで証明書の検証をアプリに任せる",
+  "q": "ある企業は、物流倉庫の約 3,000 台のハンディ端末から、Application Load Balancer(ALB)経由で Amazon EC2 上の在庫 API を呼び出しています。各端末には自社の認証局が発行したクライアント証明書が入っており、証明書の拡張項目にある倉庫コードと要求先の倉庫が一致するかを、アプリケーションが独自の規則で確かめます。ALB の段階で検証に失敗した端末を一律に拒否すると倉庫ごとの例外処理ができないため、検証はアプリケーションに任せる方針です。アプリケーションは HTTP ヘッダーから証明書を受け取れるよう改修済みで、新しいサービスは追加しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB の HTTPS リスナーで相互 TLS を検証モードで有効にし、トラストストアに自社の CA 証明書を登録して、ALB で証明書を検証します。",
+   "ALB の前に Amazon API Gateway のカスタムドメイン名を置き、相互 TLS を有効にして、トラストストアで証明書を検証してから転送します。",
+   "ALB を TCP リスナーの Network Load Balancer に置き換え、TLS をパススルーして、EC2 上のアプリケーションで TLS を終端します。",
+   "ALB の HTTPS リスナーで相互 TLS をパススルーモードで有効にし、クライアント証明書を HTTP ヘッダーでターゲットに渡して、アプリで検証します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) クライアント証明書の検証をアプリケーションの独自の規則で行う、(2) ALB の段階で一律に拒否しない、(3) 証明書は HTTP ヘッダーで受け取り、新しいサービスは追加しない、の 3 つです。ALB の相互 TLS のパススルーモードは、クライアントから受け取った証明書の連鎖を X-Amzn-Mtls-Clientcert ヘッダーに入れてターゲットへ渡し、検証はターゲットに任せるため (1)〜(3) を満たします。検証モードでは ALB がトラストストアで検証し、失敗した端末をその場で拒否するため (2) に反します。API Gateway の追加は (3) に反し、検証もゲートウェイで行われます。NLB のパススルーでは証明書がヘッダーで届かず、アプリケーションが TLS を終端する改修が要ります。仮に一律の拒否でよければ、検証モードが正解になります。",
+  "why": {
+   "0": {"why": "検証モードでは ALB がトラストストアで検証し、失敗した端末をその場で拒否するため、倉庫ごとの例外処理ができません。", "mark": ["ALB で証明書を検証します"]},
+   "1": {"why": "新しいサービスの追加になり、証明書の検証もゲートウェイの段階で一律に行われます。", "mark": ["ALB の前に Amazon API Gateway のカスタムドメイン名を置き"]},
+   "2": {"why": "証明書は HTTP ヘッダーでは届かず、アプリケーションが TLS を終端する改修が新たに必要になります。", "mark": ["EC2 上のアプリケーションで TLS を終端します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html"],
+  "x": {
+   "axis": "検証を ALB で行うか、アプリに任せるか",
+   "reqs": ["アプリで検証", "一律に拒否しない", "追加なし"],
+   "choices": [
+    {"label": "検証モード", "cells": ["ALB で検証", "拒否する", "追加なし"], "ok": [false, false, true],
+     "nodes": [{"id": "hd1", "svc": null, "label": "端末A"}, {"id": "hd2", "svc": null, "label": "端末B"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "api", "svc": "ec2", "label": "在庫 API"}],
+     "edges": [{"from": "hd1", "to": "alb", "label": "mTLS", "style": "solid"}, {"from": "hd2", "to": "alb", "label": "mTLS", "style": "solid"}, {"from": "alb", "to": "api", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "失敗はその場で拒否"}], "cross": ["hd2>alb"]},
+    {"label": "API Gateway の mTLS", "cells": ["GW で検証", "拒否する", "サービス追加"], "ok": [false, false, false],
+     "nodes": [{"id": "hd1", "svc": null, "label": "端末A"}, {"id": "apigw", "svc": "apigw", "label": "API Gateway"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "api", "svc": "ec2", "label": "在庫 API"}],
+     "edges": [{"from": "hd1", "to": "apigw", "label": "mTLS", "style": "solid"}, {"from": "apigw", "to": "alb", "label": "転送", "style": "solid"}, {"from": "alb", "to": "api", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "apigw", "tone": "ng", "text": "前段のサービスが増える"}], "cross": []},
+    {"label": "NLB でパススルー", "cells": ["アプリで検証", "拒否しない", "TLS 終端の改修"], "ok": [true, true, false],
+     "nodes": [{"id": "hd1", "svc": null, "label": "端末A"}, {"id": "nlb", "svc": "nlb", "label": "NLB"}, {"id": "api", "svc": "ec2", "label": "在庫 API"}],
+     "edges": [{"from": "hd1", "to": "nlb", "label": "TLS", "style": "solid"}, {"from": "nlb", "to": "api", "label": "TCP のまま", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ng", "text": "TLS 終端の改修が要る"}], "cross": []},
+    {"label": "パススルーモード", "cells": ["アプリで検証", "拒否しない", "追加なし"], "ok": [true, true, true],
+     "nodes": [{"id": "hd1", "svc": null, "label": "端末A"}, {"id": "hd2", "svc": null, "label": "端末B"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "api", "svc": "ec2", "label": "在庫 API"}],
+     "edges": [{"from": "hd1", "to": "alb", "label": "mTLS", "style": "solid"}, {"from": "hd2", "to": "alb", "label": "mTLS", "style": "solid"}, {"from": "alb", "to": "api", "label": "証明書ヘッダー", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ok", "text": "独自の規則で検証"}], "cross": []}
+   ],
+   "review": ["ALB の相互 TLS の 2 つのモードは、検証に失敗した端末をどう扱うでしょうか?", "「HTTP ヘッダーから証明書を受け取れる」という前提が生きるのはどの構成でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ALB の相互 TLS を検証モードで有効にし、自社の CA 証明書を入れたトラストストアでクライアント証明書を検証する構成です。", "検証モードは、信頼できる認証局の証明書を持つクライアントだけを ALB の段階で通し、それ以外を一律に拒否したいときに使います。", "本問では「ALB の段階で検証に失敗した端末を一律に拒否すると倉庫ごとの例外処理ができない」ため、検証はアプリケーションに任せる方針です。検証モードでは失敗した端末の要求がアプリケーションに届きません。", "パススルーモードなら ALB は証明書を検証せずにヘッダーで渡し、合否の判断をアプリケーションの規則に任せられます。"],
+    "1": ["ALB の前に API Gateway のカスタムドメイン名を置き、相互 TLS とトラストストアで端末の証明書を検証してから ALB に転送する構成です。", "API Gateway の相互 TLS は、API の入口でクライアント証明書を検証し、信頼できない呼び出し元をまとめて拒否したいときに使います。", "本問では「新しいサービスは追加しません」とあり、検証はアプリケーションに任せる方針です。この構成はサービスを増やし、さらにゲートウェイで一律に検証してしまいます。", "ALB のパススルーモードなら、今の ALB の設定を変えるだけで証明書をアプリケーションに届けられます。"],
+    "2": ["ALB を Network Load Balancer の TCP リスナーに置き換え、TLS を終端せずに EC2 まで通す構成です。", "NLB の TLS パススルーは、秘密鍵をロードバランサーに置かず、ターゲット自身が TLS を終端したいときに使います。", "本問のアプリケーションは「HTTP ヘッダーから証明書を受け取れるよう改修済み」です。パススルーでは証明書はヘッダーで届かず、アプリケーションに TLS の終端と証明書の取り出しを実装し直す必要があります。", "ALB のパススルーモードなら ALB が TLS を終端したまま、証明書の内容だけをヘッダーでターゲットに渡します。"]
+   }
+  }
+ },
+ "SCS-C03-A204": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "RDS の CA を切り替える前に証明書バンドルをトラストストアへ入れる",
+  "q": "ある企業は、Amazon RDS for MySQL の DB インスタンスを 8 個運用しており、接続する Java アプリケーションはサーバー証明書とホスト名を検証する設定で TLS 接続しています。社内の規程が改まり、DB インスタンスの認証局(CA)を rds-ca-rsa2048-g1 から rds-ca-rsa4096-g1 に切り替えることになりました。以前、別の環境で CA を先に切り替えたところ、アプリケーションが新しい証明書を信頼できず接続に失敗しました。証明書の検証は無効にせず、切り替えによる接続の失敗も出さない必要があります。これらの要件を満たす手順を選択してください。",
+  "o": [
+   "各 DB インスタンスの CA を先に rds-ca-rsa4096-g1 に変更し、接続に失敗したアプリケーションから順に、新しい CA の証明書をトラストストアに追加します。",
+   "全リージョンの CA を含む証明書バンドルを先にアプリケーションのトラストストアに追加し、その後で各 DB インスタンスの CA を rds-ca-rsa4096-g1 に変更します。",
+   "アプリケーションの接続設定でサーバー証明書の検証を一時的に無効にし、各 DB インスタンスの CA を変更してから、証明書の検証を再び有効にします。",
+   "各 DB インスタンスのパラメータグループで require_secure_transport を ON にし、TLS の接続を強制してから、CA を rds-ca-rsa4096-g1 に変更します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) CA を rds-ca-rsa4096-g1 に切り替える、(2) 証明書の検証を無効にしない、(3) 切り替えで接続を失敗させない、の 3 つです。RDS が配布する証明書バンドルには古い CA と新しい CA の両方のルート証明書が含まれるため、先にアプリケーションのトラストストアへ入れておけば、DB インスタンスの CA をどちらに切り替えても検証が成功し (1)〜(3) を満たします。CA を先に替えると、トラストストアを更新するまでの間に接続が失敗します。検証を一時的に無効にする方法は (2) に反します。require_secure_transport は TLS 接続を強制する設定で、新しい CA を信頼させる効果はありません。仮にアプリケーションが証明書を検証しない設定なら、CA の変更だけで接続は続きます。",
+  "why": {
+   "0": {"why": "トラストストアを更新するまでの間、新しい証明書を信頼できずに接続が失敗します。", "mark": ["CA を先に rds-ca-rsa4096-g1 に変更し"]},
+   "2": {"why": "一時的であっても証明書の検証を無効にしており、検証を無効にしない条件に反します。", "mark": ["サーバー証明書の検証を一時的に無効にし"]},
+   "3": {"why": "TLS の接続を強制する設定で、アプリケーションに新しい CA を信頼させる効果はありません。", "mark": ["require_secure_transport を ON にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL-certificate-rotation.html", "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html"],
+  "x": {
+   "axis": "新しい CA を信頼させるのが先か、切り替えが先か",
+   "reqs": ["CA を切替", "検証を続ける", "失敗なし"],
+   "choices": [
+    {"label": "CA を先に変更", "cells": ["切り替わる", "続ける", "失敗が出る"], "ok": [true, true, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "Java アプリ"}, {"id": "db1", "svc": "rds", "label": "DB-1"}, {"id": "db2", "svc": "rds", "label": "DB-2"}],
+     "edges": [{"from": "app", "to": "db1", "label": "TLS 検証", "style": "dashed"}, {"from": "app", "to": "db2", "label": "TLS 検証", "style": "dashed"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "新しい CA を知らない"}], "cross": ["app>db1"]},
+    {"label": "バンドルを先に配布", "cells": ["切り替わる", "続ける", "失敗なし"], "ok": [true, true, true],
+     "nodes": [{"id": "bundle", "svc": null, "label": "証明書バンドル"}, {"id": "app", "svc": "ec2", "label": "Java アプリ"}, {"id": "db1", "svc": "rds", "label": "DB-1"}, {"id": "db2", "svc": "rds", "label": "DB-2"}],
+     "edges": [{"from": "bundle", "to": "app", "label": "先に追加", "style": "solid"}, {"from": "app", "to": "db1", "label": "TLS 検証", "style": "solid"}, {"from": "app", "to": "db2", "label": "TLS 検証", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ok", "text": "新旧の CA を信頼"}], "cross": []},
+    {"label": "検証を一時停止", "cells": ["切り替わる", "止めてしまう", "失敗なし"], "ok": [true, false, true],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "Java アプリ"}, {"id": "db1", "svc": "rds", "label": "DB-1"}, {"id": "db2", "svc": "rds", "label": "DB-2"}],
+     "edges": [{"from": "app", "to": "db1", "label": "検証なし", "style": "dashed"}, {"from": "app", "to": "db2", "label": "検証なし", "style": "dashed"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "検証を無効にする"}], "cross": []},
+    {"label": "TLS を強制", "cells": ["切り替わる", "続ける", "失敗が出る"], "ok": [true, true, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "Java アプリ"}, {"id": "pg", "svc": null, "label": "パラメータ"}, {"id": "db1", "svc": "rds", "label": "DB-1"}],
+     "edges": [{"from": "pg", "to": "db1", "label": "TLS 強制", "style": "solid"}, {"from": "app", "to": "db1", "label": "TLS 検証", "style": "dashed"}],
+     "callouts": [{"at": "pg", "tone": "ng", "text": "信頼の問題は解けない"}], "cross": ["app>db1"]}
+   ],
+   "review": ["接続が失敗した原因は、DB 側とアプリ側のどちらに足りないものがあったからでしょうか?", "古い CA と新しい CA の両方を信頼できる状態は、どうすれば作れるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["DB インスタンスの CA を先に新しいものへ切り替え、接続に失敗したアプリケーションから順にトラストストアを直していく構成です。", "CA を先に切り替える手順は、接続するクライアントが証明書を検証していないことが分かっているときに使えます。", "本問のアプリケーションは「サーバー証明書とホスト名を検証する設定」で、「接続の失敗も出さない」必要があります。CA を先に替えると、トラストストアを直すまでの間は以前と同じく接続が失敗します。", "正解は先に新旧の CA を含むバンドルを配っておき、どの時点で CA が切り替わっても検証が成功する状態にします。"],
+    "2": ["アプリケーション側で証明書の検証をいったん止め、CA を切り替えてから検証を元に戻す構成です。", "検証を止める操作は、開発環境で一時的に接続を確かめたいときなどに限って使われるものです。", "本問では「証明書の検証は無効にせず」とあります。一時的であっても検証を止めている間は、なりすました DB への接続を見分けられず、規程の目的に反します。", "バンドルを先に入れれば、検証を一度も止めずに CA を切り替えられます。"],
+    "3": ["パラメータグループで require_secure_transport を ON にし、DB インスタンスへの TLS ではない接続を拒否してから CA を替える構成です。", "require_secure_transport は、RDS for MySQL へのすべての接続に TLS を使わせたいときに使うパラメータです。", "本問の問題は、アプリケーションが「新しい証明書を信頼できず」接続に失敗したことです。TLS を強制しても、アプリケーションのトラストストアに新しい CA が入るわけではなく、失敗は防げません。", "失敗を防ぐには、DB 側の設定ではなくアプリケーション側のトラストストアに証明書バンドルを先に入れます。"]
+   }
+  }
+ },
+ "SCS-C03-A205": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "Session Manager のセッションデータを KMS のキーでも暗号化する",
+  "q": "ある企業は、閉じたサブネットにある約 200 台の Amazon EC2 インスタンスの保守に、AWS Systems Manager Session Manager を使っています。セッションの通信は TLS で保護されていますが、監査で、TLS に加えて自社で管理するキーでセッションのデータを暗号化することが求められました。キーの利用は AWS CloudTrail に記録される必要があり、インバウンドのポートは今後も開けない方針です。インスタンスには新しいソフトウェアを導入しません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "Session Manager の設定で AWS マネージドキーによる暗号化を選び、キーの管理を AWS に任せて、セッションのデータを暗号化します。",
+   "AWS KMS でカスタマーマネージドキーを作成し、Session Manager の設定で KMS 暗号化を有効にして、作成したキーを指定します。",
+   "インスタンスのセキュリティグループで 22 番ポートを社内の CIDR に開け、SSH の鍵ペアで接続して、通信を SSH で暗号化します。",
+   "Session Manager のセッションログを S3 に保存し、バケットのデフォルト暗号化を SSE-KMS にして、保存したログを暗号化します。",
+   "インスタンスプロファイルの IAM ロールに、作成したキーに対する kms:Decrypt の許可を追加して、セッションのデータを復号させます。"
+  ],
+  "a": [1, 4],
+  "e": "要件は、(1) TLS に加えて自社で管理するキーでセッションのデータを暗号化する、(2) キーの利用を CloudTrail に記録する、(3) インバウンドのポートを開けず、ソフトウェアも追加しない、の 3 つです。Session Manager の設定で KMS 暗号化を有効にし、カスタマーマネージドキーを指定すると、セッションのデータがそのキーでも暗号化され、キーの利用は CloudTrail に残ります。インスタンス側の SSM Agent が復号するため、インスタンスプロファイルのロールに kms:Decrypt を許可します(セッションを開始する利用者には kms:GenerateDataKey が要ります)。AWS マネージドキーは自社で管理するキーになりません。SSH は (3) に反します。ログの保管時の暗号化は通信中のデータを守りません。仮にログの保管だけが指摘されたなら、SSE-KMS が答えになります。",
+  "why": {
+   "0": {"why": "自社で管理するキーという要件を満たさず、Session Manager の暗号化にはカスタマーマネージドキーを指定します。", "mark": ["AWS マネージドキーによる暗号化を選び"]},
+   "2": {"why": "インバウンドのポートを開けることになり、ポートを開けない方針に反します。", "mark": ["22 番ポートを社内の CIDR に開け"]},
+   "3": {"why": "保存したログの保管時の暗号化で、セッション中に流れるデータは暗号化されません。", "mark": ["保存したログを暗号化します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-enable-encryption.html", "https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html"],
+  "x": {
+   "axis": "セッションのデータを自社のキーで暗号化するのに何が要るか",
+   "reqs": ["自社のキー", "ポートなし", "通信を暗号化"],
+   "choices": [
+    {"label": "AWS マネージドキー", "cells": ["AWS が管理", "開けない", "指定できない"], "ok": [false, true, false],
+     "nodes": [{"id": "op", "svc": "user", "label": "保守担当"}, {"id": "ssm", "svc": "ssm", "label": "Session Mgr"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}],
+     "edges": [{"from": "op", "to": "ssm", "label": "TLS", "style": "solid"}, {"from": "ssm", "to": "ec2a", "label": "セッション", "style": "solid"}],
+     "callouts": [{"at": "ssm", "tone": "ng", "text": "自社のキーではない"}], "cross": []},
+    {"label": "KMS 暗号化を有効化", "cells": ["自社のキー", "開けない", "暗号化"], "ok": [true, true, true],
+     "nodes": [{"id": "op", "svc": "user", "label": "保守担当"}, {"id": "ssm", "svc": "ssm", "label": "Session Mgr"}, {"id": "kms", "svc": "kms", "label": "CMK"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}],
+     "edges": [{"from": "op", "to": "ssm", "label": "TLS + KMS", "style": "solid"}, {"from": "kms", "to": "ssm", "label": "データキー", "style": "solid"}, {"from": "ssm", "to": "ec2a", "label": "セッション", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "利用は CloudTrail に記録"}], "cross": []},
+    {"label": "SSH で接続", "cells": ["鍵ペア", "22 番を開ける", "SSH"], "ok": [false, false, true],
+     "nodes": [{"id": "op", "svc": "user", "label": "保守担当"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}],
+     "edges": [{"from": "op", "to": "sg", "label": "22 番", "style": "solid"}, {"from": "sg", "to": "ec2a", "label": "SSH", "style": "solid"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "インバウンドを開ける"}], "cross": []},
+    {"label": "ログを SSE-KMS", "cells": ["自社のキー", "開けない", "保管時のみ"], "ok": [true, true, false],
+     "nodes": [{"id": "ssm", "svc": "ssm", "label": "Session Mgr"}, {"id": "s3", "svc": "s3", "label": "ログ"}, {"id": "kms", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "ssm", "to": "s3", "label": "ログ保存", "style": "solid"}, {"from": "kms", "to": "s3", "label": "保管時", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "通信中は守らない"}], "cross": []},
+    {"label": "ロールに kms:Decrypt", "cells": ["自社のキー", "開けない", "復号できる"], "ok": [true, true, true],
+     "nodes": [{"id": "kms", "svc": "kms", "label": "CMK"}, {"id": "role", "svc": "iam-role", "label": "インスタンスロール"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "role", "to": "kms", "label": "Decrypt", "style": "solid"}, {"from": "role", "to": "ec2a", "label": "付与", "style": "solid"}, {"from": "role", "to": "ec2b", "label": "付与", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "エージェントが復号"}], "cross": []}
+   ],
+   "review": ["暗号化したセッションのデータを、インスタンスの側で開くのは誰でしょうか?", "保管時の暗号化と、セッション中のデータの暗号化は何が違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Session Manager の暗号化に AWS マネージドキーを使い、キーの管理を AWS に任せようとする構成です。", "AWS マネージドキーは、各サービスが既定で保管時の暗号化に使い、利用者がキーのポリシーを管理しなくてよいときに使われます。", "本問では「自社で管理するキー」での暗号化が求められています。AWS マネージドキーはキーポリシーを自社で決められず、Session Manager の暗号化にはカスタマーマネージドキーを指定します。", "正解はカスタマーマネージドキーを作って Session Manager に指定し、インスタンスのロールに復号を許可します。"],
+    "2": ["セキュリティグループで 22 番ポートを開け、SSH の鍵ペアでインスタンスに接続する構成です。", "SSH は、Session Manager を使えない環境で、鍵ペアによる認証と暗号化でシェルに接続するときに使います。", "本問では「インバウンドのポートは今後も開けない方針」です。22 番を開けるとこの方針に反し、閉じたサブネットへの経路も別に用意しなければなりません。", "Session Manager の KMS 暗号化なら、ポートを開けないまま TLS に加えて自社のキーでデータを暗号化できます。"],
+    "3": ["セッションの記録を S3 に保存し、そのバケットの保管時の暗号化を SSE-KMS にする構成です。", "セッションログの暗号化は、操作の記録を保存した後に、権限のない人に読まれないよう守るときに使います。", "本問で求められているのは「TLS に加えて」セッションのデータそのものを暗号化することです。保存後のログを暗号化しても、セッション中に流れるデータには自社のキーが使われません。", "正解は Session Manager の設定で KMS 暗号化を有効にし、通信中のデータを自社のキーで暗号化します。"]
+   },
+   "alone": {
+    "1": "KMS 暗号化を有効にしても、インスタンスのロールに復号の許可がなければ SSM Agent がデータを開けず、セッションが始まりません。",
+    "4": "ロールに復号を許可しても、Session Manager の設定でキーを指定しなければ、データは自社のキーで暗号化されません。"
+   },
+   "role": {"head": "役割", "cells": ["不足", "暗号化の有効化", "該当なし", "不足", "復号の許可"]}
+  }
+ },
+ "SCS-C03-A206": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "ECS Service Connect の TLS 設定でサービス間を暗号化",
+  "q": "ある企業は、Amazon ECS on AWS Fargate で 15 のマイクロサービスを動かし、サービス間の呼び出しに ECS Service Connect を使っています。サービス間の HTTP 通信は暗号化されておらず、決済を扱うことから、すべてのサービス間の通信を TLS で暗号化することになりました。各チームはアプリケーションのコードとコンテナイメージを変更できず、証明書の発行と更新に人手をかけない必要があります。インターネットで信頼されるパブリック証明書は使わない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ACM でパブリック証明書を発行してエクスポートし、各サービスのコンテナイメージに証明書を組み込んで、アプリで TLS を終端します。",
+   "各サービスの前に内部の Application Load Balancer を置き、ACM の証明書で HTTPS リスナーを作成して、呼び出し先を ALB に変えます。",
+   "AWS Private CA で CA を作成し、Service Connect の TLS 設定で CA と KMS キーを指定して、プロキシで通信を暗号化します。",
+   "AWS Private CA で CA を作成し、各チームがアプリから証明書を要求して、コードの中で相手のサービスとの TLS の接続を確立します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) サービス間の通信を TLS で暗号化する、(2) コードとコンテナイメージを変えない、(3) 証明書の発行と更新に人手をかけず、パブリック証明書は使わない、の 3 つです。Service Connect の TLS は、AWS Private CA の CA を指定すると、Service Connect が各タスクのプロキシに証明書を発行して自動で更新し、プロキシどうしで TLS を張るため (1)〜(3) を満たします。証明書の保護に KMS キーを指定し、インフラストラクチャロールに Private CA の権限を与えます。パブリック証明書をイメージに組み込む案は (2)(3) に反します。内部 ALB を置く案は呼び出し先の設定を変えることになり、ALB の数だけ構成も増えます。アプリから証明書を要求する案は (2) に反します。仮に Service Connect を使っていなければ、各サービスの前段に TLS を終端する仕組みを別に用意する必要があります。",
+  "why": {
+   "0": {"why": "コンテナイメージの変更になり、パブリック証明書も使わない方針に反するうえ、更新のたびに作り直しが要ります。", "mark": ["各サービスのコンテナイメージに証明書を組み込んで"]},
+   "1": {"why": "呼び出し先を ALB に変える設定の変更が各サービスに要り、15 の ALB の運用も増えます。", "mark": ["呼び出し先を ALB に変えます"]},
+   "3": {"why": "証明書の要求と TLS の接続をアプリケーションのコードで実装することになり、コードを変えない条件に反します。", "mark": ["コードの中で相手のサービスとの TLS の接続を確立します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect-tls.html"],
+  "x": {
+   "axis": "コードに触れずに、誰が証明書を配り TLS を張るのか",
+   "reqs": ["TLS で暗号化", "コード不変", "更新は自動"],
+   "choices": [
+    {"label": "イメージに組み込み", "cells": ["暗号化", "イメージ変更", "手作業"], "ok": [true, false, false],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "ACM"}, {"id": "svca", "svc": "fargate", "label": "サービスA"}, {"id": "svcb", "svc": "fargate", "label": "サービスB"}],
+     "edges": [{"from": "acm", "to": "svca", "label": "エクスポート", "style": "dashed"}, {"from": "svca", "to": "svcb", "label": "TLS", "style": "solid"}],
+     "callouts": [{"at": "svca", "tone": "ng", "text": "イメージの作り直し"}], "cross": []},
+    {"label": "内部 ALB を前段に", "cells": ["ALB まで", "呼び先を変更", "自動"], "ok": [false, false, true],
+     "nodes": [{"id": "svca", "svc": "fargate", "label": "サービスA"}, {"id": "alb", "svc": "alb", "label": "内部 ALB"}, {"id": "svcb", "svc": "fargate", "label": "サービスB"}],
+     "edges": [{"from": "svca", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "svcb", "label": "HTTP", "style": "dashed"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "呼び出し先の変更が要る"}], "cross": []},
+    {"label": "Service Connect TLS", "cells": ["暗号化", "変えない", "自動"], "ok": [true, true, true],
+     "nodes": [{"id": "pca", "svc": "privateca", "label": "Private CA"}, {"id": "svca", "svc": "fargate", "label": "サービスA"}, {"id": "svcb", "svc": "fargate", "label": "サービスB"}, {"id": "kms", "svc": "kms", "label": "KMS"}],
+     "edges": [{"from": "pca", "to": "svca", "label": "証明書", "style": "solid"}, {"from": "pca", "to": "svcb", "label": "証明書", "style": "solid"}, {"from": "svca", "to": "svcb", "label": "プロキシ TLS", "style": "solid"}, {"from": "kms", "to": "svca", "label": "鍵の保護", "style": "solid"}],
+     "callouts": [{"at": "svca", "tone": "ok", "text": "プロキシが TLS を張る"}], "cross": []},
+    {"label": "アプリで証明書要求", "cells": ["暗号化", "コード変更", "実装しだい"], "ok": [true, false, false],
+     "nodes": [{"id": "pca", "svc": "privateca", "label": "Private CA"}, {"id": "svca", "svc": "fargate", "label": "サービスA"}, {"id": "svcb", "svc": "fargate", "label": "サービスB"}],
+     "edges": [{"from": "svca", "to": "pca", "label": "証明書要求", "style": "solid"}, {"from": "svca", "to": "svcb", "label": "TLS", "style": "solid"}],
+     "callouts": [{"at": "svca", "tone": "ng", "text": "コードで実装"}], "cross": []}
+   ],
+   "review": ["すでに使っている Service Connect は、通信のどこに入り込んでいるでしょうか?", "「コードとコンテナイメージを変更できず」で外れる選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ACM のパブリック証明書をエクスポートし、各サービスのコンテナイメージに入れて、アプリケーション自身で TLS を終端する構成です。", "証明書をアプリケーションに持たせる方法は、ロードバランサーやプロキシを置かずに、アプリケーションが直接 TLS を扱うときに使います。", "本問では「コードとコンテナイメージを変更できず」「パブリック証明書は使わない」方針で、更新にも人手をかけられません。この構成は三つの条件すべてに反し、証明書の期限のたびにイメージを作り直します。", "Service Connect の TLS なら Private CA の証明書をプロキシに自動で配り、アプリケーションに触れずに暗号化できます。"],
+    "1": ["各サービスの前に内部 ALB を置き、ACM の証明書で HTTPS を受けて、呼び出し元の接続先を ALB に変える構成です。", "内部 ALB は、サービスの前でトラフィックを分散し、HTTPS の終端やパスによる振り分けを行いたいときに使います。", "本問では Service Connect の名前で呼び合っており、接続先を ALB に変えるには各サービスの設定の変更が要ります。ALB からタスクまでは HTTP のままで、15 の ALB の運用も増えます。", "Service Connect の TLS は今の呼び出し方を変えずに、プロキシどうしの通信を TLS にします。"],
+    "3": ["Private CA の CA を作り、各サービスのアプリケーションが証明書を要求して、コードで相手との TLS を張る構成です。", "アプリケーションが Private CA から直接証明書を受け取る方法は、TLS や相互 TLS の処理を自分で細かく制御したいときに使います。", "本問では各チームが「アプリケーションのコードとコンテナイメージを変更できず」、証明書の更新にも人手をかけられません。証明書の取得と更新、TLS の接続をコードで実装するため条件に反します。", "同じ Private CA を使っても、Service Connect の TLS の設定に指定すれば、証明書の発行と更新、TLS の接続をプロキシが引き受けます。"]
+   }
+  }
+ },
+ "SCS-C03-A207": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "転送中データの保護", "date": "2026-12-11",
+  "c": "Nitro の自動暗号化に対応したインスタンスタイプでインスタンス間を暗号化",
+  "q": "ある研究機関は、同じ VPC の中にある Amazon EC2 インスタンスの間で、ゲノムの解析データを大量に受け渡しています。規程で、インスタンス間の通信を暗号化することが求められましたが、解析ソフトウェアは平文の TCP でしか通信できず、改修もできません。インスタンス間の転送速度を落とすことはできず、暗号化のためのインスタンスやソフトウェアは追加しない方針です。インスタンスは現在、転送中の自動暗号化に対応していない古い世代のインスタンスタイプです。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "インスタンスを転送中の自動暗号化に対応したインスタンスタイプに変更し、同じ VPC の中で直接通信させて、Nitro のハードウェアで暗号化します。",
+   "各インスタンスに IPsec のソフトウェアを導入し、インスタンスどうしでトンネルを張って、解析ソフトウェアの通信を IPsec で暗号化します。",
+   "インスタンスの間に Network Load Balancer を置き、TLS リスナーで ACM の証明書を使って、解析ソフトウェアの通信を TLS にします。",
+   "インスタンスの EBS ボリュームを KMS キーで暗号化し、受け渡すデータをいったんボリュームに保存して、ディスクの上で暗号化します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) インスタンス間の通信を暗号化する、(2) 平文の TCP しか話せないソフトウェアを改修しない、(3) 転送速度を落とさず、暗号化のための仕組みを追加しない、の 3 つです。Nitro System の一部のインスタンスタイプは、同じ VPC やピアリングした VPC の中で対応インスタンスどうしが直接通信するとき、ハードウェアで自動的に通信を暗号化します。インスタンスタイプを変えるだけで (1)〜(3) を満たします。IPsec はソフトウェアの追加で、処理の負荷により速度も落ちます。NLB の TLS リスナーは TLS で話すクライアントを前提とし、平文の TCP を送るソフトウェアは接続できません。EBS の暗号化は保管時のデータを守るもので、通信は平文のままです。仮にインスタンスが別リージョンにあれば、自動暗号化の対象外となり別の方法が要ります。",
+  "why": {
+   "1": {"why": "暗号化のためのソフトウェアを追加することになり、IPsec の処理で転送速度も落ちます。", "mark": ["各インスタンスに IPsec のソフトウェアを導入し"]},
+   "2": {"why": "TLS リスナーには TLS で話すクライアントが必要で、平文の TCP を送る解析ソフトウェアは接続できません。", "mark": ["TLS リスナーで ACM の証明書を使って"]},
+   "3": {"why": "EBS の暗号化は保管時のデータを守るもので、インスタンス間の通信は平文のままです。", "mark": ["ディスクの上で暗号化します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/data-protection.html"],
+  "x": {
+   "axis": "ソフトを変えずに速度も落とさず暗号化できるのはどれか",
+   "reqs": ["通信を暗号化", "改修なし", "速度と追加なし"],
+   "choices": [
+    {"label": "自動暗号化の型へ", "cells": ["自動", "不要", "落ちない"], "ok": [true, true, true],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "解析ノードA"}, {"id": "i2", "svc": "ec2", "label": "解析ノードB"}, {"id": "i3", "svc": "ec2", "label": "解析ノードC"}],
+     "edges": [{"from": "i1", "to": "i2", "label": "自動暗号化", "style": "solid"}, {"from": "i2", "to": "i3", "label": "自動暗号化", "style": "solid"}],
+     "callouts": [{"at": "i2", "tone": "ok", "text": "Nitro が暗号化"}], "cross": []},
+    {"label": "IPsec を導入", "cells": ["IPsec", "不要", "追加で遅い"], "ok": [true, true, false],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "解析ノードA"}, {"id": "i2", "svc": "ec2", "label": "解析ノードB"}],
+     "edges": [{"from": "i1", "to": "i2", "label": "IPsec", "style": "solid"}],
+     "callouts": [{"at": "i1", "tone": "ng", "text": "ソフトの追加と負荷"}], "cross": []},
+    {"label": "NLB の TLS", "cells": ["接続できない", "改修が要る", "NLB を追加"], "ok": [false, false, false],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "解析ノードA"}, {"id": "nlb", "svc": "nlb", "label": "NLB"}, {"id": "i2", "svc": "ec2", "label": "解析ノードB"}],
+     "edges": [{"from": "i1", "to": "nlb", "label": "平文 TCP", "style": "dashed"}, {"from": "nlb", "to": "i2", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "nlb", "tone": "ng", "text": "TLS で話せない"}], "cross": ["i1>nlb"]},
+    {"label": "EBS を暗号化", "cells": ["平文のまま", "不要", "落ちない"], "ok": [false, true, true],
+     "nodes": [{"id": "i1", "svc": "ec2", "label": "解析ノードA"}, {"id": "ebs", "svc": "ebs", "label": "EBS"}, {"id": "i2", "svc": "ec2", "label": "解析ノードB"}],
+     "edges": [{"from": "i1", "to": "ebs", "label": "保存", "style": "solid"}, {"from": "i1", "to": "i2", "label": "平文", "style": "dashed"}],
+     "callouts": [{"at": "ebs", "tone": "ng", "text": "保管時だけ"}], "cross": []}
+   ],
+   "review": ["ソフトウェアに何もさせずに通信を暗号化できるのは、どの層の仕組みでしょうか?", "自動暗号化が働くには、通信する両方のインスタンスにどんな条件が要るでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["各インスタンスに IPsec のソフトウェアを入れ、インスタンスどうしでトンネルを張って通信を暗号化する構成です。", "インスタンス間の IPsec は、自動暗号化に対応しないインスタンスや経路で、アプリケーションを変えずに通信を暗号化したいときに使います。", "本問では「暗号化のためのインスタンスやソフトウェアは追加しない方針」で、「転送速度を落とすことはできず」とあります。IPsec はソフトウェアの追加になり、暗号化の処理が CPU を使って転送速度も下がります。", "自動暗号化に対応したインスタンスタイプなら、Nitro のハードウェアが暗号化を引き受け、ソフトウェアも速度も変わりません。"],
+    "2": ["インスタンスの間に NLB を置き、TLS リスナーで ACM の証明書を使って、解析ソフトウェアの通信を TLS にしようとする構成です。", "NLB の TLS リスナーは、TLS で接続してくるクライアントの TLS を NLB で終端し、ターゲットの負荷を減らしたいときに使います。", "本問の解析ソフトウェアは「平文の TCP でしか通信できず、改修もできません」。TLS リスナーには TLS のハンドシェイクで話すクライアントが必要で、平文の TCP は接続できず、NLB の追加にもなります。", "自動暗号化はソフトウェアが平文の TCP のままでも、インスタンスの外側で通信を暗号化します。"],
+    "3": ["インスタンスの EBS ボリュームを KMS キーで暗号化し、受け渡すデータを暗号化されたディスクに保存する構成です。", "EBS の暗号化は、ボリュームやスナップショットに保存したデータを、保管時に守りたいときに使います。", "本問の規程は「インスタンス間の通信を暗号化すること」を求めています。保存先のディスクを暗号化しても、インスタンスどうしで受け渡す通信は平文のまま流れます。", "インスタンスタイプを自動暗号化に対応したものに変えれば、ディスクではなく通信そのものが暗号化されます。"]
+   }
+  }
+ }
+}

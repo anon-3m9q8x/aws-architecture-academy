@@ -1,0 +1,257 @@
+{
+ "SCS-C03-A001": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとアラート",
+  "c": "RDS Protection で Aurora の異常なログインを設定変更なしに検出",
+  "q": "ある金融系の企業は、Amazon Aurora PostgreSQL 互換の DB クラスターを 12 個運用しており、アプリケーションのほかに運用担当者もデータベースへ直接ログインしています。先月、退職者の認証情報を使ったと思われる不審なログインの試行が後から見つかりましたが、発生した時点では誰も気づけませんでした。データベースのパラメータグループや監査の設定は変更できず、ログイン履歴を分析する仕組みを自分たちで作って運用する余裕もありません。普段と異なるログインの振る舞いを、脅威の検出結果として自動で受け取る必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon Inspector を有効にし、Aurora の DB クラスターをスキャンの対象に追加して、ログインに関する検出結果を Security Hub で確認します。",
+   "Aurora のデータベースアクティビティストリームを有効にし、Kinesis に送られたログイン記録を Lambda 関数で分析して、異常を通知します。",
+   "Amazon GuardDuty の RDS Protection を有効にし、Aurora のログインアクティビティを分析させて、異常なログインを検出結果として受け取ります。",
+   "AWS CloudTrail のデータイベントで Aurora への接続を記録し、メトリクスフィルターでログイン失敗の件数を数えて、アラームで通知します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 普段と異なるログインを脅威の検出結果として受け取る、(2) パラメータグループや監査の設定を変えない、(3) 分析の仕組みを自前で作らない、の 3 つです。GuardDuty の RDS Protection は、対応する Aurora と RDS のログインアクティビティを GuardDuty が取得し、機械学習で普段と異なるログインや総当たりの試行を検出結果にします。データベース側の設定変更は不要で (2) を満たし、分析は GuardDuty が行うので (3) も満たします。Inspector は EC2・ECR・Lambda の脆弱性を評価するサービスで、DB クラスターのログインは見ません。アクティビティストリームは分析の処理を Lambda で自作することになり (3) に反します。CloudTrail はデータベースへのログインを記録しないため、件数を数える元のデータがありません。仮にログイン記録を長期に保管して独自の条件で監査することが目的なら、アクティビティストリームが候補になります。",
+  "why": {
+   "0": {"why": "Inspector は EC2・ECR のイメージ・Lambda の脆弱性を評価するサービスで、DB クラスターのログインは分析しません。", "mark": ["Aurora の DB クラスターをスキャンの対象に追加して"]},
+   "1": {"why": "ログイン記録の分析を Lambda 関数で自作して運用することになり、仕組みを自分たちで作らない条件に反します。", "mark": ["Lambda 関数で分析して"]},
+   "3": {"why": "CloudTrail は AWS の API 呼び出しを記録するもので、データベースエンジンへのログインは記録されません。", "mark": ["データイベントで Aurora への接続を記録し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/rds-protection.html"],
+  "x": {
+   "axis": "設定を変えずに DB ログインの異常を検出できるか",
+   "reqs": ["ログイン異常", "設定変更なし", "自作しない"],
+   "choices": [
+    {"label": "Inspector で評価", "cells": ["見ない", "不要", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "ins", "svc": "inspector", "label": "Inspector"}, {"id": "db", "svc": "aurora", "label": "DB クラスター"}, {"id": "sh", "svc": "securityhub", "label": "Security Hub"}],
+     "edges": [{"from": "ins", "to": "db", "label": "対象外", "style": "dashed"}, {"from": "ins", "to": "sh", "label": "脆弱性", "style": "solid"}],
+     "callouts": [{"at": "db", "tone": "ng", "text": "ログインは評価しない"}], "cross": ["ins>db"]},
+    {"label": "ストリームを自作分析", "cells": ["自作で可能", "有効化が必要", "コードが必要"], "ok": [true, false, false],
+     "nodes": [{"id": "db", "svc": "aurora", "label": "DB クラスター"}, {"id": "kin", "svc": "kinesis", "label": "Kinesis"}, {"id": "fn", "svc": "lambda", "label": "分析関数"}],
+     "edges": [{"from": "db", "to": "kin", "label": "活動記録", "style": "solid"}, {"from": "kin", "to": "fn", "label": "読み取り", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "分析を自作で保守"}], "cross": []},
+    {"label": "RDS Protection", "cells": ["ML で検出", "不要", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "db", "svc": "aurora", "label": "DB クラスター"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "user", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "db", "to": "gd", "label": "ログイン", "style": "solid"}, {"from": "gd", "to": "user", "label": "検出結果", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "普段と違うログイン"}], "cross": []},
+    {"label": "CloudTrail で数える", "cells": ["記録されない", "不要", "フィルター"], "ok": [false, true, true],
+     "nodes": [{"id": "db", "svc": "aurora", "label": "DB クラスター"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}, {"id": "cw", "svc": "cloudwatch", "label": "アラーム"}],
+     "edges": [{"from": "db", "to": "ct", "label": "記録なし", "style": "dashed"}, {"from": "ct", "to": "cw", "label": "件数", "style": "solid"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "DB ログインは対象外"}], "cross": ["db>ct"]}
+   ],
+   "review": ["データベースへのログインを記録しているのは、どのサービスでしょうか?", "「仕組みを自分たちで作って運用する余裕もない」に当てはまる選択肢は?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Amazon Inspector を有効にし、Aurora の DB クラスターをスキャン対象に加えてログインの異常を見つけようとする構成です。", "Inspector は EC2 インスタンス、ECR のコンテナイメージ、Lambda 関数のソフトウェアの脆弱性やネットワークの到達性を継続的に評価するときに使います。", "本問の要件は「普段と異なるログインの振る舞い」を検出結果として受け取ることです。Inspector には DB クラスターのログインを分析する機能がなく、対象にも加えられません。", "RDS Protection なら GuardDuty が Aurora のログインアクティビティを取得し、普段と異なるログインを検出結果として出します。"],
+    "1": ["データベースアクティビティストリームで記録を Kinesis に流し、Lambda 関数でログインの異常を判定して通知する構成です。", "アクティビティストリームは、データベースの操作を改ざんしにくい形で外部に送り、監査やコンプライアンスのために保管・分析するときに使います。", "本問では「ログイン履歴を分析する仕組みを自分たちで作って運用する余裕もない」とされています。異常の判定ロジックを関数で作り、保守し続けることになり、この条件に合いません。", "RDS Protection は判定を GuardDuty の機械学習に任せられるため、分析の仕組みを自前で持たずに済みます。"],
+    "3": ["CloudTrail のデータイベントで Aurora への接続を記録し、メトリクスフィルターでログイン失敗を数えて通知しようとする構成です。", "CloudTrail は AWS の API 呼び出しを記録するサービスで、データイベントは S3 のオブジェクト操作など対応するリソースの API を記録するときに使います。", "データベースエンジンへのログインは AWS の API 呼び出しではないため、CloudTrail には記録されません。数える元のデータがなく、不審なログインを検出できません。", "RDS Protection は GuardDuty がログインアクティビティを直接取得するため、データベース側の設定を変えずに異常を検出できます。"]
+   }
+  }
+ },
+ "SCS-C03-A002": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとアラート",
+  "c": "Lambda Protection で関数の呼び出し時の不審な通信を検出",
+  "q": "ある EC 企業は、約 300 の AWS Lambda 関数で注文処理を動かしており、一部の関数は VPC 内から外部の決済 API と通信しています。外部のライブラリを通じて関数が乗っ取られ、暗号資産のマイニングプールや不審な宛先へ通信する事態を懸念しています。関数のコードやレイヤーは変更できず、関数ごとにログの収集設定を足す運用も避けたいと考えています。VPC の外で動く関数も含め、呼び出し時のネットワーク通信から不審な宛先との通信を検出する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon GuardDuty の Lambda Protection を有効にし、関数の呼び出しで生じるネットワークアクティビティを監視させて、不審な通信を検出結果として受け取ります。",
+   "Amazon Inspector の Lambda 標準スキャンを有効にし、関数の依存パッケージの脆弱性を継続的に評価させて、不審な通信を検出結果として受け取ります。",
+   "各関数で AWS X-Ray のアクティブトレースを有効にし、外部への呼び出しをトレースマップで可視化して、不審な宛先への通信を担当者が確認します。",
+   "関数が使う VPC で VPC フローログを有効にし、Amazon Athena で宛先の IP アドレスを毎日集計して、不審な宛先への通信を担当者が確認します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 呼び出し時のネットワーク通信から不審な宛先との通信を検出する、(2) コードやレイヤーを変えない、(3) 関数ごとの収集設定を足さない、(4) VPC の外の関数も対象にする、の 4 つです。GuardDuty の Lambda Protection は、関数の呼び出しで生じるネットワークアクティビティのログを GuardDuty が取得し、マイニングプールや既知の悪性の宛先との通信を検出結果にします。アカウント単位で有効にするだけで、関数の変更も個別の設定も不要です。Inspector は依存パッケージの脆弱性を評価するもので、実行時の通信は見ません。X-Ray はトレースを有効にした SDK 呼び出しを可視化するだけで、判断は人に頼ります。フローログは VPC に接続された関数しか見えず (4) を満たしません。仮に既知の脆弱なライブラリを事前に洗い出すことが目的なら、Inspector の Lambda 標準スキャンが正解になります。",
+  "why": {
+   "1": {"why": "Inspector は依存パッケージの既知の脆弱性を評価するもので、呼び出し時のネットワーク通信は監視しません。", "mark": ["依存パッケージの脆弱性を継続的に評価させて"]},
+   "2": {"why": "関数ごとにトレースを有効にする設定が必要で、不審かどうかの判断も担当者に頼るため検出になりません。", "mark": ["各関数で AWS X-Ray のアクティブトレースを有効にし"]},
+   "3": {"why": "フローログは VPC に接続された関数の通信しか記録せず、VPC の外で動く関数の通信を検出できません。", "mark": ["関数が使う VPC で VPC フローログを有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/lambda-protection.html"],
+  "x": {
+   "axis": "関数を変えずに実行時の不審な通信を検出できるか",
+   "reqs": ["通信を検出", "関数を変えない", "VPC 外も対象"],
+   "choices": [
+    {"label": "Lambda Protection", "cells": ["自動で検出", "変更なし", "対象"], "ok": [true, true, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数A"}, {"id": "fn2", "svc": "lambda", "label": "関数B"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "bad", "svc": "internet", "label": "不審な宛先"}],
+     "edges": [{"from": "fn", "to": "bad", "label": "通信", "style": "dashed"}, {"from": "fn", "to": "gd", "label": "通信ログ", "style": "solid"}, {"from": "fn2", "to": "gd", "label": "通信ログ", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "不審な通信を検出"}], "cross": []},
+    {"label": "Inspector 標準スキャン", "cells": ["見ない", "変更なし", "対象"], "ok": [false, true, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数A"}, {"id": "fn2", "svc": "lambda", "label": "関数B"}, {"id": "ins", "svc": "inspector", "label": "Inspector"}],
+     "edges": [{"from": "ins", "to": "fn", "label": "パッケージ", "style": "solid"}, {"from": "ins", "to": "fn2", "label": "パッケージ", "style": "solid"}],
+     "callouts": [{"at": "ins", "tone": "ng", "text": "実行時の通信は見ない"}], "cross": []},
+    {"label": "X-Ray で可視化", "cells": ["人が判断", "設定が必要", "対象"], "ok": [false, false, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数A"}, {"id": "xr", "svc": "xray", "label": "X-Ray"}, {"id": "user", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "fn", "to": "xr", "label": "トレース", "style": "solid"}, {"from": "user", "to": "xr", "label": "目視", "style": "dashed"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "判断は人に頼る"}], "cross": []},
+    {"label": "フローログを集計", "cells": ["人が判断", "変更なし", "VPC 内のみ"], "ok": [false, true, false],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "関数A"}, {"id": "fn2", "svc": "lambda", "label": "関数B"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}, {"id": "ath", "svc": "athena", "label": "Athena"}],
+     "edges": [{"from": "fn", "to": "vpc", "label": "VPC 接続", "style": "solid"}, {"from": "ath", "to": "vpc", "label": "毎日集計", "style": "dashed"}, {"from": "fn2", "to": "ath", "label": "記録なし", "style": "dashed"}],
+     "callouts": [{"at": "fn2", "tone": "ng", "text": "VPC 外の関数は見えない"}], "cross": ["fn2>ath"]}
+   ],
+   "review": ["実行時の通信を見るサービスと、事前に脆弱性を見るサービスの違いは?", "「VPC の外で動く関数も含め」を満たさない記録の方法はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Amazon Inspector の Lambda 標準スキャンを有効にし、関数の依存パッケージの脆弱性から不審な通信を見つけようとする構成です。", "Lambda 標準スキャンは、関数やレイヤーに含まれるパッケージの既知の脆弱性を、デプロイ時や新しい CVE の公開時に評価するときに使います。", "本問で求められているのは「呼び出し時のネットワーク通信から不審な宛先との通信を検出する」ことです。脆弱性の評価は通信を見ないため、乗っ取られた関数の通信は検出できません。", "Lambda Protection は呼び出し時のネットワークアクティビティを GuardDuty が監視し、マイニングプールとの通信などを検出結果にします。"],
+    "2": ["各関数で X-Ray のアクティブトレースを有効にし、外部への呼び出しを可視化して担当者が確認する構成です。", "X-Ray は、リクエストがどのサービスを経由し、どこで遅延やエラーが出たかを追跡して性能を改善するときに使います。", "本問では「関数ごとにログの収集設定を足す運用も避けたい」とされています。300 の関数でトレースを設定する必要があり、さらに不審かどうかの判断を担当者に頼るため、脅威の検出になりません。", "Lambda Protection はアカウント単位で有効にするだけで、全関数の通信を GuardDuty が判定します。"],
+    "3": ["関数が使う VPC でフローログを有効にし、Athena で宛先の IP アドレスを毎日集計して担当者が確認する構成です。", "VPC フローログは、VPC 内のネットワークインターフェイスの通信を記録し、通信の可否の調査や監査に使うときに役立ちます。", "本問では「VPC の外で動く関数も含め」て検出する必要があります。VPC に接続していない関数の通信はフローログに残らず、さらに日次の集計と目視では発生後すぐに気づけません。", "Lambda Protection は VPC への接続の有無にかかわらず、関数の呼び出し時の通信を監視できます。"]
+   }
+  }
+ },
+ "SCS-C03-A003": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとアラート",
+  "c": "EC2 の Runtime Monitoring の自動エージェントと SSM の管理対象",
+  "q": "ある企業のセキュリティチームは、Amazon EC2 で動く 150 台の Linux サーバーについて、プロセスの実行やファイルアクセスなど実行時の挙動から脅威を検出したいと考えています。Amazon GuardDuty はすでに有効で、VPC フローログや DNS ログに基づく検出結果は受け取っています。担当者が手作業でエージェントを入れる運用はできず、新しく起動したサーバーも自動で対象にする必要があります。調べたところ、サーバーの一部は AWS Systems Manager の管理対象になっていないことが分かりました。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "Amazon Inspector を有効にし、EC2 のエージェントベースのスキャンを設定して、実行中のプロセスの挙動から脅威を検出させます。",
+   "GuardDuty の Runtime Monitoring を有効にし、EC2 のエージェントの自動設定を選んで、セキュリティエージェントの導入を任せます。",
+   "GuardDuty の Malware Protection for EC2 を有効にし、EBS ボリュームのスキャンを定期的に実行して、実行時の挙動を検出させます。",
+   "管理対象でないサーバーに AmazonSSMManagedInstanceCore を含むインスタンスプロファイルを付け、Systems Manager に登録させます。",
+   "CloudWatch エージェントを各サーバーへ手作業で入れ、procstat プラグインでプロセスの情報を集めて、GuardDuty へ送ります。"
+  ],
+  "a": [1, 3],
+  "e": "要件は、(1) プロセスやファイルアクセスなど実行時の挙動から脅威を検出する、(2) エージェントを手作業で入れない、(3) 新しいサーバーも自動で対象にする、の 3 つです。GuardDuty の Runtime Monitoring で EC2 のエージェントの自動設定を選ぶと、GuardDuty が Systems Manager を使ってセキュリティエージェントを導入・更新し、(1)〜(3) を満たします。ただしこの仕組みは Systems Manager の管理対象のインスタンスにしか届かないため、管理対象でないサーバーには SSM の権限を持つインスタンスプロファイルを付けて登録させる手順が必要です。Inspector は脆弱性の評価で、実行時の挙動は見ません。Malware Protection for EC2 は EBS ボリュームの中身を調べるもので、実行中の挙動は見ません。CloudWatch エージェントの手作業の導入は (2) に反し、GuardDuty へ送る機能もありません。仮にすべてのサーバーがすでに管理対象なら、自動設定の有効化だけで足ります。",
+  "why": {
+   "0": {"why": "Inspector はソフトウェアの脆弱性とネットワークの到達性を評価するもので、実行中のプロセスの挙動から脅威を検出しません。", "mark": ["実行中のプロセスの挙動から脅威を検出させます"]},
+   "2": {"why": "Malware Protection for EC2 は EBS ボリュームのスナップショットを調べてマルウェアを探すもので、実行時の挙動は監視しません。", "mark": ["EBS ボリュームのスキャンを定期的に実行して"]},
+   "4": {"why": "手作業で入れる運用はできない条件に反し、CloudWatch エージェントの情報を GuardDuty の検出に使う仕組みもありません。", "mark": ["各サーバーへ手作業で入れ", "GuardDuty へ送ります"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-ec2-automated.html", "https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring.html"],
+  "x": {
+   "axis": "実行時の挙動を手作業なしで全サーバーから集められるか",
+   "reqs": ["実行時の挙動", "手作業なし", "全台が対象"],
+   "choices": [
+    {"label": "Inspector のスキャン", "cells": ["見ない", "SSM で自動", "管理対象のみ"], "ok": [false, true, false],
+     "nodes": [{"id": "ins", "svc": "inspector", "label": "Inspector"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}],
+     "edges": [{"from": "ins", "to": "ec2a", "label": "脆弱性", "style": "solid"}, {"from": "ins", "to": "ec2b", "label": "脆弱性", "style": "solid"}],
+     "callouts": [{"at": "ins", "tone": "ng", "text": "挙動は見ない"}], "cross": []},
+    {"label": "Runtime 自動設定", "cells": ["検出する", "自動導入", "管理対象のみ"], "ok": [true, true, false],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ssm", "svc": "ssm", "label": "SSM"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}],
+     "edges": [{"from": "gd", "to": "ssm", "label": "導入を依頼", "style": "solid"}, {"from": "ssm", "to": "ec2a", "label": "エージェント", "style": "solid"}, {"from": "ssm", "to": "ec2b", "label": "エージェント", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ok", "text": "実行時の挙動を検出"}], "cross": []},
+    {"label": "Malware Protection", "cells": ["見ない", "自動", "全台"], "ok": [false, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ebs", "svc": "ebs", "label": "EBS"}, {"id": "ec2a", "svc": "ec2", "label": "サーバーA"}],
+     "edges": [{"from": "ec2a", "to": "ebs", "label": "ボリューム", "style": "solid"}, {"from": "gd", "to": "ebs", "label": "スキャン", "style": "solid"}],
+     "callouts": [{"at": "ebs", "tone": "ng", "text": "中身だけで挙動は見ない"}], "cross": []},
+    {"label": "SSM に登録", "cells": ["土台", "ロール付与", "全台を管理"], "ok": [true, true, true],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "プロファイル"}, {"id": "ec2b", "svc": "ec2", "label": "サーバーB"}, {"id": "ssm", "svc": "ssm", "label": "SSM"}],
+     "edges": [{"from": "role", "to": "ec2b", "label": "付与", "style": "solid"}, {"from": "ec2b", "to": "ssm", "label": "登録", "style": "solid"}],
+     "callouts": [{"at": "ssm", "tone": "ok", "text": "全台を管理対象に"}], "cross": []},
+    {"label": "CloudWatch エージェント", "cells": ["送れない", "手作業", "手作業次第"], "ok": [false, false, false],
+     "nodes": [{"id": "ec2a", "svc": "ec2", "label": "サーバーA"}, {"id": "cw", "svc": "cloudwatch", "label": "CloudWatch"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}],
+     "edges": [{"from": "ec2a", "to": "cw", "label": "procstat", "style": "solid"}, {"from": "cw", "to": "gd", "label": "送れない", "style": "dashed"}],
+     "callouts": [{"at": "ec2a", "tone": "ng", "text": "手作業で導入"}], "cross": ["cw>gd"]}
+   ],
+   "review": ["自動設定のエージェントは、どの仕組みを通じてサーバーに届くでしょうか?", "「一部は Systems Manager の管理対象になっていない」は何を補う必要を示していますか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Amazon Inspector を有効にし、EC2 のエージェントベースのスキャンで実行中のプロセスから脅威を見つけようとする構成です。", "Inspector は、EC2 にインストールされたソフトウェアの既知の脆弱性や、意図しないネットワークの到達性を継続的に評価するときに使います。", "本問ではプロセスの実行やファイルアクセスなど「実行時の挙動から脅威を検出」する必要があります。Inspector は脆弱性の有無を評価するだけで、挙動の監視は行いません。", "Runtime Monitoring は GuardDuty のエージェントが OS の挙動を集め、不審なプロセスなどを検出結果にします。"],
+    "2": ["Malware Protection for EC2 を有効にし、EBS ボリュームのスキャンを定期的に行って脅威を見つけようとする構成です。", "Malware Protection for EC2 は、不審な検出結果をきっかけに、またはオンデマンドで EBS のスナップショットを調べ、マルウェアのファイルを探すときに使います。", "本問の要件は「プロセスの実行やファイルアクセスなど実行時の挙動」を見ることです。ボリュームの中身のスキャンでは、実行中に何が起きたかは分かりません。", "Runtime Monitoring はサーバー上で動くエージェントが実行時のイベントを継続して集めるため、挙動にもとづく検出ができます。"],
+    "4": ["CloudWatch エージェントを各サーバーへ手作業で入れ、procstat でプロセスの情報を集めて GuardDuty に送ろうとする構成です。", "CloudWatch エージェントの procstat は、特定のプロセスの CPU やメモリの使用量をメトリクスとして監視するときに使います。", "本問では「担当者が手作業でエージェントを入れる運用はできず」とされています。さらに CloudWatch のメトリクスを GuardDuty の検出に取り込む仕組みはなく、脅威の検出になりません。", "Runtime Monitoring の自動設定なら、GuardDuty が Systems Manager 経由でエージェントを導入し、新しいサーバーにも広げます。"]
+   },
+   "alone": {
+    "1": "自動設定のエージェントは Systems Manager の管理対象にしか届かないため、これだけでは管理対象でないサーバーが監視から漏れます。",
+    "3": "Systems Manager に登録しただけでは GuardDuty のエージェントは入らず、実行時の挙動を検出する機能は有効になりません。"
+   },
+   "role": {"head": "役割", "cells": ["該当なし", "検出を有効化", "該当なし", "配布の土台", "該当なし"]}
+  }
+ },
+ "SCS-C03-A004": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとアラート",
+  "c": "EventBridge の数値一致で重要度 7 以上の GuardDuty 検出結果だけ通知",
+  "q": "ある企業は、AWS Organizations の 60 のアカウントで Amazon GuardDuty を使い、セキュリティ用のアカウントを委任管理者にして東京リージョンの検出結果を集めています。現在はすべての検出結果がメールで届くため、担当者は重要度の低い通知に埋もれ、重要度の高い検出結果を見落としました。メンバーアカウントには新しい設定を配布せず、通知のためのサーバーやポーリングの仕組みも持ちたくありません。重要度が 7 以上の検出結果だけを、発生後すぐに担当者へ通知する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各メンバーアカウントに StackSets で EventBridge ルールを配布し、severity が 7 以上の検出結果に一致させて、SNS トピックからメールで通知します。",
+   "委任管理者のアカウントで Lambda 関数を 5 分ごとに起動し、GuardDuty の API で重要度 7 以上の検出結果を取得して、SNS トピックへ送ります。",
+   "委任管理者のアカウントで EventBridge ルールを作成し、severity の前方一致で 7 に一致させて、SNS トピックからメールで通知します。",
+   "委任管理者のアカウントで EventBridge ルールを作成し、severity の数値一致で 7 以上に一致させて、SNS トピックからメールで通知します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 重要度 7 以上だけを通知する、(2) メンバーアカウントに設定を配布しない、(3) ポーリングやサーバーを持たない、の 3 つです。GuardDuty の管理者アカウントには、メンバーアカウントの検出結果のイベントも EventBridge に届きます。そこで委任管理者のアカウントに 1 つのルールを作り、イベントパターンの数値一致で severity が 7 以上のものだけを SNS に渡せば、イベント駆動で (1)〜(3) を満たします。StackSets で各アカウントに配る方法は (2) に反します。Lambda の定期実行はポーリングで (3) に反し、最大 5 分の遅れも出ます。前方一致は文字列に対する条件で、数値の severity には使えず、8.0 などの高い重要度も拾えません。仮に特定の種類の検出結果だけを通知したいなら、type の前方一致が使えます。",
+  "why": {
+   "0": {"why": "メンバーアカウントへ新しい設定を配布しない条件に反し、管理者のアカウント 1 か所で受けられるイベントを各アカウントで処理しています。", "mark": ["各メンバーアカウントに StackSets で EventBridge ルールを配布し"]},
+   "1": {"why": "API を定期的に問い合わせるポーリングで、ポーリングの仕組みを持たない条件に反し、通知も最大 5 分遅れます。", "mark": ["Lambda 関数を 5 分ごとに起動し"]},
+   "2": {"why": "前方一致は文字列の条件で数値の severity には効かず、7 で始まらない 8.0 などの高い重要度も通知されません。", "mark": ["severity の前方一致で 7 に一致させて"]}
+  },
+  "src": ["https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html", "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html"],
+  "x": {
+   "axis": "管理者のアカウント 1 か所で重要度を数値で絞れるか",
+   "reqs": ["7 以上だけ", "配布しない", "ポーリングなし"],
+   "choices": [
+    {"label": "StackSets で配布", "cells": ["絞れる", "各アカウント", "イベント駆動"], "ok": [true, false, true],
+     "nodes": [{"id": "cfn", "svc": "cfn", "label": "StackSets"}, {"id": "acca", "svc": "aws-account", "label": "アカウントA"}, {"id": "accb", "svc": "aws-account", "label": "アカウントB"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "cfn", "to": "acca", "label": "ルール配布", "style": "solid"}, {"from": "cfn", "to": "accb", "label": "ルール配布", "style": "solid"}, {"from": "acca", "to": "sns", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "cfn", "tone": "ng", "text": "各アカウントに配布"}], "cross": []},
+    {"label": "Lambda で定期取得", "cells": ["絞れる", "不要", "5 分ごと"], "ok": [true, true, false],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "取得関数"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "fn", "to": "gd", "label": "5分ごと", "style": "dashed"}, {"from": "fn", "to": "sns", "label": "送信", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "ポーリングで遅れる"}], "cross": []},
+    {"label": "前方一致で絞る", "cells": ["数値に効かない", "不要", "イベント駆動"], "ok": [false, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "sns", "svc": "sns", "label": "SNS"}],
+     "edges": [{"from": "gd", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "sns", "label": "一致せず", "style": "dashed"}],
+     "callouts": [{"at": "eb", "tone": "ng", "text": "前方一致は文字列用"}], "cross": ["eb>sns"]},
+    {"label": "数値一致で絞る", "cells": ["7 以上を通知", "不要", "イベント駆動"], "ok": [true, true, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "user", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "gd", "to": "eb", "label": "全アカウント", "style": "solid"}, {"from": "eb", "to": "sns", "label": "7 以上", "style": "solid"}, {"from": "sns", "to": "user", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "eb", "tone": "ok", "text": "数値で 7 以上に一致"}], "cross": []}
+   ],
+   "review": ["メンバーアカウントの検出結果のイベントは、どのアカウントで受け取れるでしょうか?", "severity の値は文字列と数値のどちらとして比べるべきですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["StackSets で各メンバーアカウントに EventBridge ルールを配布し、重要度 7 以上の検出結果をそれぞれ SNS に送る構成です。", "StackSets は、各アカウントで個別に動く必要があるリソースや設定を、組織全体へまとめて展開するときに使います。", "本問では「メンバーアカウントには新しい設定を配布せず」とされています。管理者のアカウントにメンバーの検出結果のイベントが届くのに、60 のアカウントへルールを配ることになり、条件に反します。", "委任管理者のアカウントに 1 つのルールを置くだけで、全メンバーの重要度 7 以上の検出結果を通知できます。"],
+    "1": ["委任管理者のアカウントで Lambda 関数を 5 分ごとに起動し、GuardDuty の API で検出結果を取得して SNS に送る構成です。", "API の定期取得は、イベントを出さないサービスの状態を集めるときや、日次の集計レポートを作るときに使う方法です。", "本問では「ポーリングの仕組みも持ちたくありません」と「発生後すぐに」の両方が求められています。定期実行はポーリングそのもので、検出から通知まで最大 5 分遅れます。", "EventBridge ルールなら検出結果のイベントが届いた時点で一致を判定するため、関数の保守も遅れも生じません。"],
+    "2": ["委任管理者のアカウントの EventBridge ルールで、severity を前方一致の 7 で絞ろうとする構成です。", "前方一致は、検出結果の type のような文字列の値を、決まった書き出しでまとめて絞り込むときに使う条件です。", "severity は数値の項目のため、文字列の前方一致では意図どおりに一致しません。仮に一致しても 7.x だけが対象になり、8.0 以上の高い重要度が「7 以上」から漏れます。", "数値一致の条件なら 7 以上という範囲を 1 つの条件で書け、高い重要度をすべて通知できます。"]
+   }
+  }
+ },
+ "SCS-C03-A005": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとアラート",
+  "c": "自動化ルールで本番アカウントの検出結果の重要度を引き上げる",
+  "q": "ある企業は、40 のアカウントの AWS Security Hub CSPM の検出結果を、委任管理者のアカウントに集約しています。本番の 8 アカウントで出た検出結果も検証用アカウントと同じ重要度で並ぶため、対応の優先順位が付けにくいと監査で指摘されました。人が検出結果を選んで操作する運用は避け、Lambda 関数などのコードも保守したくありません。本番アカウントの特定のコントロールの失敗は、取り込まれた時点で重要度を CRITICAL に引き上げ、対応の手順をメモとして付ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Security Hub のカスタムアクションを作成し、担当者が本番アカウントの検出結果を選んで送信して、EventBridge 経由で重要度を書き換えます。",
+   "委任管理者のアカウントで自動化ルールを作成し、アカウント ID とコントロール ID を条件にして、重要度を CRITICAL に変えてメモを付けます。",
+   "委任管理者のアカウントで自動化ルールを作成し、アカウント ID とコントロール ID を条件にして、ワークフローの状態を SUPPRESSED に変えます。",
+   "EventBridge ルールで検出結果のインポートを受け、Lambda 関数でアカウント ID を判定して、BatchUpdateFindings で重要度を書き換えます。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 本番アカウントの特定のコントロールの失敗だけを CRITICAL に引き上げてメモを付ける、(2) 取り込まれた時点で自動で行う、(3) 人の操作もコードの保守もしない、の 3 つです。Security Hub CSPM の自動化ルールは、委任管理者のアカウントで条件(アカウント ID、コントロール ID など)と動作(重要度・メモ・ワークフローの状態の更新)を設定すると、検出結果の作成や更新の時点で自動で書き換えます。条件と動作を設定するだけなので (1)〜(3) を満たします。カスタムアクションは担当者が選んで送る手動の仕組みで (2)(3) に反します。同じ自動化ルールでも SUPPRESSED にすると検出結果が抑制され、優先度を上げる目的と逆になります。EventBridge と Lambda でも書き換えられますが、コードの保守が残り (3) に反します。仮に検証用アカウントの既知の結果を一覧から外すことが目的なら、SUPPRESSED にする自動化ルールが正解になります。",
+  "why": {
+   "0": {"why": "カスタムアクションは担当者が検出結果を選んで送る手動の仕組みで、人が操作する運用を避ける条件に反します。", "mark": ["担当者が本番アカウントの検出結果を選んで送信して"]},
+   "2": {"why": "SUPPRESSED にすると検出結果が抑制されて目立たなくなり、重要度を引き上げて優先させる要件と逆の結果になります。", "mark": ["ワークフローの状態を SUPPRESSED に変えます"]},
+   "3": {"why": "Lambda 関数で判定と書き換えを実装することになり、コードを保守しない条件に反します。", "mark": ["Lambda 関数でアカウント ID を判定して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html"],
+  "x": {
+   "axis": "取り込み時にコードなしで重要度を書き換えられるか",
+   "reqs": ["重要度を上げる", "取り込み時", "人もコードも不要"],
+   "choices": [
+    {"label": "カスタムアクション", "cells": ["上げられる", "人が操作後", "人が選ぶ"], "ok": [true, false, false],
+     "nodes": [{"id": "user", "svc": null, "label": "担当者"}, {"id": "sh", "svc": "securityhub", "label": "Security Hub"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}],
+     "edges": [{"from": "user", "to": "sh", "label": "選んで送信", "style": "solid"}, {"from": "sh", "to": "eb", "label": "アクション", "style": "solid"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "人の操作が必要"}], "cross": []},
+    {"label": "自動化ルールで更新", "cells": ["CRITICAL", "自動", "設定のみ"], "ok": [true, true, true],
+     "nodes": [{"id": "prd", "svc": "aws-account", "label": "本番A"}, {"id": "prd2", "svc": "aws-account", "label": "本番B"}, {"id": "sh", "svc": "securityhub", "label": "Security Hub"}],
+     "edges": [{"from": "prd", "to": "sh", "label": "検出結果", "style": "solid"}, {"from": "prd2", "to": "sh", "label": "検出結果", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ok", "text": "重要度とメモを更新"}], "cross": []},
+    {"label": "自動化ルールで抑制", "cells": ["抑制される", "自動", "設定のみ"], "ok": [false, true, true],
+     "nodes": [{"id": "prd", "svc": "aws-account", "label": "本番A"}, {"id": "prd2", "svc": "aws-account", "label": "本番B"}, {"id": "sh", "svc": "securityhub", "label": "Security Hub"}],
+     "edges": [{"from": "prd", "to": "sh", "label": "検出結果", "style": "solid"}, {"from": "prd2", "to": "sh", "label": "検出結果", "style": "solid"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "目立たなくなる"}], "cross": []},
+    {"label": "Lambda で書き換え", "cells": ["上げられる", "自動", "コードが必要"], "ok": [true, true, false],
+     "nodes": [{"id": "sh", "svc": "securityhub", "label": "Security Hub"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "fn", "svc": "lambda", "label": "判定関数"}],
+     "edges": [{"from": "sh", "to": "eb", "label": "インポート", "style": "solid"}, {"from": "eb", "to": "fn", "label": "起動", "style": "solid"}, {"from": "fn", "to": "sh", "label": "更新", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "コードを保守する"}], "cross": []}
+   ],
+   "review": ["自動化ルールの動作で、重要度を上げるものと結果を目立たなくするものはどれでしょうか?", "「コードも保守したくありません」に当てはまらない選択肢は?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Security Hub のカスタムアクションを作り、担当者が本番アカウントの検出結果を選んで送信し、EventBridge 経由で重要度を書き換える構成です。", "カスタムアクションは、担当者が検出結果を確認したうえで、チケットの起票や隔離などの処理を選んで起動したいときに使います。", "本問では「人が検出結果を選んで操作する運用は避け」たうえで「取り込まれた時点で」引き上げる必要があります。担当者が選ぶまで重要度は変わらず、どちらの条件も満たしません。", "自動化ルールなら、条件に合う検出結果が取り込まれた時点で、人を介さずに重要度とメモを書き換えます。"],
+    "2": ["委任管理者のアカウントで自動化ルールを作り、本番アカウントの特定のコントロールの検出結果を SUPPRESSED にする構成です。", "SUPPRESSED にする自動化ルールは、検証用の環境などで想定どおりの既知の失敗を、対応待ちの一覧から外すときに使います。", "本問で求められているのは、本番の検出結果を「重要度を CRITICAL に引き上げ」て優先させることです。抑制すると一覧から外れて見落としやすくなり、目的と逆になります。", "同じ自動化ルールでも、動作に重要度の更新とメモの追加を指定すれば、本番の検出結果を目立たせられます。"],
+    "3": ["EventBridge で検出結果のインポートを受け、Lambda 関数がアカウント ID を判定して BatchUpdateFindings で書き換える構成です。", "EventBridge と Lambda の組み合わせは、自動化ルールでは書けない外部システムとの連携や、複雑な条件の処理が必要なときに使います。", "本問では「Lambda 関数などのコードも保守したくありません」とされています。判定と書き換えを関数で実装し、本番アカウントの追加のたびに直すことになり、条件に反します。", "自動化ルールは条件と動作を設定するだけで同じ書き換えができ、コードを持たずに済みます。"]
+   }
+  }
+ }
+}

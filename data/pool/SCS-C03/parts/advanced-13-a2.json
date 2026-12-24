@@ -1,0 +1,257 @@
+{
+ "SCS-C03-A241": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "機密データ・シークレット・暗号化キーの保護",
+  "c": "削除の取り消し後は無効の状態なのでキーを有効に戻す",
+  "q": "ある EC サイトの運営企業は、注文データを保存する Amazon S3 バケットを、AWS KMS のカスタマーマネージドキーによる SSE-KMS で暗号化しています。運用担当者が整理の作業中に、このキーの削除を待機期間 30 日でスケジュールしてしまい、アプリケーションで KMSInvalidStateException が発生し始めました。既存のオブジェクトを再暗号化することは避け、アプリケーションが指定しているキー ID も変えないことが求められています。できるだけ早くアプリケーションが暗号化と復号を再開できるようにする必要があります。行うべき操作の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "CancelKeyDeletion を実行して削除のスケジュールを取り消し、キーの状態を削除待機から外して、キーを再び操作できる状態にします。",
+   "待機期間が終わるまでキーをそのまま残し、削除後に同じキー ID で新しいキーを作成して、既存のオブジェクトを新しいキーで復号します。",
+   "EnableKey を実行してキーを有効の状態に戻し、アプリケーションからの暗号化と復号の要求を再び受け付けられるようにします。",
+   "新しいカスタマーマネージドキーを作成してエイリアスを付け替え、バケットのデフォルト暗号化を新しいキーに変更して、要求を受け付けます。",
+   "キーポリシーにアプリケーションのロールの kms:Decrypt を追加し直し、削除待機中のままでも復号の要求を受け付けられるようにします。"
+  ],
+  "a": [0, 2],
+  "e": "要件は、(1) できるだけ早く暗号化と復号を再開する、(2) 既存のオブジェクトを再暗号化しない、(3) キー ID を変えない、の 3 つです。削除待機中のキーは暗号化操作に使えず、CancelKeyDeletion で取り消すとキーの状態は削除待機から「無効」に移ります。無効のままでは要求は失敗するため、続けて EnableKey で有効に戻す必要があります。この 2 つで同じキー ID のまま元に戻り、(1)(2)(3) を満たします。キーが削除されると、同じキー ID のキーを作ることはできず、既存のオブジェクトは復号できなくなります。新しいキーへの付け替えは新しいオブジェクトにしか効かず、既存のオブジェクトの復号には古いキーが要ります。キーポリシーを直しても、削除待機という状態による拒否は解けません。仮にキーが削除待機ではなく無効にされただけなら、EnableKey だけで戻せます。",
+  "why": {
+   "1": {"why": "削除されたキーと同じキー ID のキーは作れず、既存のオブジェクトは復号できなくなります。", "mark": ["削除後に同じキー ID で新しいキーを作成して"]},
+   "3": {"why": "既存のオブジェクトは古いキーで暗号化されたままで、キー ID も変わり、既存分の復号は戻りません。", "mark": ["新しいカスタマーマネージドキーを作成してエイリアスを付け替え"]},
+   "4": {"why": "拒否の原因は権限ではなくキーの状態なので、キーポリシーを直しても削除待機中は使えません。", "mark": ["削除待機中のままでも復号の要求を受け付けられるようにします"]}
+  },
+  "src": ["https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys-scheduling-key-deletion.html", "https://docs.aws.amazon.com/kms/latest/developerguide/enabling-keys.html"],
+  "x": {
+   "axis": "削除待機のキーを同じ ID のまま使える状態に戻すには",
+   "reqs": ["早く再開", "再暗号化なし", "キー ID 不変"],
+   "choices": [
+    {"label": "削除を取り消す", "cells": ["無効で止まる", "不要", "不変"], "ok": [false, true, true],
+     "nodes": [{"id": "ops", "svc": "iam-role", "label": "運用担当"}, {"id": "kms", "svc": "kms", "label": "注文キー"}, {"id": "s3", "svc": "s3", "label": "注文データ"}],
+     "edges": [{"from": "ops", "to": "kms", "label": "取り消し", "style": "solid"}, {"from": "s3", "to": "kms", "label": "暗号化", "style": "dashed"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "削除待機から無効へ"}], "cross": []},
+    {"label": "削除後に同じ ID", "cells": ["戻らない", "復号できない", "同じ ID は不可"], "ok": [false, false, false],
+     "nodes": [{"id": "kms", "svc": "kms", "label": "注文キー"}, {"id": "kms2", "svc": "kms", "label": "新しいキー"}, {"id": "s3", "svc": "s3", "label": "注文データ"}],
+     "edges": [{"from": "s3", "to": "kms2", "label": "復号", "style": "dashed"}, {"from": "kms", "to": "kms2", "label": "削除後", "style": "dashed"}],
+     "callouts": [{"at": "kms2", "tone": "ng", "text": "同じキー ID は作れない"}], "cross": ["s3>kms2"]},
+    {"label": "キーを有効化", "cells": ["要求を受付", "不要", "不変"], "ok": [true, true, true],
+     "nodes": [{"id": "ops", "svc": "iam-role", "label": "運用担当"}, {"id": "kms", "svc": "kms", "label": "注文キー"}, {"id": "s3", "svc": "s3", "label": "注文データ"}, {"id": "app", "svc": "ec2", "label": "注文アプリ"}],
+     "edges": [{"from": "ops", "to": "kms", "label": "有効化", "style": "solid"}, {"from": "app", "to": "s3", "label": "読み書き", "style": "solid"}, {"from": "s3", "to": "kms", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "無効から有効へ"}], "cross": []},
+    {"label": "新しいキーへ切替", "cells": ["新規分のみ", "既存分は旧キー", "ID が変わる"], "ok": [false, false, false],
+     "nodes": [{"id": "kms", "svc": "kms", "label": "注文キー"}, {"id": "kms2", "svc": "kms", "label": "新しいキー"}, {"id": "s3", "svc": "s3", "label": "注文データ"}],
+     "edges": [{"from": "s3", "to": "kms2", "label": "新規分", "style": "solid"}, {"from": "s3", "to": "kms", "label": "既存分", "style": "dashed"}],
+     "callouts": [{"at": "kms", "tone": "ng", "text": "既存分は復号できない"}], "cross": ["s3>kms"]},
+    {"label": "キーポリシー修正", "cells": ["状態で拒否", "不要", "不変"], "ok": [false, true, true],
+     "nodes": [{"id": "pol", "svc": "iam-policy", "label": "キーポリシー"}, {"id": "kms", "svc": "kms", "label": "注文キー"}, {"id": "s3", "svc": "s3", "label": "注文データ"}],
+     "edges": [{"from": "pol", "to": "kms", "label": "権限追加", "style": "dashed"}, {"from": "s3", "to": "kms", "label": "復号", "style": "dashed"}],
+     "callouts": [{"at": "kms", "tone": "ng", "text": "削除待機は使えない"}], "cross": ["s3>kms"]}
+   ],
+   "review": ["削除のスケジュールを取り消した直後、キーはどの状態になっているでしょうか?", "エラーの原因は権限とキーの状態のどちらでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["待機期間が終わってキーが削除されたあと、同じキー ID の新しいキーを作って復号しようとする構成です。", "待機期間をそのまま過ぎさせるのは、キーがもう不要で、そのキーで暗号化したデータも使わないと確かめたときの対応です。", "KMS では削除されたキーと同じキー ID のキーを作ることはできません。削除されると、そのキーで暗号化した既存のオブジェクトは復号できなくなり、できるだけ早く再開する要件にも反します。", "待機期間のうちに削除を取り消し、キーを有効に戻せば、同じキー ID のまま既存のオブジェクトを復号できます。"],
+    "3": ["新しいカスタマーマネージドキーを作ってエイリアスを付け替え、バケットのデフォルト暗号化も新しいキーに変える構成です。", "新しいキーへの切り替えは、古いキーをやめて今後のデータを別のキーで暗号化したいときに使います。", "デフォルト暗号化の変更は新しく保存するオブジェクトにしか効かず、既存のオブジェクトは削除待機中の古いキーで暗号化されたままです。既存分の復号は戻らず、キー ID も変わるため要件に反します。", "削除を取り消して有効に戻せば、キー ID を変えずに、既存のオブジェクトも新しいオブジェクトも同じキーで扱えます。"],
+    "4": ["キーポリシーにアプリケーションのロールの kms:Decrypt を追加し直し、権限の問題として解決しようとする構成です。", "キーポリシーの修正は、AccessDeniedException など、権限が足りないことが原因で要求が拒否されているときに使います。", "本問のエラーは KMSInvalidStateException で、原因はキーの状態です。削除待機中のキーはキーポリシーの内容にかかわらず暗号化操作に使えないため、権限を足しても復号は再開しません。", "削除を取り消してから有効に戻すことで、キーの状態そのものを使える状態に戻せます。"]
+   },
+   "alone": {
+    "0": "削除は取り消せますが、取り消したキーは「無効」の状態になるため、有効に戻さなければアプリケーションの要求は引き続き失敗します。",
+    "2": "削除待機中のキーには EnableKey を実行できないため、先に削除のスケジュールを取り消さなければ有効に戻せません。"
+   },
+   "role": {"head": "手順", "cells": ["削除の取消", "該当なし", "有効に戻す", "該当なし", "該当なし"]}
+  }
+ },
+ "SCS-C03-A242": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "機密データ・シークレット・暗号化キーの保護",
+  "c": "専用の HSM の鍵を S3 などの KMS 統合で使う CloudHSM キーストア",
+  "q": "ある電力会社は、設備の点検データを Amazon S3 と Amazon EBS に保存しており、暗号化の方式を見直しています。社内の基準により、暗号化キーは自社だけが使うシングルテナントの HSM で生成して保管する必要があります。一方で、オンプレミスに鍵管理の設備を新しく持つことは認められておらず、アプリケーションを改修せずに S3 と EBS の既存の KMS 連携をそのまま使いたいと考えています。キーの使用は AWS CloudTrail に記録する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS KMS で通常のカスタマーマネージドキーを作成し、S3 と EBS の暗号化に指定して、キーの使用を CloudTrail に記録します。",
+   "オンプレミスの HSM と外部キーストアのプロキシを用意し、KMS の外部キーストアにキーを作成して、S3 と EBS の暗号化に指定します。",
+   "AWS CloudHSM のクラスターでキーを生成し、アプリケーションが PKCS#11 で暗号化してから、暗号文を S3 と EBS に書き込みます。",
+   "AWS CloudHSM のクラスターを作成して KMS の CloudHSM キーストアに接続し、そのキーストアにキーを作成して S3 と EBS に指定します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 自社専用のシングルテナントの HSM でキーを生成・保管する、(2) オンプレミスに設備を持たない、(3) アプリケーションを改修せず S3 と EBS の KMS 連携を使う、(4) 使用を CloudTrail に記録する、の 4 つです。CloudHSM キーストアは、自社の CloudHSM クラスターを KMS のカスタムキーストアとして接続し、キーマテリアルをそのクラスターの HSM で生成・保管します。KMS のキーとして使えるため (3)(4) を満たし、CloudHSM は AWS 上のシングルテナントの HSM なので (1)(2) にも合います。通常の KMS キーは AWS が管理するマルチテナントの HSM に保管され (1) を満たしません。外部キーストアはオンプレミスなど AWS の外の鍵管理の設備が必要で (2) に反します。PKCS#11 で直接暗号化する方法はアプリケーションの改修が必要です。仮に鍵を AWS の外に置くことが求められているなら、外部キーストアが正解になります。",
+  "why": {
+   "0": {"why": "通常の KMS キーは AWS が管理する共有の HSM に保管され、自社専用の HSM という基準を満たしません。", "mark": ["通常のカスタマーマネージドキーを作成し"]},
+   "1": {"why": "外部キーストアはオンプレミスなど AWS の外に鍵管理の設備が必要で、新しい設備を持たない条件に反します。", "mark": ["オンプレミスの HSM と外部キーストアのプロキシを用意し"]},
+   "2": {"why": "アプリケーションが自分で暗号化する方式になり、改修が必要で S3 と EBS の KMS 連携も使えません。", "mark": ["アプリケーションが PKCS#11 で暗号化してから"]}
+  },
+  "src": ["https://docs.aws.amazon.com/kms/latest/developerguide/keystore-cloudhsm.html", "https://docs.aws.amazon.com/kms/latest/developerguide/keystore-external.html"],
+  "x": {
+   "axis": "専用の HSM の鍵を、改修なしで KMS 連携に使えるか",
+   "reqs": ["専用HSM", "設備なし", "改修なし"],
+   "choices": [
+    {"label": "通常の KMS キー", "cells": ["共有の HSM", "不要", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "点検データ"}, {"id": "ebs", "svc": "ebs", "label": "EBS"}, {"id": "kms", "svc": "kms", "label": "KMS キー"}],
+     "edges": [{"from": "s3", "to": "kms", "label": "SSE-KMS", "style": "solid"}, {"from": "ebs", "to": "kms", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ng", "text": "自社専用の HSM でない"}], "cross": []},
+    {"label": "外部キーストア", "cells": ["自社の HSM", "設備が必要", "不要"], "ok": [true, false, true],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "点検データ"}, {"id": "kms", "svc": "kms", "label": "外部キー"}, {"id": "prx", "svc": null, "label": "XKS プロキシ"}, {"id": "hsm", "svc": "onprem", "label": "社内 HSM"}],
+     "edges": [{"from": "s3", "to": "kms", "label": "SSE-KMS", "style": "solid"}, {"from": "kms", "to": "prx", "label": "暗号要求", "style": "solid"}, {"from": "prx", "to": "hsm", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "hsm", "tone": "ng", "text": "社内に設備が要る"}], "cross": []},
+    {"label": "PKCS#11 で直接", "cells": ["専用の HSM", "不要", "改修が必要"], "ok": [true, true, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "点検アプリ"}, {"id": "hsm", "svc": "cloudhsm", "label": "CloudHSM"}, {"id": "s3", "svc": "s3", "label": "点検データ"}],
+     "edges": [{"from": "app", "to": "hsm", "label": "PKCS#11", "style": "solid"}, {"from": "app", "to": "s3", "label": "暗号文", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "アプリの改修が必要"}], "cross": []},
+    {"label": "CloudHSM キーストア", "cells": ["専用の HSM", "不要", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "s3", "svc": "s3", "label": "点検データ"}, {"id": "ebs", "svc": "ebs", "label": "EBS"}, {"id": "kms", "svc": "kms", "label": "KMS キー"}, {"id": "hsm", "svc": "cloudhsm", "label": "HSM-AZ1"}, {"id": "hsm2", "svc": "cloudhsm", "label": "HSM-AZ2"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}],
+     "edges": [{"from": "s3", "to": "kms", "label": "SSE-KMS", "style": "solid"}, {"from": "ebs", "to": "kms", "label": "暗号化", "style": "solid"}, {"from": "kms", "to": "hsm", "label": "鍵を保管", "style": "solid"}, {"from": "kms", "to": "hsm2", "label": "鍵を保管", "style": "solid"}, {"from": "kms", "to": "ct", "label": "使用の記録", "style": "dashed"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "KMS 連携のまま使える"}], "cross": []}
+   ],
+   "review": ["鍵を置く場所が「AWS の中の専用 HSM」か「AWS の外」かで、選ぶキーストアはどう変わるでしょうか?", "S3 と EBS の暗号化を改修なしで使うには、キーが何として見える必要があるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["AWS KMS の通常のカスタマーマネージドキーを作り、S3 と EBS の暗号化に指定する構成です。", "通常の KMS キーは、専用の HSM の指定がなく、AWS が管理する HSM で鍵を守れば十分なときに使う標準の方式です。", "通常の KMS キーのキーマテリアルは、AWS が管理し多くの利用者が共有する HSM に保管されます。暗号化キーを自社だけが使うシングルテナントの HSM で生成・保管するという社内の基準を満たしません。", "CloudHSM キーストアなら、KMS のキーとして使いながら、キーマテリアルは自社の CloudHSM クラスターの HSM に置けます。"],
+    "1": ["オンプレミスに HSM と外部キーストアのプロキシを置き、KMS の外部キーストアのキーで S3 と EBS を暗号化する構成です。", "外部キーストアは、規制などでキーマテリアルを AWS の外の自社管理の鍵管理の仕組みに置く必要があるときに使います。", "本問ではオンプレミスに鍵管理の設備を新しく持つことが認められていません。外部キーストアは AWS の外の鍵管理の仕組みとプロキシの運用が前提なので、この制約に反します。", "CloudHSM キーストアは AWS 上の CloudHSM クラスターを使うため、オンプレミスに設備を置かずに専用の HSM を用意できます。"],
+    "2": ["CloudHSM のクラスターでキーを生成し、アプリケーションが PKCS#11 で暗号化してから S3 と EBS に書き込む構成です。", "CloudHSM を PKCS#11 などで直接使う方法は、KMS では扱えない独自の暗号処理や鍵の種類が必要なときに使います。", "本問ではアプリケーションを改修せずに S3 と EBS の既存の KMS 連携を使いたいと考えています。アプリケーションが自分で暗号化する方式は改修が必要で、EBS ボリュームの暗号化のような KMS 連携も使えません。", "CloudHSM キーストアに作った KMS キーなら、S3 や EBS の設定でキーを指定するだけで、改修なしに専用の HSM の鍵を使えます。"]
+   }
+  }
+ },
+ "SCS-C03-A243": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "機密データ・シークレット・暗号化キーの保護",
+  "c": "Secrets Manager のローテーションを cron 式と時間帯の長さで決まった枠に寄せる",
+  "q": "ある航空券予約サイトの運営企業は、Amazon Aurora MySQL の認証情報を AWS Secrets Manager で 30 日ごとに自動でローテーションしています。現在は日中の予約が多い時間帯にローテーションが走ることがあり、その間に一部の接続でエラーが出ています。ローテーションは毎月第 1 日曜日の午前 2 時から 4 時の間だけに行う必要があります。ローテーションの関数は AWS が提供するテンプレートのまま変更せず、スケジュールのために新しい仕組みを追加しないことも求められています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Amazon EventBridge Scheduler で毎月第 1 日曜日の午前 2 時に RotateSecret を呼ぶスケジュールを作成し、シークレットの自動ローテーションを無効にします。",
+   "シークレットのローテーションのスケジュールに第 1 日曜日を表す cron 式を指定し、ウィンドウの長さを 2 時間に設定して、その枠の中で実行させます。",
+   "ローテーションの関数の中で現在の時刻を確かめる処理を追加し、第 1 日曜日の午前 2 時から 4 時以外であれば、ローテーションを中止して終了します。",
+   "認証情報を Parameter Store の高度な SecureString に移し、パラメータポリシーで毎月第 1 日曜日の午前 2 時に値を自動で更新するよう設定します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 毎月第 1 日曜日の午前 2 時から 4 時だけにローテーションする、(2) ローテーションの関数を変えない、(3) スケジュールのための仕組みを追加しない、の 3 つです。Secrets Manager のローテーションのスケジュールには rate 式のほかに cron 式を指定でき、さらにウィンドウの長さ(時間数)を設定すると、その枠の中でローテーションが行われます。シークレットの設定だけなので (2)(3) も満たします。cron 式は UTC で書くため、日本時間に合わせて曜日と時刻を換算します。EventBridge Scheduler で RotateSecret を呼ぶ方法は動きますが、仕組みを追加することになり (3) に反します。関数に時刻の判定を足すのは (2) に反し、中止したローテーションは失敗として扱われます。Parameter Store のパラメータポリシーは期限切れの通知などを行うだけで、値を自動で更新する機能はありません。仮にスケジュール用の仕組みを追加してよいなら、EventBridge Scheduler でも要件を満たせます。",
+  "why": {
+   "0": {"why": "時刻は合わせられますが、スケジュールのための仕組みを新しく追加することになり、制約に反します。", "mark": ["Amazon EventBridge Scheduler で毎月第 1 日曜日の午前 2 時に RotateSecret を呼ぶスケジュールを作成し"]},
+   "2": {"why": "AWS 提供のテンプレートの関数を変更することになり、中止したローテーションは失敗として扱われます。", "mark": ["ローテーションの関数の中で現在の時刻を確かめる処理を追加し"]},
+   "3": {"why": "パラメータポリシーは期限切れの通知などを行うだけで、値を自動で更新する機能はありません。", "mark": ["パラメータポリシーで毎月第 1 日曜日の午前 2 時に値を自動で更新する"]}
+  },
+  "src": ["https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_schedule.html", "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-policies.html"],
+  "x": {
+   "axis": "設定だけでローテーションの時間帯を固定できるか",
+   "reqs": ["枠内で実行", "関数は不変", "仕組みを足さない"],
+   "choices": [
+    {"label": "Scheduler で呼ぶ", "cells": ["枠内で実行", "不変", "仕組みが増える"], "ok": [true, true, false],
+     "nodes": [{"id": "sch", "svc": "eventbridge", "label": "Scheduler"}, {"id": "sm", "svc": "secrets", "label": "DB 認証情報"}, {"id": "fn", "svc": "lambda", "label": "ローテ関数"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "sch", "to": "sm", "label": "ローテ開始", "style": "solid"}, {"from": "sm", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "fn", "to": "db", "label": "パスワード変更", "style": "solid"}],
+     "callouts": [{"at": "sch", "tone": "ng", "text": "スケジュールの仕組み追加"}], "cross": []},
+    {"label": "cron 式とウィンドウ", "cells": ["2 時間の枠", "不変", "設定のみ"], "ok": [true, true, true],
+     "nodes": [{"id": "sm", "svc": "secrets", "label": "DB 認証情報"}, {"id": "fn", "svc": "lambda", "label": "ローテ関数"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "sm", "to": "fn", "label": "枠内で呼出", "style": "solid"}, {"from": "fn", "to": "db", "label": "パスワード変更", "style": "solid"}],
+     "callouts": [{"at": "sm", "tone": "ok", "text": "cron と枠の長さを設定"}], "cross": []},
+    {"label": "関数で時刻判定", "cells": ["失敗が出る", "変更が必要", "仕組みは不要"], "ok": [false, false, true],
+     "nodes": [{"id": "sm", "svc": "secrets", "label": "DB 認証情報"}, {"id": "fn", "svc": "lambda", "label": "ローテ関数"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "sm", "to": "fn", "label": "30 日ごと", "style": "solid"}, {"from": "fn", "to": "db", "label": "時刻で中止", "style": "dashed"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "テンプレートを変更する"}], "cross": []},
+    {"label": "パラメータポリシー", "cells": ["更新できない", "不変", "仕組みは不要"], "ok": [false, true, true],
+     "nodes": [{"id": "ps", "svc": "ssm", "label": "SecureString"}, {"id": "db", "svc": "aurora", "label": "Aurora"}],
+     "edges": [{"from": "ps", "to": "db", "label": "自動更新", "style": "dashed"}],
+     "callouts": [{"at": "ps", "tone": "ng", "text": "値の自動更新はない"}], "cross": ["ps>db"]}
+   ],
+   "review": ["Secrets Manager のローテーションのスケジュールは、間隔のほかに何を決められるでしょうか?", "「新しい仕組みを追加しない」に当てはまらない選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["EventBridge Scheduler で決まった日時に RotateSecret を呼び、シークレット側の自動ローテーションは無効にする構成です。", "EventBridge Scheduler は、AWS のサービスが自分でスケジュールを持たない操作を、決まった日時に呼び出したいときに使います。", "時刻は合わせられますが、本問ではスケジュールのために新しい仕組みを追加しないことが求められています。スケジュールと実行ロールを別に管理することになり、制約に反します。", "Secrets Manager のローテーションのスケジュール自体に cron 式とウィンドウの長さを設定すれば、仕組みを足さずに同じ枠で実行できます。"],
+    "2": ["ローテーションの関数に時刻を確かめる処理を足し、決めた時間帯以外ならローテーションを中止させる構成です。", "ローテーションの関数の変更は、テンプレートが対応していないデータベースや独自の手順でパスワードを変えたいときに行います。", "本問ではローテーションの関数を AWS が提供するテンプレートのまま変更しないことが求められています。さらに中止したローテーションは失敗として扱われ、時間帯の外で何度も失敗が記録されます。", "スケジュールを cron 式とウィンドウの長さで設定すれば、関数を変えずに、そもそも枠の中でしか呼び出されなくなります。"],
+    "3": ["認証情報を Parameter Store の高度な SecureString に移し、パラメータポリシーで決まった日時に値を更新させようとする構成です。", "パラメータポリシーは、パラメータの有効期限を決めたり、期限が近いときや変更がないときに EventBridge へ通知したりするときに使います。", "パラメータポリシーには値を自動で新しくする機能がなく、データベースのパスワードも変わりません。ローテーションそのものができなくなり、要件を満たしません。", "Secrets Manager のまま、ローテーションのスケジュールに cron 式とウィンドウの長さを指定すれば、決めた枠で自動のローテーションが続きます。"]
+   }
+  }
+ },
+ "SCS-C03-A244": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "機密データ・シークレット・暗号化キーの保護",
+  "c": "Parameter Store の参照用パスで Secrets Manager のシークレットを読む",
+  "q": "ある物流企業の Amazon EC2 上の基幹アプリケーションは、AWS Systems Manager Parameter Store の GetParameter API だけを使う共通ライブラリで設定値を読み込んでいます。データベースのパスワードは SecureString パラメータにありますが、監査を受けて AWS Secrets Manager に移し、自動ローテーションを行うことになりました。共通ライブラリのコードは変更できませんが、読み込むパラメータ名は設定ファイルで変えられます。パスワードを 2 か所に保存して同期させる仕組みは作らないことも求められています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ローテーションの完了時に Lambda 関数で新しいパスワードを SecureString パラメータへ書き込み、アプリケーションは従来どおり GetParameter で読み込みます。",
+   "共通ライブラリの呼び出しを Secrets Manager の GetSecretValue に書き換え、アプリケーションがシークレットから直接パスワードを読み込むようにします。",
+   "設定ファイルのパラメータ名を /aws/reference/secretsmanager/ にシークレット名を付けた名前に変え、GetParameter でシークレットの値を読み込みます。",
+   "パスワードを Parameter Store の高度な SecureString に移し、パラメータポリシーで 30 日ごとに自動でローテーションするように設定します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) パスワードを Secrets Manager に移して自動ローテーションする、(2) 共通ライブラリのコードを変えない、(3) 2 か所に保存して同期させない、の 3 つです。Parameter Store の GetParameter では、/aws/reference/secretsmanager/ に続けてシークレット名を指定すると、Secrets Manager のシークレットの値を参照できます。値は Secrets Manager にだけあり、パラメータ名を設定ファイルで変えるだけなので (1)(2)(3) を満たします。ロールには secretsmanager:GetSecretValue などの権限が必要です。Lambda 関数で SecureString へ書き写す方法は 2 か所に保存して同期させることになり (3) に反します。GetSecretValue への書き換えは (2) に反します。パラメータポリシーにはローテーションの機能がなく (1) を満たしません。仮にライブラリを変更できるなら、GetSecretValue で直接読む構成も選べます。",
+  "why": {
+   "0": {"why": "パスワードを Secrets Manager と Parameter Store の 2 か所に保存して同期させる仕組みになり、制約に反します。", "mark": ["Lambda 関数で新しいパスワードを SecureString パラメータへ書き込み"]},
+   "1": {"why": "共通ライブラリのコードを書き換えることになり、コードを変更できない条件に反します。", "mark": ["共通ライブラリの呼び出しを Secrets Manager の GetSecretValue に書き換え"]},
+   "3": {"why": "パラメータポリシーにはパスワードを自動でローテーションする機能がありません。", "mark": ["パラメータポリシーで 30 日ごとに自動でローテーションする"]}
+  },
+  "src": ["https://docs.aws.amazon.com/systems-manager/latest/userguide/integration-ps-secretsmanager.html"],
+  "x": {
+   "axis": "GetParameter のままシークレットを読めるのはどれか",
+   "reqs": ["自動ローテ", "コード不変", "保存は 1 か所"],
+   "choices": [
+    {"label": "Lambda で書き写す", "cells": ["できる", "不変", "2 か所に保存"], "ok": [true, true, false],
+     "nodes": [{"id": "sm", "svc": "secrets", "label": "DB パスワード"}, {"id": "fn", "svc": "lambda", "label": "同期関数"}, {"id": "ps", "svc": "ssm", "label": "SecureString"}, {"id": "app", "svc": "ec2", "label": "基幹アプリ"}],
+     "edges": [{"from": "sm", "to": "fn", "label": "完了通知", "style": "solid"}, {"from": "fn", "to": "ps", "label": "書き写し", "style": "solid"}, {"from": "app", "to": "ps", "label": "値の取得", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "2 か所で同期が必要"}], "cross": []},
+    {"label": "GetSecretValue へ", "cells": ["できる", "書き換えが必要", "1 か所"], "ok": [true, false, true],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "基幹アプリ"}, {"id": "sm", "svc": "secrets", "label": "DB パスワード"}],
+     "edges": [{"from": "app", "to": "sm", "label": "直接取得", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "ライブラリの改修が必要"}], "cross": []},
+    {"label": "参照用パス", "cells": ["できる", "設定のみ", "1 か所"], "ok": [true, true, true],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "基幹アプリ"}, {"id": "ps", "svc": "ssm", "label": "パラメータ"}, {"id": "sm", "svc": "secrets", "label": "DB パスワード"}, {"id": "fn", "svc": "lambda", "label": "ローテ関数"}],
+     "edges": [{"from": "app", "to": "ps", "label": "値の取得", "style": "solid"}, {"from": "ps", "to": "sm", "label": "参照", "style": "solid"}, {"from": "sm", "to": "fn", "label": "ローテーション", "style": "solid"}],
+     "callouts": [{"at": "ps", "tone": "ok", "text": "名前だけで参照できる"}], "cross": []},
+    {"label": "パラメータポリシー", "cells": ["機能がない", "不変", "1 か所"], "ok": [false, true, true],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "基幹アプリ"}, {"id": "ps", "svc": "ssm", "label": "SecureString"}],
+     "edges": [{"from": "app", "to": "ps", "label": "値の取得", "style": "solid"}],
+     "callouts": [{"at": "ps", "tone": "ng", "text": "ローテーションしない"}], "cross": []}
+   ],
+   "review": ["Parameter Store の API から、Secrets Manager の値を読む方法はあるでしょうか?", "「2 か所に保存して同期させない」に当てはまらない選択肢はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ローテーションが終わるたびに Lambda 関数で新しいパスワードを SecureString パラメータへ書き写し、アプリケーションは従来どおり読む構成です。", "別の保存先への書き写しは、読み手が Secrets Manager にも Parameter Store の参照用パスにも対応できないときの、最後の手段として使います。", "本問ではパスワードを 2 か所に保存して同期させる仕組みを作らないことが求められています。書き写しが遅れたり失敗したりすると、2 か所の値が食い違い、接続エラーの原因にもなります。", "Parameter Store の参照用パスを使えば、値は Secrets Manager にだけ置いたまま、GetParameter でそのまま読めます。"],
+    "1": ["共通ライブラリの呼び出しを Secrets Manager の GetSecretValue に書き換え、シークレットから直接読む構成です。", "GetSecretValue で直接読む方法は、アプリケーションのコードを変えられ、シークレットのバージョンなどを細かく扱いたいときに使います。", "本問では共通ライブラリのコードを変更できません。GetSecretValue への書き換えはライブラリの改修そのもので、この制約に反します。", "Parameter Store の参照用パスなら、ライブラリは GetParameter のまま、設定ファイルのパラメータ名を変えるだけで済みます。"],
+    "3": ["パスワードを高度な SecureString に移し、パラメータポリシーで定期的に自動でローテーションさせようとする構成です。", "パラメータポリシーは、パラメータに有効期限を付けたり、期限や変更がないことを EventBridge で通知したりするときに使います。", "パラメータポリシーにはパスワードを自動で新しくしたり、データベースのパスワードを変えたりする機能がありません。監査を受けて決めた Secrets Manager での自動ローテーションも実現できません。", "Secrets Manager で自動ローテーションを行い、Parameter Store の参照用パスで読み込めば、ライブラリを変えずに要件を満たせます。"]
+   }
+  }
+ },
+ "SCS-C03-A245": {
+  "tier": "advanced", "lv": 3, "d": 5, "t": "機密データ・シークレット・暗号化キーの保護",
+  "c": "S3 バケットキーで暗号化コンテキストがバケットの ARN に変わる",
+  "q": "ある出版社は、原稿を保存する Amazon S3 バケットを、AWS KMS のカスタマーマネージドキーによる SSE-KMS で暗号化しています。同じキーは他の 3 つのバケットでも使われており、キーポリシーでは編集チームのロールの復号を、kms:EncryptionContext:aws:s3:arn 条件で原稿バケットの drafts/ 以下のオブジェクトの ARN に限っています。KMS の費用を下げるために S3 バケットキーを有効にしたところ、その後に保存した原稿を編集チームが読めなくなりました。バケットキーは使い続け、編集チームが復号できるのは原稿バケットの drafts/ 以下に限る必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "キーポリシーの条件の値を原稿バケットの ARN に変更し、drafts/ 以下への制限は編集チームのロールの s3:GetObject のリソースで行います。",
+   "原稿バケットの S3 バケットキーを無効にし、新しく保存する原稿の暗号化コンテキストをオブジェクトの ARN に戻して、条件をそのまま使います。",
+   "キーポリシーの条件を kms:ViaService に置き換えて S3 を指定し、S3 経由の要求であれば編集チームのロールが復号できるようにします。",
+   "キーポリシーの条件を kms:EncryptionContextKeys に置き換え、aws:s3:arn のキーが含まれる要求であれば編集チームの復号を許可します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) S3 バケットキーを使い続ける、(2) 編集チームの復号を原稿バケットの drafts/ 以下に限る、の 2 つです。バケットキーを有効にすると、S3 が KMS を呼ぶときの暗号化コンテキストはオブジェクトの ARN ではなくバケットの ARN になります。そのため、オブジェクトの ARN を条件にしたキーポリシーは、バケットキーで暗号化した新しいオブジェクトに一致しなくなります。条件の値をバケットの ARN に変えれば KMS 側でこのバケットに限れ、drafts/ 以下への制限は s3:GetObject のリソースで行えるので (1)(2) を満たします。バケットキーを無効にすると (1) に反します。kms:ViaService や kms:EncryptionContextKeys だけでは、同じキーを使う他の 3 つのバケットのデータも復号できるため (2) に反します。仮にキーを使うバケットが原稿バケットだけなら、kms:ViaService でも範囲は広がりません。",
+  "why": {
+   "1": {"why": "バケットキーを使い続けるという要件に反し、KMS の費用を下げる目的も果たせません。", "mark": ["原稿バケットの S3 バケットキーを無効にし"]},
+   "2": {"why": "S3 経由なら同じキーを使う他の 3 つのバケットのデータも復号でき、原稿バケットに限れません。", "mark": ["S3 経由の要求であれば編集チームのロールが復号できるようにします"]},
+   "3": {"why": "キーの名前があるかしか確かめないため、他の 3 つのバケットのデータも復号でき、範囲を限れません。", "mark": ["aws:s3:arn のキーが含まれる要求であれば"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html"],
+  "x": {
+   "axis": "バケットキーを使ったまま、復号の範囲を保てるか",
+   "reqs": ["キーを継続", "原稿だけ", "drafts/ のみ"],
+   "choices": [
+    {"label": "条件をバケット ARN に", "cells": ["継続できる", "バケットで限定", "GetObject で限定"], "ok": [true, true, true],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "編集ロール"}, {"id": "s3", "svc": "s3", "label": "原稿バケット"}, {"id": "kms", "svc": "kms", "label": "共通キー"}],
+     "edges": [{"from": "role", "to": "s3", "label": "drafts/ 読込", "style": "solid"}, {"from": "s3", "to": "kms", "label": "バケットARN", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ok", "text": "条件がコンテキストと一致"}], "cross": []},
+    {"label": "バケットキー無効", "cells": ["使えない", "限定できる", "条件で限定"], "ok": [false, true, true],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "編集ロール"}, {"id": "s3", "svc": "s3", "label": "原稿バケット"}, {"id": "kms", "svc": "kms", "label": "共通キー"}],
+     "edges": [{"from": "role", "to": "s3", "label": "drafts/ 読込", "style": "solid"}, {"from": "s3", "to": "kms", "label": "毎回呼出", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "費用削減をやめる"}], "cross": []},
+    {"label": "ViaService に置換", "cells": ["継続できる", "他も復号可", "限定できない"], "ok": [true, false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "編集ロール"}, {"id": "s3", "svc": "s3", "label": "原稿バケット"}, {"id": "s3b", "svc": "s3", "label": "他バケットA"}, {"id": "kms", "svc": "kms", "label": "共通キー"}],
+     "edges": [{"from": "role", "to": "s3", "label": "読込", "style": "solid"}, {"from": "role", "to": "s3b", "label": "読込", "style": "solid"}, {"from": "s3b", "to": "kms", "label": "S3 経由", "style": "solid"}],
+     "callouts": [{"at": "s3b", "tone": "ng", "text": "他のバケットも復号可"}], "cross": []},
+    {"label": "キーの有無で判定", "cells": ["継続できる", "他も復号可", "限定できない"], "ok": [true, false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "編集ロール"}, {"id": "s3", "svc": "s3", "label": "原稿バケット"}, {"id": "s3b", "svc": "s3", "label": "他バケットB"}, {"id": "kms", "svc": "kms", "label": "共通キー"}],
+     "edges": [{"from": "role", "to": "s3b", "label": "読込", "style": "solid"}, {"from": "s3b", "to": "kms", "label": "aws:s3:arn", "style": "solid"}, {"from": "s3", "to": "kms", "label": "aws:s3:arn", "style": "solid"}],
+     "callouts": [{"at": "kms", "tone": "ng", "text": "値を見ずに許可する"}], "cross": []}
+   ],
+   "review": ["バケットキーを有効にすると、KMS に届く暗号化コンテキストの値は何になるでしょうか?", "同じキーを使う他のバケットまで復号できてしまう条件はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["原稿バケットの S3 バケットキーを無効に戻し、暗号化コンテキストをオブジェクトの ARN に戻して条件を生かす構成です。", "バケットキーを使わない構成は、オブジェクトごとの暗号化コンテキストで細かく制御したく、KMS の要求の費用が問題にならないときに選びます。", "本問ではバケットキーを使い続けることが求められています。無効にすると KMS への要求がオブジェクトごとに戻り、費用を下げるという目的も果たせません。", "条件の値をバケットの ARN に変え、drafts/ 以下の制限は S3 側の権限で行えば、バケットキーを使ったまま範囲を保てます。"],
+    "2": ["キーポリシーの条件を kms:ViaService に置き換え、S3 経由の要求なら編集チームの復号を許可する構成です。", "kms:ViaService は、キーを特定の AWS サービス経由の利用に限り、利用者が KMS を直接呼んで復号するのを防ぎたいときに使います。", "同じキーは他の 3 つのバケットでも使われています。S3 経由であることしか確かめないため、編集チームがそれらのバケットの読み取り権限を得ると復号でき、原稿バケットに限るという要件を満たしません。", "暗号化コンテキストの条件の値をバケットの ARN にすれば、KMS 側でも原稿バケットのデータだけに復号を限れます。"],
+    "3": ["キーポリシーの条件を kms:EncryptionContextKeys に置き換え、aws:s3:arn というキーがあるかだけで許可する構成です。", "kms:EncryptionContextKeys は、暗号化コンテキストに決まったキーが含まれていることを、値を問わずに求めたいときに使う条件キーです。", "S3 はどのバケットでも aws:s3:arn のキーを付けて KMS を呼びます。値を確かめないため、同じキーを使う他の 3 つのバケットのデータも復号でき、原稿バケットに限るという要件を満たしません。", "kms:EncryptionContext:aws:s3:arn の値に原稿バケットの ARN を指定すれば、キーの有無だけでなく値でバケットを限れます。"]
+   }
+  }
+ }
+}
