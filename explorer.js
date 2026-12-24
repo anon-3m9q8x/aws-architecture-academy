@@ -988,7 +988,10 @@ function openDetail(s) {
           for (const [k2, t] of [["same", "共通点"], ["diff", "違い"], ["choose", relation === "alternative" ? "選び方" : "使い分け・組み合わせ方"]]) if (c[k2]) {
             const dd = el("dd");
             dd.append(bulletList(c[k2], compareBullets(c[k2], pair, k2)));
-            dl.append(el("dt", "", t), dd);
+            const dt = el("dt");
+            // 長い見出しは「・」の後ろで 2 行にする
+            t.split(/(?<=・)/).forEach((x, i) => dt.append(...(i ? [el("br")] : []), x));
+            dl.append(dt, dd);
           }
           row.append(dl);
         } else row.append(bulletList(c.text, compareBullets(c.text, pair, "text")));
