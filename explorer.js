@@ -4,7 +4,7 @@ import { conceptFigures } from "./concept-figures.js";
 import { kindFigures } from "./kind-figures.js";
 import { overviewBullets } from "./overview-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
-import { SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
+import { VARIANT_PART, SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";
 import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
@@ -1525,7 +1525,8 @@ function openKind(s, i, from = "variants") {
   us.append(el("h3", "", "使いどころ"), richMarks("p", use));
   const pt = el("div", "ex-box tip wide");
   pt.append(el("h3", "", "試験・設計のポイント"), richMarks("p", point));
-  grid.append(ov, ...kindFigures(s.id, name));
+  grid.append(ov);
+  if (from === "variants") kindFigures(s.id, name, VARIANT_PART[s.id]).then((figs) => ov.isConnected && ov.after(...figs)).catch(() => {}); // 図が読めなくても文章は読める
   // 押さえる仕様(箇条書き)と、混同しやすいものとの違い。種類・発展形・関連機能の項目だけが持つ
   if (Array.isArray(specs) && specs.length) {
     const sp = el("div", "ex-box wide kind-specs");

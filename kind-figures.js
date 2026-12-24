@@ -74,5 +74,106 @@ function stsFigures() {
   return [flow, gate, api, leak];
 }
 
+// データで書いた図(data/kind-figures/part-NN.js)を組み立てる。書き方は tools/check-kind-figures.mjs の先頭を参照
+const TONE = { ok: "is-pass", ng: "is-ng", self: "is-self", aws: "is-aws", key: "is-key", off: "is-same" };
+const tone = (t) => TONE[t] || "";
+const NO = "①②③④⑤⑥⑦⑧";
+const RENDER = {
+  // 登場するものの間のやりとりを、時間の順に並べる
+  flow({ lanes, steps }) {
+    const n = lanes.length;
+    const head = el("div", "kf-lanes"), seq = el("ol", "kf-seq");
+    [head, seq].forEach((x) => (x.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`));
+    lanes.forEach(([a, b, t]) => head.append(item("div", `kf-lane ${tone(t)}`, a, b)));
+    seq.style.background = lanes.map((_, i) => `linear-gradient(#17201c, #17201c) ${((i + 0.5) / n) * 100}% 0 / 2px 100% no-repeat`).join(",");
+    steps.forEach(([from, to, main, sub, t], i) => {
+      const li = item("li", `kf-step ${from < to ? "is-right" : from > to ? "is-left" : ""} ${tone(t)}`, `${NO[i]} ${main}`, sub);
+      li.style.gridColumn = `${Math.min(from, to)} / ${Math.max(from, to) + 1}`;
+      seq.append(li);
+    });
+    return [head, seq];
+  },
+  // A ＋ B ＝ 結果
+  sum({ parts, op = "＋", result }) {
+    const g = el("div", "kf-sum");
+    parts.forEach(([a, b, code], i) => {
+      if (i) g.append(el("span", "kf-op", op));
+      g.append(add(item("div", "kf-side", a, b), ...(code ? [el("code", "", code)] : [])));
+    });
+    g.append(el("span", "kf-op", "＝"), item("div", `kf-side ${tone(result[2] || "ok")}`, result[0], result[1]));
+    return [g];
+  },
+  // 条件 → 選ぶもの → 結果
+  pick({ rows }) {
+    const g = el("div", "kf-apis");
+    rows.forEach(([who, why, name, res, t]) => g.append(add(el("div", "kf-api"),
+      item("div", "kf-who", who, why), el("strong", "kf-name", name), item("div", `kf-res ${tone(t || "ok")}`, res))));
+    return [g];
+  },
+  // 2 つの場合を上下に並べ、箱のつながりの違いを見せる
+  ab({ a, b }) {
+    return [a, b].map(([label, chain, end, t]) => {
+      const row = el("div", "kf-chain");
+      chain.forEach((c, i) => {
+        const [m, sub, ct] = Array.isArray(c) ? c : [c];
+        if (i) row.append(el("span", "kf-arrow", "→"));
+        row.append(item("div", `kf-node ${tone(ct)}`, m, sub));
+      });
+      return add(el("div", `kf-case ${t === "ng" ? "is-bad" : "is-good"}`), el("b", "kf-case-t", label), row, el("p", "kf-end", end));
+    });
+  },
+  // 時間の帯。位置は 0〜100
+  time({ bars, mark }) {
+    const g = el("div", "kf-tl");
+    if (mark) {
+      const m = add(el("div", "kf-tl-track kf-tl-mark"), el("div", "", `▼ ${mark[1]}`));
+      m.firstChild.style.cssText = mark[0] > 50 ? `right:${100 - mark[0]}%;text-align:right` : `left:${mark[0]}%`;
+      g.append(el("span"), m);
+    }
+    bars.forEach(([label, segs]) => {
+      const tr = el("div", "kf-tl-track");
+      segs.forEach(([x, y, text, t]) => {
+        const s = el("div", `kf-tl-seg ${tone(t)}`, text);
+        s.style.cssText = `left:${x}%;width:${y - x}%`;
+        tr.append(s);
+      });
+      g.append(el("span", "kf-tl-l", label), tr);
+    });
+    return [g];
+  },
+  // 入れ子の箱で、何が何の中にあるかを見せる
+  nest({ root }) {
+    const make = ([a, b, kids, t]) => {
+      const n = item("div", `kf-nest ${tone(t)}`, a, b);
+      if (kids?.length) n.append(add(el("div", "kf-nest-kids"), ...kids.map(make)));
+      return n;
+    };
+    return [make(root)];
+  },
+  // 大きさ・量の比較。値は 0〜100 の目安
+  bars({ rows }) {
+    const g = el("div", "kf-tl");
+    rows.forEach(([label, value, text, t]) => {
+      const s = el("div", `kf-tl-seg ${tone(t)}`);
+      s.style.cssText = `left:0;width:${value}%`;
+      g.append(el("span", "kf-tl-l", label), add(el("div", "kf-meter"), add(el("div", "kf-tl-track"), s), el("span", "", text)));
+    });
+    return [g];
+  },
+};
+export function drawFigure(f) {
+  const b = box(f.h);
+  b.append(...RENDER[f.t](f));
+  if (f.note) b.append(el("p", "kf-note", f.note));
+  return b;
+}
+
 const FIGURES = { "iam/一時的な認証情報(AWS STS)": stsFigures };
-export const kindFigures = (serviceId, name) => FIGURES[`${serviceId}/${name}`]?.() || [];
+// 図のデータは、開いた項目のある part だけを読み込む
+export async function kindFigures(serviceId, name, part) {
+  const own = FIGURES[`${serviceId}/${name}`];
+  if (own) return own();
+  if (!part) return [];
+  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261224figs`);
+  return (FIGS[serviceId]?.[name] || []).map(drawFigure);
+}
