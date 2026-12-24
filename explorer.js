@@ -1,5 +1,6 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
+import { conceptFigures } from "./concept-figures.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
 import { SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
@@ -814,6 +815,7 @@ function openDetail(s) {
   beginner.append(el("h3", "", "初学者向け：イメージで理解する"), el("p", "ex-beginner-example", s.example), el("p", "muted ex-beginner-note", "イメージをつかむための比喩・利用例です。正確な仕様や制限はサービス名の下の説明・公式資料を確認してください。"));
   grid2.append(beginner);
   if (s.id === "cloud-basics") grid2.append(serviceModels());
+  grid2.append(...conceptFigures(s.id));
   if (s.foundation) {
     if (["region","az","resource-scope","subnet","multi-az"].includes(s.id)) {
       const illustration = el("div", "ex-box wide ex-foundation-illustration");
@@ -1165,7 +1167,9 @@ function openDetail(s) {
   const trust = trustPanel(s);
 
   // 前後のサービス
+  // 前後の項目への移動(ページの上と下に同じものを置く)
   const pn = el("nav", "ex-pn");
+  pn.setAttribute("aria-label", "前後の項目(ページの下)");
   for (const [o, t] of [[byId.get(LEARNING_ORDER[idx - 1]), "←"], [byId.get(LEARNING_ORDER[idx + 1]), "→"]]) {
     if (!o) { pn.append(el("span")); continue; }
     const a = el("a", "ex-pn-a");
@@ -1173,7 +1177,10 @@ function openDetail(s) {
     a.append(el("small", "", t === "←" ? "推奨順：前の項目" : "推奨順：次の項目"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...(s.foundation ? [back, hero, tabs, secB, secM, trust, pn] : [back, hero, tabs, secB, secC, secD, secL, secK, secS, secM, trust, pn]).filter(Boolean));
+  const pnTop = pn.cloneNode(true);
+  pnTop.classList.add("ex-pn-top");
+  pnTop.setAttribute("aria-label", "前後の項目(ページの上)");
+  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secD, secL, secK, secS, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
