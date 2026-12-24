@@ -168,6 +168,41 @@ export function drawFigure(f) {
   return b;
 }
 
+// 「混同しやすいもの・違い」に足す比較。値が 1 つの行は、両方に共通(横につなげて見せる)
+const VS = {
+  "iam/一時的な認証情報(AWS STS)": {
+    h: "SAML と WebIdentity の違い：同じ流れで、渡す「証拠」が違う",
+    heads: ["AssumeRoleWith\u200bSAML", "AssumeRoleWith\u200bWebIdentity"],
+    rows: [
+      ["主に使うのは", ["人（社員など）", "社内 AD・Entra ID・Okta で認証し、AWS コンソールへ"], ["プログラム・アプリ", "GitHub Actions・Kubernetes（EKS の IRSA）・モバイルアプリ"]],
+      ["① 本人確認", ["AWS の外の IdP が確認する", "IdP ＝ 利用者を認証するサービス"]],
+      ["認証の規格", ["SAML 2.0", ""], ["OIDC", "OpenID Connect"]],
+      ["② 渡す証拠", ["SAML アサーション", "XML 形式"], ["ID トークン", "JWT 形式"]],
+      ["③ 結果", ["ロールの権限に変わる", "一時認証情報の 3 点セットを受け取る"]],
+    ],
+  },
+};
+export function vsFigure(serviceId, name) {
+  const f = VS[`${serviceId}/${name}`];
+  if (!f) return [];
+  const t = el("table", "kf-vs");
+  const head = el("tr");
+  head.append(el("td"), ...f.heads.map((h) => Object.assign(el("th", "", h), { scope: "col" })));
+  t.append(add(el("thead"), head));
+  const body = el("tbody");
+  f.rows.forEach(([label, ...cells]) => {
+    const tr = add(el("tr"), Object.assign(el("th", "", label), { scope: "row" }));
+    cells.forEach(([a, b]) => {
+      const td = item("td", cells.length === 1 ? "is-same" : "", a, b);
+      if (cells.length === 1) td.colSpan = 2;
+      tr.append(td);
+    });
+    body.append(tr);
+  });
+  t.append(body);
+  return [el("h4", "kf-vs-h", f.h), t];
+}
+
 const FIGURES = { "iam/一時的な認証情報(AWS STS)": stsFigures };
 // 図のデータは、開いた項目のある part だけを読み込む
 export async function kindFigures(serviceId, name, part) {

@@ -1,7 +1,7 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
 import { conceptFigures, pointsOf } from "./concept-figures.js";
-import { kindFigures } from "./kind-figures.js";
+import { kindFigures, vsFigure } from "./kind-figures.js";
 import { overviewBullets, sentences } from "./overview-bullets.js";
 import { compareBullets } from "./compare-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
@@ -1506,7 +1506,7 @@ function openKind(s, i, from = "variants") {
   grid.append(pt);
   if (vs) {
     const cf = el("div", "ex-box wide kind-vs");
-    cf.append(el("h3", "", "混同しやすいもの・違い"), richMarks("p", vs));
+    cf.append(el("h3", "", "混同しやすいもの・違い"), richMarks("p", vs), ...vsFigure(s.id, name));
     grid.append(cf);
   }
   if (/==|!!/.test(detail + use + point + (vs || "") + notes.join(""))) head.append(legend);

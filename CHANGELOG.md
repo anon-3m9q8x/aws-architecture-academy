@@ -3,6 +3,9 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-24 サービス図鑑: STS の「混同しやすいもの」に SAML と WebIdentity の比較を追加
+- AssumeRoleWithSAML と AssumeRoleWithWebIdentity の、使う相手・規格・渡す証拠の違いと、共通の流れを並べて見せる。
+
 ## 2026-12-24 サービス図鑑: 一般概念の23項目に図の解説を追加
 - リージョン・AZ・サブネット・SG・ARN・サーバーレス・RTO／RPO・DR・コストなどに、図と試験の要点を付ける(`data/foundation-figures.js`)。
 
