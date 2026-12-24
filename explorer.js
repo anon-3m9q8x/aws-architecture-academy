@@ -5,7 +5,7 @@ import { SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, servi
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";
 import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
-import { normalizeScene, serviceScene, problemScene } from "./flow.js";
+import { normalizeScene, serviceScene } from "./flow.js";
 import { ArchPlayer } from "./arch-player.js?v=20261130l";
 import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130k";
 import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
@@ -575,8 +575,7 @@ function animsFor(s) {
   // 通信は再生せず、無向の関係線だけを描く(P2-01: 参考図と通信教材の分離)
   if (rels.length) list.push({ key: "auto", label: `${s.name} の関連(参考図・未検証)`, arch: true, ref: true, scene: () => toReference(sceneToArch(serviceScene(s, rels, metaOf), svcDesc)) });
   scenes.filter((sc) => sc.nodes.some((n) => n.svc === s.id)).forEach((sc) => list.push({ key: sc.id, label: sc.title, scene: () => sc }));
-  // SAP 設計パターンはここに混ぜず、「設計パターン」の各カードの下で再生する
-  BUILD.filter((pb) => Object.keys(pb.layout).includes(s.id)).forEach((pb) => list.push({ key: pb.id, label: `構築: ${pb.title}`, scene: () => problemScene(pb, metaOf), pb }));
+  // 設計パターンはここに混ぜない(SAP 設計パターンは「設計パターン」の各カードの下、構築問題の模範解答は構築問題のページで再生する)
   return list;
 }
 function trustPanel(s) {
@@ -790,7 +789,6 @@ function openDetail(s) {
       : a.key === "auto"
       ? "利用者側から奥へ、連携を一連の流れとして再生します。つなぐ前に必要な設定は「＋」のチップで、IAM・KMS・監視などはあとから追加する機能として登場します。ノードをタップするとそのサービスの解説へ移動します。"
       : a.arch ? "【簡略モデル・公式照合前】実際の通信の順番どおりに、送信元から宛先へパケットが移動します。ステップで 1 つずつ進められ、ノードを押すと役割を確認できます。"
-      : a.pb ? `構築問題「${a.pb.title}」の模範解答の動きです。`
       : (a.scene().rule || "");
   }
   pick.addEventListener("click", (e) => {
