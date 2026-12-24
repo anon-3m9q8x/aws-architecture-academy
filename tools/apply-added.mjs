@@ -12,7 +12,7 @@ import { loadImproved, pruneAssets } from "./question-set.mjs";
 const bankDir = path.join(root, "data/bank");
 const addDir = path.join(root, "data/added");
 // 保管問題(data/pool/<試験>/<段階>.json)のうち、演習に出す資格。補強データ x・4 段落 w は tools/build-pool-qx.mjs が data/qx/pool/ に書き出す
-export const POOL_LIVE = ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01"];
+export const POOL_LIVE = ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01", "SCS-C03"];
 const POOL_TIERS = ["standard", "advanced", "expert"];
 const poolOf = (code) => {
   if (!POOL_LIVE.includes(code)) return {};

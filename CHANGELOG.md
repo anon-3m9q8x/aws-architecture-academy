@@ -3,6 +3,10 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-24 新規問題: SCS-C03 の 950 問を追加
+- 「新規問題」で SCS-C03 を選べるようにした。通常 400・上級 350・最高難易度 200 問で、構成図と 4 段落の解説が付く(AI 作成・専門家レビュー前)。
+- 問題データは `data/pool/SCS-C03/`、画面用は `tools/build-pool-web.mjs` が `data/pool-web/SCS-C03.*` に書き出す。
+
 ## 2026-12-24 新規問題: AIP-C01 の 950 問を追加
 - 「新規問題」で AIP-C01 を選べるようにした。通常 400・上級 350・最高難易度 200 問で、構成図と 4 段落の解説が付く(AI 作成・専門家レビュー前)。
 - 問題データは `data/pool/AIP-C01/`、画面用は `tools/build-pool-web.mjs` が `data/pool-web/AIP-C01.*` に書き出す。

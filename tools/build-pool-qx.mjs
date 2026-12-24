@@ -7,7 +7,7 @@ import path from "node:path";
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const outDir = path.join(root, "data/qx/pool");
 fs.mkdirSync(outDir, { recursive: true });
-for (const code of ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01"]) {
+for (const code of ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01", "SCS-C03"]) {
   const x = {}, w = {};
   for (const t of ["standard", "advanced", "expert"]) {
     const f = path.join(root, "data/pool", code, `${t}.json`);
