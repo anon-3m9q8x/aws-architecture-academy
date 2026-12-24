@@ -1,0 +1,2871 @@
+{
+ "AIP-C01-A128": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Map の ItemSelector で共通の設定を各反復の入力に加える",
+  "q": "ある出版社は、AWS Step Functions のワークフローで、記事の一覧を Map ステートで 1 件ずつ処理し、Amazon Bedrock で見出し案を作っています。一覧の各要素には記事 ID と S3 のキーだけが入っています。前のステップで選んだモデル ID と文体ガイドの ID は、ステートの入力の最上位に 1 つだけ置かれており、各反復の InvokeModel でもこの 2 つの値を使う必要があります。一覧の要素を書き換える処理を増やさず、ステートの入力サイズも増やさずに、各反復へ共通の値を渡す方法として、最も適切なものはどれですか。",
+  "o": [
+   "Map ステートの前に Lambda 関数のステップを追加し、一覧のすべての要素にモデル ID と文体ガイドの ID を書き加えてから、Map ステートへ渡します。",
+   "Map ステートの ItemSelector で、$$.Map.Item.Value の要素とステートの入力にあるモデル ID と文体ガイドの ID を組み合わせ、各反復の入力を作ります。",
+   "Map ステートの ResultSelector で、ステートの入力にあるモデル ID と文体ガイドの ID を参照し、各反復の InvokeModel のパラメータに加えます。",
+   "記事ごとに分岐を定義した Parallel ステートに置き換え、各分岐の Parameters にモデル ID と文体ガイドの ID を直接書いて呼び出します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Map ステートの ItemSelector は、各反復に渡す入力を組み立てる設定で、コンテキストオブジェクトの $$.Map.Item.Value で現在の要素を、通常のパスでステートの入力にある値を参照できます。問題文では共通の値が入力の最上位に 1 つだけあり、要素を書き換える処理も入力サイズの増加も避けたいので、ItemSelector で反復ごとに組み合わせれば条件を満たせます。前処理の関数は処理を増やし入力も大きくなります。ResultSelector は結果を整える設定で反復の入力は変わらず、Parallel は分岐の数が固定で件数の変わる一覧に合いません。",
+  "why": {
+   "0": {
+    "why": "処理のステップが増え、全要素に値を複製するため入力も大きくなります。",
+    "mark": [
+     "一覧のすべての要素にモデル ID と文体ガイドの ID を書き加えて"
+    ]
+   },
+   "2": {
+    "why": "ResultSelector はステートの結果を整える設定で、反復の入力は変わりません。",
+    "mark": [
+     "Map ステートの ResultSelector で"
+    ]
+   },
+   "3": {
+    "why": "Parallel の分岐は定義時に固定され、件数が変わる一覧に対応できません。",
+    "mark": [
+     "記事ごとに分岐を定義した Parallel ステートに置き換え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/input-output-itemselector.html"
+  ],
+  "x": {
+   "axis": "反復の入力に共通の値をどう加えるか",
+   "reqs": [
+    "処理を増やさない",
+    "入力を増やさない",
+    "件数が変わる"
+   ],
+   "choices": [
+    {
+     "label": "前処理で複製",
+     "cells": [
+      "関数を追加",
+      "全要素に複製",
+      "対応できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記事の S3"
+      },
+      {
+       "id": "prep",
+       "svc": "lambda",
+       "label": "前処理の関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map ステート"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "prep",
+       "label": "一覧",
+       "style": "solid"
+      },
+      {
+       "from": "prep",
+       "to": "sfn",
+       "label": "値を複製",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prep",
+       "tone": "ng",
+       "text": "処理が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ItemSelector",
+     "cells": [
+      "設定だけ",
+      "1 か所のまま",
+      "対応できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記事の S3"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map ステート"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "sfn",
+       "label": "一覧",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "共通値を付けて",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "反復の入力を作る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ResultSelector",
+     "cells": [
+      "設定だけ",
+      "1 か所のまま",
+      "値が届かない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記事の S3"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map ステート"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "sfn",
+       "label": "一覧",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "共通値なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "結果を整える設定"
+      }
+     ],
+     "cross": [
+      "sfn>br"
+     ]
+    },
+    {
+     "label": "Parallel",
+     "cells": [
+      "定義が増える",
+      "1 か所のまま",
+      "分岐数が固定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "記事の S3"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Parallel"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "sfn",
+       "label": "一覧",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "固定の分岐",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "件数に追従しない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Map ステートの各反復が受け取る入力を組み立てる設定は何か?",
+    "現在の要素を参照するコンテキストオブジェクトのパスは何か?",
+    "件数が変わる一覧に Parallel の分岐は合うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Map ステートの前に Lambda 関数を置き、一覧の全要素へ共通の値を書き加えてから反復させる構成です。",
+     "要素ごとに異なる値を外部から取得して付け加える必要がある場合に向いています。",
+     "要素を書き換える処理を増やさない条件に反し、同じ値を全要素に複製するためステートの入力サイズも件数に比例して大きくなります。",
+     "正解の ItemSelector は、共通の値を入力の 1 か所に置いたまま反復ごとに組み合わせます。"
+    ],
+    "2": [
+     "Map ステートの ResultSelector で、ステートの入力にある共通の値を反復の呼び出しに加えようとする構成です。",
+     "タスクや Map の結果から必要な項目だけを選び、後続へ渡す形を整える場合に向いています。",
+     "ResultSelector はステートの結果に適用される設定で、各反復が受け取る入力には影響しないため、InvokeModel へモデル ID と文体ガイドの ID が届きません。",
+     "正解の ItemSelector は、反復ごとの入力そのものを組み立てます。"
+    ],
+    "3": [
+     "記事ごとの分岐を Parallel ステートに定義し、各分岐のパラメータに共通の値を直接書く構成です。",
+     "要約と翻訳のように、決まった数の異なる処理を同時に実行する場合に向いています。",
+     "分岐は定義時に固定されるため、記事の件数が変わる一覧には対応できず、記事が増えるたびに定義の変更が必要になります。",
+     "正解の ItemSelector は、Map の反復のまま件数に追従して共通の値を渡します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A129": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "再試行するエラーを絞り入力の誤りはすぐ Catch で記録する",
+  "q": "ある企業は、AWS Step Functions の Amazon Bedrock 最適化統合で InvokeModel を呼び出し、問い合わせの要約を作っています。現在の Retry は ErrorEquals に States.ALL を指定し、MaxAttempts を 5 にしています。入力が長すぎて ValidationException になった実行まで 5 回再試行され、結果が出るまでに時間がかかっています。スロットリングなどの一時的なエラーは間隔を空けて再試行し、入力の誤りは再試行せずにすぐ Amazon DynamoDB の確認待ちの表へ記録したいと考えています。最も適切な設定はどれですか。",
+  "o": [
+   "Retry の States.ALL はそのままにして MaxAttempts と IntervalSeconds を大きくし、最後まで失敗した実行だけを Catch で DynamoDB の確認待ちの表へ記録します。",
+   "Retry の ErrorEquals を States.Timeout だけにしてタスクに TimeoutSeconds を設定し、それ以外のエラーは Catch で DynamoDB の確認待ちの表へ記録します。",
+   "Catch の ErrorEquals に ValidationException を指定すれば Retry の States.ALL より先に評価されるため、Retry はそのままにして記録のステップへ進めます。",
+   "Retry の ErrorEquals をスロットリングなどの一時的なエラーだけにして BackoffRate と JitterStrategy を設定し、Catch で残りのエラーを記録のステップへ送ります。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Step Functions では、タスクが失敗すると先に Retry の再試行ルールが順に評価され、どの ErrorEquals にも一致しなかったエラーや再試行を使い切ったエラーだけが Catch に進みます。問題文では入力の誤りを再試行せずすぐ記録したいので、Retry の対象をスロットリングなどの一時的なエラーに絞り、BackoffRate と JitterStrategy で間隔を広げてばらつかせ、残りを Catch で DynamoDB へ送るのが適切です。States.ALL のままでは入力の誤りも再試行され、Catch を書いても Retry より先には評価されません。States.Timeout だけではスロットリングが再試行されません。",
+  "why": {
+   "0": {
+    "why": "States.ALL のままなので入力の誤りも再試行され、記録までさらに時間がかかります。",
+    "mark": [
+     "Retry の States.ALL はそのままにして MaxAttempts と IntervalSeconds を大きくし"
+    ]
+   },
+   "1": {
+    "why": "States.Timeout だけではスロットリングなどの一時的なエラーが再試行されません。",
+    "mark": [
+     "Retry の ErrorEquals を States.Timeout だけにして"
+    ]
+   },
+   "2": {
+    "why": "Catch は Retry の後に評価されるため、入力の誤りも先に再試行されます。",
+    "mark": [
+     "Retry の States.ALL より先に評価される"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html"
+  ],
+  "x": {
+   "axis": "再試行するエラーと記録するエラーを分けられるか",
+   "reqs": [
+    "一時的は再試行",
+    "誤りは即記録",
+    "間隔を空ける"
+   ],
+   "choices": [
+    {
+     "label": "ALL のまま増加",
+     "cells": [
+      "再試行する",
+      "再試行が続く",
+      "間隔は空く"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "タスク"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "確認待ちの表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "db",
+       "label": "使い切った後",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "誤りも再試行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Timeout だけ",
+     "cells": [
+      "再試行しない",
+      "すぐ記録",
+      "間隔の設定なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "タスク"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "確認待ちの表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "db",
+       "label": "すべて記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "混雑時に失敗"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Catch を優先",
+     "cells": [
+      "再試行する",
+      "再試行が続く",
+      "間隔は空く"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "タスク"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "確認待ちの表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "db",
+       "label": "先に評価されない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "Retry が先"
+      }
+     ],
+     "cross": [
+      "sfn>db"
+     ]
+    },
+    {
+     "label": "対象を絞る",
+     "cells": [
+      "再試行する",
+      "すぐ記録",
+      "ジッター付き"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "タスク"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "確認待ちの表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "db",
+       "label": "残りを記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "対象を絞って再試行"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "タスクが失敗したとき Retry と Catch はどちらが先に評価されるか?",
+    "入力が長すぎるエラーは再試行で解決するか?",
+    "同時に失敗した実行の再試行が重ならないようにする設定は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "すべてのエラーを再試行の対象にしたまま回数と間隔を増やし、使い切った失敗だけを記録する構成です。",
+     "どのエラーも一時的な原因で起きやすく、時間をかけても成功させたい場合に向いています。",
+     "States.ALL のままでは入力が長すぎる ValidationException も再試行され、回数と間隔を増やすほど確認待ちの表に記録されるまでの時間がさらに延びます。",
+     "正解の設定は、再試行の対象を一時的なエラーに絞り、入力の誤りをすぐ Catch へ送ります。"
+    ],
+    "1": [
+     "再試行の対象をタイムアウトだけにし、それ以外の失敗はすべて確認待ちの表に記録する構成です。",
+     "応答が返らずに止まる呼び出しだけを、時間を区切ってやり直したい場合に向いています。",
+     "スロットリングなどの一時的なエラーが再試行されずに記録されるため、混雑するたびに本来成功する問い合わせまで人の確認に回ってしまいます。",
+     "正解の設定は、一時的なエラーを間隔を空けて再試行し、入力の誤りだけを記録へ回します。"
+    ],
+    "2": [
+     "Catch に入力の誤りのエラー名を書けば、Retry より先に記録のステップへ進むと考える構成です。",
+     "失敗の種類ごとに異なる後続の処理へ分けたい場合に、Catch を複数並べる使い方に向いています。",
+     "Step Functions では Retry が先に評価されるため、States.ALL に一致する入力の誤りは 5 回再試行された後でしか Catch に進みません。",
+     "正解の設定は、Retry の対象から入力の誤りを外すことで、すぐ Catch へ進めます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A130": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "長時間の生成と実行履歴の確認に Standard ワークフローを選ぶ",
+  "q": "ある調査会社は、AWS Step Functions の Express ワークフローで、データの取得と Amazon Bedrock の複数回の呼び出しを組み合わせた報告書を作っています。1 回の実行は 15〜20 分かかり、途中で失敗するようになりました。監査担当者は、過去 60 日分の各ステップの入出力をコンソールの実行履歴で確認したいと考えています。また、同じ依頼が二重に実行されないようにする必要があります。1 日の実行は約 200 件で、各ステップは前のステップの生成結果を使って次の章を書きます。最も適切な構成はどれですか。",
+  "o": [
+   "ワークフローを Standard に作り直して 1 回の実行で報告書を作り、各ステップの入出力をコンソールの実行履歴で確認し、実行名で二重実行を防ぎます。",
+   "Express のまま StartExecution による非同期の開始に切り替え、各ステップの入出力は CloudWatch Logs に出力して、監査担当者がログで確認します。",
+   "処理を 4 つの Express ワークフローに分け、前の実行の完了イベントを EventBridge のルールで受けて次の実行を開始し、ログで経過を確認します。",
+   "Express ワークフローの定義の TimeoutSeconds を 1800 秒に設定し、長い実行が途中で止まらないようにしたうえで、実行の記録を CloudWatch Logs に残します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Step Functions の Standard ワークフローは最長 1 年まで実行でき、実行履歴を 90 日間コンソールや API で確認でき、同じ実行名での開始を受け付けないことで二重実行を防げます。Express ワークフローは最長 5 分で、履歴は CloudWatch Logs に出力して確認します。問題文では 1 回が 15〜20 分かかり、60 日分の入出力をコンソールで確認したく、実行数も 1 日約 200 件と少ないため、Standard が条件をすべて満たします。非同期で開始しても Express の 5 分の上限は変わらず、TimeoutSeconds で上限を超えて延ばすこともできません。分割はコンソールの履歴の条件を満たしません。",
+  "why": {
+   "1": {
+    "why": "開始の方法を変えても Express の実行は 5 分を超えられません。",
+    "mark": [
+     "Express のまま StartExecution による非同期の開始に切り替え"
+    ]
+   },
+   "2": {
+    "why": "分割と連携が増え、履歴もコンソールの実行履歴では確認できません。",
+    "mark": [
+     "4 つの Express ワークフローに分け"
+    ]
+   },
+   "3": {
+    "why": "Express の実行時間は 5 分が上限で、それを超える値には延ばせません。",
+    "mark": [
+     "TimeoutSeconds を 1800 秒に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html"
+  ],
+  "x": {
+   "axis": "実行時間と履歴の確認方法に合う種類はどれか",
+   "reqs": [
+    "20 分の実行",
+    "履歴をコンソール",
+    "二重実行を防ぐ"
+   ],
+   "choices": [
+    {
+     "label": "Standard",
+     "cells": [
+      "1 年まで可",
+      "90 日の履歴",
+      "実行名で防ぐ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "依頼者"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Standard"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sfn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "複数回呼ぶ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "長時間と履歴に対応"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "非同期で開始",
+     "cells": [
+      "5 分で止まる",
+      "ログで確認",
+      "防げない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "依頼者"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Express"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sfn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "5 分を超える",
+       "style": "dashed"
+      },
+      {
+       "from": "sfn",
+       "to": "logs",
+       "label": "履歴",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "5 分の上限"
+      }
+     ],
+     "cross": [
+      "sfn>br"
+     ]
+    },
+    {
+     "label": "分割して連携",
+     "cells": [
+      "分割で回避",
+      "ログで確認",
+      "防げない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "依頼者"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Express"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sfn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "eb",
+       "label": "完了イベント",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "logs",
+       "label": "履歴",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "連携が複雑"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TimeoutSeconds",
+     "cells": [
+      "延ばせない",
+      "ログで確認",
+      "防げない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "依頼者"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Express"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "sfn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "上限は変わらない",
+       "style": "dashed"
+      },
+      {
+       "from": "sfn",
+       "to": "logs",
+       "label": "履歴",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "5 分を超えない"
+      }
+     ],
+     "cross": [
+      "sfn>br"
+     ]
+    }
+   ],
+   "review": [
+    "Express ワークフローの 1 回の実行時間の上限は何分か?",
+    "コンソールで過去の実行履歴を確認できるのはどちらの種類か?",
+    "同じ実行名での再開始を拒否してくれるのはどちらの種類か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Express ワークフローのまま、開始を非同期の StartExecution に変え、入出力を CloudWatch Logs に残す構成です。",
+     "短時間で終わる大量のイベント処理を、呼び出し元を待たせずに流す場合に向いています。",
+     "開始の方法を変えても Express の実行は 5 分が上限なので、15〜20 分かかる報告書の作成は途中で止まります。履歴もコンソールではなくログで確認することになります。",
+     "正解の Standard は、長い実行とコンソールでの履歴確認の両方に対応します。"
+    ],
+    "2": [
+     "処理を複数の Express ワークフローに分け、完了イベントを EventBridge で受けて次の実行を順につなぐ構成です。",
+     "処理を独立した短い単位に分けられ、それぞれを別のチームが管理する場合に向いています。",
+     "各部分を 5 分以内に収める分割と連携の管理が増え、履歴は CloudWatch Logs に散らばるため、コンソールの実行履歴で入出力を確認する条件を満たしません。",
+     "正解の Standard は、1 つの実行のまま全体の履歴をコンソールで確認できます。"
+    ],
+    "3": [
+     "Express ワークフローの定義で TimeoutSeconds を 30 分に設定し、長い実行を続けようとする構成です。",
+     "5 分より短い範囲で、実行が止まったときに早めに失敗させたい場合に向いています。",
+     "Express の実行時間は 5 分が上限で、TimeoutSeconds でそれより長くはできないため、20 分かかる実行は変わらず途中で止まります。",
+     "正解の Standard は、最長 1 年までの実行に対応します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A131": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "S3 の EventBridge 通知とルールの条件で対象の PDF だけ処理を開始する",
+  "q": "ある法律事務所は、契約書の PDF を Amazon S3 バケットの contracts/ に保存すると、AWS Step Functions のワークフローが Amazon Bedrock で要約を作る仕組みを作っています。同じバケットには画像や下書きのファイルも保存されるため、contracts/ にある .pdf のファイルだけで処理を開始する必要があります。新しいファイルを定期的に探す処理は作らず、追加の関数も置かずにステートマシンを直接開始したいと考えています。将来は同じイベントを別の処理にも渡す予定です。最も適切な構成はどれですか。",
+  "o": [
+   "S3 のイベント通知の送信先に Step Functions のステートマシンを直接指定し、プレフィックスに contracts/、サフィックスに .pdf を設定して処理を開始します。",
+   "EventBridge Scheduler で 5 分ごとに Lambda 関数を起動し、ListObjectsV2 で contracts/ の新しい .pdf を探して、見つかったときにステートマシンを開始します。",
+   "バケットで Amazon EventBridge への通知を有効にし、キーのプレフィックスとサフィックスを条件にしたルールでステートマシンを直接ターゲットにして開始します。",
+   "バケットの通知設定は変えずに、キーのプレフィックスとサフィックスを条件にした EventBridge のルールを作り、ステートマシンをターゲットにして開始します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "S3 バケットで Amazon EventBridge への通知を有効にすると、オブジェクトの作成などのイベントが EventBridge に送られ、ルールのイベントパターンでキーのプレフィックスやサフィックスを条件にして、Step Functions のステートマシンを直接ターゲットにできます。問題文では定期的な確認や追加の関数を置かずに contracts/ の .pdf だけで開始し、同じイベントを将来ほかの処理にも渡したいので、EventBridge のルールを足していける構成が適切です。S3 のイベント通知は Step Functions を直接の送信先にできず、通知を有効にしないとイベントは EventBridge に届きません。",
+  "why": {
+   "0": {
+    "why": "S3 のイベント通知の送信先に Step Functions は指定できません。",
+    "mark": [
+     "送信先に Step Functions のステートマシンを直接指定し"
+    ]
+   },
+   "1": {
+    "why": "定期的に探す処理と追加の関数を置かない条件に反します。",
+    "mark": [
+     "5 分ごとに Lambda 関数を起動し"
+    ]
+   },
+   "3": {
+    "why": "バケットで EventBridge への通知を有効にしないとイベントが届きません。",
+    "mark": [
+     "バケットの通知設定は変えずに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventBridge.html"
+  ],
+  "x": {
+   "axis": "S3 のイベントで処理を直接開始できるか",
+   "reqs": [
+    "対象だけ開始",
+    "関数を置かない",
+    "他にも渡せる"
+   ],
+   "choices": [
+    {
+     "label": "通知で直接",
+     "cells": [
+      "条件は書ける",
+      "開始できない",
+      "送信先が限られる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書の S3"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "sfn",
+       "label": "直接は送れない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "送信先に指定不可"
+      }
+     ],
+     "cross": [
+      "s3>sfn"
+     ]
+    },
+    {
+     "label": "定期的に探す",
+     "cells": [
+      "探せば分かる",
+      "関数が必要",
+      "作り込みが必要"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "スケジュール"
+      },
+      {
+       "id": "poll",
+       "svc": "lambda",
+       "label": "確認の関数"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書の S3"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "poll",
+       "label": "5 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "poll",
+       "to": "s3",
+       "label": "一覧を取得",
+       "style": "solid"
+      },
+      {
+       "from": "poll",
+       "to": "sfn",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "poll",
+       "tone": "ng",
+       "text": "定期的に探す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "通知を有効化",
+     "cells": [
+      "パターンで絞る",
+      "直接開始",
+      "ルールを足せる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書の S3"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "eb",
+       "label": "オブジェクト作成",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sfn",
+       "label": "条件に合えば開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "対象だけ開始"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ルールだけ作る",
+     "cells": [
+      "パターンで絞る",
+      "届かない",
+      "ルールを足せる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "契約書の S3"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "eb",
+       "label": "イベントが来ない",
+       "style": "dashed"
+      },
+      {
+       "from": "eb",
+       "to": "sfn",
+       "label": "開始されない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "通知が無効"
+      }
+     ],
+     "cross": [
+      "s3>eb"
+     ]
+    }
+   ],
+   "review": [
+    "S3 のイベント通知で直接指定できる送信先はどれか?",
+    "EventBridge のルールでキーの末尾を条件にできるか?",
+    "バケット側で何を有効にするとイベントが EventBridge に送られるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "S3 のイベント通知の送信先にステートマシンを指定し、プレフィックスとサフィックスで対象を絞る構成です。",
+     "送信先が Lambda 関数、SQS キュー、SNS トピックで、対象のファイルを絞り込んで直接届けたい場合に向いています。",
+     "S3 のイベント通知は Step Functions のステートマシンを直接の送信先にできないため、関数を置かずに開始する条件を満たせず、別の処理へ広げるのにも通知の設定が増えます。",
+     "正解の構成は、EventBridge のルールからステートマシンを直接開始し、ルールを足すだけで別の処理にも渡せます。"
+    ],
+    "1": [
+     "定期的に起動する Lambda 関数がバケットの一覧を取得し、新しい PDF を見つけたときに処理を開始する構成です。",
+     "イベントを送れない外部の保存先を、決まった間隔で確認するしかない場合に向いています。",
+     "新しいファイルを定期的に探す処理と追加の関数を置かない条件に反し、どこまで処理したかを覚える仕組みも必要になります。開始までに最大 5 分の遅れも出ます。",
+     "正解の構成は、ファイルの作成イベントで関数を置かずにすぐ処理を開始します。"
+    ],
+    "3": [
+     "バケット側の設定は変えずに、EventBridge にキーの条件を書いたルールを作ってステートマシンを開始する構成です。",
+     "バケットですでに EventBridge への通知が有効になっており、ルールを追加するだけの場合に向いています。",
+     "バケットで EventBridge への通知を有効にしていないため、オブジェクトの作成イベントが EventBridge に送られず、ルールがあっても処理は開始されません。",
+     "正解の構成は、バケットの通知を有効にしてからルールでステートマシンを開始します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A132": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "SNS のファンアウトとフィルターポリシーで分類ごとに複数の処理へ配る",
+  "q": "ある保険会社では、Amazon Bedrock で問い合わせを分類する関数が、分類の結果を category の値として付けて後続へ渡しています。請求の問い合わせは、請求の要約を作る処理と監査の記録を残す処理の両方が受け取り、契約の問い合わせは契約の要約を作る処理だけが受け取る必要があります。各処理は急な増加を溜めておき、ほかの処理とは別に再試行できる必要があります。分類の関数は 1 回の送信だけにし、受け取る処理が増えても関数のコードを変えたくありません。適切な組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "分類の関数は category をメッセージ属性に付けて SNS トピックへ 1 回だけ発行し、処理ごとの SQS キューをトピックにサブスクライブします。",
+   "分類の関数が category の値を見て送り先の SQS キューを決め、請求の問い合わせは請求と監査の 2 つのキューへ SendMessage で送ります。",
+   "すべての処理が 1 つの共有の SQS キューを読み、各処理が受け取ったメッセージの category を見て自分に関係のないものを読み飛ばします。",
+   "各 SQS キューのサブスクリプションに、受け取る category の値を条件にしたフィルターポリシーを設定し、必要なメッセージだけを届けます。",
+   "各処理を HTTPS エンドポイントとして SNS トピックへ直接サブスクライブし、受け取った処理の中で category を見て不要なメッセージを捨てます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "SNS トピックに発行したメッセージは、サブスクライブしたすべての SQS キューへ配られ(ファンアウト)、サブスクリプションごとのフィルターポリシーでメッセージ属性の値に合うものだけを届けられます。問題文では分類の関数を 1 回の送信にして受け取り側の追加でコードを変えず、請求は 2 つの処理、契約は 1 つの処理だけが受け取り、各処理がキューで増加を溜めて別々に再試行したいので、トピックへの発行とフィルターポリシーの組み合わせが条件を満たします。関数がキューを選ぶと送信が増えコードも変わります。共有のキューでは 1 件を 1 つの処理しか受け取れず、HTTPS では溜めておけません。",
+  "why": {
+   "1": {
+    "why": "送信が複数回になり、処理が増えるたびに関数のコードを変える必要があります。",
+    "mark": [
+     "送り先の SQS キューを決め"
+    ]
+   },
+   "2": {
+    "why": "共有のキューでは 1 件のメッセージを 1 つの処理しか受け取れません。",
+    "mark": [
+     "1 つの共有の SQS キューを読み"
+    ]
+   },
+   "4": {
+    "why": "キューがないため急な増加を溜めておけず、不要な配信も処理側に届きます。",
+    "mark": [
+     "HTTPS エンドポイントとして SNS トピックへ直接サブスクライブし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html",
+   "https://docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html"
+  ],
+  "x": {
+   "axis": "1 回の発行で必要な処理だけに配れるか",
+   "reqs": [
+    "送信は 1 回",
+    "必要な処理だけ",
+    "溜めて再試行"
+   ],
+   "choices": [
+    {
+     "label": "トピックへ発行",
+     "cells": [
+      "1 回で配る",
+      "全キューへ届く",
+      "キューで溜める"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cls",
+       "svc": "lambda",
+       "label": "分類の関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "トピック"
+      },
+      {
+       "id": "q1",
+       "svc": "sqs",
+       "label": "請求のキュー"
+      },
+      {
+       "id": "q2",
+       "svc": "sqs",
+       "label": "監査のキュー"
+      },
+      {
+       "id": "q3",
+       "svc": "sqs",
+       "label": "契約のキュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cls",
+       "to": "sns",
+       "label": "1 回発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q1",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q2",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ok",
+       "text": "ファンアウト"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関数が送り分け",
+     "cells": [
+      "複数回送る",
+      "送り分ける",
+      "キューで溜める"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cls",
+       "svc": "lambda",
+       "label": "分類の関数"
+      },
+      {
+       "id": "q1",
+       "svc": "sqs",
+       "label": "請求のキュー"
+      },
+      {
+       "id": "q2",
+       "svc": "sqs",
+       "label": "監査のキュー"
+      },
+      {
+       "id": "q3",
+       "svc": "sqs",
+       "label": "契約のキュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cls",
+       "to": "q1",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "cls",
+       "to": "q2",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "cls",
+       "to": "q3",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cls",
+       "tone": "ng",
+       "text": "コードの変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "共有のキュー",
+     "cells": [
+      "1 回で送る",
+      "1 処理だけ",
+      "溜められる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cls",
+       "svc": "lambda",
+       "label": "分類の関数"
+      },
+      {
+       "id": "q1",
+       "svc": "sqs",
+       "label": "共有のキュー"
+      },
+      {
+       "id": "p1",
+       "svc": "lambda",
+       "label": "請求の処理"
+      },
+      {
+       "id": "p2",
+       "svc": "lambda",
+       "label": "監査の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cls",
+       "to": "q1",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "q1",
+       "to": "p1",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "q1",
+       "to": "p2",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "q1",
+       "tone": "ng",
+       "text": "1 件は 1 処理"
+      }
+     ],
+     "cross": [
+      "q1>p2"
+     ]
+    },
+    {
+     "label": "フィルター",
+     "cells": [
+      "1 回で配る",
+      "値で絞る",
+      "キューで溜める"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "トピック"
+      },
+      {
+       "id": "q1",
+       "svc": "sqs",
+       "label": "請求のキュー"
+      },
+      {
+       "id": "q2",
+       "svc": "sqs",
+       "label": "監査のキュー"
+      },
+      {
+       "id": "q3",
+       "svc": "sqs",
+       "label": "契約のキュー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sns",
+       "to": "q1",
+       "label": "請求のみ",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q2",
+       "label": "請求のみ",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "q3",
+       "label": "契約のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sns",
+       "tone": "ok",
+       "text": "属性で絞る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HTTPS で直接",
+     "cells": [
+      "1 回で配る",
+      "処理側で捨てる",
+      "溜められない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cls",
+       "svc": "lambda",
+       "label": "分類の関数"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "トピック"
+      },
+      {
+       "id": "p1",
+       "svc": "lambda",
+       "label": "請求の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cls",
+       "to": "sns",
+       "label": "1 回発行",
+       "style": "solid"
+      },
+      {
+       "from": "sns",
+       "to": "p1",
+       "label": "全件を配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "p1",
+       "tone": "ng",
+       "text": "増加を溜めない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "1 回の発行を複数のキューに配る仕組みは何か?",
+    "サブスクリプションごとに届けるメッセージを絞る設定は何か?",
+    "1 つの SQS キューのメッセージを複数の処理が同じように受け取れるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "分類の関数が category を見て送り先のキューを選び、必要なキューへ 1 件ずつ送る構成です。",
+     "送り先が 1 つに決まり、今後も受け取る処理が増えない単純な振り分けに向いています。",
+     "請求の問い合わせで送信が 2 回になり、受け取る処理が増えるたびに関数のコードを変える必要があるため、1 回の送信とコードを変えない条件に反します。",
+     "正解の組み合わせは、トピックへの 1 回の発行とフィルターポリシーで、受け取り側の追加をサブスクリプションの設定だけで済ませます。"
+    ],
+    "2": [
+     "すべての処理が 1 つのキューを読み、関係のないメッセージを各処理が読み飛ばす構成です。",
+     "同じ処理を複数の実行環境で分担し、1 件を 1 回だけ処理したい場合に向いています。",
+     "キューの 1 件のメッセージは受け取った 1 つの処理が削除すると他は受け取れないため、請求の問い合わせを 2 つの処理が両方受け取る条件を満たせません。",
+     "正解の組み合わせは、処理ごとのキューへ同じメッセージを配ります。"
+    ],
+    "4": [
+     "各処理を HTTPS エンドポイントとしてトピックへサブスクライブし、処理の中で不要なメッセージを捨てる構成です。",
+     "常に受け付けられる外部の Web サービスへ、通知をすぐに届けたい場合に向いています。",
+     "処理ごとのキューがないため急な増加を溜めておけず、各処理が自分のペースで再試行することもできません。不要なメッセージもすべて処理側に届きます。",
+     "正解の組み合わせは、キューで増加を溜め、フィルターポリシーで必要なものだけを届けます。"
+    ]
+   },
+   "alone": {
+    "0": "単独ではすべてのキューに全件が届き、契約の処理に請求の問い合わせも届くため、フィルターポリシーが届け先を絞って補います。",
+    "3": "単独では絞り込む条件だけで配る仕組みがなく、トピックへの 1 回の発行とキューのサブスクライブが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "1 回で配る",
+     "該当なし",
+     "該当なし",
+     "届け先を絞る",
+     "不足"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A133": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Scheduler の 1 回限りのスケジュールと完了後の削除で予約時刻に生成する",
+  "q": "ある学習サービスでは、利用者が受け取りたい日時を予約すると、その時刻に Amazon Bedrock で学習のまとめを作り、メールで届けます。予約は月に数万件あり、数日先の利用者の現地時刻の朝 7 時のように、利用者ごとに異なるタイムゾーンで指定されます。実行を何日も待機させたままにせず、予約の時刻を定期的に確認する処理も置かない方針です。また、使い終わった予約の設定を後から片付ける作業もなくしたいと考えています。AWS Step Functions のワークフローを予約の時刻に開始する方法として、最も適切なものはどれですか。",
+  "o": [
+   "予約のたびに Standard ワークフローを開始し、最初の Wait ステートの Timestamp に予約の時刻を指定して、その時刻まで待ってからまとめを作ります。",
+   "予約ごとに EventBridge Scheduler の at() 式の 1 回限りのスケジュールを利用者のタイムゾーンで作り、完了後の動作を DELETE にして開始します。",
+   "予約ごとに EventBridge Scheduler の at() 式の 1 回限りのスケジュールを作り、使い終わったスケジュールは週に 1 回、別の関数でまとめて削除します。",
+   "EventBridge Scheduler の rate(1 minute) の定期的なスケジュールで関数を起動し、予約の表から時刻になったものを探してワークフローを開始します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "EventBridge Scheduler の 1 回限りのスケジュールは at() 式で日時を指定し、ScheduleExpressionTimezone で利用者のタイムゾーンを指定でき、ターゲットに Step Functions のステートマシンを直接指定できます。完了後の動作を DELETE にすると、実行後にスケジュールが自動で削除されます。問題文では実行を何日も待機させず、定期的な確認も置かず、後片付けもなくしたいので、この組み合わせが条件を満たします。Wait ステートでは実行が数日待機し続けます。週 1 回の削除は後片付けの作業が残り、毎分の確認は定期的な確認を置かない方針に反します。",
+  "why": {
+   "0": {
+    "why": "予約の時刻まで実行が何日も待機し続け、方針に反します。",
+    "mark": [
+     "最初の Wait ステートの Timestamp に予約の時刻を指定して"
+    ]
+   },
+   "2": {
+    "why": "使い終わったスケジュールを削除する後片付けの処理が残ります。",
+    "mark": [
+     "週に 1 回、別の関数でまとめて削除します"
+    ]
+   },
+   "3": {
+    "why": "予約の時刻を定期的に確認する処理を置かない方針に反します。",
+    "mark": [
+     "rate(1 minute) の定期的なスケジュールで関数を起動し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html"
+  ],
+  "x": {
+   "axis": "予約の時刻に 1 回だけ開始し後片付けを残さないか",
+   "reqs": [
+    "待機させない",
+    "確認を置かない",
+    "後片付けなし"
+   ],
+   "choices": [
+    {
+     "label": "Wait で待つ",
+     "cells": [
+      "数日待機",
+      "確認は不要",
+      "片付け不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "時刻まで待機",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "実行が待ち続ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "at() と DELETE",
+     "cells": [
+      "時刻に開始",
+      "確認は不要",
+      "自動で削除"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "1 回の予定"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "sfn",
+       "label": "時刻に開始",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "まとめを作る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ok",
+       "text": "完了後に削除"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "週 1 回削除",
+     "cells": [
+      "時刻に開始",
+      "確認は不要",
+      "削除処理が残る"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "1 回の予定"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      },
+      {
+       "id": "del",
+       "svc": "lambda",
+       "label": "削除の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "sfn",
+       "label": "時刻に開始",
+       "style": "solid"
+      },
+      {
+       "from": "del",
+       "to": "sch",
+       "label": "まとめて削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "del",
+       "tone": "ng",
+       "text": "後片付けが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "毎分確認",
+     "cells": [
+      "時刻に開始",
+      "毎分確認する",
+      "片付け不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "毎分の予定"
+      },
+      {
+       "id": "scan",
+       "svc": "lambda",
+       "label": "確認の関数"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "予約の表"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "要約の処理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "scan",
+       "label": "毎分起動",
+       "style": "solid"
+      },
+      {
+       "from": "scan",
+       "to": "db",
+       "label": "予約を探す",
+       "style": "solid"
+      },
+      {
+       "from": "scan",
+       "to": "sfn",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scan",
+       "tone": "ng",
+       "text": "定期的に確認"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "指定した日時に 1 回だけ実行する Scheduler の式は何か?",
+    "利用者の現地時刻で指定するにはどの設定を使うか?",
+    "実行後のスケジュールを自動で消す設定は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "予約を受けた時点でワークフローを開始し、Wait ステートで予約の時刻まで待ってから生成する構成です。",
+     "数分から数時間の短い待ち合わせを、ワークフローの中で表したい場合に向いています。",
+     "予約の時刻まで数日間、月に数万件の実行が待機したままになるため、実行を何日も待機させない方針に反します。予約の取り消しにも実行の停止が必要です。",
+     "正解の構成は、予約の時刻になってから初めてワークフローを開始します。"
+    ],
+    "2": [
+     "予約ごとに 1 回限りのスケジュールを作り、使い終わったものを週 1 回の別の関数で削除する構成です。",
+     "完了後のスケジュールを一定期間残して、実行の結果を確認したい場合に向いています。",
+     "実行の後もスケジュールが残り、週 1 回それを削除する関数を作って動かす必要があるため、後片付けの作業をなくす条件を満たしません。",
+     "正解の構成は、完了後の動作を DELETE にして、実行後に自動で削除します。"
+    ],
+    "3": [
+     "毎分起動する関数が予約の表を確認し、時刻になった予約を見つけてワークフローを開始する構成です。",
+     "予約の時刻が細かく頻繁に変わり、スケジュールを作り直すより表を確認するほうが簡単な場合に向いています。",
+     "予約の時刻を定期的に確認する処理を置かない方針に反し、予約がない時間帯にも毎分関数が動きます。利用者のタイムゾーンの変換も自前で行う必要があります。",
+     "正解の構成は、予約ごとに利用者のタイムゾーンで 1 回限りのスケジュールを作ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A134": {
+  "d": 2,
+  "t": "ワークフロー・オーケストレーション",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "REST API の StartExecution 統合で受付 ID を即時に返し状態を別に照会する",
+  "q": "ある企業の社内ポータルは、Amazon API Gateway の REST API から Lambda 関数を呼び、その関数が AWS Step Functions の Standard ワークフローを開始して、約 10 分かかる報告書を Amazon Bedrock で作っています。関数は StartExecution を呼ぶだけで、コードの保守とコールドスタートの遅れが問題になっています。ポータルには受付の ID をすぐに返し、完成したかどうかは別のリソースで確認させたいと考えています。関数をなくして同じ動きを実現する方法として、最も適切なものはどれですか。",
+  "o": [
+   "REST API から Express ワークフローを StartSyncExecution の AWS サービス統合で呼び出し、報告書が完成した時点で結果をそのままポータルに返します。",
+   "REST API の Lambda プロキシ統合で、関数から Bedrock を直接呼び出す形に変え、報告書が完成するまで待ってから本文をポータルに返します。",
+   "REST API の AWS サービス統合で Lambda の Invoke を InvocationType Event で呼び出し、関数が非同期でワークフローを開始する形にします。",
+   "REST API の AWS サービス統合で StartExecution を呼んで実行の ARN を受付の ID として返し、状態は DescribeExecution の統合で返します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "API Gateway の REST API は AWS サービス統合で Step Functions の StartExecution を直接呼び出せ、応答に含まれる実行の ARN をそのまま返せます。状態の確認は別のリソースから DescribeExecution を同じく AWS サービス統合で呼べば、関数を置かずに済みます。問題文では約 10 分かかる処理の受付 ID をすぐ返し、完成は別に確認させ、関数をなくしたいので、この構成が条件を満たします。Express は最長 5 分で、同期の呼び出しは API の統合タイムアウトにもかかります。プロキシ統合で待つ形は関数が残り、Invoke の非同期呼び出しも関数が残るうえ実行の ARN を返せません。",
+  "why": {
+   "0": {
+    "why": "Express は 5 分を超えられず、10 分待つ同期の応答も API の統合タイムアウトにかかります。",
+    "mark": [
+     "StartSyncExecution の AWS サービス統合で呼び出し"
+    ]
+   },
+   "1": {
+    "why": "関数が残り、10 分待つ同期の応答は API の統合タイムアウトにかかります。",
+    "mark": [
+     "報告書が完成するまで待ってから"
+    ]
+   },
+   "2": {
+    "why": "関数が残り、ポータルに実行の ARN を受付の ID として返せません。",
+    "mark": [
+     "Lambda の Invoke を InvocationType Event で呼び出し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/tutorial-api-gateway.html"
+  ],
+  "x": {
+   "axis": "関数なしで受付 ID を即時に返せるか",
+   "reqs": [
+    "関数をなくす",
+    "ID を即時に返す",
+    "10 分の処理"
+   ],
+   "choices": [
+    {
+     "label": "同期で Express",
+     "cells": [
+      "関数なし",
+      "完成まで待つ",
+      "5 分で止まる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社内ポータル"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Express"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "sfn",
+       "label": "同期で開始",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "5 分を超える",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "5 分の上限"
+      }
+     ],
+     "cross": [
+      "sfn>br"
+     ]
+    },
+    {
+     "label": "プロキシで待つ",
+     "cells": [
+      "関数が残る",
+      "完成まで待つ",
+      "時間切れ"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社内ポータル"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "完成まで待つ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "統合タイムアウト"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Invoke を非同期",
+     "cells": [
+      "関数が残る",
+      "ARN を返せない",
+      "処理できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社内ポータル"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Standard"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "非同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StartExecution",
+     "cells": [
+      "関数なし",
+      "ARN を返す",
+      "1 年まで可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社内ポータル"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Standard"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "sfn",
+       "label": "直接開始",
+       "style": "solid"
+      },
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "報告書を作る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "実行の ARN を返す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "REST API から Step Functions を関数なしで呼ぶ統合の種類は何か?",
+    "StartExecution の応答には受付の ID に使える何が含まれるか?",
+    "Express ワークフローは 10 分かかる処理を実行できるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "REST API から Express ワークフローを同期で開始し、完成した報告書をその応答でポータルへ返す構成です。",
+     "数秒で終わる短い生成処理の結果を、関数を置かずにそのまま返したい場合に向いています。",
+     "Express ワークフローは 5 分が上限で 10 分かかる報告書を作れず、同期で待つ応答は API の統合タイムアウトにもかかります。受付の ID をすぐ返す条件も満たしません。",
+     "正解の構成は、Standard の実行を開始して実行の ARN をすぐ返し、完成は別のリソースで確認させます。"
+    ],
+    "1": [
+     "Lambda プロキシ統合の関数から Bedrock を直接呼び、報告書の完成を待って本文を返す構成です。",
+     "数秒で完了する短い生成を、関数の中で前後の処理と合わせて同期で返したい場合に向いています。",
+     "関数をなくす条件に反し、10 分かかる処理を同期で待つため API の統合タイムアウトにかかります。受付の ID をすぐに返すこともできません。",
+     "正解の構成は、関数を置かずにワークフローを開始し、受付の ID をすぐ返します。"
+    ],
+    "2": [
+     "REST API から Lambda 関数を非同期で呼び、その関数がワークフローを開始する構成です。",
+     "受付の応答を急ぎ、関数の中で入力の検証や変換を行ってから処理を始めたい場合に向いています。",
+     "関数が残るためコードの保守とコールドスタートの問題が解消せず、非同期呼び出しの応答には実行の ARN が含まれないので受付の ID として返せません。",
+     "正解の構成は、StartExecution を直接呼び、その応答の実行の ARN を返します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A143": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "ConverseStream の途中の例外イベントと messageStop で応答の完了を判定する",
+  "q": "ある企業は、Python の SDK から Amazon Bedrock の ConverseStream API を呼び、生成中の文章を画面に表示するチャットを作っています。ログを見ると、応答の受信が始まった後でストリームが途中で終わり、途中までの回答が完成した回答として表示されることがありました。現在は converse_stream の呼び出しを try で囲んで例外を処理しているだけです。ストリームの途中で起きたエラーを検知して再試行のボタンを表示し、正常に終わった回答と区別する方法として、最も適切なものはどれですか。",
+  "o": [
+   "イベントを読む処理で modelStreamErrorException などの例外イベントを処理し、messageStop を受け取ったときだけ完成として表示します。",
+   "converse_stream の応答の HTTP ステータスコードを確認し、200 が返っていればストリームが最後まで届いたものとして回答を完成として表示します。",
+   "ConverseStream をやめて Converse API に切り替え、maxTokens を大きくして、応答の全体を受け取ってから画面に回答を表示する形にします。",
+   "SDK の再試行モードを adaptive にして最大試行回数を増やし、ストリームの途中で起きたエラーも SDK が自動で再試行するように設定します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ConverseStream の応答はイベントのストリームで、受信が始まった後に起きたエラーは modelStreamErrorException や throttlingException などの例外イベントとしてストリームの中に届きます。正常に終わった場合は messageStop イベントで stopReason が返ります。問題文では呼び出し時の例外しか処理しておらず、途中のエラーで終わった回答を完成と区別したいので、イベントを読む処理で例外イベントを捕らえ、messageStop を受け取ったときだけ完成とするのが適切です。HTTP ステータスは受信の開始時点で決まり、途中のエラーを示しません。Converse への切り替えは逐次表示を失い、SDK の再試行は受信が始まった後のエラーを対象にしません。",
+  "why": {
+   "1": {
+    "why": "ステータスは受信の開始時点で決まり、途中で起きたエラーを示しません。",
+    "mark": [
+     "200 が返っていればストリームが最後まで届いたもの"
+    ]
+   },
+   "2": {
+    "why": "生成中の文章を逐次表示するという要件を満たせなくなります。",
+    "mark": [
+     "ConverseStream をやめて Converse API に切り替え"
+    ]
+   },
+   "3": {
+    "why": "SDK の再試行は受信が始まった後のストリームの途中のエラーを対象にしません。",
+    "mark": [
+     "ストリームの途中で起きたエラーも SDK が自動で再試行する"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html"
+  ],
+  "x": {
+   "axis": "受信の途中のエラーと正常な完了を区別できるか",
+   "reqs": [
+    "途中で検知",
+    "完了を区別",
+    "逐次表示"
+   ],
+   "choices": [
+    {
+     "label": "例外イベント",
+     "cells": [
+      "イベントで検知",
+      "messageStop",
+      "表示を続ける"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャットの関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "app",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "逐次表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "例外イベントを処理"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ステータス確認",
+     "cells": [
+      "検知できない",
+      "区別できない",
+      "表示を続ける"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャットの関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "app",
+       "label": "200 の後に中断",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "完成と誤表示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "開始時点の値"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Converse へ",
+     "cells": [
+      "一括で受信",
+      "stopReason",
+      "逐次表示なし"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャットの関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "一括で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "最後に表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "逐次表示を失う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SDK の再試行",
+     "cells": [
+      "検知できない",
+      "区別できない",
+      "表示を続ける"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャットの関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "開始時だけ再試行",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "app",
+       "label": "途中で中断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "途中は対象外"
+      }
+     ],
+     "cross": [
+      "br>app"
+     ]
+    }
+   ],
+   "review": [
+    "ストリームの途中で起きたエラーはどの形でクライアントに届くか?",
+    "回答が正常に終わったことを示すイベントは何か?",
+    "受信が始まった後でも HTTP ステータスは変わるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ConverseStream の応答の HTTP ステータスコードを確かめ、200 なら最後まで届いたとみなす構成です。",
+     "呼び出しの受け付け自体が成功したかどうかを、ストリームを読む前に判断したい場合に向いています。",
+     "ステータスコードは受信が始まった時点で決まるため、その後のストリームの途中で起きたエラーは反映されず、途中で終わった回答を完成として表示する問題が残ります。",
+     "正解の構成は、ストリームの中の例外イベントと messageStop で完了を判定します。"
+    ],
+    "2": [
+     "ストリーミングをやめて Converse API で応答の全体を受け取り、最後にまとめて表示する構成です。",
+     "逐次表示が不要で、応答の全体を受け取ってから検証や保存をしたい場合に向いています。",
+     "生成中の文章を画面に逐次表示するというチャットの要件を満たせなくなり、長い回答では利用者の待ち時間も延びます。",
+     "正解の構成は、ストリーミングのまま途中のエラーと正常な完了を区別します。"
+    ],
+    "3": [
+     "SDK の再試行モードと回数を変え、ストリームの途中のエラーも自動でやり直させようとする構成です。",
+     "呼び出しの開始時に起きるスロットリングなどの一時的なエラーを、自動で再試行したい場合に向いています。",
+     "SDK の再試行は応答の受信が始まる前のエラーが対象で、受信が始まった後にストリームの中で届いた例外イベントは自動では再試行されず、検知もされません。",
+     "正解の構成は、イベントを読む処理で例外イベントを捕らえて再試行のボタンを表示します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A144": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "大きな生成画像を S3 に置き署名付き URL を返して応答サイズの上限を避ける",
+  "q": "ある企業は、Amazon API Gateway の REST API から Lambda 関数を同期で呼び、関数が Amazon Bedrock の画像生成モデルで 1 回に 4 枚の高解像度の画像を作って、Base64 の文字列で返す API を公開しています。生成は約 20 秒で終わりますが、応答が約 8 MB になり、関数の応答サイズの上限を超えてエラーになっています。同期の API のまま、アプリが 4 枚の画像を受け取れるようにし、変更は最小限にしたいと考えています。最も適切な方法はどれですか。",
+  "o": [
+   "Lambda 関数のメモリを 10,240 MB に増やし、Base64 の文字列を組み立てる処理に余裕を持たせて、4 枚の画像をそのまま応答に含めて返します。",
+   "API Gateway の REST API でコンテンツのエンコード(圧縮)を有効にし、関数が返す 4 枚分の Base64 の文字列を圧縮した状態でアプリに返します。",
+   "関数が生成した 4 枚の画像を S3 バケットに保存し、それぞれの署名付き URL を応答で返して、アプリがその URL から画像を取得する形にします。",
+   "関数のタイムアウトを 900 秒に延ばし、4 枚の画像を Base64 の文字列でまとめて返す処理に時間をかけられるようにして、そのまま応答します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Lambda 関数を同期で呼び出したときの応答のペイロードには 6 MB の上限があり、メモリやタイムアウトを変えても上限は変わりません。大きな生成結果は S3 に保存し、期限付きでアクセスできる署名付き URL を返すと、応答は小さくなります。問題文では 4 枚で約 8 MB になり、同期の API のまま最小限の変更で画像を受け取らせたいので、関数が画像を S3 に置いて URL を返す方法が適切です。API Gateway の圧縮はクライアントへの応答に適用されるもので、関数から API Gateway へ返す応答の上限は変わりません。",
+  "why": {
+   "0": {
+    "why": "メモリを増やしても関数の応答のペイロードの上限は変わりません。",
+    "mark": [
+     "メモリを 10,240 MB に増やし"
+    ]
+   },
+   "1": {
+    "why": "圧縮はクライアントへの応答に適用され、関数が返す応答の上限は変わりません。",
+    "mark": [
+     "コンテンツのエンコード(圧縮)を有効にし"
+    ]
+   },
+   "3": {
+    "why": "タイムアウトを延ばしても応答のペイロードの上限は変わりません。",
+    "mark": [
+     "タイムアウトを 900 秒に延ばし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html"
+  ],
+  "x": {
+   "axis": "関数の応答サイズの上限を避けられるか",
+   "reqs": [
+    "上限を避ける",
+    "同期のまま",
+    "変更は最小限"
+   ],
+   "choices": [
+    {
+     "label": "メモリを増やす",
+     "cells": [
+      "上限は同じ",
+      "同期のまま",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "8 MB の応答",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "上限は変わらない"
+      }
+     ],
+     "cross": [
+      "fn>api"
+     ]
+    },
+    {
+     "label": "圧縮を有効化",
+     "cells": [
+      "上限は同じ",
+      "同期のまま",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "8 MB の応答",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "圧縮は後段だけ"
+      }
+     ],
+     "cross": [
+      "fn>api"
+     ]
+    },
+    {
+     "label": "署名付き URL",
+     "cells": [
+      "応答が小さい",
+      "同期のまま",
+      "関数を少し変更"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "画像の S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "s3",
+       "label": "画像を保存",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "s3",
+       "label": "URL で取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "URL だけ返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "時間を延ばす",
+     "cells": [
+      "上限は同じ",
+      "同期のまま",
+      "設定だけ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "api",
+       "label": "8 MB の応答",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "サイズは変わらない"
+      }
+     ],
+     "cross": [
+      "fn>api"
+     ]
+    }
+   ],
+   "review": [
+    "Lambda 関数を同期で呼んだときの応答のペイロードの上限はいくつか?",
+    "API Gateway の圧縮はどの区間の応答に適用されるか?",
+    "大きなファイルを期限付きで渡すにはどの仕組みを使うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数のメモリを最大まで増やし、Base64 の文字列を組み立てる余裕を持たせて、そのまま応答する構成です。",
+     "画像の変換や圧縮の処理が重く、関数の処理時間やメモリ不足が問題になっている場合に向いています。",
+     "応答のペイロードの上限はメモリの量に関係なく 6 MB で変わらないため、約 8 MB の応答は引き続きエラーになります。",
+     "正解の構成は、画像を S3 に置き、小さな URL だけを応答で返します。"
+    ],
+    "1": [
+     "API Gateway でコンテンツのエンコードを有効にし、関数が返す応答を圧縮してアプリへ返す構成です。",
+     "テキストや JSON の大きな応答で、アプリまでの転送量を減らしたい場合に向いています。",
+     "圧縮は API Gateway からクライアントへ返す応答に適用されるもので、関数から API Gateway へ返す応答の 6 MB の上限は変わらず、関数の段階でエラーになります。",
+     "正解の構成は、関数の応答そのものを URL だけの小さなものにします。"
+    ],
+    "3": [
+     "関数のタイムアウトを最大まで延ばし、4 枚の画像をまとめる処理に時間をかけて返す構成です。",
+     "生成や後処理に時間がかかり、関数が途中でタイムアウトしている場合に向いています。",
+     "エラーの原因は時間ではなく応答のサイズで、タイムアウトを延ばしても 6 MB の上限は変わりません。生成は約 20 秒で終わっているため効果もありません。",
+     "正解の構成は、応答のサイズを小さくして上限を避けます。"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,2655 @@
+{
+ "AIP-C01-A094": {
+  "d": 1,
+  "t": "デプロイ・運用自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "S3 のイベントを EventBridge で受けて文書の追加時に取り込みを始める",
+  "q": "ある保険会社は、約款の PDF を Amazon S3 バケットに置き、Amazon Bedrock Knowledge Bases のデータソースとして使っています。現在は EventBridge Scheduler で毎晩 1 回 StartIngestionJob API を呼んで同期していますが、約款の改定は不定期で、改定した文書が翌朝まで回答に反映されないことが問題になっています。改定のたびに担当者が手作業で同期を始める運用は避けたく、同期を始めるためのサーバーを自社で常時稼働させることも避けたいと考えています。改定した文書を置いたらすぐに同期を始める方法として最も適切なものはどれですか。",
+  "o": [
+   "EventBridge Scheduler のスケジュールを 1 時間ごとに変更し、StartIngestionJob API を呼ぶ回数を増やして、改定した文書が回答に反映されるまでの時間を短くします。",
+   "S3 のライフサイクルルールで改定した文書を別のプレフィックスへ移し、そのプレフィックスを指す新しいデータソースを作成してから、そのデータソースの同期を始めます。",
+   "S3 バケットで EventBridge への通知を有効にし、Object Created のイベントのルールで Lambda 関数を起動して StartIngestionJob API を呼びます。",
+   "EC2 インスタンス上で S3 バケットのオブジェクトの一覧を数分おきに取得するスクリプトを動かし、新しい文書を見つけたら StartIngestionJob API を呼びます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "S3 バケットで EventBridge への通知を有効にすると、オブジェクトの作成ごとに Object Created のイベントが EventBridge に届きます。ルールで Lambda 関数を起動して StartIngestionJob API を呼べば、改定した文書を置いた直後に同期が始まり、担当者の手作業も常時稼働のサーバーも要りません。スケジュールを細かくしても最大 1 時間の遅れが残り、ライフサイクルルールは保存クラスの移行や削除のための機能で同期を始めません。EC2 でのポーリングは常時稼働のサーバーを持たない条件に反します。",
+  "why": {
+   "0": {
+    "why": "定期実行のままでは、置いてから次の実行までの遅れが残ります。",
+    "mark": [
+     "スケジュールを 1 時間ごとに変更し"
+    ]
+   },
+   "1": {
+    "why": "ライフサイクルルールは保存クラスの移行や期限切れの削除の機能で、同期のきっかけになりません。",
+    "mark": [
+     "S3 のライフサイクルルールで改定した文書を別のプレフィックスへ移し"
+    ]
+   },
+   "3": {
+    "why": "常時稼働のサーバーを自社で持たない条件に反します。",
+    "mark": [
+     "EC2 インスタンス上で"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventBridge.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-sync-ingest.html"
+  ],
+  "x": {
+   "axis": "文書を置いたことを何で検知して同期を始めるか",
+   "reqs": [
+    "置いたらすぐ",
+    "手作業なし",
+    "サーバー不要"
+   ],
+   "choices": [
+    {
+     "label": "毎時の定期実行",
+     "cells": [
+      "最大 1 時間遅れ",
+      "自動",
+      "サーバー不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sched",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sched",
+       "to": "kb",
+       "label": "毎時の同期",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sched",
+       "tone": "ng",
+       "text": "遅れが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ライフサイクル",
+     "cells": [
+      "同期が始まらない",
+      "自動",
+      "サーバー不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "約款バケット"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "kb",
+       "label": "きっかけなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "移行と削除の機能"
+      }
+     ],
+     "cross": [
+      "s3>kb"
+     ]
+    },
+    {
+     "label": "イベントで起動",
+     "cells": [
+      "作成時に開始",
+      "自動",
+      "サーバー不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "約款バケット"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "同期の関数"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "eb",
+       "label": "作成イベント",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "ルール",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "kb",
+       "label": "同期を開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "置いた直後に起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EC2 でポーリング",
+     "cells": [
+      "数分の遅れ",
+      "自動",
+      "常時稼働が要る"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "監視スクリプト"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "約款バケット"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "s3",
+       "label": "一覧を取得",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "kb",
+       "label": "同期を開始",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "サーバーを常時稼働"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "定期実行で残る遅れはどのくらいか?",
+    "S3 のオブジェクトの作成はどこに通知できるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "EventBridge Scheduler の実行間隔を毎晩から 1 時間ごとに縮め、同期の回数を増やす構成です。",
+     "更新の時刻が決まっている、または多少の遅れを許せるデータソースを定期的に同期するときに向きます。",
+     "改定は不定期なので、文書を置いてから次の実行まで最大 1 時間の遅れが残り、置いたらすぐ反映という要件を満たしません。変更がない時間帯も同期を繰り返します。",
+     "正解のイベントで起動する構成は、文書の作成をきっかけに同期を始めるため、遅れも無駄な実行もありません。"
+    ],
+    "1": [
+     "S3 のライフサイクルルールで文書を移し、移した先を新しいデータソースとして同期する構成です。",
+     "ライフサイクルルールは、古いオブジェクトを安い保存クラスへ移したり、期限切れで削除したりするときに使います。",
+     "ライフサイクルルールは日数を基準に動く保存管理の機能で、文書の追加をきっかけに同期を始める仕組みにはなりません。データソースを増やすと管理も複雑になります。",
+     "正解は既存のデータソースのまま、文書の作成イベントから StartIngestionJob API を呼ぶため、構成を変えずに即時に同期できます。"
+    ],
+    "3": [
+     "EC2 インスタンスで S3 バケットの一覧を数分おきに確認し、新しい文書があれば同期を始める構成です。",
+     "イベント通知を使えない古い仕組みや、外部のストレージを監視するときの代わりの手段として使われます。",
+     "監視のためのサーバーを自社で常時稼働させない条件に反し、パッチ適用や監視の運用も増えます。確認の間隔の分だけ遅れも残ります。",
+     "正解はイベントで Lambda 関数を起動するため、常時稼働のサーバーを持たずに文書を置いた直後に同期できます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A095": {
+  "d": 1,
+  "t": "デプロイ・運用自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "AgentCore Runtime 用のイメージを arm64 でビルドしてパイプラインから配置する",
+  "q": "ある製造会社の開発チームは、Strands Agents で作った設備保守のエージェントをコンテナにまとめ、Amazon Bedrock AgentCore Runtime でホストしようとしています。CI は x86_64 の CodeBuild 環境で docker build を実行して Amazon ECR に push し、CreateAgentRuntime API でそのイメージを指定しましたが、エージェントが起動しません。実行ロールにはドキュメントどおりの ECR の権限を付与済みです。チームはエージェントのコードを書き換えずに、既存の CodeBuild のパイプラインの中で問題を解消したいと考えています。最も適切な対応はどれですか。",
+  "o": [
+   "CodeBuild で docker buildx を使い linux/arm64 のプラットフォームを指定してイメージをビルドし、ECR に push し直したイメージを AgentCore Runtime に指定します。",
+   "ECR のリポジトリでタグのイミュータビリティを有効にし、同じ x86_64 のイメージをコミット ID のタグで push し直してから AgentCore Runtime に指定します。",
+   "AgentCore Runtime の実行ロールに ECR からイメージを取得する権限をさらに追加し、同じ x86_64 のイメージのまま CreateAgentRuntime API をやり直します。",
+   "同じ x86_64 のイメージを Lambda 関数のコンテナイメージとしてデプロイし、AgentCore Gateway のターゲットに登録してエージェントとして呼び出します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AgentCore Runtime はコンテナを ARM64 の環境で動かすため、イメージは linux/arm64 のプラットフォームでビルドする必要があります。x86_64 の CodeBuild 環境でも docker buildx でプラットフォームを指定すればクロスビルドでき、コードを書き換えずに既存のパイプラインの中で直せます。タグの付け方を変えてもアーキテクチャは変わらず、権限は付与済みなので追加しても起動しません。Gateway はエージェントが使うツールを公開する機能で、エージェント自体のホストには使いません。",
+  "why": {
+   "1": {
+    "why": "タグを変えてもイメージのアーキテクチャは x86_64 のままです。",
+    "mark": [
+     "同じ x86_64 のイメージをコミット ID のタグで"
+    ]
+   },
+   "2": {
+    "why": "権限は付与済みで、起動しない原因はイメージのアーキテクチャです。",
+    "mark": [
+     "ECR からイメージを取得する権限をさらに追加し"
+    ]
+   },
+   "3": {
+    "why": "Gateway はツールを公開する機能で、エージェントのホスト先ではありません。",
+    "mark": [
+     "AgentCore Gateway のターゲットに登録して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/getting-started-custom.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html"
+  ],
+  "x": {
+   "axis": "Runtime で起動するイメージの条件は何か",
+   "reqs": [
+    "起動する",
+    "コード不変",
+    "既存の CI"
+   ],
+   "choices": [
+    {
+     "label": "arm64 でビルド",
+     "cells": [
+      "arm64 で起動",
+      "変更なし",
+      "CodeBuild のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "arm64",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "rt",
+       "label": "イメージ指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cb",
+       "tone": "ok",
+       "text": "buildx で arm64"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タグを固定",
+     "cells": [
+      "x86_64 のまま",
+      "変更なし",
+      "CodeBuild のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cb",
+       "svc": "codebuild",
+       "label": "CodeBuild"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cb",
+       "to": "ecr",
+       "label": "x86_64",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "rt",
+       "label": "起動しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "形式が合わない"
+      }
+     ],
+     "cross": [
+      "ecr>rt"
+     ]
+    },
+    {
+     "label": "権限を追加",
+     "cells": [
+      "x86_64 のまま",
+      "変更なし",
+      "CodeBuild のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "ecr",
+       "svc": "ecr",
+       "label": "ECR"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "ecr",
+       "label": "取得の権限",
+       "style": "solid"
+      },
+      {
+       "from": "ecr",
+       "to": "rt",
+       "label": "起動しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "原因は権限でない"
+      }
+     ],
+     "cross": [
+      "ecr>rt"
+     ]
+    },
+    {
+     "label": "Lambda と Gateway",
+     "cells": [
+      "ツール扱い",
+      "変更なし",
+      "配置先が変わる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "Lambda"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "gw",
+       "label": "ターゲット",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "rt",
+       "label": "ホストしない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ng",
+       "text": "ツールの公開用"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "AgentCore Runtime はどの CPU アーキテクチャで動くか?",
+    "x86_64 の環境で別の形式のイメージを作る方法はあるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ECR のタグを変更不可にし、コミット ID のタグで同じイメージを push し直す構成です。",
+     "どのコミットのイメージを配置したかを固定し、タグの上書きによる取り違えを防ぐときに使います。",
+     "タグを変えてもイメージの中身は x86_64 のままで、ARM64 で動く Runtime では起動しません。起動しない原因にまったく触れていません。",
+     "正解は linux/arm64 でビルドし直すため、イメージそのものが Runtime の環境に合います。"
+    ],
+    "2": [
+     "実行ロールに ECR の権限を追加し、同じイメージのまま Runtime を作り直す構成です。",
+     "イメージの取得が AccessDenied で失敗しているときに、ロールの権限を見直す対応として使います。",
+     "問題文では権限を付与済みで、原因はイメージのアーキテクチャです。権限を増やしても x86_64 のイメージは起動せず、最小権限の考え方にも反します。",
+     "正解はプラットフォームを指定してビルドし直すため、権限を変えずに起動しない原因を取り除きます。"
+    ],
+    "3": [
+     "同じイメージを Lambda 関数に配置し、AgentCore Gateway のターゲットとして呼び出す構成です。",
+     "Gateway は既存の Lambda 関数や API を MCP のツールとしてエージェントに公開するときに使います。",
+     "Gateway はツールを公開する機能で、エージェント自体のホスト先にはなりません。Runtime のセッション分離などの機能も失い、パイプラインの配置先も変わります。",
+     "正解は Runtime のままイメージだけを arm64 にするため、既存の CodeBuild のパイプラインの中で直せます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A096": {
+  "d": 1,
+  "t": "デプロイ・運用自動化",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "条件キー GuardrailIdentifier でガードレールの指定を強制する",
+  "q": "ある金融会社では、複数のアプリケーションが Amazon Bedrock の InvokeModel API と Converse API を直接呼んでいます。コンプライアンス部門は、本番アカウントからのモデル呼び出しには、承認済みのガードレールのバージョンを適用することを求めています。各アプリケーションのコードの確認に頼らず、ガードレールを指定しない呼び出しは権限の段階で拒否したいと考えています。アプリケーションごとに中継のサービスを新たに構築・保守することは避けたい考えです。最も適切な方法はどれですか。",
+  "o": [
+   "AWS Config のルールでガードレールの設定を評価し、承認済みのガードレールのバージョンを使っていない呼び出しを検出したら、Amazon SNS で担当者とアプリケーションの開発者に通知します。",
+   "モデル呼び出しのログを有効にして CloudWatch Logs に送り、ガードレールの情報を含まない呼び出しをメトリクスフィルターで数えて、しきい値を超えたらアラームを出します。",
+   "API Gateway と Lambda で呼び出しを中継するサービスを作り、Lambda で承認済みのガードレールの ID とバージョンを各リクエストに付けてからモデルを呼び出します。",
+   "IAM ロールで bedrock:InvokeModel を許可する文に bedrock:GuardrailIdentifier の条件キーを付け、承認済みのガードレールのバージョンの ARN を指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Amazon Bedrock では、IAM ポリシーの条件キー bedrock:GuardrailIdentifier で、モデル呼び出しに指定するガードレールとバージョンを限定できます。許可する文にこの条件を付ければ、承認済みのガードレールを指定しない呼び出しは権限の段階で拒否され、コードの確認にも中継のサービスにも頼りません。Converse API の呼び出しにも bedrock:InvokeModel の権限が使われます。Config やログのアラームは事後に知らせるだけで呼び出しを止めず、中継のサービスは構築・保守を避ける条件に反します。",
+  "why": {
+   "0": {
+    "why": "Config はリソースの設定を評価する機能で、呼び出しを止めません。",
+    "mark": [
+     "AWS Config のルールでガードレールの設定を評価し"
+    ]
+   },
+   "1": {
+    "why": "アラームは事後に知らせるだけで、呼び出しを権限の段階で拒否しません。",
+    "mark": [
+     "メトリクスフィルターで数えて"
+    ]
+   },
+   "2": {
+    "why": "中継のサービスを構築・保守しない条件に反します。",
+    "mark": [
+     "API Gateway と Lambda で呼び出しを中継するサービスを作り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-permissions-id.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use.html"
+  ],
+  "x": {
+   "axis": "ガードレールの指定を誰がどの段階で強制するか",
+   "reqs": [
+    "呼び出しで拒否",
+    "コードに頼らない",
+    "中継を作らない"
+   ],
+   "choices": [
+    {
+     "label": "Config で評価",
+     "cells": [
+      "止められない",
+      "頼らない",
+      "作らない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "br",
+       "label": "評価できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "呼び出しを止めない"
+      }
+     ],
+     "cross": [
+      "cfg>br"
+     ]
+    },
+    {
+     "label": "ログでアラーム",
+     "cells": [
+      "事後に通知",
+      "頼らない",
+      "作らない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cw",
+       "label": "呼び出しログ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "事後に知るだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "中継サービス",
+     "cells": [
+      "中継で付与",
+      "頼らない",
+      "保守が増える"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "中継の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "api",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "ガードレール付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "構築と保守が要る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "条件キーで強制",
+     "cells": [
+      "権限で拒否",
+      "頼らない",
+      "作らない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "IAM ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "role",
+       "label": "権限の評価",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "承認済みのみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "条件キーで限定"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検出と拒否はどう違うか?",
+    "Converse API の呼び出しにはどのアクションの権限が使われるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AWS Config のルールで設定を評価し、承認外の使い方を見つけたら通知する構成です。",
+     "S3 の暗号化やタグの付け方など、リソースの設定が基準に合っているかを継続的に確かめるときに使います。",
+     "Config はリソースの設定を評価する機能で、個々のモデル呼び出しの中身は評価できません。通知しても呼び出しそのものは成功し、権限の段階で拒否する要件を満たしません。",
+     "正解は IAM の条件キーで許可そのものを限定するため、承認外の呼び出しはその場で拒否されます。"
+    ],
+    "1": [
+     "モデル呼び出しのログからガードレールの情報がない呼び出しを数え、アラームで知らせる構成です。",
+     "呼び出しの内容を監査し、利用の傾向や異常を後から調べるときに役立ちます。",
+     "アラームは呼び出しが終わった後に知らせるだけで、ガードレールのない呼び出しを止められません。担当者がアプリケーションを直す運用も残ります。",
+     "正解は呼び出しの時点で権限を評価するため、ガードレールを指定しない呼び出しはモデルに届きません。"
+    ],
+    "2": [
+     "API Gateway と Lambda の中継で、各リクエストに承認済みのガードレールを付けてからモデルを呼ぶ構成です。",
+     "アプリケーションが直接 Bedrock を呼べないように集約し、共通の加工や記録を入れたいときに使います。",
+     "ガードレールの適用はできますが、中継のサービスを構築・保守しない条件に反します。アプリケーションの呼び出し先も変える必要があり、直接の呼び出しを止める仕組みも別に要ります。",
+     "正解は既存の IAM ロールに条件を足すだけなので、新しいサービスを持たずに直接の呼び出しにも強制できます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A105": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Strands の Graph で専門エージェントの順序と条件付きの分岐を決定的にする",
+  "q": "ある物流会社は、Strands Agents で通関書類を確認するマルチエージェントを作っています。書類の抽出、関税分類、規制の確認の 3 つの専門エージェントがあり、監査のため、実行の順序は抽出、分類、確認の順に毎回同じである必要があります。さらに、分類の結果が規制品目のときだけ確認のエージェントを実行し、それ以外は確認を省きたいと考えています。各エージェントの実装は変えずに再利用し、どの経路を通ったかも実行の結果から確かめたいと考えています。順序と分岐をモデルの判断に任せない構成として最も適切なものはどれですか。",
+  "o": [
+   "3 つのエージェントで Swarm を作り、各エージェントが handoff_to_agent のツールで次の担当を自分で選んで作業を引き継ぐように、指示文で順序を説明します。",
+   "3 つのエージェントをノードとする Graph を GraphBuilder で作り、抽出から分類、分類から確認へのエッジを張って、確認へのエッジに規制品目かを判定する条件の関数を付けます。",
+   "3 つのエージェントをツールとして包んだオーケストレーターのエージェントを作り、指示文で呼び出しの順序と、規制品目のときだけ確認を呼ぶ条件を説明します。",
+   "1 つのエージェントに 3 つのエージェントの指示文とツールをまとめ、システムプロンプトに抽出、分類、確認の順に処理し、規制品目のときだけ確認するように書きます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Strands Agents の Graph は、エージェントをノード、実行の流れをエッジとして定義し、エッジに条件の関数を付けて分岐させます。抽出、分類、確認の順序がコードで固定され、規制品目のときだけ確認へ進む分岐も条件の関数で決まるため、モデルの判断に頼らず毎回同じ流れになり、既存のエージェントもそのままノードに使えます。Swarm はエージェントどうしが自律的に引き継ぐ方式で、ツールとして包む方式や 1 つにまとめる方式も、順序と分岐を指示文に従うモデルの判断に任せます。",
+  "why": {
+   "0": {
+    "why": "Swarm では次の担当をエージェント自身が選ぶため、順序が決定的になりません。",
+    "mark": [
+     "次の担当を自分で選んで"
+    ]
+   },
+   "2": {
+    "why": "呼び出しの順序と条件をオーケストレーターのモデルの判断に任せることになります。",
+    "mark": [
+     "指示文で呼び出しの順序と"
+    ]
+   },
+   "3": {
+    "why": "順序と分岐をプロンプトに従うモデルに任せ、既存のエージェントも再利用できません。",
+    "mark": [
+     "システムプロンプトに抽出、分類、確認の順に処理し"
+    ]
+   }
+  },
+  "src": [
+   "https://aws.amazon.com/blogs/opensource/introducing-strands-agents-an-open-source-ai-agents-sdk/",
+   "https://docs.aws.amazon.com/prescriptive-guidance/latest/agentic-ai-frameworks/strands-agents.html"
+  ],
+  "x": {
+   "axis": "順序と分岐をコードとモデルのどちらで決めるか",
+   "reqs": [
+    "順序が固定",
+    "条件で省く",
+    "実装を再利用"
+   ],
+   "choices": [
+    {
+     "label": "Swarm",
+     "cells": [
+      "自律的に引継ぎ",
+      "モデルが判断",
+      "再利用できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "bedrock",
+       "label": "抽出"
+      },
+      {
+       "id": "cls",
+       "svc": "bedrock",
+       "label": "分類"
+      },
+      {
+       "id": "chk",
+       "svc": "bedrock",
+       "label": "確認"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "cls",
+       "label": "引き継ぎ",
+       "style": "dashed"
+      },
+      {
+       "from": "cls",
+       "to": "chk",
+       "label": "引き継ぎ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cls",
+       "tone": "ng",
+       "text": "次をモデルが選ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Graph",
+     "cells": [
+      "エッジで固定",
+      "条件の関数",
+      "ノードに使う"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": "bedrock",
+       "label": "抽出"
+      },
+      {
+       "id": "cls",
+       "svc": "bedrock",
+       "label": "分類"
+      },
+      {
+       "id": "chk",
+       "svc": "bedrock",
+       "label": "確認"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "cls",
+       "label": "エッジ",
+       "style": "solid"
+      },
+      {
+       "from": "cls",
+       "to": "chk",
+       "label": "規制品目のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cls",
+       "tone": "ok",
+       "text": "条件付きのエッジ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ツールとして包む",
+     "cells": [
+      "指示文頼み",
+      "モデルが判断",
+      "再利用できる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "orch",
+       "svc": "bedrock",
+       "label": "統括"
+      },
+      {
+       "id": "ext",
+       "svc": "bedrock",
+       "label": "抽出"
+      },
+      {
+       "id": "cls",
+       "svc": "bedrock",
+       "label": "分類"
+      },
+      {
+       "id": "chk",
+       "svc": "bedrock",
+       "label": "確認"
+      }
+     ],
+     "edges": [
+      {
+       "from": "orch",
+       "to": "ext",
+       "label": "ツール呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "orch",
+       "to": "cls",
+       "label": "ツール呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "orch",
+       "to": "chk",
+       "label": "判断次第",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orch",
+       "tone": "ng",
+       "text": "順序をモデルが決定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "1 つにまとめる",
+     "cells": [
+      "指示文頼み",
+      "モデルが判断",
+      "作り直し"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "one",
+       "svc": "bedrock",
+       "label": "統合エージェント"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "担当者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "one",
+       "label": "書類を渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "one",
+       "tone": "ng",
+       "text": "流れを保証できない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Swarm と Graph では次の担当を誰が決めるか?",
+    "エッジに条件を付けると何を固定できるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "3 つのエージェントを Swarm にまとめ、引き継ぎのツールで次の担当を選ばせる構成です。",
+     "作業の進め方が事前に決まらず、専門エージェントどうしが状況に応じて相談しながら進める課題に向きます。",
+     "次の担当はエージェント自身の判断で決まるため、監査で求める毎回同じ順序を保証できません。規制品目以外で確認を省く分岐も指示文頼みになります。",
+     "正解の Graph はエッジと条件の関数で流れを定義するため、順序と分岐がコードで固定されます。"
+    ],
+    "2": [
+     "専門エージェントをツールとして包み、オーケストレーターのエージェントが呼び分ける構成です。",
+     "依頼の内容に応じて必要な専門家だけを柔軟に呼ぶ、問い合わせ窓口のような用途に向きます。",
+     "どのツールをどの順に呼ぶかはオーケストレーターのモデルが決めるため、指示文に書いても順序や省略の判断が毎回同じになるとは限りません。",
+     "正解は流れそのものを Graph として定義するため、モデルの判断に頼らずに抽出、分類、確認の順と分岐を守れます。"
+    ],
+    "3": [
+     "3 つの役割を 1 つのエージェントにまとめ、順序と条件をシステムプロンプトに書く構成です。",
+     "役割が少なく単純な処理を、少ない構成要素で手早く作りたいときに使います。",
+     "処理の順序も分岐もモデルがプロンプトに従うかどうかに左右され、監査で求める決まった流れになりません。既存の 3 つのエージェントも作り直しになります。",
+     "正解は既存のエージェントをそのままノードに使い、順序と分岐を Graph の定義で固定します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A106": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "OpenAPI のターゲットと API キーのプロバイダーで SaaS をツールにする",
+  "q": "ある小売会社は、外部の SaaS が提供する在庫照会の REST API を使っており、その OpenAPI 仕様書が公開されています。SaaS の API は、HTTP ヘッダーで渡す API キーで呼び出し元を認証します。この API を、AgentCore Runtime で動く複数のエージェントから MCP のツールとして使いたいと考えています。API キーをエージェントのコードや環境変数に置かず、API を包むための Lambda 関数も新たに作りたくありません。最も適切な構成はどれですか。",
+  "o": [
+   "AgentCore Gateway に Lambda 関数のターゲットを追加し、その関数で Secrets Manager から API キーを読み出して SaaS の API を呼び出すように実装します。",
+   "各エージェントの環境変数に API キーを設定し、エージェントのコードの HTTP 呼び出しのツールで、OpenAPI 仕様書に沿って SaaS の API を直接呼び出します。",
+   "AgentCore Gateway に OpenAPI 仕様書のターゲットを追加し、Gateway の受信の認証に Amazon Cognito のオーソライザーを設定して API キーをそこに登録します。",
+   "AgentCore Identity に API キーの資格情報プロバイダーを作成し、AgentCore Gateway に OpenAPI 仕様書のターゲットを追加して、送信の認証にそのプロバイダーを指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "AgentCore Gateway は、OpenAPI 仕様書をターゲットとして登録すると、その API を MCP のツールとしてエージェントに公開します。Gateway から外部の API を呼ぶときの送信の認証には、AgentCore Identity の API キーの資格情報プロバイダーを指定でき、API キーは Identity が保管します。そのため、キーをエージェントのコードや環境変数に置かず、包むための Lambda 関数も作らずに済みます。Lambda のターゲットは関数の新規作成が要り、環境変数は条件に反し、受信の認証はエージェントから Gateway への呼び出しを確かめる設定です。",
+  "why": {
+   "0": {
+    "why": "API を包む Lambda 関数を新たに作らない条件に反します。",
+    "mark": [
+     "Lambda 関数のターゲットを追加し"
+    ]
+   },
+   "1": {
+    "why": "API キーを環境変数に置かない条件に反します。",
+    "mark": [
+     "各エージェントの環境変数に API キーを設定し"
+    ]
+   },
+   "2": {
+    "why": "受信の認証は Gateway の呼び出し元を確かめる設定で、SaaS へ渡すキーの置き場ではありません。",
+    "mark": [
+     "受信の認証に Amazon Cognito のオーソライザーを設定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-outbound-auth.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html"
+  ],
+  "x": {
+   "axis": "SaaS へ渡す API キーをどこに置き誰が付けるか",
+   "reqs": [
+    "MCP のツール化",
+    "キーを置かない",
+    "関数を作らない"
+   ],
+   "choices": [
+    {
+     "label": "Lambda のターゲット",
+     "cells": [
+      "ツール化できる",
+      "Secrets に保管",
+      "関数が要る"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "包む関数"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS の API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "MCP",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "saas",
+       "label": "キー付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "関数の新規作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "環境変数で直接",
+     "cells": [
+      "ツール化しない",
+      "環境変数に置く",
+      "作らない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS の API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "saas",
+       "label": "直接呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "キーが環境変数に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "受信の認証に登録",
+     "cells": [
+      "ツール化できる",
+      "置き場が違う",
+      "作らない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "cog",
+       "svc": "cognito",
+       "label": "Cognito"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS の API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "MCP",
+       "style": "solid"
+      },
+      {
+       "from": "cog",
+       "to": "gw",
+       "label": "受信の認証",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "saas",
+       "label": "キーなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cog",
+       "tone": "ng",
+       "text": "呼び出し元の確認用"
+      }
+     ],
+     "cross": [
+      "gw>saas"
+     ]
+    },
+    {
+     "label": "送信の認証",
+     "cells": [
+      "ツール化できる",
+      "Identity が保管",
+      "作らない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "エージェント"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "idp",
+       "svc": "agentcore",
+       "label": "Identity"
+      },
+      {
+       "id": "saas",
+       "svc": "internet",
+       "label": "SaaS の API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "MCP",
+       "style": "solid"
+      },
+      {
+       "from": "idp",
+       "to": "gw",
+       "label": "API キー",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "saas",
+       "label": "キー付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "idp",
+       "tone": "ok",
+       "text": "資格情報を保管"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Gateway の受信の認証と送信の認証はそれぞれ何を守るか?",
+    "OpenAPI 仕様書があるとき、関数を作らずにツールにする方法はあるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Gateway に Lambda 関数のターゲットを足し、関数の中で Secrets Manager のキーを使って SaaS を呼ぶ構成です。",
+     "API に仕様書がない、または応答を加工する独自の処理が要るときに、Lambda 関数でツールを実装します。",
+     "キーは Secrets Manager に置けますが、API を包む Lambda 関数を新たに作らない条件に反します。関数のコードとデプロイの保守も増えます。",
+     "正解は OpenAPI 仕様書をそのままターゲットにし、送信の認証で API キーを付けるため、関数を作らずに済みます。"
+    ],
+    "1": [
+     "API キーを各エージェントの環境変数に置き、コードから SaaS の API を直接呼ぶ構成です。",
+     "単一のエージェントの試作で、外部の API を手早く試すときに使われます。",
+     "API キーを環境変数に置かない条件に反し、エージェントごとにキーを配る必要もあります。API も MCP のツールとして共通化されません。",
+     "正解は Identity がキーを保管し Gateway が付けるため、エージェントはキーに触れずに共通のツールとして使えます。"
+    ],
+    "2": [
+     "Gateway に OpenAPI 仕様書のターゲットを追加し、受信の認証に Cognito を設定する構成です。",
+     "Gateway を呼び出すエージェントや利用者を JWT で確かめ、許可された呼び出し元だけにツールを公開するときに使います。",
+     "受信の認証は Gateway の呼び出し元を確かめる設定で、Gateway から SaaS へ渡す API キーを付ける仕組みではありません。このままでは SaaS への呼び出しが認証されません。",
+     "正解は送信の認証に API キーの資格情報プロバイダーを指定するため、Gateway から SaaS への呼び出しにキーが付きます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A107": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Lambda の応答を REPROMPT にして入力の誤りを聞き直させる",
+  "q": "ある旅行会社の Amazon Bedrock エージェントは、関数の詳細で定義したアクショングループの Lambda 関数でホテルを予約しています。利用者が過去の日付や存在しない部屋の種類を伝えると、Lambda 関数は例外を送出し、利用者には汎用のエラーが返って会話が途切れます。開発者は、入力の誤りのときには、エージェントが誤りの内容を踏まえて利用者に正しい値を聞き直し、会話を続けられるようにしたいと考えています。外部の予約システムが停止したときの扱いは今のままで構いません。Lambda 関数の応答の変え方として最も適切なものはどれですか。",
+  "o": [
+   "入力の誤りを検出したら例外を送出せず、応答の functionResponse に responseState として REPROMPT を設定し、誤りの内容を説明する本文を返します。",
+   "入力の誤りを検出したら例外を送出せず、応答の functionResponse に responseState として FAILURE を設定し、誤りの内容を説明する本文を返します。",
+   "入力の誤りを検出したら Lambda 関数の中で同じ予約の処理を 3 回まで再試行し、それでも失敗したときだけ例外を送出して呼び出し元に知らせます。",
+   "入力の誤りを検出したら例外を送出したまま、エージェントの AMAZON.UserInput のアクションを有効にして、エラーの後に利用者へ質問できるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "アクショングループの Lambda 関数は、応答の responseState で処理後のエージェントの動作を指定できます。REPROMPT を設定すると、返した本文がモデルに渡されて推論をやり直すため、エージェントは誤りの内容を踏まえて利用者に正しい値を聞き直し、会話を続けられます。FAILURE は依存先の障害を表し、セッションで DependencyFailedException が発生するため会話が途切れます。同じ入力で再試行しても誤りは直らず、例外を送出したままでは UserInput を有効にしてもエラーで終わります。",
+  "why": {
+   "1": {
+    "why": "FAILURE は依存先の障害を表し、会話は例外で途切れます。",
+    "mark": [
+     "responseState として FAILURE を設定し"
+    ]
+   },
+   "2": {
+    "why": "誤った入力のまま再試行しても結果は変わりません。",
+    "mark": [
+     "同じ予約の処理を 3 回まで再試行し"
+    ]
+   },
+   "3": {
+    "why": "例外を送出したままでは、聞き直す前にエラーで終わります。",
+    "mark": [
+     "例外を送出したまま"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-lambda.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-action-function.html"
+  ],
+  "x": {
+   "axis": "入力の誤りをエージェントにどう伝えるか",
+   "reqs": [
+    "会話を続ける",
+    "誤りを伝える",
+    "障害時は不変"
+   ],
+   "choices": [
+    {
+     "label": "REPROMPT",
+     "cells": [
+      "聞き直せる",
+      "本文で伝える",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "予約の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "agent",
+       "label": "REPROMPT",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "モデルに再考させる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FAILURE",
+     "cells": [
+      "例外で途切れる",
+      "本文で伝える",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "予約の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "agent",
+       "label": "FAILURE",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "依存先の障害扱い"
+      }
+     ],
+     "cross": [
+      "fn>agent"
+     ]
+    },
+    {
+     "label": "関数内で再試行",
+     "cells": [
+      "例外で途切れる",
+      "伝わらない",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約の関数"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "予約システム"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ext",
+       "label": "同じ入力で再試行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "agent",
+       "label": "例外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "入力の誤りは残る"
+      }
+     ],
+     "cross": [
+      "fn>agent"
+     ]
+    },
+    {
+     "label": "UserInput を有効化",
+     "cells": [
+      "例外で途切れる",
+      "伝わらない",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "予約の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "agent",
+       "label": "予約の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "agent",
+       "label": "例外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "質問の前に終わる"
+      }
+     ],
+     "cross": [
+      "fn>agent"
+     ]
+    }
+   ],
+   "review": [
+    "responseState の 2 つの値はそれぞれどんな失敗を表すか?",
+    "例外を送出するとエージェントの会話はどうなるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "例外の代わりに responseState を FAILURE にし、誤りの説明を返す構成です。",
+     "外部の予約システムが停止しているなど、依存先の障害で処理できないことを伝えるときに使います。",
+     "FAILURE を返すとセッションで DependencyFailedException が発生し、会話は途切れます。入力の誤りを聞き直して会話を続けるという要件を満たしません。",
+     "正解の REPROMPT は本文をモデルに渡して推論をやり直させるため、エージェントが正しい値を聞き直せます。"
+    ],
+    "2": [
+     "Lambda 関数の中で同じ処理を数回再試行し、失敗が続いたら例外を送出する構成です。",
+     "一時的なネットワークの不調やスロットリングなど、時間をおけば成功する失敗に向きます。",
+     "過去の日付や存在しない部屋の種類は何度試しても同じ結果で、最後は例外で会話が途切れます。利用者に正しい値を聞き直す流れも生まれません。",
+     "正解は誤りの内容をモデルに返すため、再試行ではなく利用者からの新しい値で処理をやり直せます。"
+    ],
+    "3": [
+     "Lambda 関数は例外を送出したまま、エージェントのユーザー入力を有効にする構成です。",
+     "エージェントが依頼に必要な情報が足りないと判断したとき、関数を呼ぶ前に利用者へ聞き返すために使います。",
+     "関数が例外を送出するとセッションはエラーで終わるため、ユーザー入力の機能が働く前に会話が途切れます。誤りの内容もモデルに伝わりません。",
+     "正解は関数の応答で誤りの内容を返し、モデルが受け取って聞き直すため、会話を続けられます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A108": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "Converse の toolChoice で特定のツールの呼び出しを強制する",
+  "q": "ある保険会社は、Converse API で Anthropic Claude のモデルを呼び、事故報告の文章から保険金請求の項目を抽出しています。toolConfig に record_claim というツールを 1 つだけ定義し、その入力スキーマで項目の JSON の形を決めていますが、モデルがツールを使わずに文章で答える場合があり、後続の処理が失敗します。抽出の段階では、毎回 record_claim の入力として JSON を受け取りたいと考えています。プロンプトの書き換えに頼らず、既存の Converse API の呼び出しのまま直したい考えです。最も適切な方法はどれですか。",
+  "o": [
+   "toolConfig の toolChoice に auto を指定し、ツールを使うかどうかと、使うときにどのツールを呼ぶかをモデルが判断するようにします。",
+   "toolConfig を外して inferenceConfig の temperature を 0 にし、システムプロンプトで JSON だけを返すように指示して応答の揺れを抑えます。",
+   "toolConfig の toolChoice に tool を指定してその名前に record_claim を設定し、モデルが毎回そのツールの入力を返すようにします。",
+   "InvokeModel API に切り替えてモデル固有のリクエスト本文を組み立て、ツールの定義を本文に入れて、応答の形式を JSON に限定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API の toolConfig の toolChoice には auto、any、tool を指定でき、tool で名前を指定するとモデルはそのツールを必ず呼び出します。record_claim を指定すれば、応答は毎回そのツールの入力スキーマに沿った JSON になり、プロンプトを書き換えずに既存の Converse API の呼び出しのまま直せます。auto は既定の動作で、ツールを使わない応答が残ります。temperature とプロンプトの指示はプロンプト頼みで、InvokeModel への切り替えは既存の呼び出しを作り直すことになります。",
+  "why": {
+   "0": {
+    "why": "auto は既定の動作で、ツールを使わずに答える場合が残ります。",
+    "mark": [
+     "toolChoice に auto を指定し"
+    ]
+   },
+   "1": {
+    "why": "プロンプトの指示に頼る方法で、スキーマに沿う保証もありません。",
+    "mark": [
+     "システムプロンプトで JSON だけを返すように指示して"
+    ]
+   },
+   "3": {
+    "why": "既存の Converse API の呼び出しを作り直すことになり、条件に反します。",
+    "mark": [
+     "InvokeModel API に切り替えて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html"
+  ],
+  "x": {
+   "axis": "ツールを使うかどうかを誰が決めるか",
+   "reqs": [
+    "毎回 JSON",
+    "プロンプト不変",
+    "呼び出し不変"
+   ],
+   "choices": [
+    {
+     "label": "auto",
+     "cells": [
+      "文章の応答が残る",
+      "変えない",
+      "Converse のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "抽出の処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "record_claim"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "toolConfig",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "tool",
+       "label": "モデル次第",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "使わない場合が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロンプトで指示",
+     "cells": [
+      "保証がない",
+      "書き換える",
+      "Converse のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "抽出の処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "JSON の指示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "プロンプト頼み"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "tool を指定",
+     "cells": [
+      "毎回ツール入力",
+      "変えない",
+      "Converse のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "抽出の処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "record_claim"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "toolChoice",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "tool",
+       "label": "必ず呼ぶ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ok",
+       "text": "名前で強制"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "InvokeModel",
+     "cells": [
+      "形は作れる",
+      "変えない",
+      "作り直し"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "抽出の処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "InvokeModel"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "固有の本文",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "呼び出しを作り直す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "toolChoice の既定の動作は何か?",
+    "any と tool はどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "toolChoice に auto を指定し、ツールを使うかどうかをモデルに任せる構成です。",
+     "複数のツールから必要なものだけを使い、ツールが要らない質問には文章で答える会話型のエージェントに向きます。",
+     "auto は toolChoice を指定しないときと同じ既定の動作で、今起きている「ツールを使わずに文章で答える」状況は変わりません。",
+     "正解は tool で record_claim を名指しするため、モデルは毎回そのツールの入力を返します。"
+    ],
+    "1": [
+     "ツールの定義を外し、温度を下げてプロンプトで JSON の出力を指示する構成です。",
+     "出力の形がゆるくてよく、多少の揺れを後段で吸収できる用途で手早く使われます。",
+     "プロンプトの書き換えに頼らない条件に反し、温度を下げても指示どおりの JSON になる保証はありません。入力スキーマによる項目の検査も失います。",
+     "正解はツールの入力スキーマを使ったまま呼び出しを強制するため、形の決まった JSON を受け取れます。"
+    ],
+    "3": [
+     "InvokeModel API でモデル固有の本文を組み立て、ツールの定義を入れる構成です。",
+     "Converse API が対応していないモデル固有の機能やパラメータを使いたいときに選びます。",
+     "既存の Converse API の呼び出しを作り直すことになり、条件に反します。モデル固有の本文の形式も保守する必要があります。",
+     "正解は Converse API の toolConfig に設定を 1 つ足すだけで、既存の呼び出しのまま直せます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A109": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "後処理のプロンプトを有効にして最終回答の形式を整える",
+  "q": "ある銀行の Amazon Bedrock エージェントは、口座の手続きを案内し、アクショングループとナレッジベースの結果をもとに回答しています。コンプライアンス部門から、すべての最終回答の末尾に定型の注意書きを付け、社内の表記ルールに沿った文体に整えることを求められました。オーケストレーションのプロンプトは調整済みで、ツールの選び方に影響を与えたくありません。回答を受け取るアプリケーションは変更しない方針で、注意書きはナレッジベースを使わない回答にも付ける必要があります。最も適切な方法はどれですか。",
+  "o": [
+   "promptOverrideConfiguration で PRE_PROCESSING のプロンプトを上書きして有効にし、入力を分類する段階で注意書きと表記ルールを指示します。",
+   "promptOverrideConfiguration で POST_PROCESSING のプロンプトを上書きして有効にし、最終回答に注意書きを付けて表記ルールに沿って整えるよう指示します。",
+   "promptOverrideConfiguration で ORCHESTRATION のプロンプトに注意書きと表記ルールを書き足し、ツールを選ぶ推論と同じ段階で回答を整えさせます。",
+   "promptOverrideConfiguration で KNOWLEDGE_BASE_RESPONSE_GENERATION のプロンプトに注意書きを書き足し、検索の結果からの回答を整えます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Bedrock Agents の後処理のステップは既定で無効ですが、promptOverrideConfiguration で POST_PROCESSING のプロンプトを上書きして有効にすると、オーケストレーションが終わった後の最終回答を整えられます。注意書きの付加と文体の統一を最終回答だけに適用でき、調整済みのオーケストレーションのプロンプトにもアプリケーションにも手を入れずに済みます。前処理は入力の分類の段階で回答を整えず、オーケストレーションへの追記はツールの選び方に影響し、ナレッジベースの回答生成はアクションの結果からの回答に効きません。",
+  "why": {
+   "0": {
+    "why": "前処理は入力を分類する段階で、最終回答を整えません。",
+    "mark": [
+     "PRE_PROCESSING のプロンプトを上書きして"
+    ]
+   },
+   "2": {
+    "why": "調整済みのオーケストレーションに手を入れ、ツールの選び方に影響します。",
+    "mark": [
+     "ORCHESTRATION のプロンプトに注意書きと表記ルールを書き足し"
+    ]
+   },
+   "3": {
+    "why": "ナレッジベースの回答生成にだけ効き、アクションの結果からの回答には及びません。",
+    "mark": [
+     "KNOWLEDGE_BASE_RESPONSE_GENERATION のプロンプトに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/advanced-prompts.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-how.html"
+  ],
+  "x": {
+   "axis": "最終回答だけを整えるのはどの段階か",
+   "reqs": [
+    "全回答に適用",
+    "ツール選択不変",
+    "アプリ不変"
+   ],
+   "choices": [
+    {
+     "label": "前処理",
+     "cells": [
+      "回答を整えない",
+      "不変",
+      "不変"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "pre",
+       "svc": "bedrock",
+       "label": "前処理"
+      },
+      {
+       "id": "orch",
+       "svc": "bedrock",
+       "label": "オーケストレーション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "pre",
+       "label": "入力",
+       "style": "solid"
+      },
+      {
+       "from": "pre",
+       "to": "orch",
+       "label": "分類の後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pre",
+       "tone": "ng",
+       "text": "入力の分類の段階"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "後処理",
+     "cells": [
+      "最終回答に適用",
+      "不変",
+      "不変"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "orch",
+       "svc": "bedrock",
+       "label": "オーケストレーション"
+      },
+      {
+       "id": "post",
+       "svc": "bedrock",
+       "label": "後処理"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "orch",
+       "to": "post",
+       "label": "最終回答",
+       "style": "solid"
+      },
+      {
+       "from": "post",
+       "to": "app",
+       "label": "整えた回答",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "post",
+       "tone": "ok",
+       "text": "既定は無効で有効化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "オーケストレーション",
+     "cells": [
+      "適用できる",
+      "影響が出る",
+      "不変"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "orch",
+       "svc": "bedrock",
+       "label": "オーケストレーション"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "orch",
+       "to": "tool",
+       "label": "ツール選択",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orch",
+       "tone": "ng",
+       "text": "調整済みを変える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "KB の回答生成",
+     "cells": [
+      "KB の回答のみ",
+      "不変",
+      "不変"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "orch",
+       "svc": "bedrock",
+       "label": "オーケストレーション"
+      },
+      {
+       "id": "tool",
+       "svc": "lambda",
+       "label": "アクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "orch",
+       "label": "検索の回答",
+       "style": "solid"
+      },
+      {
+       "from": "tool",
+       "to": "orch",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "アクションに効かない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "エージェントの処理にはどの段階があり、どれが既定で無効か?",
+    "最終回答の直前に働く段階はどれか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "前処理のプロンプトを上書きし、入力を分類する段階で注意書きと表記ルールを指示する構成です。",
+     "前処理は利用者の入力を分類し、範囲外や悪意のある入力を早い段階で断るときに使います。",
+     "前処理は入力を評価する段階で、オーケストレーションの後に作られる最終回答は整えません。注意書きや文体の指示は最終回答に反映されません。",
+     "正解の後処理は最終回答そのものを入力として整えるため、すべての回答に注意書きと表記ルールを適用できます。"
+    ],
+    "2": [
+     "オーケストレーションのプロンプトに注意書きと表記ルールを書き足す構成です。",
+     "ツールの選び方や推論の進め方そのものを、例や指示で調整したいときに使います。",
+     "調整済みのオーケストレーションのプロンプトに手を入れるため、ツールの選び方に影響が出るおそれがあります。長いプロンプトの中で書式の指示が守られない場合もあります。",
+     "正解はオーケストレーションの後の別の段階で回答を整えるため、ツールの選び方に影響を与えません。"
+    ],
+    "3": [
+     "ナレッジベースの回答生成のプロンプトに注意書きと表記ルールを書き足す構成です。",
+     "ナレッジベースの検索の結果をもとに作る回答の言い回しや引用の仕方を調整するときに使います。",
+     "この段階はナレッジベースの検索の結果からの回答にだけ効き、アクショングループの結果から作る回答には注意書きが付きません。すべての最終回答という要件を満たしません。",
+     "正解の後処理はどの経路で作られた回答にも最後に適用されるため、すべての最終回答に注意書きが付きます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A110": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "解約の関数に確認を、照会の関数群に制御の返却を組み合わせる",
+  "q": "ある通信会社の Amazon Bedrock エージェントには、契約を解約する関数と、在庫を照会する関数があります。解約の関数は既存の Lambda 関数で実行しますが、取り消せない操作のため、実行の直前に利用者の明示的な同意を得る必要があります。在庫の照会は、社内ネットワークの中で動くアプリケーションが自分の資格情報で実行し、その結果をエージェントに返す方針です。在庫を照会するための Lambda 関数は新たに作らず、解約の関数の実装も変えません。これらを満たす設定の組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "エージェントで AMAZON.UserInput のアクションを有効にし、解約の関数を呼ぶ前に利用者に追加の情報を尋ねられるようにします。",
+   "解約の関数の定義で requireConfirmation を ENABLED にし、関数を呼ぶ前に利用者に確認を求めます。",
+   "在庫の照会のアクショングループで実行先に Lambda 関数を指定し、その関数のリソースベースポリシーでエージェントからの呼び出しを許可します。",
+   "解約の依頼を拒否するトピックとしてガードレールに登録し、エージェントに関連付けて、解約の依頼のときに確認を促す定型の文を返します。",
+   "照会のアクショングループで actionGroupExecutor の customControl を RETURN_CONTROL にし、アプリに実行を任せます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "関数の定義で requireConfirmation を ENABLED にすると、エージェントはその関数を呼ぶ直前に利用者へ確認を求め、同意を得てから Lambda 関数を実行します。在庫の照会のアクショングループは actionGroupExecutor の customControl を RETURN_CONTROL にすると、エージェントが呼び出す関数とパラメータを InvokeAgent の応答で返し、社内のアプリケーションが自分の資格情報で実行して結果を返せます。UserInput は不足する情報を尋ねる機能で同意の仕組みではなく、Lambda を実行先にすると関数を新たに作ることになり、ガードレールの拒否トピックは解約そのものを止めてしまいます。",
+  "why": {
+   "0": {
+    "why": "不足する情報を聞き返す機能で、実行直前の同意の仕組みではありません。",
+    "mark": [
+     "AMAZON.UserInput のアクションを有効にし"
+    ]
+   },
+   "2": {
+    "why": "在庫の照会のための Lambda 関数を新たに作ることになります。",
+    "mark": [
+     "実行先に Lambda 関数を指定し"
+    ]
+   },
+   "3": {
+    "why": "拒否トピックは解約の依頼そのものを止め、同意の後の実行もできません。",
+    "mark": [
+     "拒否するトピックとしてガードレールに登録し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-userconfirmation.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-returncontrol.html"
+  ],
+  "x": {
+   "axis": "同意と実行の場所を関数ごとにどう設定するか",
+   "reqs": [
+    "解約前の同意",
+    "照会はアプリ",
+    "関数を作らない"
+   ],
+   "choices": [
+    {
+     "label": "UserInput",
+     "cells": [
+      "同意にならない",
+      "扱わない",
+      "作らない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "解約の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "user",
+       "label": "情報を尋ねる",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "確認なし",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "聞き返すだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "確認を有効化",
+     "cells": [
+      "確認を求める",
+      "扱わない",
+      "作らない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "解約の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "user",
+       "label": "確認を求める",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "同意後に実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "実行直前に確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で照会",
+     "cells": [
+      "扱わない",
+      "AWS で実行",
+      "関数が要る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "inv",
+       "svc": "lambda",
+       "label": "照会の関数"
+      },
+      {
+       "id": "app",
+       "svc": "onprem",
+       "label": "社内アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "inv",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "使われない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inv",
+       "tone": "ng",
+       "text": "関数の新規作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拒否トピック",
+     "cells": [
+      "解約が止まる",
+      "扱わない",
+      "作らない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "gr",
+       "label": "解約の依頼",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "agent",
+       "label": "遮断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "依頼ごと拒否"
+      }
+     ],
+     "cross": [
+      "gr>agent"
+     ]
+    },
+    {
+     "label": "制御の返却",
+     "cells": [
+      "扱わない",
+      "アプリが実行",
+      "作らない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "app",
+       "svc": "onprem",
+       "label": "社内アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "関数と引数",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "照会の結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "自分の資格情報で実行"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "利用者に聞き返すことと実行の同意を得ることは同じか?",
+    "関数の実行をエージェントの外に任せる設定はどこにあるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エージェントのユーザー入力を有効にし、関数を呼ぶ前に利用者へ情報を尋ねられるようにする構成です。",
+     "依頼に必要な値が足りないときに、エージェントが推測せずに利用者へ聞き返すために使います。",
+     "聞き返すかどうかはモデルの判断で、解約の関数を呼ぶ直前に同意を得る決まった手順にはなりません。取り消せない操作の前の同意という要件を満たしません。",
+     "正解の確認の設定は関数の定義に付くため、解約の関数を呼ぶたびに実行直前の確認が求められます。"
+    ],
+    "2": [
+     "在庫の照会のアクショングループの実行先に Lambda 関数を指定し、エージェントからの呼び出しを許可する構成です。",
+     "エージェントが AWS の中で関数を実行し、その結果を使って回答を続ける一般的なアクションに使います。",
+     "在庫の照会のための Lambda 関数を新たに作らない方針に反し、社内のアプリケーションが自分の資格情報で実行するという方針も満たせません。",
+     "正解の制御の返却は関数とパラメータをアプリケーションに返すため、関数を作らずに社内で実行できます。"
+    ],
+    "3": [
+     "解約の依頼をガードレールの拒否トピックに登録し、該当する依頼に定型の文を返す構成です。",
+     "エージェントに扱わせたくない話題を、入力や出力の段階で一律に断るときに使います。",
+     "拒否トピックに当たった依頼はそこで遮断されるため、同意を得た後に解約を実行する流れが作れません。確認の文を返しても同意の結果は関数に届きません。",
+     "正解の確認の設定は同意を得た後にそのまま解約の関数を実行するため、操作を止めずに安全に進められます。"
+    ]
+   },
+   "alone": {
+    "1": "単独では解約の前に同意を得られるものの、在庫の照会の実行先が決まらず、制御の返却が補います。",
+    "4": "単独では在庫の照会をアプリケーションに任せられるものの、解約の前の同意が得られず、確認の設定が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "不足",
+     "実行前の同意",
+     "該当なし",
+     "該当なし",
+     "アプリで実行"
+    ]
+   }
+  }
+ }
+}

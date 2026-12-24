@@ -1,0 +1,2987 @@
+{
+ "AIP-C01-A145": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "ConverseStream で複数のプロバイダーの逐次応答を共通の形で受け取る",
+  "q": "あるメディア企業は、記事の要約を表示するチャット画面で、Amazon Bedrock の InvokeModelWithResponseStream を使って Anthropic Claude モデルの応答を逐次表示しています。今後は Amazon Nova や Meta Llama のモデルにも設定値だけで切り替えて比べたいと考えています。しかし今のコードは、プロバイダーごとに異なる本文の形と、返ってくる chunk の中身を読み分ける処理を含んでいます。プロバイダーごとの読み分けの処理を持たずに、今の逐次表示を保つ方法として、最も適切なものはどれですか。",
+  "o": [
+   "InvokeModelWithResponseStream のまま、プロバイダーごとに異なる本文と chunk の形を Lambda の変換関数で共通の形に直し、ブラウザーへ逐次送ります。",
+   "Converse API に切り替えて応答の全体を受け取り、共通の形の output.message から本文を取り出したあとで、まとめてブラウザーへ返して表示します。",
+   "ConverseStream に切り替えて modelId だけを設定値で差し替え、contentBlockDelta イベントの delta.text を共通の形のままブラウザーへ逐次送ります。",
+   "InvokeModel に切り替えて各モデルの本文をプロバイダーごとに組み立てて呼び出し、返った JSON をアプリの側でモデルごとに読み分けて表示します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "ConverseStream は、どのモデルを呼び出しても同じ形のイベント(messageStart、contentBlockDelta、messageStop、metadata)で応答を逐次返します。問題文ではプロバイダーごとの読み分けを持たずに逐次表示を保つことが条件のため、modelId だけを設定値で差し替え、contentBlockDelta の delta.text を送れば両方を満たせます。変換関数を作る案は読み分けの処理を自前で持ち続けます。Converse API は共通の形ですが、全体を待つため逐次表示が失われます。InvokeModel はモデル固有の形のうえ、逐次表示もできません。",
+  "why": {
+   "0": {
+    "why": "動きますが、プロバイダーごとの読み分けを変換関数として自前で持ち続けます。",
+    "mark": [
+     "Lambda の変換関数で共通の形に直し"
+    ]
+   },
+   "1": {
+    "why": "共通の形にはなりますが、応答の全体を待つため逐次表示が失われます。",
+    "mark": [
+     "まとめてブラウザーへ返して表示します"
+    ]
+   },
+   "3": {
+    "why": "本文も応答もモデル固有の形のままで、逐次表示もできなくなります。",
+    "mark": [
+     "本文をプロバイダーごとに組み立てて呼び出し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html"
+  ],
+  "x": {
+   "axis": "モデルを替えても同じ形で逐次受け取れるか",
+   "reqs": [
+    "逐次表示",
+    "読み分けなし",
+    "設定で切替"
+   ],
+   "choices": [
+    {
+     "label": "変換関数",
+     "cells": [
+      "逐次に送れる",
+      "変換を自前で持つ",
+      "設定で切替"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "応答の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "app",
+       "label": "固有の chunk",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "変換して送る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "変換の保守が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Converse",
+     "cells": [
+      "全体を待つ",
+      "共通の形",
+      "設定で切替"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "応答の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "app",
+       "label": "応答の全体",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "まとめて返す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "逐次表示が消える"
+      }
+     ],
+     "cross": [
+      "app>user"
+     ]
+    },
+    {
+     "label": "ConverseStream",
+     "cells": [
+      "逐次に送れる",
+      "共通の形",
+      "設定で切替"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "応答の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "app",
+       "label": "共通のイベント",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "断片を送る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ok",
+       "text": "形がそろう"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "InvokeModel",
+     "cells": [
+      "全体を待つ",
+      "固有の形",
+      "本文を作り分け"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "応答の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "app",
+       "label": "固有の JSON",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "まとめて返す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "読み分けが増える"
+      }
+     ],
+     "cross": [
+      "app>user"
+     ]
+    }
+   ],
+   "review": [
+    "モデルを替えてもイベントの形が変わらない API はどれか?",
+    "逐次表示を保つには応答をどう受け取る必要があるか?",
+    "読み分けの処理を自前で持つと何が増えるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "今の InvokeModelWithResponseStream を残し、プロバイダーごとの本文と chunk の形を Lambda の変換関数で共通の形に直してから送る構成です。",
+     "Converse に対応していないモデルの機能を使う必要があり、モデル固有の形をそのまま扱うしかない場合に向いています。",
+     "逐次表示は保てますが、プロバイダーごとに本文の組み立てと chunk の読み分けを書き、モデルを足すたびに変換関数を直します。読み分けの処理を持たないという条件に反します。",
+     "正解の ConverseStream は、どのモデルでも同じ形のイベントを返すため、変換の処理が要りません。"
+    ],
+    "1": [
+     "Converse API に切り替え、応答の全体を受け取ってから共通の形の本文を取り出し、まとめて画面へ返す構成です。",
+     "短い応答を一度に受け取ればよい処理や、応答の全体を見てから後続の処理を決めるバッチ的な使い方に向いています。",
+     "形は共通になりますが、生成が終わるまで何も表示されず、今の逐次表示が失われます。長い要約ほど利用者の待ち時間が長くなります。",
+     "正解は、同じ共通の形のまま、生成中の断片を受け取るたびに画面へ送れます。"
+    ],
+    "3": [
+     "InvokeModel に切り替え、各モデルの本文をプロバイダーごとに組み立てて呼び、返った JSON をモデルごとに読み分ける構成です。",
+     "特定のモデルの固有の機能を、そのモデルの本文の形で細かく指定して使いたい場合に向いています。",
+     "本文も応答もプロバイダーごとに形が違うため、読み分けの処理がむしろ増えます。応答の全体を待つため、逐次表示も失われます。",
+     "正解は、共通の形と逐次表示の両方を、modelId の差し替えだけで保ちます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A146": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "PostToConnection の GoneException で切れた接続を消し生成を止める",
+  "q": "ある物流企業は、Amazon API Gateway の WebSocket API で配送の問い合わせに答える画面を作りました。Lambda 関数が ConverseStream で回答を生成し、断片を受け取るたびに @connections の PostToConnection で、Amazon DynamoDB に保存した接続 ID 宛てに送っています。利用者が生成の途中でブラウザーを閉じると、関数は生成を続け、送信のたびにエラーが記録されます。定期的に動く別の処理を増やさずに、切れた接続への無駄な生成を止め、古い接続 ID も残さない方法として、最も適切なものはどれですか。",
+  "o": [
+   "PostToConnection が GoneException (410) を返したら接続 ID を DynamoDB から削除し、ConverseStream の読み取りを打ち切ります。",
+   "PostToConnection の失敗を指数バックオフで最大 5 回まで再試行し、ブラウザーが同じ接続で戻るまで、同じ接続 ID へ生成した断片を送り続けます。",
+   "DynamoDB の接続 ID の項目に 2 時間の TTL を設定し、期限切れの項目が自動で消えるのを待ってから、残った接続 ID にだけ断片を送るようにします。",
+   "EventBridge Scheduler で 10 分ごとに Lambda 関数を起動し、GetConnection で接続の状態を順に確かめて、切れた接続 ID をまとめて削除します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "WebSocket API では、切断された接続 ID に @connections の PostToConnection で送ると、GoneException (HTTP 410) が返ります。問題文では定期的な別処理を増やさずに、切れた接続への生成を止め、古い接続 ID も残さないことが条件のため、送信の時点でこの例外を受けて接続 ID を削除し、ストリームの読み取りを打ち切れば両方を満たせます。再試行は切れた接続には届かず生成も続きます。TTL は消えるまで最大 2 時間かかり、生成も止まりません。定期的な確認は増やさない条件に反します。",
+  "why": {
+   "1": {
+    "why": "切れた接続には再試行しても届かず、生成もその間続きます。",
+    "mark": [
+     "指数バックオフで最大 5 回まで再試行し"
+    ]
+   },
+   "2": {
+    "why": "TTL では項目が消えるまで時間がかかり、進行中の生成も止まりません。",
+    "mark": [
+     "2 時間の TTL を設定し"
+    ]
+   },
+   "3": {
+    "why": "定期的に動く別の処理を増やすため、条件に反します。",
+    "mark": [
+     "10 分ごとに Lambda 関数を起動し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-how-to-call-websocket-api-connections.html"
+  ],
+  "x": {
+   "axis": "切れた接続をその場で見つけて生成を止められるか",
+   "reqs": [
+    "生成を止める",
+    "ID を残さない",
+    "定期処理なし"
+   ],
+   "choices": [
+    {
+     "label": "410 で削除",
+     "cells": [
+      "その場で止める",
+      "すぐ削除",
+      "送信時に判定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "ws",
+       "svc": "apigw",
+       "label": "WS API"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "接続の表"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ws",
+       "label": "断片を送る",
+       "style": "solid"
+      },
+      {
+       "from": "ws",
+       "to": "fn",
+       "label": "410 を返す",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "ID を削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "読み取りを打ち切る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "再試行",
+     "cells": [
+      "生成が続く",
+      "ID が残る",
+      "送信時に判定"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "ws",
+       "svc": "apigw",
+       "label": "WS API"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "接続の表"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ws",
+       "label": "再送を続ける",
+       "style": "solid"
+      },
+      {
+       "from": "ws",
+       "to": "user",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "無駄な生成が続く"
+      }
+     ],
+     "cross": [
+      "ws>user"
+     ]
+    },
+    {
+     "label": "TTL",
+     "cells": [
+      "生成が続く",
+      "最大 2 時間残る",
+      "定期処理なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "ws",
+       "svc": "apigw",
+       "label": "WS API"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "接続の表"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ws",
+       "label": "断片を送る",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "fn",
+       "label": "期限まで残る",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "生成は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "定期確認",
+     "cells": [
+      "生成が続く",
+      "10 分後に削除",
+      "定期処理が増える"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "ws",
+       "svc": "apigw",
+       "label": "WS API"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "接続の表"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ws",
+       "label": "断片を送る",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "まとめて削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "別処理が増える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "切れた接続 ID へ送ったとき API は何を返すか?",
+    "生成を止めるには、どの時点で切断に気づく必要があるか?",
+    "接続 ID を後から消す方法ではどの条件が満たせないか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "PostToConnection の失敗を指数バックオフで再試行し、同じ接続 ID へ断片を送り続ける構成です。",
+     "スロットリングなど一時的な失敗で、少し待てば同じ接続へ届く見込みがある場合に向いています。",
+     "ブラウザーを閉じた接続は戻らないため、何度送っても届きません。再試行の間も ConverseStream の生成は続き、無駄なトークンと実行時間が増え、接続 ID も残ります。",
+     "正解は、410 を受けた時点で切断と判断し、生成を止めて接続 ID も消します。"
+    ],
+    "2": [
+     "接続 ID の項目に TTL を付け、期限が来た項目を DynamoDB に自動で消させる構成です。",
+     "接続の後片付けを補う仕組みとして、消し忘れた古い項目をいずれ掃除したい場合に向いています。",
+     "TTL による削除は期限が来てからで、最大 2 時間は古い接続 ID が残ります。進行中の生成を止める働きもなく、切れた接続への生成は最後まで続きます。",
+     "正解は、送信の時点で切断に気づき、その場で生成を止めて接続 ID を消します。"
+    ],
+    "3": [
+     "EventBridge Scheduler で関数を定期的に起動し、GetConnection で接続の状態を確かめて、切れた接続 ID をまとめて消す構成です。",
+     "送信の機会が無い接続も含めて、古い接続 ID を一括で掃除したい場合に向いています。",
+     "定期的に動く別の処理を増やすため、条件に反します。確認は 10 分ごとなので、その間の生成は止まらず、切れた接続への無駄な生成が続きます。",
+     "正解は、別の処理を増やさず、送信のエラーだけで切断を見つけます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A147": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "バッチ推論の recordId で入力と出力の行を請求 ID に結び付ける",
+  "q": "ある保険会社は、3 万件の請求メモを要約するために、Amazon Bedrock のバッチ推論 (CreateModelInvocationJob) を使っています。入力は Amazon S3 に置いた JSONL ファイルで、各行に modelInput を書いています。出力の要約を請求の表へ書き戻す際、今は出力の行の順番から元の請求を推定していますが、取り違えが起きると別の顧客の記録を書き換えてしまうため、確実に対応付けたいと考えています。モデルへのプロンプトを変えずに、追加の照合の仕組みを作らない方法として、最も適切なものはどれですか。",
+  "o": [
+   "各請求メモの本文の先頭に請求 ID を書き、モデルに応答の 1 行目へ同じ ID をそのまま書き写すように指示して、出力の本文から ID を読み取ります。",
+   "入力ファイルの行の順番を請求 ID の一覧として別のファイルに保存し、出力ファイルの行を上から順に数えて、同じ行番号の請求 ID と結び付けます。",
+   "請求ごとに 1 行だけの入力ファイルを作り、CreateModelInvocationJob を 3 万回呼び出して、ジョブ名に入れた請求 ID と出力を結び付けます。",
+   "入力の JSONL の各行で recordId に請求 ID を入れて modelInput と並べ、出力の各行に同じ recordId が付いて返るので、それで結び付けます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "バッチ推論の入力ファイルは、各行に recordId と modelInput を持てます。出力ファイルの各行には、同じ recordId と modelInput、modelOutput が入って返ります。問題文ではプロンプトを変えずに追加の照合の仕組みを作らないことが条件のため、recordId に請求 ID を入れれば、出力の行を直接その請求に結び付けられます。ID を書き写させる案はプロンプトを変え、写し間違いも起こります。行番号の照合は別のファイルという仕組みが増え、行の対応を確かめる手段もありません。1 件ずつのジョブはジョブ数のクォータに当たり、1 ジョブの最少件数も満たしません。",
+  "why": {
+   "0": {
+    "why": "プロンプトを変えるうえ、モデルが ID を正しく書き写す保証もありません。",
+    "mark": [
+     "応答の 1 行目へ同じ ID をそのまま書き写す"
+    ]
+   },
+   "1": {
+    "why": "別の一覧を照合する仕組みが増え、行の対応も確かめられません。",
+    "mark": [
+     "出力ファイルの行を上から順に数えて"
+    ]
+   },
+   "2": {
+    "why": "ジョブ数のクォータと 1 ジョブの最少件数に当たり、現実的ではありません。",
+    "mark": [
+     "CreateModelInvocationJob を 3 万回呼び出して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference-data.html"
+  ],
+  "x": {
+   "axis": "出力の行を元の請求に直接結び付けられるか",
+   "reqs": [
+    "確実な対応",
+    "プロンプト不変",
+    "照合の仕組みなし"
+   ],
+   "choices": [
+    {
+     "label": "ID を書き写す",
+     "cells": [
+      "写し間違いあり",
+      "プロンプト変更",
+      "照合の仕組みなし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "入力の JSONL"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "バッチ推論"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "出力の結果"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "請求の表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "br",
+       "label": "ID 入りの本文",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "out",
+       "label": "本文から読む",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "db",
+       "label": "書き戻す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "写し間違いが出る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "行番号で照合",
+     "cells": [
+      "順番に依存",
+      "プロンプト不変",
+      "一覧が増える"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "入力の JSONL"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "バッチ推論"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "出力の結果"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "請求の表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "br",
+       "label": "入力",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "out",
+       "label": "行の順で出力",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "db",
+       "label": "行番号で推定",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "out",
+       "tone": "ng",
+       "text": "対応が不確か"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "1 件ずつのジョブ",
+     "cells": [
+      "ジョブ名で対応",
+      "プロンプト不変",
+      "ジョブが 3 万"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "入力の JSONL"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "バッチ推論"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "出力の結果"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "請求の表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "br",
+       "label": "3 万回投入",
+       "style": "dashed"
+      },
+      {
+       "from": "br",
+       "to": "out",
+       "label": "ジョブごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "クォータに当たる"
+      }
+     ],
+     "cross": [
+      "src>br"
+     ]
+    },
+    {
+     "label": "recordId",
+     "cells": [
+      "ID で対応",
+      "プロンプト不変",
+      "照合の仕組みなし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "src",
+       "svc": "s3",
+       "label": "入力の JSONL"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "バッチ推論"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "出力の結果"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "請求の表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "src",
+       "to": "br",
+       "label": "ID 付きで入力",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "out",
+       "label": "同じ ID で出力",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "db",
+       "label": "ID で書き戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "out",
+       "tone": "ok",
+       "text": "ID がそろう"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "入力の各行に、モデルに渡さない識別子を持たせる項目はどれか?",
+    "出力の行の順番に頼ると何が問題か?",
+    "ジョブを細かく分けると、どの制限に当たるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "請求 ID を本文の先頭に書き、モデルに応答へ同じ ID を書き写させて、出力の本文から読み取る構成です。",
+     "識別子をモデルの出力に含めること自体が目的で、書式の揺れを後から確かめられる場合に向いています。",
+     "プロンプトを変えるため条件に反します。モデルは ID を省いたり書き換えたりすることがあり、写し間違いがあれば別の請求に要約が書き戻されます。",
+     "正解の recordId はモデルに渡らない項目で、出力にそのまま付いて返ります。"
+    ],
+    "1": [
+     "入力の行の順番を請求 ID の一覧として別に保存し、出力の行を数えて同じ行番号の請求に結び付ける構成です。",
+     "入力と出力の行の対応が仕組みで保証され、件数も少ない単純な処理に向いています。",
+     "別の一覧ファイルという照合の仕組みが増えます。出力の行が入力と同じ順番で並ぶ前提に頼るため、1 行のずれで以降のすべての請求が取り違えられ、それを確かめる手段もありません。",
+     "正解は、各行に付いた recordId で直接結び付けるため、順番に頼りません。"
+    ],
+    "2": [
+     "請求ごとに 1 行の入力ファイルを作り、ジョブを 3 万回作成して、ジョブ名から請求を特定する構成です。",
+     "件数が少なく、ジョブごとに別のモデルや出力先を使い分けたい場合に向いています。",
+     "バッチ推論には同時に実行できるジョブ数のクォータと、1 ジョブあたりの最少件数があり、1 件ずつのジョブは作れません。ジョブを管理する仕組みも別に必要になります。",
+     "正解は、1 つのジョブのまま、行ごとの recordId で請求と結び付けます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A148": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "ツールの失敗を toolResult の status error で返しモデルに次の手を選ばせる",
+  "q": "ある旅行会社は、Amazon Bedrock の Converse API と Anthropic Claude モデルで、ツール利用を使う旅程の相談アプリを動かしています。モデルが航空便の検索ツールを選ぶと、アプリが外部の検索 API を呼び出して toolResult を返します。検索 API がタイムアウトすると、今はアプリが例外で会話を終えてしまいます。会話の流れを保ったまま、ツールが失敗したことをモデルに正しく伝え、条件を変えて検索し直すか利用者に事情を説明するかをモデルに判断させる方法として、最も適切なものはどれですか。",
+  "o": [
+   "ツールが失敗したときは toolResult を返さずに会話を終え、新しい会話で同じ質問を最初から送り直して、モデルにもう一度ツールを選ばせます。",
+   "失敗したツールの toolUseId を付けた toolResult の status を error にし、content に失敗の内容を書いて返して、モデルに次の手を判断させます。",
+   "失敗したツールの toolResult の status を success のまま content を空にして返し、結果が何も無いことからモデルに失敗を推測させます。",
+   "toolConfig の toolChoice を any に変えて次の呼び出しでもツールの使用を強制し、検索が成功するまでモデルに同じツールを呼ばせ続けます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Converse API のツール利用では、モデルが返した toolUse に対し、同じ toolUseId を付けた toolResult を次の user メッセージで返します。toolResult の status に error を指定すると、ツールが失敗したことをモデルに明示でき、content に書いた失敗の内容をもとに、モデルが再検索や説明を選べます。問題文では会話の流れを保ってモデルに判断させることが条件です。会話を作り直すと流れが途切れます。空の成功結果では失敗が伝わらず、誤った回答の元になります。toolChoice の any はツールの使用を強いるだけで、失敗を伝えず、説明する選択も奪います。",
+  "why": {
+   "0": {
+    "why": "会話の流れが途切れ、失敗したことをモデルに伝えられません。",
+    "mark": [
+     "新しい会話で同じ質問を最初から送り直して"
+    ]
+   },
+   "2": {
+    "why": "成功として返すため失敗が伝わらず、結果が無いという誤った回答につながります。",
+    "mark": [
+     "status を success のまま content を空にして返し"
+    ]
+   },
+   "3": {
+    "why": "ツールの使用を強いるだけで、失敗を伝えず、説明する選択も奪います。",
+    "mark": [
+     "toolChoice を any に変えて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ToolResultBlock.html"
+  ],
+  "x": {
+   "axis": "失敗を明示して会話を続けたままモデルに判断させられるか",
+   "reqs": [
+    "会話を保つ",
+    "失敗を伝える",
+    "次の手を任せる"
+   ],
+   "choices": [
+    {
+     "label": "会話を作り直す",
+     "cells": [
+      "流れが途切れる",
+      "伝わらない",
+      "同じ手を繰り返す"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "エージェント"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "api",
+       "svc": "lambda",
+       "label": "航空便の検索"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "api",
+       "label": "検索を呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "app",
+       "label": "タイムアウト",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "新しい会話",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "履歴が失われる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "status error",
+     "cells": [
+      "会話を保つ",
+      "失敗を明示",
+      "モデルが選ぶ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "エージェント"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "api",
+       "svc": "lambda",
+       "label": "航空便の検索"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "api",
+       "label": "検索を呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "app",
+       "label": "タイムアウト",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "error の結果",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "user",
+       "label": "再検索か説明",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ok",
+       "text": "失敗を踏まえる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "空の success",
+     "cells": [
+      "会話を保つ",
+      "伝わらない",
+      "誤答のおそれ"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "エージェント"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "api",
+       "svc": "lambda",
+       "label": "航空便の検索"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "api",
+       "label": "検索を呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "空の成功",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "user",
+       "label": "便は無いと回答",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "失敗と区別できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "toolChoice any",
+     "cells": [
+      "会話を保つ",
+      "伝わらない",
+      "説明できない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "エージェント"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "api",
+       "svc": "lambda",
+       "label": "航空便の検索"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "ツールを強制",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "api",
+       "label": "呼び続ける",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "失敗を繰り返す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ツールの失敗を成功と区別してモデルに伝える項目はどれか?",
+    "toolResult と toolUse を対応させる値は何か?",
+    "ツールの使用を強いる設定は失敗時に何を奪うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ツールが失敗したら会話を終え、新しい会話で同じ質問を最初から送り直して、モデルにツールを選び直させる構成です。",
+     "会話の状態が壊れていて、履歴を捨てて最初からやり直すほうが安全な場合に向いています。",
+     "それまでのやり取りが失われ、会話の流れを保つ条件に反します。新しい会話のモデルは前の失敗を知らないため、同じ条件で同じツールを呼び、また失敗するおそれがあります。",
+     "正解の status error は、同じ会話の中で失敗を伝え、モデルに次の手を選ばせます。"
+    ],
+    "2": [
+     "失敗したツールの toolResult を status success のまま空の content で返し、モデルに失敗を推測させる構成です。",
+     "検索が正常に終わり、該当する結果が本当に 0 件だったことを伝えたい場合に向いています。",
+     "モデルには「検索は成功したが便が無い」と受け取られ、失敗とは区別されません。その結果、利用者に該当する便が無いという誤った回答を返すおそれがあります。",
+     "正解は status error で失敗を明示し、0 件の結果と区別させます。"
+    ],
+    "3": [
+     "toolChoice を any に変えて、次の呼び出しでもモデルに必ずいずれかのツールを使わせ、成功するまで呼ばせ続ける構成です。",
+     "応答を必ずツールの入力の形で受け取りたい、構造化出力のような用途に向いています。",
+     "toolChoice はツールを使わせる強さを決める設定で、前のツールが失敗したことは伝わりません。外部 API の障害が続く間は失敗を繰り返し、利用者に事情を説明する選択もできなくなります。",
+     "正解は、ツールの使用を強いずに失敗を伝え、再検索か説明かをモデルに任せます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A149": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "guardrailConfig の trace で介入した方針を呼び出しごとに確かめる",
+  "q": "ある金融機関は、Amazon Bedrock の Converse API に guardrailConfig を付けて、資産運用の相談に答えるチャットを提供しています。最近、一部の応答で stopReason が guardrail_intervened になり、定型の拒否文が返ります。開発者は、拒否されたトピック、コンテンツフィルター、機密情報フィルターのどの方針が介入したのかを、要求ごとにアプリの応答の中で確かめたいと考えています。ガードレールの設定とバージョンは変えずに調べる方法として、最も適切なものはどれですか。",
+  "o": [
+   "AWS CloudTrail の証跡で Converse の呼び出しイベントを記録し、記録されたイベントの内容から、介入した方針の種類を要求ごとに読み取ります。",
+   "ガードレールの Amazon CloudWatch メトリクスで介入の件数を時間ごとに見て、件数が増えた時間帯の応答の文面から介入した方針を推測します。",
+   "guardrailConfig の trace を enabled にし、応答の trace に入るガードレールの評価から、介入した方針と一致した項目を確かめます。",
+   "ガードレールの方針を 1 つずつ外した新しいバージョンを作り、同じ入力で順に呼び出して、ブロックされなくなったバージョンから方針を特定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API の guardrailConfig には trace の項目があり、enabled にすると、応答の trace にガードレールの評価結果が入ります。評価には、どの方針(トピック、コンテンツフィルター、機密情報など)が何に一致して介入したかが含まれます。問題文では要求ごとにアプリの応答の中で確かめ、設定とバージョンを変えないことが条件のため、trace を有効にするだけで満たせます。CloudTrail は API の呼び出しの記録で、評価の中身は残りません。メトリクスは件数の集計で、要求ごとの方針は分かりません。方針を外したバージョンを作る案は設定を変えます。",
+  "why": {
+   "0": {
+    "why": "CloudTrail は呼び出しの記録で、ガードレールの評価の中身は残りません。",
+    "mark": [
+     "AWS CloudTrail の証跡で Converse の呼び出しイベントを記録し"
+    ]
+   },
+   "1": {
+    "why": "件数の集計しか分からず、要求ごとの方針は推測にとどまります。",
+    "mark": [
+     "件数が増えた時間帯の応答の文面から"
+    ]
+   },
+   "3": {
+    "why": "ガードレールの設定とバージョンを変えるため、条件に反します。",
+    "mark": [
+     "方針を 1 つずつ外した新しいバージョンを作り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_GuardrailConfiguration.html"
+  ],
+  "x": {
+   "axis": "介入した方針を要求ごとに応答の中で確かめられるか",
+   "reqs": [
+    "要求ごとに分かる",
+    "応答の中で確認",
+    "設定を変えない"
+   ],
+   "choices": [
+    {
+     "label": "CloudTrail",
+     "cells": [
+      "評価は残らない",
+      "応答の外",
+      "設定を変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "相談の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "呼び出す",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "dev",
+       "label": "呼び出しの記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "方針は分からない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メトリクス",
+     "cells": [
+      "件数だけ",
+      "応答の外",
+      "設定を変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "相談の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gr",
+       "to": "dev",
+       "label": "介入の件数",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "app",
+       "label": "文面から推測",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "推測にとどまる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "trace enabled",
+     "cells": [
+      "要求ごとに分かる",
+      "応答に含まれる",
+      "設定を変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "相談の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "trace を有効",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "gr",
+       "label": "評価する",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "app",
+       "label": "評価を返す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "方針と一致を確認"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "方針を外す",
+     "cells": [
+      "順に試せば分かる",
+      "応答の外",
+      "バージョンを作る"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "相談の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "開発者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "gr",
+       "label": "新しい版を作る",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "順に呼ぶ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "設定を変えてしまう"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ガードレールの評価結果を応答に含めさせる項目はどれか?",
+    "呼び出しの記録とガードレールの評価結果の違いは何か?",
+    "件数の集計から分からないことは何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CloudTrail の証跡で Converse の呼び出しイベントを記録し、そのイベントから介入した方針を読み取る構成です。",
+     "誰がいつどの API を呼び出したかを、監査のために記録して後から追いたい場合に向いています。",
+     "CloudTrail に残るのは API の呼び出しの記録で、ガードレールがどの方針で何に一致したかという評価の中身は含まれません。アプリの応答の中で確かめるという条件も満たしません。",
+     "正解の trace は、評価の結果を応答そのものに含めて返します。"
+    ],
+    "1": [
+     "ガードレールの CloudWatch メトリクスで介入の件数を見て、件数が増えた時間帯の応答から方針を推測する構成です。",
+     "介入の増減を監視し、急な変化にアラームで気づきたい場合に向いています。",
+     "メトリクスは件数の集計で、どの要求でどの方針が介入したかは分かりません。応答の文面は定型の拒否文なので、文面から方針を推測することも困難です。",
+     "正解は、要求ごとの評価をその応答の中で直接確かめます。"
+    ],
+    "3": [
+     "ガードレールの方針を 1 つずつ外した新しいバージョンを作り、同じ入力で順に呼び出して方針を特定する構成です。",
+     "方針の組み合わせを変えたときの影響を、検証の環境で比べたい場合に向いています。",
+     "ガードレールの設定を変えて新しいバージョンを作るため、条件に反します。方針の数だけ呼び出しが増え、本番の要求ごとに確かめることもできません。",
+     "正解は、設定とバージョンを変えずに trace を有効にするだけで確かめます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A158": {
+  "d": 2,
+  "t": "推論デプロイ・スケーリング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "スケールインのクールダウンを長くして続けざまの縮小を抑える",
+  "q": "ある小売企業は、LLM を Amazon SageMaker AI のリアルタイム推論エンドポイントで提供し、SageMakerVariantInvocationsPerInstance のターゲット追跡ポリシーで台数を調整しています。要求が数分だけ減ると、縮小が続けざまに起きて台数が一気に減り、直後に要求が戻ると拡張が必要になります。新しいインスタンスはモデルの読み込みに約 10 分かかるため、その間の応答が遅れます。台数を一日中多く持たずに、ターゲット追跡のまま急な縮小を抑える方法として、最も適切なものはどれですか。",
+  "o": [
+   "ターゲット追跡ポリシーの ScaleInCooldown を長くして、縮小の後は次の縮小までの間隔を空け、短い減少で台数が一気に減らないようにします。",
+   "ターゲット追跡ポリシーの ScaleOutCooldown を長くして、拡張の後は次の拡張までの間隔を空け、拡張の頻度そのものを減らして増減を抑えます。",
+   "ターゲット追跡ポリシーの TargetValue を今の半分に下げて、1 台あたりの呼び出し数の目標を小さくし、台数を常に多めに保って縮小を防ぎます。",
+   "スケーラブルターゲットの MinCapacity を MaxCapacity と同じ値にして、ターゲット追跡ポリシーは残したまま台数を最大で固定し、縮小を防ぎます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ターゲット追跡ポリシーの ScaleInCooldown は、縮小が終わってから次の縮小を始めるまでの待ち時間です。長くすると縮小が 1 段ずつゆっくり進み、短い減少で台数が一気に減ることを防げます。拡張はクールダウン中でも行われるため、要求が戻ったときの追従は保たれます。問題文では台数を一日中多く持たず、ターゲット追跡のまま急な縮小を抑えることが条件です。ScaleOutCooldown を長くすると拡張が遅れ、読み込み待ちがさらに伸びます。目標値を下げる案と最小台数を最大にする案は、台数を常に多く持つため条件に反します。",
+  "why": {
+   "1": {
+    "why": "拡張が遅れるだけで、急な縮小は抑えられず、応答の遅れが増えます。",
+    "mark": [
+     "ScaleOutCooldown を長くして"
+    ]
+   },
+   "2": {
+    "why": "台数を常に多めに持つため、費用の条件に反します。",
+    "mark": [
+     "TargetValue を今の半分に下げて"
+    ]
+   },
+   "3": {
+    "why": "台数を一日中最大で持つため、条件に反し、追跡も働きません。",
+    "mark": [
+     "MinCapacity を MaxCapacity と同じ値にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/endpoint-auto-scaling-add-code-define.html"
+  ],
+  "x": {
+   "axis": "急な縮小だけを抑え、台数を多く持たずに済むか",
+   "reqs": [
+    "急な縮小を抑える",
+    "台数を常時持たない",
+    "拡張は速いまま"
+   ],
+   "choices": [
+    {
+     "label": "ScaleInCooldown",
+     "cells": [
+      "1 段ずつ縮む",
+      "必要な台数だけ",
+      "拡張は止めない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "呼び出し数"
+      },
+      {
+       "id": "as",
+       "svc": null,
+       "label": "自動スケール"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cw",
+       "to": "as",
+       "label": "減少を検知",
+       "style": "solid"
+      },
+      {
+       "from": "as",
+       "to": "ep",
+       "label": "間隔を空けて縮小",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "as",
+       "tone": "ok",
+       "text": "急な縮小を防ぐ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ScaleOutCooldown",
+     "cells": [
+      "一気に縮む",
+      "必要な台数だけ",
+      "拡張が遅れる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "呼び出し数"
+      },
+      {
+       "id": "as",
+       "svc": null,
+       "label": "自動スケール"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cw",
+       "to": "as",
+       "label": "増加を検知",
+       "style": "solid"
+      },
+      {
+       "from": "as",
+       "to": "ep",
+       "label": "拡張を待たせる",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "読み込み待ちが伸びる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "目標値を半分",
+     "cells": [
+      "縮みにくい",
+      "常に多め",
+      "拡張は速い"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "呼び出し数"
+      },
+      {
+       "id": "as",
+       "svc": null,
+       "label": "自動スケール"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cw",
+       "to": "as",
+       "label": "呼び出し数",
+       "style": "solid"
+      },
+      {
+       "from": "as",
+       "to": "ep",
+       "label": "台数を多めに",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "費用が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最小を最大に",
+     "cells": [
+      "縮まない",
+      "常に最大",
+      "追跡が働かない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "呼び出し数"
+      },
+      {
+       "id": "as",
+       "svc": null,
+       "label": "自動スケール"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "as",
+       "to": "ep",
+       "label": "台数を固定",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "as",
+       "label": "追跡が無効",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "一日中最大の費用"
+      }
+     ],
+     "cross": [
+      "cw>as"
+     ]
+    }
+   ],
+   "review": [
+    "縮小の後、次の縮小までの待ち時間を決める設定はどれか?",
+    "クールダウン中に要求が増えたとき拡張は起きるか?",
+    "台数を常に多く持つ案はどの条件に反するか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ターゲット追跡ポリシーの ScaleOutCooldown を長くして、拡張の後の次の拡張までの間隔を空ける構成です。",
+     "拡張が行き過ぎて台数が必要以上に増えることを防ぎたい場合に向いています。",
+     "縮小の動きは変わらないため、短い減少で台数が一気に減る問題は残ります。そのうえ要求が戻ったときの追加の拡張が遅れ、読み込みに 10 分かかる間の応答の遅れがさらに長くなります。",
+     "正解の ScaleInCooldown は縮小の側だけを緩やかにし、拡張の速さは保ちます。"
+    ],
+    "2": [
+     "TargetValue を半分に下げ、1 台あたりの呼び出し数の目標を小さくして、台数を常に多めに保つ構成です。",
+     "1 台あたりの負荷を下げて、応答時間の目標をいつも余裕を持って守りたい場合に向いています。",
+     "すべての時間帯で台数がおよそ倍になり、台数を一日中多く持たないという条件に反します。目標値が変わっても縮小の速さは同じなので、短い減少で一気に減る動きも残ります。",
+     "正解は、目標値を変えずに縮小の間隔だけを空けるため、台数は必要な分に保たれます。"
+    ],
+    "3": [
+     "MinCapacity を MaxCapacity と同じ値にして、ポリシーを残したまま台数を最大で固定する構成です。",
+     "繁忙期など、決まった期間だけ最大の台数を確実に確保したい場合に向いています。",
+     "台数を一日中最大で持つため、条件に反して費用が大きく増えます。最小と最大が同じなのでターゲット追跡も実際には働かず、ターゲット追跡のまま調整するという条件も満たしません。",
+     "正解は、ターゲット追跡を生かしたまま縮小だけを緩やかにします。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A159": {
+  "d": 2,
+  "t": "推論デプロイ・スケーリング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "線形方式のトラフィック移行で 20% ずつ段階的に切り替え自動で戻す",
+  "q": "ある医療機関は、診療記録の要約に使う LLM を Amazon SageMaker AI のリアルタイム推論エンドポイントで提供しています。新しいバージョンのモデルへ更新する際、トラフィックを 20% ずつ 5 回に分け、各段階で 10 分ずつ様子を見てから次へ進めたいと考えています。途中でエラー率の Amazon CloudWatch アラームが発報したら、旧バージョンへ自動で戻す必要があります。手作業の切り替えをせずに UpdateEndpoint のデプロイ設定で実現する方法として、最も適切なものはどれですか。",
+  "o": [
+   "TrafficRoutingConfiguration の Type を CANARY にし、CanarySize を 20% にして、待機の後に残りの 80% を一度に移し、アラームで自動的に戻します。",
+   "TrafficRoutingConfiguration の Type を ALL_AT_ONCE にし、WaitIntervalInSeconds を 600 秒にしてベーキング期間を設け、アラームで自動的に戻します。",
+   "新旧 2 つの本番バリアントを置き、UpdateEndpointWeightsAndCapacities で 10 分ごとに重みを 20% ずつ手作業で変え、アラームを見て戻します。",
+   "TrafficRoutingConfiguration の Type を LINEAR にし、LinearStepSize を 20% と WaitIntervalInSeconds を 600 秒にして、アラームで自動的に戻します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "SageMaker AI のデプロイガードレールのブルー/グリーン更新では、TrafficRoutingConfiguration の Type で移し方を選びます。LINEAR は LinearStepSize で決めた割合ずつ、WaitIntervalInSeconds の間隔を空けて段階的に移し、AutoRollbackConfiguration のアラームが発報すれば旧フリートへ戻します。問題文では 20% ずつ 5 回、各 10 分、自動で戻すことが条件のため、LINEAR で満たせます。CANARY は最初の一部の後に残りを一度に移すため 2 段階にしかなりません。ALL_AT_ONCE は全量を一度に移します。重みを手作業で変える案は手作業をしない条件に反します。",
+  "why": {
+   "0": {
+    "why": "最初の 20% の後に残りを一度に移すため、5 段階になりません。",
+    "mark": [
+     "残りの 80% を一度に移し"
+    ]
+   },
+   "1": {
+    "why": "全量を一度に移すため、段階的な切り替えになりません。",
+    "mark": [
+     "Type を ALL_AT_ONCE にし"
+    ]
+   },
+   "2": {
+    "why": "重みの変更も戻す判断も手作業になり、条件に反します。",
+    "mark": [
+     "10 分ごとに重みを 20% ずつ手作業で変え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails-blue-green-linear.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails-blue-green.html"
+  ],
+  "x": {
+   "axis": "一定の割合ずつ段階的に移し、自動で戻せるか",
+   "reqs": [
+    "20% ずつ 5 回",
+    "自動で戻す",
+    "手作業なし"
+   ],
+   "choices": [
+    {
+     "label": "CANARY",
+     "cells": [
+      "2 段階だけ",
+      "自動で戻す",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "sagemaker",
+       "label": "旧フリート"
+      },
+      {
+       "id": "new",
+       "svc": "sagemaker",
+       "label": "新フリート"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "old",
+       "label": "80% の要求",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "new",
+       "label": "20% の後に残り",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "old",
+       "label": "発報で戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "残りを一度に移す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ALL_AT_ONCE",
+     "cells": [
+      "一度に全量",
+      "自動で戻す",
+      "手作業なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "sagemaker",
+       "label": "旧フリート"
+      },
+      {
+       "id": "new",
+       "svc": "sagemaker",
+       "label": "新フリート"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "new",
+       "label": "全量を移す",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "old",
+       "label": "発報で戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ng",
+       "text": "段階に分けない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "手作業の重み",
+     "cells": [
+      "20% ずつ 5 回",
+      "手で戻す",
+      "手作業が要る"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "sagemaker",
+       "label": "旧フリート"
+      },
+      {
+       "id": "new",
+       "svc": "sagemaker",
+       "label": "新フリート"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "old",
+       "label": "重みで分ける",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "new",
+       "label": "重みで分ける",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "old",
+       "label": "見て戻す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "手作業が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "LINEAR",
+     "cells": [
+      "20% ずつ 5 回",
+      "自動で戻す",
+      "手作業なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "old",
+       "svc": "sagemaker",
+       "label": "旧フリート"
+      },
+      {
+       "id": "new",
+       "svc": "sagemaker",
+       "label": "新フリート"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "old",
+       "label": "残りの要求",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "new",
+       "label": "20% ずつ移す",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "old",
+       "label": "発報で戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "new",
+       "tone": "ok",
+       "text": "段階的に移す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "一定の割合ずつ複数回に分けて移す方式はどれか?",
+    "CANARY と LINEAR では移す段階の数がどう違うか?",
+    "アラームで自動的に戻すための設定はどれか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CANARY 方式で最初に 20% だけを新フリートへ移し、待機の後に残りの 80% を一度に移す構成です。",
+     "まず少量の要求で新しいモデルを確かめ、問題が無ければ一度に切り替えたい場合に向いています。",
+     "移す段階は最初の 20% と残りの 80% の 2 回だけで、20% ずつ 5 回に分けて各段階で様子を見るという条件を満たしません。後半の 80% はまとめて移るため、影響が一度に広がります。",
+     "正解の LINEAR は、同じ割合ずつ決めた回数に分けて移します。"
+    ],
+    "1": [
+     "ALL_AT_ONCE 方式で全量を一度に新フリートへ移し、ベーキング期間の間に旧フリートを残しておく構成です。",
+     "新旧の差が小さく、段階を踏まずに短時間で切り替えたい場合に向いています。",
+     "全量が一度に移るため、段階的に 20% ずつ切り替えるという条件を満たしません。問題が起きたときには、すべての要求がすでに新しいモデルに届いています。",
+     "正解は、5 回に分けて移し、各段階で 10 分ずつ様子を見ます。"
+    ],
+    "2": [
+     "2 つの本番バリアントを置き、UpdateEndpointWeightsAndCapacities で重みを 10 分ごとに手作業で変えていく構成です。",
+     "新旧のモデルを長期間並べ、比率を運用者が判断しながら少しずつ変えたい場合に向いています。",
+     "5 回の重みの変更とアラームを見た戻しを、すべて手作業で行うため条件に反します。夜間などに発報した場合、戻すまでの時間も運用者の対応に左右されます。",
+     "正解は、移す段階も戻す動きもデプロイ設定で自動化します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A160": {
+  "d": 2,
+  "t": "推論デプロイ・スケーリング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "非同期推論の完了を SNS で通知し失敗の出力を別の S3 パスに分ける",
+  "q": "ある製造企業は、長い技術文書の生成を Amazon SageMaker AI の非同期推論エンドポイントで処理しています。依頼元のシステムは InvokeEndpointAsync で要求を送った後、Amazon S3 の出力の場所を 30 秒ごとに確かめて完了を待っています。この確認の処理をやめて、成功と失敗のどちらでもすぐに知らせを受けたいと考えています。さらに、失敗した要求のエラーの出力は、成功の結果とは別の場所に保存して調べたいと考えています。これらを満たす設定はどれですか。(2 つ選択)",
+  "o": [
+   "AsyncInferenceConfig の ClientConfig で MaxConcurrentInvocationsPerInstance を増やし、1 台が同時に処理する要求を増やして完了を早めます。",
+   "AsyncInferenceConfig の OutputConfig の NotificationConfig に成功用と失敗用の SNS トピックを指定し、完了の知らせを受け取ります。",
+   "ApproximateBacklogSize の CloudWatch アラームを作って SNS トピックへ送り、待ちの要求の数が 0 になったら完了として扱います。",
+   "AsyncInferenceConfig の OutputConfig で S3FailurePath に失敗用のプレフィックスを指定し、失敗した要求のエラーの出力を分けて保存します。",
+   "InvokeEndpointAsync の呼び出しをやめて InvokeEndpoint で同期的に呼び出し、応答を待って結果と失敗をその場で受け取るように変えます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "非同期推論エンドポイントでは、AsyncInferenceConfig の OutputConfig に NotificationConfig を指定すると、要求の成功時と失敗時に、それぞれの Amazon SNS トピックへ知らせが送られます。同じ OutputConfig の S3FailurePath を指定すると、失敗した要求のエラーの出力が成功の出力先とは別の場所に保存されます。問題文の、確認の処理をやめてすぐに知らせを受けることと、失敗の出力を分けて保存することを、この 2 つで満たせます。同時処理数を増やしても知らせは届きません。待ちの数は要求ごとの完了を表しません。同期の呼び出しは長い生成の待ち時間の上限に当たります。",
+  "why": {
+   "0": {
+    "why": "処理は速くなっても、完了の知らせは届かず、確認の処理が残ります。",
+    "mark": [
+     "MaxConcurrentInvocationsPerInstance を増やし"
+    ]
+   },
+   "2": {
+    "why": "待ちの数は全体の集計で、要求ごとの成功や失敗は分かりません。",
+    "mark": [
+     "待ちの要求の数が 0 になったら完了として扱います"
+    ]
+   },
+   "4": {
+    "why": "同期の呼び出しは待ち時間の上限があり、長い生成に向きません。",
+    "mark": [
+     "InvokeEndpoint で同期的に呼び出し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/async-inference-check-predictions.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_AsyncInferenceOutputConfig.html"
+  ],
+  "x": {
+   "axis": "要求ごとの完了を知らせ、失敗の出力を分けられるか",
+   "reqs": [
+    "すぐに知らせる",
+    "失敗を分けて保存",
+    "確認の処理なし"
+   ],
+   "choices": [
+    {
+     "label": "同時処理数",
+     "cells": [
+      "知らせなし",
+      "分けない",
+      "確認が残る"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "ok",
+       "svc": "s3",
+       "label": "結果の場所"
+      },
+      {
+       "id": "ng",
+       "svc": "s3",
+       "label": "失敗の場所"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "ep",
+       "label": "要求を送る",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ok",
+       "label": "結果を置く",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "ok",
+       "label": "30 秒ごとに確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cli",
+       "tone": "ng",
+       "text": "確認が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SNS 通知",
+     "cells": [
+      "すぐに知らせる",
+      "分けない",
+      "確認の処理なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "ok",
+       "svc": "s3",
+       "label": "結果の場所"
+      },
+      {
+       "id": "ng",
+       "svc": "s3",
+       "label": "失敗の場所"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "ep",
+       "label": "要求を送る",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "tp",
+       "label": "成功と失敗",
+       "style": "solid"
+      },
+      {
+       "from": "tp",
+       "to": "cli",
+       "label": "知らせる",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tp",
+       "tone": "ok",
+       "text": "要求ごとに通知"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "待ち数アラーム",
+     "cells": [
+      "全体の集計",
+      "分けない",
+      "要求ごと不明"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "ok",
+       "svc": "s3",
+       "label": "結果の場所"
+      },
+      {
+       "id": "ng",
+       "svc": "s3",
+       "label": "失敗の場所"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ep",
+       "to": "tp",
+       "label": "待ちが 0",
+       "style": "dashed"
+      },
+      {
+       "from": "tp",
+       "to": "cli",
+       "label": "まとめて通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tp",
+       "tone": "ng",
+       "text": "要求ごとでない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3FailurePath",
+     "cells": [
+      "知らせなし",
+      "失敗を分ける",
+      "単独では残る"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "ok",
+       "svc": "s3",
+       "label": "結果の場所"
+      },
+      {
+       "id": "ng",
+       "svc": "s3",
+       "label": "失敗の場所"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "ep",
+       "label": "要求を送る",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ok",
+       "label": "成功の結果",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ng",
+       "label": "失敗の出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ng",
+       "tone": "ok",
+       "text": "失敗を分けて保存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同期の呼び出し",
+     "cells": [
+      "その場で受ける",
+      "分けない",
+      "上限に当たる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "依頼元"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "ok",
+       "svc": "s3",
+       "label": "結果の場所"
+      },
+      {
+       "id": "ng",
+       "svc": "s3",
+       "label": "失敗の場所"
+      },
+      {
+       "id": "tp",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "ep",
+       "label": "応答を待つ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "長い生成に向かない"
+      }
+     ],
+     "cross": [
+      "cli>ep"
+     ]
+    }
+   ],
+   "review": [
+    "非同期推論で要求ごとの成功と失敗を知らせる設定はどれか?",
+    "失敗した要求の出力を別の場所に置く設定はどれか?",
+    "待ちの数の集計から要求ごとの完了が分からないのはなぜか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ClientConfig の MaxConcurrentInvocationsPerInstance を増やし、1 台が同時に処理する要求の数を増やす構成です。",
+     "1 台の処理能力に余裕があり、待ちの要求を早く減らしてスループットを上げたい場合に向いています。",
+     "処理が速くなっても、完了したことを依頼元へ知らせる仕組みは加わらないため、30 秒ごとの確認の処理が残ります。失敗の出力を分けて保存する要件も満たしません。",
+     "正解の 2 つは、要求ごとの知らせと失敗の出力の保存先を、それぞれ設定で加えます。"
+    ],
+    "2": [
+     "ApproximateBacklogSize の CloudWatch アラームを SNS へ送り、待ちの要求が 0 になった時点を完了として扱う構成です。",
+     "待ちの量に応じてエンドポイントの台数を増減させたり、滞留に気づいたりしたい場合に向いています。",
+     "待ちの数はエンドポイント全体の集計で、どの要求が成功し、どれが失敗したかは分かりません。要求が続けて届く間は 0 にならず、知らせも届きません。",
+     "正解の NotificationConfig は、要求ごとに成功と失敗を分けて知らせます。"
+    ],
+    "4": [
+     "非同期の呼び出しをやめ、InvokeEndpoint で同期的に呼び出して、応答を待ってその場で結果を受け取る構成です。",
+     "短時間で終わる推論を、利用者が画面で待ちながら受け取りたい場合に向いています。",
+     "リアルタイムの呼び出しには応答の待ち時間と要求の大きさに上限があり、長い技術文書の生成では上限に当たって失敗します。失敗の出力を別に保存する仕組みもありません。",
+     "正解の 2 つは、非同期推論のまま、知らせと失敗の保存先を加えます。"
+    ]
+   },
+   "alone": {
+    "1": "単独では成功と失敗の知らせは届くが、失敗したエラーの出力を成功の結果と分けて保存する場所が不足し、S3FailurePath が補う。",
+    "3": "単独では失敗の出力を分けて保存できるが、完了をすぐに知らせる仕組みが不足して確認の処理が残り、SNS の通知の設定が補う。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "完了の知らせ",
+     "不足",
+     "失敗の保存先",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A161": {
+  "d": 2,
+  "t": "推論デプロイ・スケーリング",
+  "lv": 3,
+  "tier": "advanced",
+  "date": "2026-12-23",
+  "c": "UpdateEndpointWeightsAndCapacities で重みと台数だけを変える",
+  "q": "ある教育企業は、Amazon SageMaker AI のエンドポイントに旧モデルと新モデルの 2 つの本番バリアントを置き、重みで 90% と 10% に分けて採点の補助を比べています。新モデルの結果が良いため、比率を 50% ずつに変え、新しいバリアントのインスタンス数を 1 台から 3 台に増やしたいと考えています。採点は授業の時間中も続くため、旧バリアントへの要求を止めることはできません。アプリのコードは変えず、新しいエンドポイント設定も作らずに、旧バリアントを動かしたまま変える方法として、最も適切なものはどれですか。",
+  "o": [
+   "重みとインスタンス数を変えた新しいエンドポイント設定を CreateEndpointConfig で作り、UpdateEndpoint でエンドポイントに適用して振り分けます。",
+   "UpdateEndpointWeightsAndCapacities で両バリアントの DesiredWeight をそろえ、新しい方の DesiredInstanceCount を 3 にします。",
+   "アプリの InvokeEndpoint の呼び出しで TargetVariant を指定し、要求の半分を新しいバリアントへ送るように、アプリの振り分けの処理を変えます。",
+   "新しいバリアントの自動スケーリングの MinCapacity を 3 に上げ、台数の多いバリアントに要求が多く届く動きを使って、比率を 50% に近づけます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "UpdateEndpointWeightsAndCapacities は、既存のエンドポイントの本番バリアントについて、重み (DesiredWeight) とインスタンス数 (DesiredInstanceCount) だけを変える API です。新しいエンドポイント設定は不要で、旧バリアントも動いたまま変わります。問題文では、アプリのコードを変えず、新しい設定も作らずに比率を 50% ずつ、新しいバリアントを 3 台にすることが条件のため、両方の重みを同じ値にして台数を 3 にすれば満たせます。新しい設定を作る案は条件に反します。TargetVariant はアプリの変更が要ります。振り分けは重みで決まり、台数では変わりません。",
+  "why": {
+   "0": {
+    "why": "新しいエンドポイント設定を作るため、条件に反します。",
+    "mark": [
+     "CreateEndpointConfig で作り"
+    ]
+   },
+   "2": {
+    "why": "アプリの振り分けの処理を変えるため、条件に反します。",
+    "mark": [
+     "アプリの振り分けの処理を変えます"
+    ]
+   },
+   "3": {
+    "why": "振り分けの比率は重みで決まり、台数を増やしても変わりません。",
+    "mark": [
+     "台数の多いバリアントに要求が多く届く動きを使って"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_UpdateEndpointWeightsAndCapacities.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/model-ab-testing.html"
+  ],
+  "x": {
+   "axis": "設定もアプリも変えずに重みと台数を変えられるか",
+   "reqs": [
+    "50% ずつ",
+    "新を 3 台",
+    "設定とコード不変"
+   ],
+   "choices": [
+    {
+     "label": "新しい設定",
+     "cells": [
+      "50% ずつ",
+      "新を 3 台",
+      "新しい設定"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "va",
+       "svc": "sagemaker",
+       "label": "旧バリアント"
+      },
+      {
+       "id": "vb",
+       "svc": "sagemaker",
+       "label": "新バリアント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "va",
+       "label": "50%",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "vb",
+       "label": "50%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "設定を作り直す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "重みと台数",
+     "cells": [
+      "50% ずつ",
+      "新を 3 台",
+      "設定とコード不変"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "va",
+       "svc": "sagemaker",
+       "label": "旧バリアント"
+      },
+      {
+       "id": "vb",
+       "svc": "sagemaker",
+       "label": "新バリアント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "va",
+       "label": "50%",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "vb",
+       "label": "50%",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ok",
+       "text": "その場で変える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TargetVariant",
+     "cells": [
+      "50% ずつ",
+      "1 台のまま",
+      "コードを変更"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "va",
+       "svc": "sagemaker",
+       "label": "旧バリアント"
+      },
+      {
+       "id": "vb",
+       "svc": "sagemaker",
+       "label": "新バリアント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "va",
+       "label": "半分を指定",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "vb",
+       "label": "半分を指定",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "アプリを直す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最小台数",
+     "cells": [
+      "10% のまま",
+      "新を 3 台",
+      "設定とコード不変"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "va",
+       "svc": "sagemaker",
+       "label": "旧バリアント"
+      },
+      {
+       "id": "vb",
+       "svc": "sagemaker",
+       "label": "新バリアント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "va",
+       "label": "90%",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "vb",
+       "label": "10% のまま",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vb",
+       "tone": "ng",
+       "text": "比率は変わらない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "既存のバリアントの重みと台数だけを変える API はどれか?",
+    "振り分けの比率を決めるのは重みと台数のどちらか?",
+    "アプリで振り分け先を指定する方法はどの条件に反するか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "重みとインスタンス数を変えた新しいエンドポイント設定を作り、UpdateEndpoint で適用する構成です。",
+     "モデルやインスタンスタイプなど、重みと台数以外の項目も同時に変えたい場合に向いています。",
+     "新しいエンドポイント設定を作るため、条件に反します。設定の適用ではエンドポイント全体が更新の対象になり、重みと台数だけを変える場合より手順も時間も増えます。",
+     "正解の UpdateEndpointWeightsAndCapacities は、今の設定のまま重みと台数だけを変えます。"
+    ],
+    "2": [
+     "InvokeEndpoint の TargetVariant で送り先のバリアントを指定し、アプリの側で要求を半分ずつに振り分ける構成です。",
+     "特定の利用者だけを新しいモデルに送るなど、振り分けをアプリの判断で細かく決めたい場合に向いています。",
+     "アプリの振り分けの処理を変えるため、条件に反します。新しいバリアントの台数も 1 台のままで、増えた要求を処理しきれないおそれがあります。",
+     "正解は、アプリを変えずに、エンドポイントの重みで 50% ずつに分けます。"
+    ],
+    "3": [
+     "新しいバリアントの自動スケーリングで MinCapacity を 3 に上げ、台数の増加で比率を変えようとする構成です。",
+     "バリアントの最小の台数を保ち、急な要求の増加に備えたい場合に向いています。",
+     "エンドポイントの振り分けはバリアントの重みで決まり、台数を増やしても比率は 90% と 10% のままです。増えた 3 台は要求が少ないまま待つことになり、費用だけが増えます。",
+     "正解は、重みで比率を変え、台数も同じ API で 3 台にします。"
+    ]
+   }
+  }
+ }
+}
