@@ -2,7 +2,8 @@
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
 import { conceptFigures } from "./concept-figures.js";
 import { kindFigures } from "./kind-figures.js";
-import { overviewBullets } from "./overview-bullets.js";
+import { overviewBullets, sentences } from "./overview-bullets.js";
+import { compareBullets } from "./compare-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
 import { VARIANT_PART, SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
@@ -449,9 +450,8 @@ const KEY_MID = /必要|不要|自動|サーバーレス|低遅延|高速|安価
 function keyScore(t) {
   return (KEY_STRONG.test(t) ? 3 : 0) + (KEY_NUM.test(t) ? 2 : 0) + (KEY_COND.test(t) ? 2 : 0) + (KEY_MID.test(t) ? 1 : 0);
 }
-function markKey(text, tag = "span", cls = "") {
-  const node = el(tag, cls);
-  const str = String(text || "");
+// 説明文を「、。」で区切り、黄色で目立たせる部分の番号を選ぶ
+function keyParts(str) {
   const parts = str.match(/[^、。]+[、。]?/g) || [str];
   const scored = parts.map((p, i) => ({ i, sc: keyScore(p), len: p.length }));
   const many = parts.length > 1;
@@ -462,12 +462,37 @@ function markKey(text, tag = "span", cls = "") {
     const best = scored.filter((x) => x.sc >= 1 && x.len >= 6).sort((a, b) => b.sc - a.sc || a.i - b.i)[0];
     if (best) pick = new Set([best.i]);
   }
+  return { parts, pick };
+}
+function markKey(text, tag = "span", cls = "") {
+  const node = el(tag, cls);
+  const { parts, pick } = keyParts(String(text || ""));
   parts.forEach((p, i) => {
     if (!pick.has(i)) { node.append(p); return; }
     const m = p.match(/^(.*?)([、。]?)$/s);
     node.append(el("mark", "ex-key", m[1]), m[2]);
   });
   return node;
+}
+// 比較の説明文を箇条書きにする。目立たせる部分は、文章全体から選んだものだけ(項目ごとに増やさない)
+function bulletList(text, items) {
+  const { parts, pick } = keyParts(String(text || ""));
+  const keys = [...pick].map((i) => parts[i].replace(/[、。]$/, ""));
+  const ul = el("ul", "cmp-points");
+  items.forEach(({ term, text: t }) => {
+    const li = el("li");
+    if (term) li.append(el("b", "cmp-term", term));
+    const body = el("span", "");
+    // サービス名を見出しに出した項目は、残りの文で照合する
+    const hit = keys.map((k) => (t.includes(k) ? k : k.includes(t) ? t : term && t.length > 6 ? [k.replace(/^.*?は\s?/, "")].find((x) => x.length > 5 && t.includes(x)) : "")).find(Boolean);
+    if (hit) {
+      const at = t.indexOf(hit);
+      body.append(t.slice(0, at), el("mark", "ex-key", hit), t.slice(at + hit.length));
+    } else body.append(t);
+    li.append(body);
+    ul.append(li);
+  });
+  return ul;
 }
 function compareBlock(g, hl, compact) {
   const box = el("section", "panel cmp-block");
@@ -945,6 +970,7 @@ function openDetail(s) {
       entries.forEach((c) => {
         const other = byId.get(c.a === s.id ? c.b : c.a);
         if (!other) return;
+        const pair = [byId.get(c.a), byId.get(c.b)];
         const row = el("div", "ex-cmp");
         const a = el("a", "ex-rel-name");
         a.href = `#services/${other.id}`;
@@ -959,9 +985,13 @@ function openDetail(s) {
         if (c.same || c.diff) {
           // 補充分の比較: 共通点・違い・選び方
           const dl = el("dl", "ex-cmp-dl");
-          for (const [k2, t] of [["same", "共通点"], ["diff", "違い"], ["choose", relation === "alternative" ? "選び方" : "使い分け・組み合わせ方"]]) if (c[k2]) dl.append(el("dt", "", t), markKey(c[k2], "dd"));
+          for (const [k2, t] of [["same", "共通点"], ["diff", "違い"], ["choose", relation === "alternative" ? "選び方" : "使い分け・組み合わせ方"]]) if (c[k2]) {
+            const dd = el("dd");
+            dd.append(bulletList(c[k2], compareBullets(c[k2], pair, k2)));
+            dl.append(el("dt", "", t), dd);
+          }
           row.append(dl);
-        } else row.append(markKey(c.text, "p"));
+        } else row.append(bulletList(c.text, compareBullets(c.text, pair, "text")));
         if (c.ref) {
           const ref = el("a", "cmp-ref", "公式ドキュメント ↗");
           ref.href = c.ref;
@@ -981,7 +1011,7 @@ function openDetail(s) {
         const row = el("div", "ex-cmp ex-cmp-ext");
         const h = el("p", "ex-ext-h");
         h.append(el("b", "", name), el("span", "muted", ` · ${vendor}`));
-        row.append(h, markKey(text, "p"));
+        row.append(h, bulletList(text, sentences(text).map((t) => ({ term: "", text: t }))));
         b.append(row);
       });
       b.append(el("p", "muted ex-anim-note", "AWS 以外の技術には代替製品のほか、基盤 OSS・規格・実装ツールも含まれます。すべてが代替できるわけではありません。機能や提供形態は各社の情報を確認してください。"));
