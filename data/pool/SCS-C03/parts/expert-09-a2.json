@@ -1,0 +1,257 @@
+{
+ "SCS-C03-X097": {
+  "tier": "expert", "lv": 4, "d": 4, "t": "認証戦略", "date": "2026-12-11",
+  "c": "SCP の Ec2InstanceSourceVpc で EC2 の認証情報を発行元 VPC に限る",
+  "q": "ある企業は、AWS Organizations で 45 のメンバーアカウントを運用し、各アカウントの Amazon EC2 インスタンスにインスタンスプロファイルで IAM ロールを渡しています。各 VPC からの AWS API の呼び出しは、すべて VPC エンドポイントを経由しています。先月、あるアカウントの Web サーバーが SSRF の脆弱性を突かれ、インスタンスメタデータから取得されたロールの一時的な認証情報が、社外の端末から Amazon S3 の呼び出しに使われました。ロールは 200 種類以上あり、アプリケーションチームのロールのポリシーやコードは変更できません。セキュリティチームは、EC2 のロールの認証情報が発行元のインスタンスの VPC 以外から使われたときは拒否し、今後追加されるアカウントにも同じ制御を自動で適用する必要があります。AWS のサービスが利用者に代わって行う呼び出しは止めてはなりません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各アカウントで Amazon GuardDuty を有効にし、認証情報の持ち出しの検出結果を Amazon EventBridge で受けて、AWS Lambda 関数でロールの古いセッションを取り消します。",
+   "組織のルートに SCP を付け、aws:SourceIp が社内と VPC の CIDR 以外のリクエストを拒否して、aws:ViaAWSService が true の呼び出しを条件で除外します。",
+   "組織のルートに SCP を付け、aws:Ec2InstanceSourceVpc が aws:SourceVpc と一致しないリクエストを拒否して、aws:ViaAWSService が true の呼び出しを条件で除外します。",
+   "各アカウントの EC2 インスタンスで IMDSv2 を必須にしてホップ数の上限を 1 にし、AWS Config ルールで IMDSv1 のインスタンスを検出して自動修復します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) EC2 のロールの認証情報が発行元の VPC 以外で使われたら拒否する、(2) ロールのポリシーやコードを変えず新しいアカウントにも自動で適用する、(3) AWS のサービスによる代理の呼び出しを止めない、の 3 つです。EC2 のロールの認証情報で行うリクエストには、発行元のインスタンスの VPC ID が aws:Ec2InstanceSourceVpc として付きます。これを VPC エンドポイント経由のリクエストの aws:SourceVpc と比べ、一致しなければ拒否する SCP を組織のルートに付ければ、200 種類のロールを触らずに (1)(2) を満たし、aws:ViaAWSService の除外で (3) も満たします。GuardDuty は検出してから取り消すため、最初の不正な呼び出しは通ります。aws:SourceIp には VPC エンドポイント経由の呼び出しで公開 IP が入らず、正規の呼び出しまで拒否します。IMDSv2 は取得を難しくしますが、すでに盗まれた認証情報の利用は止めません。仮に検知と通知だけが求められていれば、GuardDuty の検出結果を使う構成が正解になります。",
+  "why": {
+   "0": {"why": "検出してから古いセッションを取り消す事後の対応で、社外の端末からの最初の呼び出しは拒否できません。", "mark": ["ロールの古いセッションを取り消します"]},
+   "1": {"why": "VPC エンドポイント経由のリクエストには aws:SourceIp に公開 IP が入らず、VPC の CIDR と比べると正規の呼び出しまで拒否されます。", "mark": ["aws:SourceIp が社内と VPC の CIDR 以外のリクエストを拒否して"]},
+   "3": {"why": "IMDSv2 は認証情報の取得を難しくするだけで、すでに持ち出された認証情報を VPC の外で使うことは止められません。", "mark": ["IMDSv2 を必須にしてホップ数の上限を 1 にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html", "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"],
+  "x": {
+   "axis": "持ち出された EC2 の認証情報を VPC の外で使わせないのはどれか",
+   "reqs": ["VPC外で拒否", "自動で適用", "代理を許可"],
+   "choices": [
+    {"label": "GuardDuty で取り消し", "cells": ["検出後に取消", "自動有効化可", "影響なし"], "ok": [false, true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "社外の端末"}, {"id": "s3", "svc": "s3", "label": "S3"}, {"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "eb", "svc": "eventbridge", "label": "EventBridge"}, {"id": "fn", "svc": "lambda", "label": "取り消し関数"}],
+     "edges": [{"from": "atk", "to": "s3", "label": "盗んだ認証", "style": "solid"}, {"from": "gd", "to": "eb", "label": "検出結果", "style": "solid"}, {"from": "eb", "to": "fn", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "atk", "tone": "ng", "text": "最初の呼び出しは通る"}], "cross": []},
+    {"label": "SourceIp の SCP", "cells": ["正規も拒否", "SCP で自動", "除外あり"], "ok": [false, true, true],
+     "nodes": [{"id": "scp", "svc": "iam-policy", "label": "SCP"}, {"id": "ec2a", "svc": "ec2", "label": "Web サーバー"}, {"id": "vpce", "svc": null, "label": "VPC エンドポイント"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "ec2a", "to": "vpce", "label": "API 呼出", "style": "solid"}, {"from": "vpce", "to": "s3", "label": "公開IPなし", "style": "solid"}, {"from": "scp", "to": "s3", "label": "IP で判定", "style": "dashed"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "正規の呼び出しも拒否"}], "cross": ["vpce>s3"]},
+    {"label": "VPC ID を比べる SCP", "cells": ["VPC ID で拒否", "SCP で自動", "除外あり"], "ok": [true, true, true],
+     "nodes": [{"id": "scp", "svc": "iam-policy", "label": "SCP"}, {"id": "ec2a", "svc": "ec2", "label": "Web サーバー"}, {"id": "vpce", "svc": null, "label": "VPC エンドポイント"}, {"id": "s3", "svc": "s3", "label": "S3"}, {"id": "atk", "svc": null, "label": "社外の端末"}],
+     "edges": [{"from": "ec2a", "to": "vpce", "label": "同じ VPC", "style": "solid"}, {"from": "vpce", "to": "s3", "label": "許可", "style": "solid"}, {"from": "atk", "to": "s3", "label": "拒否", "style": "dashed"}, {"from": "scp", "to": "s3", "label": "VPC を比較", "style": "dashed"}],
+     "callouts": [{"at": "scp", "tone": "ok", "text": "発行元の VPC だけ許可"}], "cross": ["atk>s3"]},
+    {"label": "IMDSv2 を必須化", "cells": ["利用は止めない", "Config で修復", "影響なし"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2a", "svc": "ec2", "label": "Web サーバー"}, {"id": "cfg", "svc": "config", "label": "Config"}, {"id": "atk", "svc": null, "label": "社外の端末"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "cfg", "to": "ec2a", "label": "IMDSv2 化", "style": "dashed"}, {"from": "atk", "to": "s3", "label": "盗んだ認証", "style": "solid"}],
+     "callouts": [{"at": "atk", "tone": "ng", "text": "持ち出し後は使える"}], "cross": []}
+   ],
+   "review": ["認証情報に付く発行元の情報は、リクエストのどの値と比べればよいでしょうか?", "検出してから取り消す方法で、最初の不正な呼び出しは止まるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["各アカウントで GuardDuty を有効にし、認証情報の持ち出しの検出結果をきっかけに Lambda 関数でロールのセッションを取り消す構成です。", "GuardDuty の検出結果と EventBridge の組み合わせは、脅威を見つけて担当者への通知や隔離を自動で始めるときに使います。", "本問は「発行元のインスタンスの VPC 以外から使われたときは拒否」することを求めています。検出は呼び出しが起きた後なので、社外の端末からの最初の S3 の呼び出しは成功してしまいます。", "VPC ID を比べる SCP なら、社外の端末からのリクエストはその場で拒否され、事後の取り消しを待つ必要がありません。"],
+    "1": ["組織のルートの SCP で、送信元の IP アドレスが社内と VPC の CIDR 以外のリクエストを拒否する構成です。", "aws:SourceIp による制限は、インターネット経由で AWS を呼び出す利用者を社内の公開 IP に限るときに使います。", "本問の VPC は「すべて VPC エンドポイントを経由」して AWS を呼び出しています。エンドポイント経由では aws:SourceIp に公開 IP が入らず、VPC の CIDR とも一致しないため、正規のアプリケーションの呼び出しまで拒否されます。", "aws:Ec2InstanceSourceVpc と aws:SourceVpc の比較なら、エンドポイント経由の正規の呼び出しは通し、VPC の外からの利用だけを拒否できます。"],
+    "3": ["各インスタンスで IMDSv2 を必須にしてホップ数を 1 に絞り、Config ルールで IMDSv1 のインスタンスを見つけて直す構成です。", "IMDSv2 は、SSRF などでメタデータから認証情報を取得されにくくするための予防策として使います。", "本問は、認証情報が「発行元のインスタンスの VPC 以外から使われたときは拒否」することを求めています。IMDSv2 は取得を難しくするだけで、すでに持ち出された認証情報を社外で使うことは止められません。", "VPC ID を比べる SCP は、認証情報がどの経路で漏れても、発行元の VPC の外での利用そのものを拒否します。"]
+   }
+  }
+ },
+ "SCS-C03-X098": {
+  "tier": "expert", "lv": 4, "d": 4, "t": "認証戦略", "date": "2026-12-11",
+  "c": "ID プールのロールの信頼ポリシーで aud と amr を条件にして他のプールからの引き受けを防ぐ",
+  "q": "ある企業は、Amazon Cognito のアイデンティティプールで、会員向けモバイルアプリの利用者 30 万人に AWS の一時的な認証情報を渡し、利用者ごとの Amazon S3 のプレフィックスと Amazon DynamoDB の項目にアクセスさせています。同じアカウントには、別の部門が運営するキャンペーンアプリ用のアイデンティティプールもあり、こちらは認証されていない ID を許可しています。監査で、会員用の認証済みロールの信頼ポリシーが cognito-identity.amazonaws.com を Principal に指定しているだけで、条件が何もないことが指摘されました。キャンペーンアプリの ID、特に認証されていない ID から会員用のロールを引き受けられないようにする必要があります。どちらのアプリのコードも、アイデンティティプールの設定も変更できません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "会員用の認証済みロールの信頼ポリシーに条件を加え、cognito-identity.amazonaws.com:aud を会員用のプールの ID に、amr を authenticated に限ります。",
+   "会員用の認証済みロールにアクセス許可の境界を設定し、S3 と DynamoDB の操作を cognito-identity.amazonaws.com:sub ごとのプレフィックスと項目に限ります。",
+   "会員用の認証済みロールの信頼ポリシーに条件を加え、aws:SourceAccount を自社のアカウント ID に限って、他のアカウントからの引き受けを拒否します。",
+   "キャンペーン用のアイデンティティプールで認証されていない ID を無効にし、キャンペーンアプリの利用者にもユーザープールでのサインインを求めます。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) キャンペーン用のプールの ID から会員用のロールを引き受けさせない、(2) 認証されていない ID にも引き受けさせない、(3) アプリのコードとプールの設定を変えない、の 3 つです。アイデンティティプールが渡す ID トークンには、プールの ID が aud、認証済みかどうかが amr として入ります。ロールの信頼ポリシーで aud を会員用のプールの ID に、amr を authenticated に限れば、ロール側の変更だけで (1)(2)(3) を満たします。アクセス許可の境界は引き受けた後の操作を絞るだけで、他のプールの ID による引き受けそのものは止めません。aws:SourceAccount は 2 つのプールが同じアカウントにあるため区別できません。キャンペーン用のプールで認証されていない ID を無効にするのは、プールの設定を変えるうえ、認証済みの ID の引き受けは残ります。仮にプールが別のアカウントにあれば、アカウント単位の条件でも区別できます。",
+  "why": {
+   "1": {"why": "境界は引き受けた後の操作を絞るだけで、キャンペーン用のプールの ID が会員用のロールを引き受けること自体は止められません。", "mark": ["アクセス許可の境界を設定し"]},
+   "2": {"why": "2 つのアイデンティティプールは同じアカウントにあるため、アカウント ID の条件ではどちらのプールの ID かを区別できません。", "mark": ["aws:SourceAccount を自社のアカウント ID に限って"]},
+   "3": {"why": "プールの設定を変えないという制約に反し、キャンペーンアプリの認証済みの ID からの引き受けも残ります。", "mark": ["認証されていない ID を無効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/cognito/latest/developerguide/role-trust-and-permissions.html"],
+  "x": {
+   "axis": "どのプールのどの種類の ID かでロールの引き受けを絞れるのはどれか",
+   "reqs": ["他プール拒否", "未認証を拒否", "設定変更なし"],
+   "choices": [
+    {"label": "aud と amr の条件", "cells": ["aud で区別", "amr で区別", "ロールのみ"], "ok": [true, true, true],
+     "nodes": [{"id": "mem", "svc": "cognito", "label": "会員用プール"}, {"id": "cam", "svc": "cognito", "label": "キャンペーン用"}, {"id": "sts", "svc": "sts", "label": "STS"}, {"id": "role", "svc": "iam-role", "label": "会員用ロール"}],
+     "edges": [{"from": "mem", "to": "sts", "label": "aud 一致", "style": "solid"}, {"from": "cam", "to": "sts", "label": "aud 不一致", "style": "dashed"}, {"from": "sts", "to": "role", "label": "引き受け", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "会員の認証済み ID だけ"}], "cross": ["cam>sts"]},
+    {"label": "アクセス許可の境界", "cells": ["引き受けは可", "引き受けは可", "ロールのみ"], "ok": [false, false, true],
+     "nodes": [{"id": "cam", "svc": "cognito", "label": "キャンペーン用"}, {"id": "role", "svc": "iam-role", "label": "会員用ロール"}, {"id": "s3", "svc": "s3", "label": "S3"}],
+     "edges": [{"from": "cam", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "s3", "label": "sub で制限", "style": "solid"}],
+     "callouts": [{"at": "cam", "tone": "ng", "text": "引き受けは止まらない"}], "cross": []},
+    {"label": "SourceAccount の条件", "cells": ["区別できない", "区別できない", "ロールのみ"], "ok": [false, false, true],
+     "nodes": [{"id": "mem", "svc": "cognito", "label": "会員用プール"}, {"id": "cam", "svc": "cognito", "label": "キャンペーン用"}, {"id": "role", "svc": "iam-role", "label": "会員用ロール"}],
+     "edges": [{"from": "mem", "to": "role", "label": "同じ口座", "style": "solid"}, {"from": "cam", "to": "role", "label": "同じ口座", "style": "solid"}],
+     "callouts": [{"at": "cam", "tone": "ng", "text": "同じアカウントで通る"}], "cross": []},
+    {"label": "未認証 ID を無効化", "cells": ["認証済みは可", "無効化で拒否", "設定を変更"], "ok": [false, true, false],
+     "nodes": [{"id": "cam", "svc": "cognito", "label": "キャンペーン用"}, {"id": "up", "svc": "cognito", "label": "ユーザープール"}, {"id": "role", "svc": "iam-role", "label": "会員用ロール"}],
+     "edges": [{"from": "up", "to": "cam", "label": "サインイン", "style": "solid"}, {"from": "cam", "to": "role", "label": "引き受け", "style": "solid"}],
+     "callouts": [{"at": "cam", "tone": "ng", "text": "プールの設定を変更"}], "cross": []}
+   ],
+   "review": ["トークンのどのクレームを見れば、発行したプールを区別できるでしょうか?", "引き受けを止める設定と、引き受けた後の操作を絞る設定の違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["会員用の認証済みロールにアクセス許可の境界を付け、S3 と DynamoDB の操作を利用者ごとの sub の範囲に限る構成です。", "アクセス許可の境界は、ロールやユーザーが持てる権限の上限を決め、ポリシーの付け間違いで権限が広がるのを防ぐときに使います。", "本問は、キャンペーンアプリの ID から「会員用のロールを引き受けられないようにする」ことを求めています。境界は引き受けた後の操作を絞るだけで、他のプールの ID が会員用のロールの認証情報を得ることは止められません。", "aud と amr の条件を信頼ポリシーに加えれば、会員用のプールの認証済み ID 以外は引き受けの時点で拒否されます。"],
+    "2": ["会員用の認証済みロールの信頼ポリシーで、aws:SourceAccount を自社のアカウント ID に限る構成です。", "aws:SourceAccount は、サービスが別のアカウントのリソースの代わりにロールを使う混乱した代理の問題を防ぐときに使います。", "本問の 2 つのアイデンティティプールは「同じアカウント」にあります。アカウント ID の条件はどちらのプールの ID にも一致するため、キャンペーンアプリの ID からの引き受けを区別できません。", "aud を会員用のプールの ID に限れば、同じアカウントの中でもプールごとに引き受けを分けられます。"],
+    "3": ["キャンペーン用のアイデンティティプールで認証されていない ID を無効にし、利用者にユーザープールでのサインインを求める構成です。", "認証されていない ID の無効化は、サインイン前の利用者に AWS の認証情報を渡す必要がなくなったときに使います。", "本問には「アイデンティティプールの設定も変更できません」という制約があります。さらに、キャンペーンアプリで認証された ID は引き続き会員用のロールを引き受けられるため、要件を満たしません。", "信頼ポリシーの aud と amr の条件なら、どちらのプールの設定も変えずに会員用のロールの側だけで引き受けを絞れます。"]
+   }
+  }
+ },
+ "SCS-C03-X099": {
+  "tier": "expert", "lv": 4, "d": 4, "t": "認証戦略", "date": "2026-12-11",
+  "c": "Roles Anywhere の信頼ポリシーで aws:SourceArn をアンカーに限る",
+  "q": "ある企業は、1 つの AWS アカウントで IAM Roles Anywhere を使い、工場の制御サーバー 300 台と物流倉庫のサーバー 80 台に一時的な認証情報を渡しています。工場は AWS Private CA の CA を、物流部門は社内の別の CA を、それぞれ別のトラストアンカーとして登録しています。プロファイルとロールは部門ごとに作られていますが、物流部門の証明書でも工場用のプロファイルと生産データ用のロールを指定してセッションを作成できることが、侵入テストで判明しました。2 つの CA は証明書のサブジェクトと発行者の名前を同じ形式で付けており、名前では部門を区別できません。どちらのトラストアンカーで検証された証明書かによって、引き受けられるロールを部門ごとに限る必要があります。正規のサーバーの証明書は失効させず、業務を止めてはなりません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "工場用のロールの信頼ポリシーに条件を加え、aws:PrincipalTag/x509Subject/OU を工場の値に限り、物流用のロールにも物流の値を同様に指定します。",
+   "工場用のプロファイルにセッションポリシーを付け、生産データへのアクセスを工場のサーバーに限って、物流用のプロファイルにも同様のポリシーを付けます。",
+   "物流部門のトラストアンカーに証明書失効リストをインポートし、工場用のロールで使われた物流部門の証明書を失効させて、セッションの作成を止めます。",
+   "工場用のロールの信頼ポリシーに条件を加え、aws:SourceArn を工場のトラストアンカーの ARN に限り、物流用のロールにも物流のアンカーを同様に指定します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) どちらのトラストアンカーで検証された証明書かでロールを部門ごとに限る、(2) 名前の形式が同じで、サブジェクトや発行者では区別できない、(3) 正規の証明書を失効させず業務を止めない、の 3 つです。Roles Anywhere がロールを引き受けるとき、使われたトラストアンカーの ARN が aws:SourceArn として渡ります。ロールの信頼ポリシーでこれを部門のアンカーに限れば、物流部門の証明書は工場用のロールを引き受けられず (1)(2)(3) を満たします。サブジェクトの OU は名前の形式が同じため区別できません。プロファイルのセッションポリシーは引き受けた後の権限を絞るだけで、どのアンカーの証明書かは見ません。失効リストは正規の証明書を止めることになり、業務に影響します。仮にサブジェクトに部門ごとの値が付いていれば、x509Subject のタグを使う条件も正解になります。",
+  "why": {
+   "0": {"why": "2 つの CA はサブジェクトを同じ形式で付けているため、OU の値では工場と物流の証明書を区別できません。", "mark": ["aws:PrincipalTag/x509Subject/OU を工場の値に限り"]},
+   "1": {"why": "セッションポリシーは引き受けた後の権限を絞るだけで、どのトラストアンカーの証明書でロールを引き受けたかは判定しません。", "mark": ["工場用のプロファイルにセッションポリシーを付け"]},
+   "2": {"why": "物流部門の正規の証明書を失効させることになり、物流倉庫のサーバーの業務が止まります。", "mark": ["物流部門の証明書を失効させて"]}
+  },
+  "src": ["https://docs.aws.amazon.com/rolesanywhere/latest/userguide/trust-model.html", "https://docs.aws.amazon.com/rolesanywhere/latest/userguide/getting-started.html"],
+  "x": {
+   "axis": "どのトラストアンカーの証明書かでロールを分けられるのはどれか",
+   "reqs": ["アンカー判定", "名前に依存せず", "業務を継続"],
+   "choices": [
+    {"label": "サブジェクトの OU", "cells": ["名前で判定", "形式が同じ", "継続できる"], "ok": [false, false, true],
+     "nodes": [{"id": "fac", "svc": null, "label": "工場サーバー"}, {"id": "log", "svc": null, "label": "物流サーバー"}, {"id": "ra", "svc": null, "label": "セッション作成"}, {"id": "role", "svc": "iam-role", "label": "工場用ロール"}],
+     "edges": [{"from": "fac", "to": "ra", "label": "証明書", "style": "solid"}, {"from": "log", "to": "ra", "label": "証明書", "style": "solid"}, {"from": "ra", "to": "role", "label": "OU で判定", "style": "solid"}],
+     "callouts": [{"at": "log", "tone": "ng", "text": "同じ OU で通ってしまう"}], "cross": []},
+    {"label": "プロファイルの制限", "cells": ["判定しない", "名前は不要", "継続できる"], "ok": [false, true, true],
+     "nodes": [{"id": "log", "svc": null, "label": "物流サーバー"}, {"id": "ra", "svc": null, "label": "セッション作成"}, {"id": "role", "svc": "iam-role", "label": "工場用ロール"}, {"id": "sp", "svc": "iam-policy", "label": "セッション制限"}],
+     "edges": [{"from": "log", "to": "ra", "label": "工場用指定", "style": "solid"}, {"from": "ra", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "sp", "to": "role", "label": "権限を絞る", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "引き受けは止まらない"}], "cross": []},
+    {"label": "証明書を失効", "cells": ["事後に止める", "名前は不要", "業務が止まる"], "ok": [false, true, false],
+     "nodes": [{"id": "log", "svc": null, "label": "物流サーバー"}, {"id": "ta2", "svc": null, "label": "物流のアンカー"}, {"id": "ra", "svc": null, "label": "セッション作成"}],
+     "edges": [{"from": "log", "to": "ta2", "label": "失効済み", "style": "dashed"}, {"from": "ta2", "to": "ra", "label": "CRL", "style": "solid"}],
+     "callouts": [{"at": "log", "tone": "ng", "text": "正規の業務も止まる"}], "cross": ["log>ta2"]},
+    {"label": "SourceArn の条件", "cells": ["ARN で判定", "名前は不要", "継続できる"], "ok": [true, true, true],
+     "nodes": [{"id": "fac", "svc": null, "label": "工場サーバー"}, {"id": "log", "svc": null, "label": "物流サーバー"}, {"id": "ta1", "svc": "privateca", "label": "工場のアンカー"}, {"id": "ta2", "svc": null, "label": "物流のアンカー"}, {"id": "role", "svc": "iam-role", "label": "工場用ロール"}],
+     "edges": [{"from": "fac", "to": "ta1", "label": "証明書", "style": "solid"}, {"from": "log", "to": "ta2", "label": "証明書", "style": "solid"}, {"from": "ta1", "to": "role", "label": "ARN 一致", "style": "solid"}, {"from": "ta2", "to": "role", "label": "ARN 不一致", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "工場のアンカーだけ許可"}], "cross": ["ta2>role"]}
+   ],
+   "review": ["名前で区別できないとき、どのトラストアンカーかを表す値は何でしょうか?", "引き受けを止める設定と、正規の証明書まで止める設定の違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["工場用と物流用のロールの信頼ポリシーで、証明書のサブジェクトの OU から作られるプリンシパルタグを条件にする構成です。", "x509Subject のタグを使う条件は、証明書のサブジェクトに部署やホストの区別が付いているときに、引き受けを絞るために使います。", "本問の 2 つの CA は「サブジェクトと発行者の名前を同じ形式で付けており、名前では部門を区別できません」。OU の値が同じなら、物流部門の証明書も工場用のロールの条件を満たしてしまいます。", "aws:SourceArn でトラストアンカーの ARN を見れば、名前の形式に関係なく、どちらの CA で検証されたかでロールを分けられます。"],
+    "1": ["工場用と物流用のプロファイルにセッションポリシーを付け、セッションで使える権限を部門ごとに絞る構成です。", "プロファイルのセッションポリシーは、同じロールを使う機器ごとに、セッションの権限をさらに狭めたいときに使います。", "本問は「どちらのトラストアンカーで検証された証明書か」で引き受けを限ることを求めています。物流部門の証明書でも工場用のプロファイルを指定すれば、同じセッションポリシーのもとで生産データ用のロールを使えます。", "ロールの信頼ポリシーで aws:SourceArn を限れば、プロファイルの指定に関係なく、他の部門のアンカーの証明書を拒否できます。"],
+    "2": ["物流部門のトラストアンカーに証明書失効リストを取り込み、工場用のロールで使われた物流の証明書を失効させる構成です。", "失効リストは、盗まれた鍵や退役した機器の証明書を、有効期限より前に使えなくするときに使います。", "本問は「正規のサーバーの証明書は失効させず、業務を止めてはなりません」としています。失効させた物流の証明書では物流用のロールも使えなくなり、倉庫のサーバーの業務が止まります。", "aws:SourceArn の条件なら、物流の証明書は物流用のロールだけを引き続き使え、工場用のロールの引き受けだけが拒否されます。"]
+   }
+  }
+ },
+ "SCS-C03-X100": {
+  "tier": "expert", "lv": 4, "d": 4, "t": "認証戦略", "date": "2026-12-11",
+  "c": "MFA 未登録の IAM ユーザーに自分の MFA の登録だけを許して他の操作を拒否する",
+  "q": "ある企業は、外部の監査法人の担当者 40 名に、AWS Organizations の監査用アカウントで IAM ユーザーを発行しています。IAM Identity Center は社員専用の運用で、監査法人の ID は登録しない方針です。監査で、半数のユーザーが MFA デバイスを登録しないまま、AWS マネジメントコンソールと長期のアクセスキーによる AWS CLI を使っていたことが指摘されました。今後は、MFA で認証していないリクエストでは、自分の MFA デバイスの登録とパスワードの変更以外の操作をすべて拒否する必要があります。新しく発行するユーザーには、管理者の作業なしで初回のサインイン時に自分で MFA を登録させ、他のユーザーの MFA デバイスは操作させてはなりません。監査用アカウントの他のロールには影響を与えないようにします。これらの要件を満たすポリシーの組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "Deny ステートメントで NotAction に MFA の登録とパスワード変更の操作を並べ、aws:MultiFactorAuthPresent に Bool の false を指定して、監査法人のグループに付けます。",
+   "Deny ステートメントで NotAction に MFA の登録とパスワード変更の操作を並べ、aws:MultiFactorAuthPresent に BoolIfExists の false を指定して、監査法人のグループに付けます。",
+   "Allow ステートメントで iam:EnableMFADevice などのユーザーに対する MFA の操作を許可し、Resource に arn:aws:iam::*:user/* を指定して、監査法人のグループに付けます。",
+   "Allow ステートメントで iam:EnableMFADevice などのユーザーに対する MFA の操作を許可し、Resource に arn:aws:iam::*:user/${aws:username} を指定して、監査法人のグループに付けます。",
+   "監査用アカウントに SCP を付け、aws:MultiFactorAuthPresent が false のリクエストをすべて拒否し、MFA の登録の操作も例外にせず、アカウント全体に強制します。"
+  ],
+  "a": [1, 3],
+  "e": "要件は、(1) MFA なしのリクエストは登録とパスワード変更以外を拒否する、(2) コンソールに加えて長期のアクセスキーの CLI も対象にする、(3) 初回に自分で MFA を登録でき、他人の MFA は操作できない、(4) 他のロールに影響しない、の 4 つです。NotAction の Deny に BoolIfExists の false を使うと、MFA の情報がない長期のアクセスキーのリクエストも拒否され (1)(2) を満たします。登録の操作を Resource の ${aws:username} で自分のユーザーに限る Allow を組み合わせれば (3) を満たし、グループに付けるので (4) も満たします。Bool の false はキーがないリクエストに一致せず、CLI が素通りします。user/* は他人の MFA まで操作できます。登録の例外がない SCP では誰も MFA を登録できず、他のロールまで止まります。仮に CLI を使わずコンソールだけなら、Bool の条件でも (1) を満たせます。",
+  "why": {
+   "0": {"why": "Bool の条件はキーがないリクエストに一致しないため、長期のアクセスキーによる CLI のリクエストは拒否されません。", "mark": ["aws:MultiFactorAuthPresent に Bool の false を指定して"]},
+   "2": {"why": "すべてのユーザーを Resource に指定しているため、他のユーザーの MFA デバイスも有効化や無効化ができてしまいます。", "mark": ["Resource に arn:aws:iam::*:user/* を指定して"]},
+   "4": {"why": "登録の操作を例外にしないため誰も MFA を登録できず、SCP はアカウントの他のロールにもかかってしまいます。", "mark": ["MFA の登録の操作も例外にせず"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_examples_iam_mfa-selfmanage.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html"],
+  "x": {
+   "axis": "MFA 未登録の利用者に自分の登録だけを残して他を拒否できるのはどれか",
+   "reqs": ["CLI も拒否", "自分だけ登録", "他へ影響なし"],
+   "choices": [
+    {"label": "Bool で拒否", "cells": ["キーなしは通過", "例外あり", "グループのみ"], "ok": [false, true, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "CLI 利用者"}, {"id": "pol", "svc": "iam-policy", "label": "Deny ポリシー"}, {"id": "iam", "svc": "iam", "label": "IAM"}],
+     "edges": [{"from": "cli", "to": "iam", "label": "キーで呼出", "style": "solid"}, {"from": "pol", "to": "iam", "label": "Bool 判定", "style": "dashed"}],
+     "callouts": [{"at": "cli", "tone": "ng", "text": "CLI が拒否されない"}], "cross": []},
+    {"label": "BoolIfExists で拒否", "cells": ["キーなしも拒否", "例外あり", "グループのみ"], "ok": [true, true, true],
+     "nodes": [{"id": "cli", "svc": null, "label": "CLI 利用者"}, {"id": "con", "svc": null, "label": "コンソール"}, {"id": "pol", "svc": "iam-policy", "label": "Deny ポリシー"}, {"id": "iam", "svc": "iam", "label": "IAM"}],
+     "edges": [{"from": "cli", "to": "iam", "label": "MFA なし", "style": "dashed"}, {"from": "con", "to": "iam", "label": "MFA なし", "style": "dashed"}, {"from": "pol", "to": "iam", "label": "IfExists", "style": "solid"}],
+     "callouts": [{"at": "pol", "tone": "ok", "text": "登録以外を拒否"}], "cross": ["cli>iam"]},
+    {"label": "全ユーザーを許可", "cells": ["該当しない", "他人も操作", "グループのみ"], "ok": [true, false, true],
+     "nodes": [{"id": "usr", "svc": null, "label": "監査担当A"}, {"id": "usr2", "svc": null, "label": "監査担当B"}, {"id": "mfa", "svc": "iam", "label": "MFA デバイス"}],
+     "edges": [{"from": "usr", "to": "mfa", "label": "自分の登録", "style": "solid"}, {"from": "usr", "to": "usr2", "label": "他人を操作", "style": "solid"}],
+     "callouts": [{"at": "usr2", "tone": "ng", "text": "他人の MFA も操作可"}], "cross": []},
+    {"label": "自分のユーザーに限定", "cells": ["該当しない", "自分だけ", "グループのみ"], "ok": [true, true, true],
+     "nodes": [{"id": "usr", "svc": null, "label": "監査担当A"}, {"id": "usr2", "svc": null, "label": "監査担当B"}, {"id": "mfa", "svc": "iam", "label": "MFA デバイス"}],
+     "edges": [{"from": "usr", "to": "mfa", "label": "自分の登録", "style": "solid"}, {"from": "usr", "to": "usr2", "label": "拒否", "style": "dashed"}],
+     "callouts": [{"at": "mfa", "tone": "ok", "text": "username で自分に限定"}], "cross": ["usr>usr2"]},
+    {"label": "例外なしの SCP", "cells": ["拒否できる", "登録できない", "他ロールも停止"], "ok": [true, false, false],
+     "nodes": [{"id": "scp", "svc": "iam-policy", "label": "SCP"}, {"id": "usr", "svc": null, "label": "監査担当A"}, {"id": "ops", "svc": "iam-role", "label": "運用ロール"}],
+     "edges": [{"from": "scp", "to": "usr", "label": "全拒否", "style": "solid"}, {"from": "scp", "to": "ops", "label": "全拒否", "style": "solid"}],
+     "callouts": [{"at": "usr", "tone": "ng", "text": "MFA を登録できない"}], "cross": []}
+   ],
+   "review": ["長期のアクセスキーのリクエストには、MFA の条件キーが含まれるでしょうか?", "自分の MFA だけを操作させるには、Resource に何を使えばよいでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["NotAction で登録とパスワード変更を除いた Deny に、aws:MultiFactorAuthPresent の Bool の false 条件を付ける構成です。", "Bool の条件は、コンソールのサインインのように MFA の情報が必ずリクエストに含まれる場面で、MFA なしの操作を拒否するときに使います。", "本問は「長期のアクセスキーによる AWS CLI」も対象にしています。長期のアクセスキーのリクエストには MFA の条件キー自体が含まれず、Bool の false に一致しないため、CLI の操作は拒否されません。", "BoolIfExists の false なら、キーがないリクエストも条件に一致したものとして扱われ、CLI も含めて拒否できます。"],
+    "2": ["MFA の操作を許可する Allow で、Resource にアカウント内のすべての IAM ユーザーを指定する構成です。", "全ユーザーを対象にした MFA の操作の許可は、管理者が他のユーザーの MFA デバイスを代わりに設定するときに使います。", "本問は「他のユーザーの MFA デバイスは操作させてはなりません」としています。user/* では監査法人の担当者が他の担当者の MFA を有効化したり無効化したりできてしまいます。", "Resource を ${aws:username} の自分のユーザーに限れば、登録できるのは自分の MFA デバイスだけになります。"],
+    "4": ["監査用アカウントに SCP を付け、MFA のないリクエストを例外なしにすべて拒否する構成です。", "SCP は、組織のアカウントや OU に対して、どのプリンシパルも超えられない権限の上限を一律に設けるときに使います。", "本問は「初回のサインイン時に自分で MFA を登録」させ、「他のロールには影響を与えない」ことを求めています。例外がなければ MFA を登録する操作も拒否され、さらにアカウントの他のロールの操作まで止まります。", "グループに付ける Deny と Allow の組み合わせなら、監査法人の担当者だけを対象に、登録の操作を残して他を拒否できます。"]
+   },
+   "alone": {
+    "1": "MFA のないリクエストは拒否できますが、これだけでは登録に必要な MFA の操作を許可する Allow がなく、自分で登録できません。",
+    "3": "自分の MFA を登録する許可は与えられますが、これだけでは MFA のないリクエストで他の操作を拒否できません。"
+   },
+   "role": {"head": "役割", "cells": ["該当なし", "MFA なしを拒否", "該当なし", "自分の登録を許可", "該当なし"]}
+  }
+ },
+ "SCS-C03-X101": {
+  "tier": "expert", "lv": 4, "d": 4, "t": "認証戦略", "date": "2026-12-11",
+  "c": "sts:RoleSessionName 条件でロールセッション名を IAM ユーザー名に固定する",
+  "q": "ある企業は、共有サービス用のアカウントに運用担当者 120 名分の IAM ユーザーを置き、担当者はそこから AWS Organizations の 30 のメンバーアカウントにある共通の運用ロールを AssumeRole で引き受けています。引き受けた後に別のロールへ連鎖することはありません。インシデントの調査では、AWS CloudTrail に記録されたロールセッションの ARN が担当者ごとに任意の文字列になっており、誰の操作かを突き合わせるのに 2 日かかりました。社内の SIEM は CloudTrail の userIdentity の arn だけで利用者を識別しており、取り込みの設定は変更できません。外部の IdP は導入せずに、ロールセッションの ARN に担当者の IAM ユーザー名が入るように強制する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各メンバーアカウントの運用ロールの信頼ポリシーに条件を加え、sts:SourceIdentity を ${aws:username} に限り、担当者に引き受け時のソースアイデンティティの指定を求めます。",
+   "共有サービス用アカウントの IAM ユーザーに氏名のプリンシパルタグを付け、AssumeRole でセッションタグとして渡して、メンバーアカウントのロールのセッションに引き継ぎます。",
+   "各メンバーアカウントの運用ロールの信頼ポリシーに条件を加え、sts:RoleSessionName を ${aws:username} に限り、担当者に引き受け時のロールセッション名の指定を求めます。",
+   "共有サービス用アカウントの CloudTrail で AssumeRole のイベントを抽出し、発行されたアクセスキー ID を手がかりにメンバーアカウントの操作と突き合わせます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) ロールセッションの ARN に IAM ユーザー名を入れる、(2) SIEM の取り込みを変えない、(3) 外部の IdP を導入しない、の 3 つです。引き受けたロールのセッションの ARN は、ロール名の後にロールセッション名が付く形です。信頼ポリシーで sts:RoleSessionName を ${aws:username} に限れば、ユーザー名と違う名前での引き受けは拒否され、CloudTrail の arn に必ずユーザー名が入るため (1)(2)(3) を満たします。ソースアイデンティティは CloudTrail の別の項目に記録され、arn には入らないため SIEM は識別できません。セッションタグも arn には現れません。AssumeRole のイベントのアクセスキー ID で突き合わせるのは手作業で、SIEM の識別方法を変える必要があります。仮にロールの連鎖があり、連鎖後も元の利用者を残すことが求められていれば、ソースアイデンティティが正解になります。",
+  "why": {
+   "0": {"why": "ソースアイデンティティは CloudTrail の sourceIdentity という別の項目に記録され、arn には入らないため SIEM では識別できません。", "mark": ["sts:SourceIdentity を ${aws:username} に限り"]},
+   "1": {"why": "セッションタグは ABAC の判定に使われる値で、ロールセッションの ARN には現れないため SIEM では識別できません。", "mark": ["AssumeRole でセッションタグとして渡して"]},
+   "3": {"why": "アクセスキー ID での突き合わせは手作業になり、arn だけで識別する SIEM の取り込みも変えなければなりません。", "mark": ["発行されたアクセスキー ID を手がかりに"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html"],
+  "x": {
+   "axis": "ロールセッションの ARN に利用者の名前を入れられるのはどれか",
+   "reqs": ["ARN に名前", "SIEM 変更なし", "IdP 不要"],
+   "choices": [
+    {"label": "ソースアイデンティティ", "cells": ["別項目に記録", "識別できない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "usr", "svc": "iam", "label": "IAM ユーザー"}, {"id": "sts", "svc": "sts", "label": "STS"}, {"id": "role", "svc": "iam-role", "label": "運用ロール"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}],
+     "edges": [{"from": "usr", "to": "sts", "label": "AssumeRole", "style": "solid"}, {"from": "sts", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "ct", "label": "別項目", "style": "dashed"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "arn には入らない"}], "cross": []},
+    {"label": "セッションタグ", "cells": ["ARN に出ない", "識別できない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "usr", "svc": "iam", "label": "IAM ユーザー"}, {"id": "sts", "svc": "sts", "label": "STS"}, {"id": "role", "svc": "iam-role", "label": "運用ロール"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}],
+     "edges": [{"from": "usr", "to": "sts", "label": "タグ付き", "style": "solid"}, {"from": "sts", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "ct", "label": "任意の名前", "style": "dashed"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "タグは arn に出ない"}], "cross": []},
+    {"label": "セッション名の条件", "cells": ["名前を強制", "そのまま使える", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "usr", "svc": "iam", "label": "IAM ユーザー"}, {"id": "sts", "svc": "sts", "label": "STS"}, {"id": "role", "svc": "iam-role", "label": "運用ロール"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}],
+     "edges": [{"from": "usr", "to": "sts", "label": "名前を指定", "style": "solid"}, {"from": "sts", "to": "role", "label": "名前が一致", "style": "solid"}, {"from": "role", "to": "ct", "label": "arn に名前", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "名前の違いは拒否"}], "cross": []},
+    {"label": "キー ID で突き合わせ", "cells": ["ARN は任意", "取り込み変更", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "共有の証跡"}, {"id": "ct2", "svc": "cloudtrail", "label": "メンバーの証跡"}, {"id": "siem", "svc": null, "label": "SIEM"}],
+     "edges": [{"from": "ct", "to": "siem", "label": "キー ID", "style": "dashed"}, {"from": "ct2", "to": "siem", "label": "突き合わせ", "style": "dashed"}],
+     "callouts": [{"at": "siem", "tone": "ng", "text": "手作業で突き合わせ"}], "cross": []}
+   ],
+   "review": ["ロールセッションの ARN は、どの値から組み立てられるでしょうか?", "SIEM が arn だけを見るとき、別の項目に記録される値は使えるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["運用ロールの信頼ポリシーで sts:SourceIdentity をユーザー名に限り、引き受け時にソースアイデンティティを指定させる構成です。", "ソースアイデンティティは、ロールの連鎖やフェデレーションを経ても、最初に操作した人を CloudTrail に残し続けたいときに使います。", "本問の SIEM は「userIdentity の arn だけで利用者を識別」し、取り込みは変更できません。ソースアイデンティティは sourceIdentity という別の項目に記録され、ARN のセッション名は任意のままです。", "sts:RoleSessionName の条件なら、ロールセッションの ARN そのものにユーザー名が入り、SIEM の設定を変えずに識別できます。"],
+    "1": ["IAM ユーザーの氏名をプリンシパルタグにし、AssumeRole のセッションタグとしてメンバーアカウントのロールに渡す構成です。", "セッションタグは、引き受けたロールのセッションに属性を持たせ、ABAC でアクセスできるリソースを分けるときに使います。", "本問は「ロールセッションの ARN に担当者の IAM ユーザー名が入る」ことを求めています。セッションタグはポリシーの判定に使われる値で、ARN には現れないため、SIEM は誰の操作か識別できません。", "ロールセッション名をユーザー名に固定すれば、ARN の末尾が担当者の名前になり、そのまま SIEM で識別できます。"],
+    "3": ["共有サービス用アカウントの CloudTrail から AssumeRole のイベントを探し、アクセスキー ID でメンバーアカウントの操作と照合する構成です。", "アクセスキー ID による照合は、過去のインシデントを調べるときに、一時的な認証情報の発行元をさかのぼる方法として使います。", "本問の SIEM は「arn だけで利用者を識別」しており、取り込みの設定は変更できません。照合は 30 アカウント分の手作業になり、調査に時間がかかる状況は変わりません。", "信頼ポリシーでセッション名を強制すれば、メンバーアカウントのイベントだけで、arn から担当者を直接特定できます。"]
+   }
+  }
+ }
+}

@@ -1,0 +1,1950 @@
+{
+ "SCS-C03-X007": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "Extended Threat Detection の攻撃シーケンスの検出結果だけを通知",
+  "q": "ある旅行予約企業は、AWS Organizations の 22 のアカウントで Amazon GuardDuty を有効にし、S3 Protection も使っています。最近、漏えいした認証情報で IAM の権限の調査、ロールの権限の変更、S3 からの大量の読み取りが数時間かけて行われましたが、それぞれは重要度の低い別々の検出結果として出ており、当番は関連に気づきませんでした。セキュリティチームは、複数の段階にわたる一連の攻撃を 1 つの重大な検出結果として受け取り、その種類の検出結果だけを SNS で当番に通知したいと考えています。相関のためのクエリや関数を自分たちで作って保守することは避け、新しいログ基盤も運用しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の Extended Threat Detection が出す AttackSequence で始まる種類の検出結果に一致する EventBridge ルールを作成し、当番の SNS トピックをターゲットにします。",
+   "Amazon Detective の動作グラフを有効にし、関連する検出結果をまとめた検出結果グループを当番が毎朝確認して、攻撃の段階が続いていれば SNS トピックへ発行します。",
+   "CloudTrail Insights で API の呼び出し量とエラー率の異常を記録し、Insights イベントに一致する EventBridge ルールを作成して、当番の SNS トピックへ通知します。",
+   "Security Lake に GuardDuty と CloudTrail のログを集め、Athena の相関クエリを Lambda 関数で 1 時間ごとに実行し、段階がそろえば SNS トピックへ発行します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 複数の段階の攻撃を 1 つの重大な検出結果として受け取る、(2) その種類だけを SNS で通知する、(3) 相関の仕組みを自作せず、新しいログ基盤も運用しない、の 3 つです。GuardDuty の Extended Threat Detection は、GuardDuty を有効にしたアカウントで追加の設定なしに働き、複数の検出結果や API の動きを関連づけて、AttackSequence で始まる種類の重大な検出結果を作ります。EventBridge ルールでその種類だけに一致させれば (2) も満たせます。Detective は調査の画面で、当番の定期確認は手作業です。CloudTrail Insights は呼び出し量の異常を見るだけで、攻撃の段階は関連づけません。Security Lake と相関クエリは (3) に反します。仮に個々の検出結果の背景を調べることが目的なら、Detective が正解になります。",
+  "why": {
+   "1": {
+    "why": "Detective は検出結果の調査に使うもので、当番が毎朝確認する手作業になり、攻撃の発生時に通知されません。",
+    "mark": [
+     "当番が毎朝確認して"
+    ]
+   },
+   "2": {
+    "why": "CloudTrail Insights は API の呼び出し量やエラー率の異常を記録するだけで、複数の段階を 1 つの攻撃として関連づけません。",
+    "mark": [
+     "CloudTrail Insights で API の呼び出し量とエラー率の異常を記録し"
+    ]
+   },
+   "3": {
+    "why": "相関クエリと定期実行の関数を自作し、新しいログ基盤も運用することになり、制約に反します。",
+    "mark": [
+     "Athena の相関クエリを Lambda 関数で 1 時間ごとに実行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-extended-threat-detection.html",
+   "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html"
+  ],
+  "x": {
+   "axis": "段階ごとの動きを 1 つの攻撃として自動で関連づけられるか",
+   "reqs": [
+    "段階を関連づけ",
+    "種類で通知",
+    "自作しない"
+   ],
+   "choices": [
+    {
+     "label": "攻撃シーケンス通知",
+     "cells": [
+      "1 件にまとまる",
+      "種類で一致",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番の SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "eb",
+       "label": "攻撃の一連",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "種類で一致",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ok",
+       "text": "段階を自動で関連づけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Detective で確認",
+     "cells": [
+      "画面でまとまる",
+      "手で発行",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "det",
+       "svc": "detective",
+       "label": "Detective"
+      },
+      {
+       "id": "op",
+       "svc": null,
+       "label": "当番"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番の SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "det",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "op",
+       "to": "det",
+       "label": "毎朝確認",
+       "style": "dashed"
+      },
+      {
+       "from": "op",
+       "to": "sns",
+       "label": "手で発行",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "人の確認に頼る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Insights で通知",
+     "cells": [
+      "量の異常だけ",
+      "種類で一致",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "Insights"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番の SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "eb",
+       "label": "量の異常",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "段階を関連づけない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "自作の相関クエリ",
+     "cells": [
+      "クエリで判定",
+      "条件で発行",
+      "関数と基盤"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lake",
+       "svc": "securitylake",
+       "label": "SecurityLake"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "相関関数"
+      },
+      {
+       "id": "ath",
+       "svc": "athena",
+       "label": "Athena"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "当番の SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "ath",
+       "label": "1 時間ごと",
+       "style": "dashed"
+      },
+      {
+       "from": "ath",
+       "to": "lake",
+       "label": "相関",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "label": "発行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "相関を自作して保守"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "別々に出た低い重要度の検出結果を、1 つの攻撃としてまとめるのはどの機能ですか?",
+    "「自分たちで作って保守することは避け」に当てはまらない選択肢はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Detective の動作グラフで関連する検出結果をまとめ、当番が毎朝その内容を確認して、必要なら SNS に発行する構成です。",
+     "Detective は、検出結果が出たあとに、関係するアカウントや IP アドレス、API の動きをたどって背景を調べるときに使います。",
+     "攻撃の発生を自動で通知する仕組みがなく、当番が毎朝確認するまで気づけません。「その種類の検出結果だけを SNS で当番に通知」する要件を満たしません。",
+     "Extended Threat Detection の検出結果は EventBridge に発行されるため、ルールで種類を絞ってすぐに当番へ届けられます。"
+    ],
+    "2": [
+     "CloudTrail Insights で API の呼び出し量とエラー率の異常を記録し、Insights イベントを EventBridge から SNS に通知する構成です。",
+     "CloudTrail Insights は、普段より API の呼び出しやエラーが急に増えたことを捉え、設定の誤りや乱用の兆しに気づくときに使います。",
+     "量の異常を個別に知らせるだけで、権限の調査から読み取りまでを 1 つの攻撃として関連づけません。「1 つの重大な検出結果として受け取り」たい要件に合いません。",
+     "Extended Threat Detection は複数の段階を関連づけて重大な検出結果を 1 つ作るため、当番は一連の攻撃としてすぐに把握できます。"
+    ],
+    "3": [
+     "Security Lake にログを集め、Lambda 関数で Athena の相関クエリを 1 時間ごとに実行し、段階がそろえば SNS に発行する構成です。",
+     "自前の相関クエリは、組織独自の攻撃の型を長期間のログで探したいときや、AWS の外のログと突き合わせたいときに使います。",
+     "相関のクエリと関数を自作して保守し、ログ基盤も運用することになり、「相関のためのクエリや関数を自分たちで作って保守することは避け」に反します。",
+     "Extended Threat Detection は GuardDuty の中で関連づけを行うため、クエリも関数も持たずに攻撃の一連を受け取れます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X008": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "Contributor Insights の最大値でプリンシパルごとの拒否の集中を通知",
+  "q": "ある決済代行企業のセキュリティチームは、36 のアカウントの組織の証跡を、中央のセキュリティアカウントにある CloudWatch Logs のロググループ 1 つに送っています。組織には約 2,400 の IAM ロールがあり、毎週増減します。現在は errorCode が AccessDenied のイベントをメトリクスフィルターで数え、5 分間の合計が 300 件を超えたらアラームを出していますが、多くのロールが少しずつ拒否される通常の状態でも鳴ってしまいます。一方で、盗まれた認証情報による偵察のように 1 つのロールが短時間に集中して拒否される事象は、合計の中に埋もれています。チームは、1 つのプリンシパルが 5 分間に 50 件以上拒否されたら SNS で通知し、どのプリンシパルかを上位の一覧で確かめたいと考えています。ロールごとにフィルターやアラームを作ることは避け、追加のコンピューティングも動かしません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "メトリクスフィルターに userIdentity.arn をディメンションとして追加し、ロールごとのメトリクスを発行して、5 分間に 50 件を超えたメトリクスごとにアラームを作成します。",
+   "Lambda 関数を 5 分ごとに起動し、CloudWatch Logs Insights のクエリでプリンシパルごとの拒否の件数を集計して、50 件以上のときに SNS トピックへ発行します。",
+   "Contributor Insights のルールで AccessDenied を userIdentity.arn ごとに数え、MaxContributorValue を参照するアラームを作成して、SNS に通知します。",
+   "Contributor Insights のルールで AccessDenied を userIdentity.arn ごとに数え、UniqueContributors を参照するアラームを作成して、SNS に通知します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 1 つのプリンシパルが 5 分間に 50 件以上拒否されたら通知する、(2) どのプリンシパルかを上位の一覧で確かめる、(3) ロールごとのフィルターやアラームと追加のコンピューティングを避ける、の 3 つです。Contributor Insights のルールは、ロググループの JSON の項目をキーにして寄与者ごとの件数を集計し、上位の一覧を表示します。アラームでは INSIGHT_RULE_METRIC 関数で MaxContributorValue を参照でき、これは最も多い寄与者の件数なので、ロールが増減してもルール 1 つと アラーム 1 つで (1)(2)(3) を満たします。UniqueContributors は寄与者の数を表すため、1 つのロールへの集中は測れません。ディメンションつきのメトリクスはロールごとにアラームが必要になり、Lambda による定期集計は追加のコンピューティングです。仮に拒否されたプリンシパルの種類の多さで異常を見たいなら、UniqueContributors のアラームが正解になります。",
+  "why": {
+   "0": {
+    "why": "ディメンションでロールごとのメトリクスは作れますが、アラームもロールごとに作る必要があり、増減するロールに追従できません。",
+    "mark": [
+     "メトリクスごとにアラームを作成します"
+    ]
+   },
+   "1": {
+    "why": "Lambda 関数を定期的に起動して集計するため、追加のコンピューティングを動かさない条件に反します。",
+    "mark": [
+     "Lambda 関数を 5 分ごとに起動し"
+    ]
+   },
+   "3": {
+    "why": "UniqueContributors は拒否されたプリンシパルの数を表すため、1 つのロールが 50 件拒否されたかは判定できません。",
+    "mark": [
+     "UniqueContributors を参照するアラーム"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights-GraphReportData.html"
+  ],
+  "x": {
+   "axis": "1 つのロールへの拒否の集中を 1 つのアラームで捉えられるか",
+   "reqs": [
+    "集中を検知",
+    "上位の一覧",
+    "ロール別不要"
+   ],
+   "choices": [
+    {
+     "label": "ディメンション付き",
+     "cells": [
+      "ロール別に可",
+      "一覧なし",
+      "ロール別に作成"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "証跡ロググループ"
+      },
+      {
+       "id": "mf",
+       "svc": "cloudwatch",
+       "label": "ロール別メトリクス"
+      },
+      {
+       "id": "al1",
+       "svc": "cloudwatch",
+       "label": "アラームA"
+      },
+      {
+       "id": "al2",
+       "svc": "cloudwatch",
+       "label": "アラームB"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "mf",
+       "label": "フィルター",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "al1",
+       "label": "ロールA",
+       "style": "solid"
+      },
+      {
+       "from": "mf",
+       "to": "al2",
+       "label": "ロールB",
+       "style": "solid"
+      },
+      {
+       "from": "al1",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al2",
+       "tone": "ng",
+       "text": "ロールごとにアラーム"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で定期集計",
+     "cells": [
+      "件数で判定",
+      "自作が必要",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "証跡ロググループ"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "5 分ごと",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "sns",
+       "label": "50 件以上",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コンピューティング追加"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大寄与者のアラーム",
+     "cells": [
+      "最大値で判定",
+      "上位を表示",
+      "ルール 1 つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "証跡ロググループ"
+      },
+      {
+       "id": "ci",
+       "svc": "cloudwatch",
+       "label": "寄与者ルール"
+      },
+      {
+       "id": "al1",
+       "svc": "cloudwatch",
+       "label": "最大値アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "ci",
+       "label": "ARN で集計",
+       "style": "solid"
+      },
+      {
+       "from": "ci",
+       "to": "al1",
+       "label": "Max 値",
+       "style": "solid"
+      },
+      {
+       "from": "al1",
+       "to": "sns",
+       "label": "50 件以上",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al1",
+       "tone": "ok",
+       "text": "最も多いロールで判定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "寄与者数のアラーム",
+     "cells": [
+      "数だけ判定",
+      "上位を表示",
+      "ルール 1 つ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "証跡ロググループ"
+      },
+      {
+       "id": "ci",
+       "svc": "cloudwatch",
+       "label": "寄与者ルール"
+      },
+      {
+       "id": "al1",
+       "svc": "cloudwatch",
+       "label": "寄与者数アラーム"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lg",
+       "to": "ci",
+       "label": "ARN で集計",
+       "style": "solid"
+      },
+      {
+       "from": "ci",
+       "to": "al1",
+       "label": "寄与者数",
+       "style": "solid"
+      },
+      {
+       "from": "al1",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al1",
+       "tone": "ng",
+       "text": "集中は測れない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "「1 つのプリンシパルが 50 件以上」を測るには、寄与者のどの値を見ればよいでしょうか?",
+    "毎週増減するロールに、アラームの数が左右されない方法はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "メトリクスフィルターに userIdentity.arn のディメンションを付け、ロールごとのメトリクスを発行して、それぞれにアラームを作る構成です。",
+     "ディメンション付きのメトリクスフィルターは、値の種類が少なく決まっている項目(環境名やリージョン)ごとにグラフやアラームを分けるときに使います。",
+     "約 2,400 のロールが毎週増減するため、アラームもロールの数だけ作って保守することになり、「ロールごとにフィルターやアラームを作ることは避け」る条件に反します。",
+     "Contributor Insights のルールなら、ロールを列挙せずに寄与者ごとに数え、最大値を参照するアラーム 1 つで集中を捉えられます。"
+    ],
+    "1": [
+     "Lambda 関数を 5 分ごとに起動し、Logs Insights のクエリでプリンシパルごとの拒否の件数を集計して、条件に合えば SNS に発行する構成です。",
+     "Logs Insights のクエリは、調査のときに必要な項目で集計したり、定型のレポートを作ったりするときに使います。",
+     "定期的に関数を動かすため「追加のコンピューティングも動かしません」に反します。クエリの完了待ちや失敗時の再実行、上位の一覧の表示も自作することになります。",
+     "Contributor Insights のルールとアラームなら、集計と上位の一覧の表示を CloudWatch の機能として常時行い、関数を動かさずに通知できます。"
+    ],
+    "3": [
+     "Contributor Insights のルールで拒否をプリンシパルごとに数え、UniqueContributors を参照するアラームで通知する構成です。",
+     "UniqueContributors は、期間中に現れた寄与者の数を見て、拒否される主体の種類が急に増えたことを捉えるときに使います。",
+     "要件は「1 つのプリンシパルが 5 分間に 50 件以上拒否されたら」の通知です。寄与者の数は 1 つのロールに拒否が集中しても増えないため、偵察の兆候を捉えられません。",
+     "MaxContributorValue は最も多い寄与者の件数を表すため、同じルールのまま 50 件のしきい値で集中を判定できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X009": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "Inspector の CIS スキャンで OS の設定を基準と照らして定期評価",
+  "q": "ある決済端末の製造企業は、AWS Organizations の 14 のアカウントで Amazon Inspector の EC2 スキャンを組織全体に有効にし、セキュリティアカウントを委任管理者にしています。監査で、tier タグが pci の約 300 台の Linux インスタンスについて、OS の設定が CIS ベンチマークに沿っているかを毎週評価した記録を求められました。そのうち 40 台は Systems Manager の管理対象になっておらず、ソフトウェアの脆弱性のスキャン結果しか出ていません。評価のためのスクリプトを自分たちで作って保守することは避け、各アカウントの担当者に作業を割り当てることもしません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "セキュリティアカウントで Security Hub CSPM の CIS AWS Foundations Benchmark の標準を有効にし、組織のすべてのアカウントのコントロールを毎週評価して、結果を記録します。",
+   "Inspector の EC2 スキャンの方式をエージェントベースに切り替え、tier タグが pci のインスタンスの継続スキャンの頻度を毎週にして、評価の結果を記録します。",
+   "委任管理者のアカウントで Inspector の CIS スキャンの設定を作成し、対象のアカウントと tier タグが pci のインスタンスを指定して、週 1 回のスケジュールにします。",
+   "Config の CIS のベストプラクティスの適合パックを組織にデプロイし、tier タグが pci のリソースのルールを毎週評価して、適合しない結果を記録します。",
+   "管理対象になっていない 40 台に SSM Agent と AmazonSSMManagedInstanceCore を含むインスタンスプロファイルを用意し、Systems Manager の管理対象にします。"
+  ],
+  "a": [
+   2,
+   4
+  ],
+  "e": "要件は、(1) tier タグが pci のインスタンスの OS の設定を CIS ベンチマークで毎週評価する、(2) スクリプトを自作しない、(3) 各アカウントの担当者に作業を割り当てない、の 3 つです。Inspector の CIS スキャンは、委任管理者がスキャン設定で対象のアカウント、タグ、ベンチマークのレベル、スケジュールを決め、Systems Manager の管理対象のインスタンスで OS の設定を評価します。そのため、管理対象でない 40 台を管理対象にする手順も必要です。Security Hub CSPM の CIS AWS Foundations Benchmark と Config の適合パックは AWS のリソースの設定を見るもので、OS の中は評価しません。継続スキャンはソフトウェアの脆弱性を見るもので、設定の基準は評価しません。仮に AWS アカウントの設定が CIS に沿っているかを見たいなら、Security Hub CSPM の標準が正解になります。",
+  "why": {
+   "0": {
+    "why": "CIS AWS Foundations Benchmark は IAM や CloudTrail などアカウントの設定を評価するもので、インスタンスの OS の設定は見ません。",
+    "mark": [
+     "CIS AWS Foundations Benchmark の標準を有効にし"
+    ]
+   },
+   "1": {
+    "why": "EC2 スキャンはソフトウェアの脆弱性を評価するもので、OS の設定が CIS ベンチマークに沿うかは評価しません。",
+    "mark": [
+     "EC2 スキャンの方式をエージェントベースに切り替え"
+    ]
+   },
+   "3": {
+    "why": "Config のルールは AWS のリソースの構成を評価するもので、インスタンスの OS の中の設定は評価しません。",
+    "mark": [
+     "CIS のベストプラクティスの適合パックを組織にデプロイし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/inspector/latest/user/scanning-cis.html",
+   "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html"
+  ],
+  "x": {
+   "axis": "インスタンスの OS の設定を CIS の基準で定期的に評価できるか",
+   "reqs": [
+    "OS を評価",
+    "自作しない",
+    "担当者任せなし"
+   ],
+   "choices": [
+    {
+     "label": "CSPM の CIS 標準",
+     "cells": [
+      "アカウント設定",
+      "標準を有効化",
+      "中央で設定"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "PCI の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "shub",
+       "to": "acca",
+       "label": "設定を評価",
+       "style": "solid"
+      },
+      {
+       "from": "shub",
+       "to": "accb",
+       "label": "設定を評価",
+       "style": "solid"
+      },
+      {
+       "from": "shub",
+       "to": "ec2a",
+       "label": "OS は見ない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "OS の中は対象外"
+      }
+     ],
+     "cross": [
+      "shub>ec2a"
+     ]
+    },
+    {
+     "label": "脆弱性の継続スキャン",
+     "cells": [
+      "脆弱性だけ",
+      "設定のみ",
+      "中央で設定"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "insp",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "PCI の EC2"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "未管理の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insp",
+       "to": "ec2a",
+       "label": "CVE",
+       "style": "solid"
+      },
+      {
+       "from": "insp",
+       "to": "ec2b",
+       "label": "CVE",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insp",
+       "tone": "ng",
+       "text": "設定の基準は見ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CIS スキャン設定",
+     "cells": [
+      "OS を評価",
+      "設定のみ",
+      "委任管理者"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "insp",
+       "svc": "inspector",
+       "label": "Inspector"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Systems Mgr"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "PCI の EC2"
+      }
+     ],
+     "edges": [
+      {
+       "from": "insp",
+       "to": "ssm",
+       "label": "週 1 回",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2a",
+       "label": "OS を評価",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "insp",
+       "tone": "ok",
+       "text": "タグで対象を指定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config の適合パック",
+     "cells": [
+      "リソース設定",
+      "パックを配布",
+      "組織で配布"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "PCI の EC2"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "sg",
+       "label": "構成を評価",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "ec2a",
+       "label": "OS は見ない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2a",
+       "tone": "ng",
+       "text": "OS の中は対象外"
+      }
+     ],
+     "cross": [
+      "cfg>ec2a"
+     ]
+    },
+    {
+     "label": "40 台を管理対象に",
+     "cells": [
+      "評価の前提",
+      "設定のみ",
+      "中央で用意"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "未管理の EC2"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "プロファイル"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Systems Mgr"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "ec2b",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "ec2b",
+       "to": "ssm",
+       "label": "登録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ssm",
+       "tone": "ok",
+       "text": "CIS スキャンの前提"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ソフトウェアの脆弱性を見るスキャンと、OS の設定を基準と照らすスキャンの違いは?",
+    "OS の中を評価するには、インスタンスがどの状態になっている必要がありますか?",
+    "CIS の名前が付くもののうち、アカウントの設定を見るものはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Security Hub CSPM で CIS AWS Foundations Benchmark の標準を有効にし、組織のアカウントのコントロールを評価する構成です。",
+     "この標準は、ルートユーザーの MFA や CloudTrail の有効化など、AWS アカウントの設定が CIS の推奨に沿っているかを確かめるときに使います。",
+     "評価の対象は AWS のリソースの設定で、インスタンスの OS の設定は見ません。「OS の設定が CIS ベンチマークに沿っているか」という監査の求めに応えられません。",
+     "Inspector の CIS スキャンは、Systems Manager を通じてインスタンスの中の OS の設定を CIS ベンチマークと照らして評価します。"
+    ],
+    "1": [
+     "Inspector の EC2 スキャンをエージェントベースに切り替え、tier タグが pci のインスタンスを継続して評価する構成です。",
+     "EC2 スキャンは、インストールされたパッケージの既知の脆弱性やネットワークの到達性を見つけるときに使います。",
+     "継続スキャンが見るのはソフトウェアの脆弱性で、OS の設定が基準に沿うかではありません。継続スキャンに毎週という頻度の設定もなく、要件の記録になりません。",
+     "CIS スキャンの設定なら、同じ Inspector のまま、OS の設定を CIS ベンチマークで評価し、週 1 回のスケジュールで記録を残せます。"
+    ],
+    "3": [
+     "Config の CIS のベストプラクティスの適合パックを組織にデプロイし、tier タグが pci のリソースのルールを評価する構成です。",
+     "適合パックは、セキュリティグループや暗号化の設定など、AWS のリソースの構成を基準のルールでまとめて評価するときに使います。",
+     "Config のルールが見るのは AWS のリソースの構成情報で、インスタンスの OS の中の設定は評価しません。監査が求める「OS の設定」の記録になりません。",
+     "CIS スキャンは Systems Manager の管理対象のインスタンスで OS の中を評価するため、監査の求める記録を残せます。"
+    ]
+   },
+   "alone": {
+    "2": "CIS スキャンの設定だけでは、Systems Manager の管理対象でない 40 台は評価されず、300 台すべての記録がそろいません。",
+    "4": "40 台を管理対象にするだけでは、OS の設定を CIS ベンチマークで評価するスキャンの設定がなく、毎週の評価が行われません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "該当なし",
+     "評価を設定",
+     "該当なし",
+     "前提を整える"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X010": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "自動化ルールの順序と後続のルールを無視する設定で適用を止める",
+  "q": "ある保険企業は、AWS Security Hub CSPM の委任管理者アカウントで 52 のアカウントの検出結果を集約し、自動化ルールを 2 つ使っています。順序 1 のルール A は env タグが sandbox のリソースの検出結果の重要度を LOW に下げ、順序 2 のルール B は data-class タグが pii のリソースの検出結果を CRITICAL に上げてワークフローの状態を NOTIFIED にします。最近、サンドボックスに置いた個人情報の検証用バケットの検出結果が CRITICAL になり、夜間の当番が何度も呼び出されました。セキュリティチームは、サンドボックスの検出結果には個人情報のタグがあってもルール B を一切適用しないことにしました。ルール B の条件とアクションは監査部門の承認なしに変えられず、追加のコンピューティングも運用しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ルール A の順序を 1 のまま、後続のルールを無視する設定を有効にして、サンドボックスの検出結果がルール A に一致した時点で、ルール B の評価に進まないようにします。",
+   "ルール A とルール B の順序を入れ替えて、ルール B を先に適用し、サンドボックスの検出結果の重要度だけを、あとから適用するルール A で LOW に戻すようにします。",
+   "ルール B の条件に env タグが sandbox でないことを追加し、サンドボックスのリソースを対象から外して、ルール A の順序は 1 のまま変えずに運用を続けます。",
+   "Security Hub Findings - Imported のイベントで Lambda 関数を呼び出し、サンドボックスの検出結果を判定して、BatchUpdateFindings で重要度を LOW に戻します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) サンドボックスの検出結果にはルール B を適用しない、(2) ルール B の条件とアクションを変えない、(3) 追加のコンピューティングを運用しない、の 3 つです。自動化ルールは順序の小さいものから適用され、あとのルールが同じ項目を上書きします。ルール A で後続のルールを無視する設定を有効にすると、ルール A に一致した検出結果はそこで評価が止まり、ルール B の重要度とワークフローの変更を受けません。順序を入れ替えると重要度は LOW に戻りますが、ルール B が付けた NOTIFIED が残り (1) に反します。ルール B に除外条件を足すのは (2) に反し、Lambda で戻す方法は (3) に反するうえ、一度は CRITICAL になります。仮にルール B の条件を変えてよいなら、除外条件を足す方法も正解になります。",
+  "why": {
+   "1": {
+    "why": "重要度はあとのルール A で LOW に戻りますが、ルール B が付けた NOTIFIED は残るため、ルール B を適用しない要件を満たしません。",
+    "mark": [
+     "ルール B を先に適用し"
+    ]
+   },
+   "2": {
+    "why": "ルール B の条件を変えることになり、監査部門の承認なしに条件とアクションを変えられないという制約に反します。",
+    "mark": [
+     "ルール B の条件に env タグが sandbox でないことを追加し"
+    ]
+   },
+   "3": {
+    "why": "Lambda 関数を動かすため追加のコンピューティングを運用しない条件に反し、いったんはルール B が適用されます。",
+    "mark": [
+     "Lambda 関数を呼び出し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html"
+  ],
+  "x": {
+   "axis": "条件を変えずに特定の検出結果だけ後続のルールを止められるか",
+   "reqs": [
+    "B を適用しない",
+    "B を変えない",
+    "処理を足さない"
+   ],
+   "choices": [
+    {
+     "label": "A で後続を無視",
+     "cells": [
+      "A で評価停止",
+      "変更なし",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "ルール A"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "ルール B"
+      },
+      {
+       "id": "s3a",
+       "svc": "s3",
+       "label": "検証バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3a",
+       "to": "shub",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "shub",
+       "to": "ra",
+       "label": "順序 1",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "rb",
+       "label": "評価しない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ok",
+       "text": "一致したらここで停止"
+      }
+     ],
+     "cross": [
+      "ra>rb"
+     ]
+    },
+    {
+     "label": "順序の入れ替え",
+     "cells": [
+      "NOTIFIED が残る",
+      "変更なし",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "ルール B"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "ルール A"
+      },
+      {
+       "id": "s3a",
+       "svc": "s3",
+       "label": "検証バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3a",
+       "to": "shub",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "shub",
+       "to": "rb",
+       "label": "順序 1",
+       "style": "solid"
+      },
+      {
+       "from": "rb",
+       "to": "ra",
+       "label": "順序 2",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "NOTIFIED が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "B に除外条件",
+     "cells": [
+      "適用されない",
+      "B を変更",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "ra",
+       "svc": null,
+       "label": "ルール A"
+      },
+      {
+       "id": "rb",
+       "svc": null,
+       "label": "ルール B"
+      },
+      {
+       "id": "aud",
+       "svc": null,
+       "label": "監査部門"
+      }
+     ],
+     "edges": [
+      {
+       "from": "shub",
+       "to": "ra",
+       "label": "順序 1",
+       "style": "solid"
+      },
+      {
+       "from": "shub",
+       "to": "rb",
+       "label": "除外付き",
+       "style": "solid"
+      },
+      {
+       "from": "aud",
+       "to": "rb",
+       "label": "承認が必要",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rb",
+       "tone": "ng",
+       "text": "B の条件を変える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で戻す",
+     "cells": [
+      "一度は適用",
+      "変更なし",
+      "関数を運用"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "戻す関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "shub",
+       "to": "eb",
+       "label": "Imported",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "shub",
+       "label": "LOW に戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コンピューティング追加"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "あとから適用されるルールは、前のルールが変えた項目をどう扱いますか?",
+    "重要度を戻すだけで、ワークフローの状態まで戻るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "ルール B を順序 1、ルール A を順序 2 に入れ替え、サンドボックスの検出結果の重要度をあとのルール A で LOW に戻す構成です。",
+     "順序の入れ替えは、同じ項目を複数のルールが変えるとき、どちらの値を最終的に残すかを決めたい場合に使います。",
+     "重要度は LOW に戻りますが、ルール B が付けたワークフローの状態 NOTIFIED はルール A が変えないため残ります。「ルール B を一切適用しない」という要件を満たしません。",
+     "ルール A で後続のルールを無視すれば、サンドボックスの検出結果はルール B の評価に進まず、重要度もワークフローの状態も変わりません。"
+    ],
+    "2": [
+     "ルール B の条件に env タグが sandbox でないことを加え、サンドボックスのリソースをルール B の対象から外す構成です。",
+     "条件の追加は、ルールの対象を正しく絞り直したいときの基本の方法で、ルールの所有者が変更できる場合に使います。",
+     "ルール B の条件は「監査部門の承認なしに変えられず」とされています。結果は要件どおりでも、変えてはならないルールを変えることになります。",
+     "ルール A 側の設定だけで後続のルールを止められるため、ルール B の条件とアクションには手を入れずに済みます。"
+    ],
+    "3": [
+     "検出結果の取り込みのイベントで Lambda 関数を呼び出し、サンドボックスの検出結果を見つけて、重要度を LOW に書き戻す構成です。",
+     "イベントと関数による処理は、チケット登録や外部への連携など、自動化ルールのアクションではできない処理を加えるときに使います。",
+     "関数を動かすため「追加のコンピューティングも運用しません」に反します。また、書き戻す前に一度ルール B が適用されて CRITICAL になり、当番の呼び出しも防げません。",
+     "後続のルールを無視する設定は Security Hub CSPM の中で評価を止めるため、ルール B は最初から適用されません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X011": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "委任管理者がリージョンごとに信頼できる IP リストを有効化",
+  "q": "ある電力会社は、AWS Organizations の 30 のアカウントで Amazon GuardDuty を東京・大阪・シンガポールの 3 つのリージョンで有効にし、セキュリティアカウントを委任管理者にしています。外部の診断会社が毎週、固定の 4 つのグローバル IP アドレスから、全アカウントの公開 EC2 インスタンスにポートスキャンを行っています。そのたびに偵察の検出結果が数百件発生し、本物の攻撃の検出結果が埋もれています。監査部門は、診断会社の通信を脅威として記録することを認めておらず、アーカイブを含めて検出結果として残さないよう求めています。設定は 3 つのリージョンのすべてのアカウントに一元的に適用し、メンバーアカウントの担当者には変更させません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各メンバーアカウントの 3 つのリージョンで、診断会社の 4 つの IP アドレスを記載した信頼できる IP リストを有効にし、それぞれのアカウントの担当者が管理するようにします。",
+   "委任管理者アカウントの 3 つのリージョンで、診断会社の IP アドレスを条件にした抑制ルールを作成し、一致した検出結果を自動でアーカイブして、通知の対象から外します。",
+   "委任管理者アカウントの東京リージョンだけで、診断会社の 4 つの IP アドレスを記載した信頼できる IP リストを有効にし、組織のすべてのリージョンのメンバーに適用します。",
+   "委任管理者アカウントの 3 つのリージョンそれぞれで、診断会社の 4 つの IP アドレスを記載した信頼できる IP リストを有効にし、すべてのメンバーアカウントに適用します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 診断会社の IP からの通信について検出結果を残さない、(2) 3 つのリージョンのすべてのアカウントに一元的に適用する、(3) メンバーの担当者に変更させない、の 3 つです。信頼できる IP リストに載せた IP アドレスとの通信について、GuardDuty は検出結果を生成しません。複数アカウントの構成では、リストを管理できるのは管理者アカウントだけで、メンバーに適用されます。GuardDuty はリージョンごとのサービスなので、リストも 3 つのリージョンそれぞれで有効にします。抑制ルールは検出結果を生成したうえでアーカイブするため (1) に反します。東京だけの設定はほかのリージョンに効かず (2) に反し、メンバーの担当者に管理させる方法は (3) に反します。仮に監査のために診断の記録を残す必要があるなら、抑制ルールが正解になります。",
+  "why": {
+   "0": {
+    "why": "複数アカウントの構成ではリストを管理するのは管理者アカウントで、担当者に任せると一元的な適用と変更させない条件に反します。",
+    "mark": [
+     "それぞれのアカウントの担当者が管理する"
+    ]
+   },
+   "1": {
+    "why": "抑制ルールは検出結果を生成したうえでアーカイブするため、アーカイブを含めて残さないという要件に反します。",
+    "mark": [
+     "一致した検出結果を自動でアーカイブして"
+    ]
+   },
+   "2": {
+    "why": "GuardDuty の信頼できる IP リストはリージョンごとの設定で、東京で有効にしても大阪とシンガポールには適用されません。",
+    "mark": [
+     "東京リージョンだけで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_upload-lists.html",
+   "https://docs.aws.amazon.com/guardduty/latest/ug/findings_suppression-rule.html"
+  ],
+  "x": {
+   "axis": "診断の通信を検出結果にせず全リージョンへ一元適用できるか",
+   "reqs": [
+    "生成しない",
+    "3 リージョン",
+    "一元管理"
+   ],
+   "choices": [
+    {
+     "label": "メンバーごとのリスト",
+     "cells": [
+      "生成しない",
+      "3 リージョン",
+      "担当者任せ"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "gma",
+       "svc": "guardduty",
+       "label": "アカウントA"
+      },
+      {
+       "id": "gmb",
+       "svc": "guardduty",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "診断会社"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "gma",
+       "label": "スキャン",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "gmb",
+       "label": "スキャン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gma",
+       "tone": "ng",
+       "text": "担当者が変更できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "抑制ルール",
+     "cells": [
+      "生成して保管",
+      "3 リージョン",
+      "管理者で設定"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "診断会社"
+      },
+      {
+       "id": "gadm",
+       "svc": "guardduty",
+       "label": "管理者の GD"
+      },
+      {
+       "id": "arc",
+       "svc": null,
+       "label": "アーカイブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "gadm",
+       "label": "スキャン",
+       "style": "solid"
+      },
+      {
+       "from": "gadm",
+       "to": "arc",
+       "label": "自動で移動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "arc",
+       "tone": "ng",
+       "text": "検出結果は残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京だけのリスト",
+     "cells": [
+      "東京は生成なし",
+      "東京だけ",
+      "管理者で設定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gtyo",
+       "svc": "guardduty",
+       "label": "東京の GD"
+      },
+      {
+       "id": "gosa",
+       "svc": "guardduty",
+       "label": "大阪の GD"
+      },
+      {
+       "id": "gsin",
+       "svc": "guardduty",
+       "label": "シンガポール"
+      },
+      {
+       "id": "lst",
+       "svc": "s3",
+       "label": "IP リスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lst",
+       "to": "gtyo",
+       "label": "有効化",
+       "style": "solid"
+      },
+      {
+       "from": "lst",
+       "to": "gosa",
+       "label": "効かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gosa",
+       "tone": "ng",
+       "text": "ほかのリージョン対象外"
+      }
+     ],
+     "cross": [
+      "lst>gosa"
+     ]
+    },
+    {
+     "label": "3 リージョンのリスト",
+     "cells": [
+      "生成しない",
+      "3 リージョン",
+      "管理者で設定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gtyo",
+       "svc": "guardduty",
+       "label": "東京の GD"
+      },
+      {
+       "id": "gosa",
+       "svc": "guardduty",
+       "label": "大阪の GD"
+      },
+      {
+       "id": "gsin",
+       "svc": "guardduty",
+       "label": "シンガポール"
+      },
+      {
+       "id": "lst",
+       "svc": "s3",
+       "label": "IP リスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lst",
+       "to": "gtyo",
+       "label": "有効化",
+       "style": "solid"
+      },
+      {
+       "from": "lst",
+       "to": "gosa",
+       "label": "有効化",
+       "style": "solid"
+      },
+      {
+       "from": "lst",
+       "to": "gsin",
+       "label": "有効化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gosa",
+       "tone": "ok",
+       "text": "各リージョンで有効化"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検出結果を作らない設定と、作ってから片付ける設定の違いは?",
+    "GuardDuty の設定はリージョンをまたいで効くでしょうか?",
+    "複数アカウントの構成で、IP リストを管理できるのはどのアカウントですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "各メンバーアカウントの 3 つのリージョンで、診断会社の IP アドレスを載せた信頼できる IP リストを有効にし、担当者に管理させる構成です。",
+     "アカウントごとのリストは、GuardDuty を組織で管理せず、単独のアカウントとして運用している場合に使います。",
+     "複数アカウントの構成ではメンバーはリストを管理できず、仮に分けて管理すると「一元的に適用し、メンバーアカウントの担当者には変更させません」に反します。",
+     "委任管理者アカウントでリストを有効にすれば、メンバーに設定させずに、すべてのアカウントへ同じリストが適用されます。"
+    ],
+    "1": [
+     "委任管理者アカウントの 3 つのリージョンで、診断会社の IP アドレスを条件にした抑制ルールを作り、検出結果を自動でアーカイブする構成です。",
+     "抑制ルールは、想定内の検出結果を通知や一覧から外しつつ、あとから確かめられるように記録は残したいときに使います。",
+     "抑制ルールは検出結果を生成したうえでアーカイブに移すため、「アーカイブを含めて検出結果として残さない」という監査部門の求めに反します。",
+     "信頼できる IP リストなら、その IP アドレスとの通信について GuardDuty は検出結果そのものを生成しません。"
+    ],
+    "2": [
+     "委任管理者アカウントの東京リージョンだけで信頼できる IP リストを有効にし、組織のすべてのリージョンに効かせようとする構成です。",
+     "1 つのリージョンでの設定は、そのリージョンだけでワークロードを動かしている組織が、診断の通信を除くときに使います。",
+     "GuardDuty はリージョンごとのサービスで、リストもリージョンごとに有効にします。大阪とシンガポールでは偵察の検出結果が出続け、「3 つのリージョンのすべてのアカウント」に適用されません。",
+     "3 つのリージョンそれぞれで委任管理者がリストを有効にすれば、どのリージョンの公開インスタンスへの診断も検出結果になりません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X012": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとアラート",
+  "c": "検出結果の更新で繰り返すイベントをワークフローの状態で絞る",
+  "q": "ある EC 企業は、AWS Security Hub CSPM の集約リージョンで、Security Hub Findings - Imported のイベントを EventBridge ルールで受け取っています。重要度が HIGH 以上の検出結果は Lambda 関数がチケットシステムに登録し、登録後に BatchUpdateFindings で検出結果にメモを追加します。導入後、同じ検出結果のチケットが数分おきに何件も作られ、1 日に約 4,000 件ある検出結果のうち一部では 20 件を超えました。チームは、検出結果 1 件につきチケットを 1 件にしたいと考えています。チケット登録の処理は変えず、重複を管理するためのデータベースも追加しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ルールのイベントパターンに RecordState が ACTIVE の条件を追加し、関数は登録後に BatchUpdateFindings で検出結果にメモを追加して、重複したチケットを防ぎます。",
+   "ルールのイベントパターンに Workflow.Status が NEW の条件を追加し、関数は登録後に BatchUpdateFindings でワークフローの状態を NOTIFIED に変えて、重複を防ぎます。",
+   "ルールのイベントの種類を Security Hub Findings - Custom Action に変え、担当者がコンソールで検出結果を選んで送ったときだけ、関数がチケットを登録します。",
+   "イベントを SQS の FIFO キュー経由で関数に渡し、検出結果の ID を重複排除 ID にして、5 分間の重複排除の期間で同じ検出結果のチケットを防ぎます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 検出結果 1 件につきチケットを 1 件にする、(2) チケット登録の処理を変えない、(3) 重複管理のデータベースを追加しない、の 3 つです。BatchUpdateFindings による更新や、検出元の製品による再評価のたびに、Security Hub CSPM は同じ検出結果の Imported イベントを発行します。イベントパターンで Workflow.Status が NEW のものだけに絞り、登録後に状態を NOTIFIED に変えると、以降の更新のイベントはルールに一致せず、検出結果自身の状態が処理済みの印になります。RecordState は更新後も ACTIVE のままで絞れません。カスタムアクションは担当者の操作に頼る手作業です。FIFO キューの重複排除は 5 分間だけ有効で、数分おきに繰り返す更新を防げません。仮に担当者が選んだ検出結果だけを起票する運用なら、カスタムアクションが正解になります。",
+  "why": {
+   "0": {
+    "why": "メモを追加しても RecordState は ACTIVE のままなので、更新のたびに発行されるイベントがルールに一致し続けます。",
+    "mark": [
+     "RecordState が ACTIVE の条件を追加し"
+    ]
+   },
+   "2": {
+    "why": "担当者がコンソールで選んで送る手作業になり、HIGH 以上の検出結果を自動で起票する現在の仕組みを置き換えてしまいます。",
+    "mark": [
+     "担当者がコンソールで検出結果を選んで送ったときだけ"
+    ]
+   },
+   "3": {
+    "why": "重複排除が効くのは 5 分間だけで、それより後に更新されたイベントでは再びチケットが作られます。",
+    "mark": [
+     "5 分間の重複排除の期間で"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-cwe-integration-types.html",
+   "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-cwe-event-formats.html"
+  ],
+  "x": {
+   "axis": "更新のたびに届くイベントを検出結果の状態で 1 回に絞れるか",
+   "reqs": [
+    "1 件に 1 回",
+    "処理は変えない",
+    "DB を足さない"
+   ],
+   "choices": [
+    {
+     "label": "RecordState で絞る",
+     "cells": [
+      "更新で再度一致",
+      "変えない",
+      "足さない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起票関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "shub",
+       "to": "eb",
+       "label": "Imported",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "ACTIVE",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "shub",
+       "label": "メモ追加",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "更新のたびに一致"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NEW で絞り NOTIFIED",
+     "cells": [
+      "状態で 1 回",
+      "変えない",
+      "足さない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起票関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "shub",
+       "to": "eb",
+       "label": "Imported",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "NEW だけ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "shub",
+       "label": "NOTIFIED",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "処理済みは一致しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "カスタムアクション",
+     "cells": [
+      "選んだ分だけ",
+      "手作業に変わる",
+      "足さない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "op",
+       "svc": null,
+       "label": "担当者"
+      },
+      {
+       "id": "shub",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起票関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "op",
+       "to": "shub",
+       "label": "選んで送信",
+       "style": "solid"
+      },
+      {
+       "from": "shub",
+       "to": "eb",
+       "label": "Custom",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "人の操作に頼る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FIFO の重複排除",
+     "cells": [
+      "5 分間だけ",
+      "変えない",
+      "キューを追加"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sqs",
+       "svc": "sqs",
+       "label": "FIFO キュー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "起票関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "sqs",
+       "label": "ID で排除",
+       "style": "solid"
+      },
+      {
+       "from": "sqs",
+       "to": "fn",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sqs",
+       "tone": "ng",
+       "text": "5 分後の更新は通る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検出結果を更新すると、EventBridge にはどんなイベントが届きますか?",
+    "処理済みであることを、外部のデータベースを使わずに検出結果のどこへ残せますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "イベントパターンを RecordState が ACTIVE のものに絞り、登録後に関数が検出結果へメモを追加して重複を防ごうとする構成です。",
+     "RecordState の条件は、解決済みで ARCHIVED になった検出結果を通知の対象から外したいときに使います。",
+     "メモを追加しても RecordState は ACTIVE のままで、更新のたびに届く Imported イベントがまたルールに一致します。「検出結果 1 件につきチケットを 1 件」にできません。",
+     "ワークフローの状態は関数が NOTIFIED に変えられるため、NEW だけに絞れば処理済みの検出結果はルールに一致しなくなります。"
+    ],
+    "2": [
+     "イベントの種類をカスタムアクションに変え、担当者がコンソールで選んで送った検出結果だけを関数が起票する構成です。",
+     "カスタムアクションは、担当者が内容を確かめたうえで、選んだ検出結果だけを調査や外部の連携に回したいときに使います。",
+     "HIGH 以上を自動で起票していた仕組みが手作業に変わり、担当者が見落とせば起票されません。「チケット登録の処理は変えず」という条件にも合いません。",
+     "Workflow.Status の条件なら、自動の起票はそのままに、同じ検出結果の 2 回目以降のイベントだけを除外できます。"
+    ],
+    "3": [
+     "イベントを SQS の FIFO キューに通し、検出結果の ID を重複排除 ID にして、同じ検出結果のメッセージを除こうとする構成です。",
+     "FIFO キューの重複排除は、送信側の再試行などで短い時間に同じメッセージが二重に届くのを防ぐときに使います。",
+     "重複排除は 5 分間だけ有効で、検出結果は「数分おきに」繰り返し更新されるため、5 分を過ぎたイベントでは再び起票されます。キューという部品も増えます。",
+     "ワークフローの状態を印にすれば、時間の長さに関係なく、処理済みの検出結果のイベントはルールの段階で除外されます。"
+    ]
+   }
+  }
+ }
+}

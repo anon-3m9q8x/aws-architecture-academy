@@ -1,0 +1,2118 @@
+{
+ "SCS-C03-X058": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "date": "2026-12-11",
+  "c": "Bot Control のラベルをレートベースルールのスコープダウンに使い検証済みボットを除く",
+  "q": "ある旅行予約サイトを運営する企業は、Amazon CloudFront の背後に 3 つのリージョンの Application Load Balancer を置き、CloudFront に AWS WAF のウェブ ACL を関連付けています。ウェブ ACL では AWS WAF Bot Control の Common 保護レベルを Count で動かしており、検索エンジンのクローラーなど検証済みボットにはラベルが付いています。最近、未検証のボットが空席検索の API に 5 分間で数万件の要求を送り、在庫照会の費用が増えました。検証済みボットは掲載順位のために従来どおり制限なく巡回させる必要があり、一般の利用者には影響を出さず、アプリケーションのコードは変更できません。未検証のボットからの要求だけを IP アドレスごとに 5 分間 300 件までに抑える必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Bot Control のルールグループより前にレートベースルールを置き、検証済みボットのラベルに一致しない要求だけを数えるスコープダウンを付けて、IP アドレスごとに上限 300 でブロックします。",
+   "Bot Control のルールグループより後ろにレートベースルールを置き、検証済みボットのラベルに一致しない要求だけを数えるスコープダウンを付けて、IP アドレスごとに上限 300 でブロックします。",
+   "Bot Control のルールグループのアクションを Count から Block に切り替え、すべてのボットカテゴリのルールで要求を止めて、空席検索の API への未検証のボットの要求を遮断します。",
+   "空席検索の API のパスだけを数えるレートベースルールを追加し、IP アドレスごとに上限 300 でブロックして、検証済みボットと未検証のボットを区別せずに要求数を抑えます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 未検証のボットだけを IP ごとに 5 分間 300 件に抑える、(2) 検証済みボットは制限しない、(3) 一般の利用者に影響を出さずコードも変えない、の 3 つです。Bot Control は一致した要求にラベルを付け、後ろのルールはそのラベルを条件に使えます。レートベースルールのスコープダウンに「検証済みボットのラベルに一致しない」を付ければ、検証済みボットは数えられず、未検証の要求だけが上限の対象になります。ラベルは付けたルールより後ろでしか参照できないため、順序が決め手です。前に置くとまだラベルが無く、検証済みボットも数えられて (2) に反します。Bot Control 自体を Block にすると件数に関係なくボットを止め、上限の条件 (1) と違う動きになります。パスだけで数えると検証済みボットも制限され (2) に反します。仮に検証済みボットも同じ上限でよいなら、パスだけで数えるレートベースルールが正解になります。",
+  "why": {
+   "0": {
+    "why": "ラベルは付けたルールより後ろでしか評価できないため、前に置くと検証済みボットにもまだラベルが無く、上限の対象になります。",
+    "mark": [
+     "Bot Control のルールグループより前にレートベースルールを置き"
+    ]
+   },
+   "2": {
+    "why": "件数に関係なくボットのカテゴリごとに止めるため、5 分間 300 件までという上限の条件と合わず、必要なボットの巡回も止まり得ます。",
+    "mark": [
+     "Count から Block に切り替え"
+    ]
+   },
+   "3": {
+    "why": "検証済みボットと未検証のボットを区別しないため、クローラーも上限で止まり、検証済みボットを制限しない要件に反します。",
+    "mark": [
+     "検証済みボットと未検証のボットを区別せずに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-bot-control-example-rate-limit-bots.html"
+  ],
+  "x": {
+   "axis": "ラベルを使って未検証のボットだけを数えられるか",
+   "reqs": [
+    "未検証を制限",
+    "検証済み除外",
+    "利用者影響"
+   ],
+   "choices": [
+    {
+     "label": "前でラベル除外",
+     "cells": [
+      "300 件で制限",
+      "数えてしまう",
+      "なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "crawl",
+       "svc": null,
+       "label": "検証済みボット"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "rate",
+       "svc": "waf",
+       "label": "レート制限"
+      },
+      {
+       "id": "bc",
+       "svc": "waf",
+       "label": "Bot Control"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "crawl",
+       "to": "cf",
+       "label": "巡回",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "rate",
+       "label": "ラベルなし",
+       "style": "solid"
+      },
+      {
+       "from": "rate",
+       "to": "bc",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "bc",
+       "to": "alb",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rate",
+       "tone": "ng",
+       "text": "まだラベルが無い"
+      }
+     ],
+     "cross": [
+      "rate>bc"
+     ]
+    },
+    {
+     "label": "後ろでラベル除外",
+     "cells": [
+      "300 件で制限",
+      "数えない",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bot",
+       "svc": null,
+       "label": "未検証ボット"
+      },
+      {
+       "id": "crawl",
+       "svc": null,
+       "label": "検証済みボット"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "bc",
+       "svc": "waf",
+       "label": "Bot Control"
+      },
+      {
+       "id": "rate",
+       "svc": "waf",
+       "label": "レート制限"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bot",
+       "to": "cf",
+       "label": "大量の要求",
+       "style": "solid"
+      },
+      {
+       "from": "crawl",
+       "to": "cf",
+       "label": "巡回",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "bc",
+       "label": "ラベル付与",
+       "style": "solid"
+      },
+      {
+       "from": "bc",
+       "to": "rate",
+       "label": "ラベル参照",
+       "style": "solid"
+      },
+      {
+       "from": "rate",
+       "to": "alb",
+       "label": "上限内のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rate",
+       "tone": "ok",
+       "text": "未検証だけを数える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Bot Control を Block",
+     "cells": [
+      "件数で絞れない",
+      "止まり得る",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bot",
+       "svc": null,
+       "label": "未検証ボット"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "bc",
+       "svc": "waf",
+       "label": "Bot Control"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bot",
+       "to": "cf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "bc",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "bc",
+       "to": "alb",
+       "label": "遮断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bc",
+       "tone": "ng",
+       "text": "上限ではなく遮断"
+      }
+     ],
+     "cross": [
+      "bc>alb"
+     ]
+    },
+    {
+     "label": "パスだけで数える",
+     "cells": [
+      "300 件で制限",
+      "制限される",
+      "なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "crawl",
+       "svc": null,
+       "label": "検証済みボット"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "rate",
+       "svc": "waf",
+       "label": "レート制限"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "crawl",
+       "to": "cf",
+       "label": "巡回",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "rate",
+       "label": "パスで集計",
+       "style": "solid"
+      },
+      {
+       "from": "rate",
+       "to": "alb",
+       "label": "上限で遮断",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rate",
+       "tone": "ng",
+       "text": "クローラーも制限"
+      }
+     ],
+     "cross": [
+      "rate>alb"
+     ]
+    }
+   ],
+   "review": [
+    "ラベルを条件に使うルールは、ラベルを付けるルールとの順序がどうなっている必要がありますか?",
+    "「検証済みボットは制限なく」を満たすには、何を数えから外せばよいでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "レートベースルールを Bot Control のルールグループより先に評価させ、検証済みボットのラベルで数えから外そうとする構成です。",
+     "ラベル一致のスコープダウンは、前のルールが付けたラベルを使って、数える対象を特定の種類の要求に絞り込むときに使います。",
+     "AWS WAF はルールを優先度の順に評価し、ラベルは付けたルールより後ろでしか参照できません。先に評価すると検証済みボットにもまだラベルが無く、「検証済みボットは制限なく巡回させる」を満たせません。",
+     "同じレートベースルールを Bot Control の後ろに置けば、ラベルが付いた状態で評価され、未検証のボットだけが数えられます。"
+    ],
+    "2": [
+     "Bot Control のルールグループを Block に切り替え、ボットと判定した要求をカテゴリのルールでそのまま止める構成です。",
+     "Bot Control の Block は、望まないボットの種類が明確で、件数に関係なく遮断してよいときに使います。",
+     "求められているのは「IP アドレスごとに 5 分間 300 件まで」に抑えることで、少量の正当な自動処理まで止める動きとは違います。カテゴリによっては必要な巡回にも影響が出るおそれがあります。",
+     "ラベルを使ったレートベースルールなら、ボットを Count のまま見分けつつ、未検証の要求だけを件数で抑えられます。"
+    ],
+    "3": [
+     "空席検索の API のパスに一致する要求を IP アドレスごとに数え、上限を超えたらブロックする構成です。",
+     "パスでのスコープダウンは、ボットの種類を問わず、重い API への要求の集中を全体として抑えたいときに使います。",
+     "検証済みボットも同じ上限で数えられるため、クローラーの巡回が多い時間帯に止まり、「検証済みボットは従来どおり制限なく巡回させる」に反します。",
+     "正解はパスではなく検証済みボットのラベルで数えから外すため、クローラーを止めずに未検証のボットだけを抑えます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X059": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "date": "2026-12-11",
+  "c": "自社の配信だけを通すため CloudFront が付ける秘密のヘッダーを ALB の WAF で検査",
+  "q": "あるオンライン学習サービスの企業は、Amazon CloudFront の背後に東京リージョンのインターネット向け Application Load Balancer を置いています。ALB のセキュリティグループは CloudFront のオリジン向けマネージドプレフィックスリストからの受信だけを許可していますが、ペネトレーションテストで、別の AWS アカウントで作った CloudFront のディストリビューションを経由すると ALB に届き、自社の AWS WAF のルールを迂回できると指摘されました。ALB への到達は自社のディストリビューション 1 つからだけに限る必要があります。判定に使う値は 90 日ごとに入れ替え、そのときに要求を 1 件も失敗させない必要があり、アプリケーションのコードは変更できません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB のセキュリティグループを CloudFront の IP アドレスの範囲に絞り直し、AWS Lambda 関数で 90 日ごとに公開された IP の範囲を取得して、セキュリティグループのルールを更新します。",
+   "ディストリビューションのオリジン設定に秘密の値を持つカスタムヘッダーを加え、ALB のリスナールールでその値と一致する要求だけを転送して、値は 90 日ごとに手作業で書き換えます。",
+   "ディストリビューションのオリジン設定に秘密の値を持つカスタムヘッダーを加え、ALB の WAF でその値と一致しない要求を止め、Secrets Manager のローテーションで新旧の値を順に入れ替えます。",
+   "ALB に関連付けた WAF で、CloudFront が要求に付ける X-Amz-Cf-Id ヘッダーが無い要求を止め、セキュリティグループはマネージドプレフィックスリストのまま使います。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 自社のディストリビューション 1 つからだけ ALB に届くようにする、(2) 判定の値を 90 日ごとに入れ替え、その間も要求を失敗させない、(3) コードを変えない、の 3 つです。マネージドプレフィックスリストは CloudFront 全体の IP を表すため、ほかの顧客の配信も通ります。自社の配信だけがオリジンに付けるカスタムヘッダーを、ALB に関連付けた WAF で検査すれば (1) を満たします。Secrets Manager のローテーション関数で、WAF に新旧の両方の値を許可してから CloudFront の値を変え、最後に古い値を外す順に進めれば (2) を満たし、アプリケーションは触りません。IP の範囲はほかの顧客と共通で (1) を満たせません。リスナールールでも判定できますが、手作業で書き換えると値の切り替えの間に失敗が出ます。X-Amz-Cf-Id はどの顧客の配信でも付くため、他社の配信を見分けられません。仮に値の入れ替えが不要なら、リスナールールでの判定でも足ります。",
+  "why": {
+   "0": {
+    "why": "CloudFront の IP の範囲はほかの顧客のディストリビューションとも共通のため、別のアカウントの配信からの到達を防げません。",
+    "mark": [
+     "CloudFront の IP アドレスの範囲に絞り直し"
+    ]
+   },
+   "1": {
+    "why": "判定はできますが、手作業で CloudFront とリスナールールの値を書き換える間に値が食い違い、要求が失敗します。",
+    "mark": [
+     "値は 90 日ごとに手作業で書き換えます"
+    ]
+   },
+   "3": {
+    "why": "X-Amz-Cf-Id ヘッダーはどのアカウントの CloudFront を経由しても付くため、別のアカウントの配信からの要求を見分けられません。",
+    "mark": [
+     "X-Amz-Cf-Id ヘッダーが無い要求を止め"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/LocationsOfEdgeServers.html"
+  ],
+  "x": {
+   "axis": "自社の 1 つの配信からだけ ALB に届くようにできるか",
+   "reqs": [
+    "自社の配信のみ",
+    "止めずに更新",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "IP の範囲を更新",
+     "cells": [
+      "他社も通る",
+      "更新できる",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "自社の配信"
+      },
+      {
+       "id": "cf2",
+       "svc": "cloudfront",
+       "label": "他社の配信"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "ALB の SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "sg",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "cf2",
+       "to": "sg",
+       "label": "同じ IP",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf2",
+       "tone": "ng",
+       "text": "他社の配信も通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リスナーで手作業",
+     "cells": [
+      "自社のみ",
+      "失敗が出る",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "自社の配信"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "ヘッダー付き",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "app",
+       "label": "一致のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "切替中に食い違う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "WAF+ローテーション",
+     "cells": [
+      "自社のみ",
+      "新旧を併用",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "自社の配信"
+      },
+      {
+       "id": "cf2",
+       "svc": "cloudfront",
+       "label": "他社の配信"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ALB の WAF"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "Secrets"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "waf",
+       "label": "ヘッダー付き",
+       "style": "solid"
+      },
+      {
+       "from": "cf2",
+       "to": "waf",
+       "label": "ヘッダーなし",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "alb",
+       "label": "一致のみ",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "waf",
+       "label": "新旧の値",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ok",
+       "text": "秘密の値で判定"
+      }
+     ],
+     "cross": [
+      "cf2>waf"
+     ]
+    },
+    {
+     "label": "CloudFront の ID ヘッダー",
+     "cells": [
+      "他社も通る",
+      "更新不要",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "自社の配信"
+      },
+      {
+       "id": "cf2",
+       "svc": "cloudfront",
+       "label": "他社の配信"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ALB の WAF"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "waf",
+       "label": "ID 付き",
+       "style": "solid"
+      },
+      {
+       "from": "cf2",
+       "to": "waf",
+       "label": "ID 付き",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "alb",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf2",
+       "tone": "ng",
+       "text": "他社の配信にも付く"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudFront のマネージドプレフィックスリストは、だれのディストリビューションを表していますか?",
+    "値を入れ替える間に失敗を出さないには、新旧の値をどのように扱えばよいでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ALB のセキュリティグループを CloudFront の IP の範囲に絞り、Lambda 関数で範囲を定期的に取得して更新する構成です。",
+     "IP の範囲での制限は、CloudFront を通らない直接のアクセスを、ネットワークの層で大まかに減らすときに使います。",
+     "CloudFront の IP の範囲はほかの顧客の配信とも共通のため、指摘された「別の AWS アカウントで作った CloudFront のディストリビューションを経由する」到達を防げません。",
+     "正解は自社の配信だけが付ける秘密の値で判定するため、ほかの顧客の CloudFront からの要求を止められます。"
+    ],
+    "1": [
+     "秘密の値のカスタムヘッダーを CloudFront で付け、ALB のリスナールールで一致した要求だけを転送する構成です。",
+     "リスナールールでのヘッダーの判定は、値を入れ替えない、あるいは一時的な失敗を許せる場合なら手軽に使えます。",
+     "値を手作業で書き換えると、CloudFront の変更の反映とリスナールールの変更の間に値が食い違います。「要求を 1 件も失敗させない」という入れ替えの条件を満たせません。",
+     "正解はローテーションで新旧の両方の値を一時的に許可してから切り替えるため、反映中の要求も通ります。"
+    ],
+    "3": [
+     "ALB の WAF で、CloudFront が要求ごとに付ける X-Amz-Cf-Id ヘッダーの有無を調べ、無い要求を止める構成です。",
+     "このヘッダーの検査は、CloudFront を通らずに ALB へ直接届く要求を、簡単に見分けたいときの目安になります。",
+     "X-Amz-Cf-Id はどのアカウントの CloudFront を経由しても付くため、指摘された「別の AWS アカウントで作った CloudFront のディストリビューションを経由する」要求も通ります。",
+     "正解は自社だけが知る秘密の値をヘッダーに入れて検査するため、ほかの顧客の配信からの要求を止められます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X060": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "date": "2026-12-11",
+  "c": "CloudFront 用の ACM 証明書は us-east-1 で発行しオリジンも HTTPS",
+  "q": "ある保険会社は、契約者向けのポータルを Amazon CloudFront と東京リージョンの Application Load Balancer で公開し、独自ドメイン名を使っています。監査で、利用者から CloudFront までと CloudFront から ALB までの両方の区間で TLS 1.2 以上の暗号化を強制し、HTTP で届いた要求は HTTPS へ誘導するよう求められました。証明書は AWS Certificate Manager(ACM)で発行して自動更新し、秘密鍵をインポートして管理する運用は避ける方針です。ALB は東京リージョンから移せず、アプリケーションのコードも変更できません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バージニア北部リージョンの ACM の証明書を TLSv1.2_2021 のポリシーで CloudFront に設定し、オリジンへは HTTPS だけで接続して、ALB には東京リージョンの ACM の証明書を設定します。",
+   "東京リージョンの ACM で発行した証明書を CloudFront に設定し、ビューワーを HTTPS へリダイレクトして、オリジンへは HTTP で接続し ALB のリスナーを HTTP のまま使います。",
+   "東京リージョンの ACM で発行した証明書を CloudFront と ALB の両方に設定し、ビューワーを HTTPS へリダイレクトして、オリジンへは HTTPS だけで接続させます。",
+   "バージニア北部リージョンの ACM で発行した証明書を CloudFront に設定し、ビューワーを HTTPS へリダイレクトして、オリジンへは HTTP で接続し ALB のリスナーを HTTP のまま使います。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 利用者から CloudFront までを TLS 1.2 以上にし HTTP は HTTPS へ誘導する、(2) CloudFront から ALB までも TLS 1.2 以上で暗号化する、(3) 証明書は ACM で発行して自動更新する、の 3 つです。CloudFront で使う ACM の証明書はバージニア北部リージョン(us-east-1)で発行する必要があり、セキュリティポリシーを TLSv1.2_2021 にすれば利用者側の最低バージョンを TLS 1.2 にできます。ビューワーのリダイレクトと合わせて (1) を満たします。オリジンのプロトコルを HTTPS のみにし、ALB には東京リージョンの ACM の証明書と TLS 1.2 以上の ELB セキュリティポリシーを付ければ (2) を満たし、どちらも ACM の自動更新で (3) を満たします。東京リージョンの証明書は CloudFront には設定できません。オリジンへ HTTP で接続すると (2) に反します。仮にオリジン側の暗号化が求められていなければ、ALB を HTTP のままにする構成でも足ります。",
+  "why": {
+   "1": {
+    "why": "CloudFront には東京リージョンの ACM の証明書を設定できず、オリジンへの HTTP 接続は CloudFront から ALB までの暗号化の要件にも反します。",
+    "mark": [
+     "東京リージョンの ACM で発行した証明書を CloudFront に設定し"
+    ]
+   },
+   "2": {
+    "why": "CloudFront で使う ACM の証明書はバージニア北部リージョンで発行する必要があり、東京リージョンの証明書は CloudFront に設定できません。",
+    "mark": [
+     "東京リージョンの ACM で発行した証明書を CloudFront と ALB の両方に設定し"
+    ]
+   },
+   "3": {
+    "why": "利用者側は暗号化できますが、オリジンへ HTTP で接続するため、CloudFront から ALB までの区間が暗号化されません。",
+    "mark": [
+     "オリジンへは HTTP で接続し ALB のリスナーを HTTP のまま使います"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/secure-connections-supported-viewer-protocols-ciphers.html"
+  ],
+  "x": {
+   "axis": "両方の区間を ACM の証明書で TLS 1.2 以上にできるか",
+   "reqs": [
+    "利用者側",
+    "オリジン側",
+    "ACM で更新"
+   ],
+   "choices": [
+    {
+     "label": "us-east-1+HTTPS",
+     "cells": [
+      "TLS 1.2 以上",
+      "TLS 1.2 以上",
+      "ACM"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "acmv",
+       "svc": "acm",
+       "label": "us-east-1"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "東京の ACM"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "TLS 1.2+",
+       "style": "solid"
+      },
+      {
+       "from": "acmv",
+       "to": "cf",
+       "label": "証明書",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTPS のみ",
+       "style": "solid"
+      },
+      {
+       "from": "acm",
+       "to": "alb",
+       "label": "証明書",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "両区間を暗号化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京の証明書+HTTP",
+     "cells": [
+      "設定できない",
+      "暗号化なし",
+      "ACM"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "東京の ACM"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "acm",
+       "to": "cf",
+       "label": "設定不可",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTP",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acm",
+       "tone": "ng",
+       "text": "CloudFront に使えない"
+      }
+     ],
+     "cross": [
+      "acm>cf"
+     ]
+    },
+    {
+     "label": "東京の証明書を両方",
+     "cells": [
+      "設定できない",
+      "HTTPS",
+      "ACM"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "東京の ACM"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "acm",
+       "to": "cf",
+       "label": "設定不可",
+       "style": "dashed"
+      },
+      {
+       "from": "acm",
+       "to": "alb",
+       "label": "証明書",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acm",
+       "tone": "ng",
+       "text": "CloudFront に使えない"
+      }
+     ],
+     "cross": [
+      "acm>cf"
+     ]
+    },
+    {
+     "label": "us-east-1+HTTP",
+     "cells": [
+      "TLS で暗号化",
+      "暗号化なし",
+      "ACM"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "acmv",
+       "svc": "acm",
+       "label": "us-east-1"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "acmv",
+       "to": "cf",
+       "label": "証明書",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTP",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "オリジン側が平文"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudFront に設定する ACM の証明書は、どのリージョンで発行する必要がありますか?",
+    "「CloudFront から ALB まで」の区間を暗号化するのは、どの設定でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "東京リージョンの ACM の証明書を CloudFront に設定し、オリジンへは HTTP で接続して ALB を HTTP のまま使う構成です。",
+     "オリジンへの HTTP 接続は、オリジン側の区間の暗号化が求められず、ALB に証明書を置かなくてよいときに使われます。",
+     "CloudFront には東京リージョンの ACM の証明書を設定できず、オリジンへの HTTP 接続は「CloudFront から ALB までの両方の区間で TLS 1.2 以上」にも反します。",
+     "正解はバージニア北部リージョンの証明書を CloudFront に使い、オリジンへも HTTPS だけで接続します。"
+    ],
+    "2": [
+     "東京リージョンで発行した ACM の証明書を CloudFront と ALB の両方に使い、オリジンへ HTTPS で接続する構成です。",
+     "東京リージョンの ACM の証明書は、同じリージョンの ALB や API Gateway のリージョン別エンドポイントに設定するときに使います。",
+     "CloudFront で使う ACM の証明書はバージニア北部リージョンで発行したものに限られ、東京リージョンの証明書は選べません。利用者側の暗号化が組めず、要件を満たせません。",
+     "正解は CloudFront 用にバージニア北部、ALB 用に東京と、リージョンごとに ACM の証明書を分けて発行します。"
+    ],
+    "3": [
+     "バージニア北部の ACM の証明書を CloudFront に設定し、オリジンへは HTTP で接続して ALB を HTTP のまま使う構成です。",
+     "この構成は、利用者側の区間だけを暗号化すればよく、オリジンが閉じたネットワークにある場合などに使われます。",
+     "CloudFront から ALB までの区間が平文になり、監査の「両方の区間で TLS 1.2 以上の暗号化を強制」を満たしません。",
+     "正解はオリジンのプロトコルを HTTPS のみにし、ALB に東京リージョンの ACM の証明書を付けて両方の区間を暗号化します。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X061": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "date": "2026-12-11",
+  "c": "FM の Shield Advanced ポリシーで組織の新しい配信と ALB を自動で保護",
+  "q": "ある動画配信企業は、AWS Organizations で 40 のアカウントを運用しており、毎月数個のアカウントが追加されます。各アカウントでは開発チームが Amazon CloudFront のディストリビューションと東京リージョンの Application Load Balancer を自由に作成しています。すべてのアカウントは AWS Shield Advanced をすでに契約していますが、保護対象への登録は各チームの手作業のため、先月の DDoS 攻撃では未登録の ALB があり Shield Response Team の支援を受けられませんでした。セキュリティチームは、新しいアカウントや新しいリソースでも登録漏れを出さず、関数やテンプレートなどの自作の仕組みを保守したくありません。各チームの権限は変えずに、組織全体の対象リソースを自動で保護対象にする必要があります。これらの要件を満たすために必要な手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "AWS CloudFormation StackSets で Shield Advanced の保護を作るテンプレートを組織の全アカウントに配り、テンプレートに既存のディストリビューションと ALB を指定します。",
+   "Organizations で AWS Firewall Manager の管理者アカウントを指定し、すべてのメンバーアカウントと対象のリージョンで AWS Config の記録を有効にしておきます。",
+   "各アカウントで EventBridge のルールに CloudFront と ALB の作成イベントを登録し、Lambda 関数から Shield Advanced の保護を作成する処理を呼び出します。",
+   "Firewall Manager の AWS WAF ポリシーを組織全体に適用し、レートベースルールを含むウェブ ACL を CloudFront と ALB に自動で関連付けるようにします。",
+   "Firewall Manager の Shield Advanced ポリシーを自動修復ありで作成し、組織全体を範囲として CloudFront のディストリビューションと ALB を対象にします。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) 新しいアカウントや新しいリソースでも登録漏れを出さない、(2) 関数やテンプレートなどの自作の仕組みを保守しない、(3) 各チームの権限を変えない、の 3 つです。Firewall Manager の Shield Advanced ポリシーは、範囲に入ったアカウントの対象リソースを見つけ、自動修復が有効なら保護対象へ登録します。組織に加わったアカウントや後から作られたリソースにも同じポリシーが適用されるため (1) を満たし、設定だけで動くため (2) を満たします。前提として、Organizations で Firewall Manager の管理者アカウントを指定し、各アカウントとリージョンで AWS Config を有効にする必要があります。StackSets は作成時点のリソースしか指定できず、Lambda は自作の処理を保守することになります。WAF ポリシーはウェブ ACL を配るだけで、Shield Advanced の保護対象にはなりません。仮に対象のリソースが固定で増えないなら、StackSets で配る方法でも足ります。",
+  "why": {
+   "0": {
+    "why": "テンプレートには作成時点のリソースしか指定できず、後から作られたディストリビューションや ALB は登録されないまま残ります。",
+    "mark": [
+     "テンプレートに既存のディストリビューションと ALB を指定します"
+    ]
+   },
+   "2": {
+    "why": "新しいリソースに追随はできますが、各アカウントのルールと関数を自作して保守することになり、自作の仕組みを避ける要件に反します。",
+    "mark": [
+     "Lambda 関数から Shield Advanced の保護を作成する処理を呼び出します"
+    ]
+   },
+   "3": {
+    "why": "ウェブ ACL を配るだけで Shield Advanced の保護対象には登録されず、Shield Response Team の支援やコスト保護は受けられません。",
+    "mark": [
+     "AWS WAF ポリシーを組織全体に適用し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/shield-policies.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html"
+  ],
+  "x": {
+   "axis": "新しいアカウントとリソースを自動で保護対象にできるか",
+   "reqs": [
+    "登録漏れなし",
+    "自作なし",
+    "SRT 支援"
+   ],
+   "choices": [
+    {
+     "label": "StackSets で配布",
+     "cells": [
+      "新規は漏れる",
+      "テンプレート",
+      "受けられる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "shd",
+       "svc": "shield",
+       "label": "Shield 保護"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "aca",
+       "label": "テンプレート",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "acb",
+       "label": "テンプレート",
+       "style": "solid"
+      },
+      {
+       "from": "aca",
+       "to": "shd",
+       "label": "既存のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acb",
+       "tone": "ng",
+       "text": "後のリソースは対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FM 管理者と Config",
+     "cells": [
+      "前提を満たす",
+      "設定のみ",
+      "前提"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "fm",
+       "svc": "fwm",
+       "label": "FM 管理者"
+      },
+      {
+       "id": "cfga",
+       "svc": "config",
+       "label": "Config A"
+      },
+      {
+       "id": "cfgb",
+       "svc": "config",
+       "label": "Config B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "fm",
+       "label": "委任",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "cfga",
+       "label": "資源を把握",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "cfgb",
+       "label": "資源を把握",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "ポリシーの前提"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EventBridge+Lambda",
+     "cells": [
+      "追随する",
+      "関数を保守",
+      "受けられる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "登録関数"
+      },
+      {
+       "id": "shd",
+       "svc": "shield",
+       "label": "Shield 保護"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "eb",
+       "label": "作成イベント",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "shd",
+       "label": "保護を作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "自作の処理を保守"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FM の WAF ポリシー",
+     "cells": [
+      "ACL は配る",
+      "設定のみ",
+      "受けられない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "fwm",
+       "label": "FM 管理者"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "shd",
+       "svc": "shield",
+       "label": "Shield 保護"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "waf",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "alb",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "shd",
+       "label": "未登録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "shd",
+       "tone": "ng",
+       "text": "保護対象にならない"
+      }
+     ],
+     "cross": [
+      "alb>shd"
+     ]
+    },
+    {
+     "label": "FM の Shield ポリシー",
+     "cells": [
+      "自動で登録",
+      "設定のみ",
+      "受けられる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fm",
+       "svc": "fwm",
+       "label": "FM 管理者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "shd",
+       "svc": "shield",
+       "label": "Shield 保護"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "shd",
+       "label": "自動修復",
+       "style": "solid"
+      },
+      {
+       "from": "shd",
+       "to": "cf",
+       "label": "保護",
+       "style": "solid"
+      },
+      {
+       "from": "shd",
+       "to": "alb",
+       "label": "保護",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "shd",
+       "tone": "ok",
+       "text": "新規も自動で登録"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "後から作られたリソースにも追随するのは、作成時点で配る仕組みと範囲で適用する仕組みのどちらですか?",
+    "Firewall Manager のポリシーが各アカウントのリソースを見つけるには、何が動いている必要がありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "StackSets で Shield Advanced の保護を作るテンプレートを全アカウントに配り、既存のリソースを登録する構成です。",
+     "StackSets は、決まった構成のリソースや設定を多数のアカウントへ同じ形でそろえて配るときに使います。",
+     "テンプレートで指定できるのは作成時点のディストリビューションと ALB だけです。チームが後から作るリソースは登録されず、「新しいリソースでも登録漏れを出さない」を満たせません。",
+     "Firewall Manager のポリシーは範囲内のリソースを継続して見つけて登録するため、後から作られたものも保護対象に入ります。"
+    ],
+    "2": [
+     "各アカウントの EventBridge で作成イベントを受け、Lambda 関数から Shield Advanced の保護を作る構成です。",
+     "イベント駆動の Lambda は、マネージドな機能が無い独自の後処理を、リソースの作成に合わせて行うときに使います。",
+     "新しいリソースには追随できますが、各アカウントのルールと関数、失敗時の再実行を自作して保守することになります。「関数やテンプレートなどの自作の仕組みを保守したくない」に反します。",
+     "Firewall Manager のポリシーなら、設定だけで組織全体の登録と新しいアカウントへの適用まで行われます。"
+    ],
+    "3": [
+     "Firewall Manager の WAF ポリシーで、レートベースルールを含むウェブ ACL を組織の CloudFront と ALB に関連付ける構成です。",
+     "WAF ポリシーは、共通のウェブ ACL のルールを組織全体のリソースにそろえて適用するときに使います。",
+     "ウェブ ACL が付いても Shield Advanced の保護対象には登録されません。先月の問題だった「Shield Response Team の支援を受けられない」状態は解消されません。",
+     "Shield Advanced ポリシーはリソースそのものを保護対象に登録するため、支援やコスト保護の前提がそろいます。"
+    ]
+   },
+   "alone": {
+    "1": "管理者アカウントと AWS Config は前提にすぎず、Shield Advanced のポリシーを作らなければリソースは保護対象に登録されません。",
+    "4": "ポリシーだけを作っても、管理者アカウントの指定と各アカウントの AWS Config が無いと対象のリソースを見つけられず登録されません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "前提の準備",
+     "該当なし",
+     "該当なし",
+     "自動で登録"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X062": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "date": "2026-12-11",
+  "c": "別アカウントの S3 で OAI から OAC へ止めずに移行する順序",
+  "q": "ある出版社は、配信用アカウントの Amazon CloudFront で電子書籍の試し読みを配信しており、配信元の Amazon S3 バケットは別の保管用アカウントにあります。現在は オリジンアクセスアイデンティティ(OAI)を使い、バケットポリシーで OAI に読み取りを許可していますが、監査で推奨されているオリジンアクセスコントロール(OAC)への移行を求められました。配信は 24 時間止められず、移行中に 403 エラーを 1 件も出さない必要があります。保管用アカウントには配信用アカウントのほかのディストリビューションからの読み取りを許可せず、移行後には OAI への許可も残さない必要があります。これらの要件を満たす手順を選択してください。",
+  "o": [
+   "ディストリビューションの配信元を先に OAC へ切り替えて変更の反映を待ち、その後にバケットポリシーの OAI の許可を、このディストリビューションの ARN を条件にした OAC の許可へ置き換えます。",
+   "バケットポリシーに配信用アカウントの ID を aws:SourceAccount の条件にした OAC の許可を加え、配信元を OAC へ切り替えて反映を待ってから、OAI の許可を削除します。",
+   "バケットポリシーにこのディストリビューションの ARN を AWS:SourceArn の条件にした OAC の許可を加え、配信元を OAC へ切り替えて反映を待ってから、OAI の許可を削除します。",
+   "バケットをウェブサイトエンドポイントとして公開し、配信元にカスタムヘッダーを設定して、バケットポリシーでそのヘッダーを含む要求だけの読み取りを許可したうえで OAI を削除します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 配信を止めず 403 を出さない、(2) ほかのディストリビューションには読み取りを許可しない、(3) 移行後に OAI への許可を残さない、の 3 つです。OAC ではバケットポリシーのプリンシパルを CloudFront のサービスプリンシパルにし、AWS:SourceArn にディストリビューションの ARN を指定して、特定の 1 つの配信だけに許可します。別アカウントのバケットでも同じ書き方で使えます。先に OAC の許可を加えておけば、切り替えの反映中に OAI と OAC のどちらで届いた要求も許可され (1) を満たし、反映後に OAI の許可を消せば (3) を満たします。配信元を先に切り替えると、バケットポリシーが OAC を許可するまで 403 が出ます。aws:SourceAccount ではアカウント内のすべてのディストリビューションが読めて (2) に反します。ウェブサイトエンドポイントはバケットを公開することになります。仮に一時的な停止が許されるなら、切り替えの順序は問題になりません。",
+  "why": {
+   "0": {
+    "why": "配信元を切り替えてからバケットポリシーを変えるまでの間は OAC の要求が許可されず、403 エラーが出て配信が止まります。",
+    "mark": [
+     "配信元を先に OAC へ切り替えて変更の反映を待ち"
+    ]
+   },
+   "1": {
+    "why": "アカウント ID の条件では配信用アカウントのほかのディストリビューションからも読み取れ、特定の配信だけに許可する要件に反します。",
+    "mark": [
+     "配信用アカウントの ID を aws:SourceAccount の条件にした"
+    ]
+   },
+   "3": {
+    "why": "ウェブサイトエンドポイントにするにはバケットを公開する必要があり、ヘッダーを知る者は誰でも読み取れるため配信の限定になりません。",
+    "mark": [
+     "バケットをウェブサイトエンドポイントとして公開し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html"
+  ],
+  "x": {
+   "axis": "止めずに 1 つの配信だけへ許可を移せるか",
+   "reqs": [
+    "403 を出さない",
+    "配信を限定",
+    "OAI を残さない"
+   ],
+   "choices": [
+    {
+     "label": "切り替えを先に",
+     "cells": [
+      "403 が出る",
+      "限定",
+      "残さない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信A"
+      },
+      {
+       "id": "oac",
+       "svc": "cloudfront",
+       "label": "OAC"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "oac",
+       "label": "先に切替",
+       "style": "solid"
+      },
+      {
+       "from": "oac",
+       "to": "s3",
+       "label": "未許可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "反映待ちの間 403"
+      }
+     ],
+     "cross": [
+      "oac>s3"
+     ]
+    },
+    {
+     "label": "SourceAccount 条件",
+     "cells": [
+      "出ない",
+      "アカウント全体",
+      "残さない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信A"
+      },
+      {
+       "id": "cf2",
+       "svc": "cloudfront",
+       "label": "配信B"
+      },
+      {
+       "id": "oac",
+       "svc": "cloudfront",
+       "label": "OAC"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "oac",
+       "label": "署名",
+       "style": "solid"
+      },
+      {
+       "from": "oac",
+       "to": "s3",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "cf2",
+       "to": "s3",
+       "label": "読める",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf2",
+       "tone": "ng",
+       "text": "他の配信も読める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SourceArn 先に追加",
+     "cells": [
+      "出ない",
+      "配信Aのみ",
+      "残さない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信A"
+      },
+      {
+       "id": "oac",
+       "svc": "cloudfront",
+       "label": "OAC"
+      },
+      {
+       "id": "oai",
+       "svc": "cloudfront",
+       "label": "OAI"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保管バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "oac",
+       "label": "切替後",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "oai",
+       "label": "切替前",
+       "style": "dashed"
+      },
+      {
+       "from": "oac",
+       "to": "s3",
+       "label": "ARN で許可",
+       "style": "solid"
+      },
+      {
+       "from": "oai",
+       "to": "s3",
+       "label": "後で削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ok",
+       "text": "両方を許可して移行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ウェブサイト公開",
+     "cells": [
+      "出ない",
+      "ヘッダー頼み",
+      "残さない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "配信A"
+      },
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "第三者"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "公開バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "s3",
+       "label": "ヘッダー付き",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "s3",
+       "label": "直接取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3",
+       "tone": "ng",
+       "text": "バケットを公開"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "切り替えの反映中に届く要求は、OAI と OAC のどちらで署名されている可能性がありますか?",
+    "「ほかのディストリビューションからは読めない」を満たす条件キーはどちらでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "配信元を先に OAC へ切り替え、反映を待ってからバケットポリシーを OAC の許可へ書き換える構成です。",
+     "この順序は、配信を止めてよいメンテナンス時間の中で、設定を一度に入れ替えるときなら成り立ちます。",
+     "バケットポリシーがまだ OAI しか許可していない間に OAC で署名された要求が届き、403 エラーになります。「移行中に 403 エラーを 1 件も出さない」を満たせません。",
+     "正解は先に OAC の許可を加えてから切り替えるため、反映中にどちらの方式で届いた要求も読み取れます。"
+    ],
+    "1": [
+     "OAC の許可の条件に配信用アカウントの ID を aws:SourceAccount で指定し、切り替え後に OAI の許可を消す構成です。",
+     "アカウント単位の条件は、そのアカウントのどの配信から読まれてもよい共有の配信元で使えます。",
+     "配信用アカウントのほかのディストリビューションからも読み取れるため、「ほかのディストリビューションからの読み取りを許可しない」に反します。",
+     "正解は AWS:SourceArn にこのディストリビューションの ARN を指定するため、許可が 1 つの配信だけに絞られます。"
+    ],
+    "3": [
+     "バケットをウェブサイトエンドポイントで公開し、カスタムヘッダーを含む要求だけをバケットポリシーで許可する構成です。",
+     "ウェブサイトエンドポイントは、リダイレクトやインデックス文書など、静的サイトの機能が必要なときに使います。",
+     "読み取りを許可するにはバケットを公開する必要があり、ヘッダーの値を知る者は CloudFront を通さずに取得できます。保管用アカウントの読み取りを特定の配信に限る要件を満たしません。",
+     "正解は CloudFront のサービスプリンシパルと配信の ARN で許可するため、バケットを公開せずに読み取りを限定できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X063": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "date": "2026-12-11",
+  "c": "WAF の ACFP で偽のアカウント作成を登録の要求の中身から検出する",
+  "q": "ある電子書籍ストアは、Amazon CloudFront と AWS WAF の背後で会員登録の API を公開しており、会員情報は自社のデータベースで管理しています。ここ 2 週間で、漏えいした認証情報や使い捨てのメールアドレスを使った新規登録が 1 日 3,000 件を超え、初回特典だけを受け取る偽のアカウントが増えました。要求は数千の IP アドレスから少数ずつ届き、ログインの不正は確認されていません。会員情報を別のサービスへ移すことはできず、不正検知のためのサーバーも運用しない方針です。登録の要求に含まれるユーザー名やメールアドレスの危険度を見て、偽の登録を止める必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "WAF のウェブ ACL にアカウント乗っ取り防止のマネージドルールグループを加え、ログインのパスを指定して、要求の中のユーザー名とパスワードの項目を設定して検査させます。",
+   "WAF のウェブ ACL に会員登録のパスだけを数えるレートベースルールを加え、IP アドレスごとに 5 分間 100 件を上限にして、上限を超えた送信元からの登録をブロックします。",
+   "会員情報を Amazon Cognito のユーザープールへ移して脅威保護を有効にし、漏えいした認証情報を使ったサインアップを検出して、該当する登録をブロックします。",
+   "WAF のウェブ ACL にアカウント作成不正防止のマネージドルールグループを加え、登録ページとアカウント作成のパスを指定して、要求の中のユーザー名とメールアドレスの項目を設定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 登録の要求に含まれるユーザー名やメールアドレスの危険度で偽の登録を止める、(2) 数千の IP から少数ずつ届く要求に効く、(3) 会員情報を移さずサーバーも運用しない、の 3 つです。アカウント作成不正防止(ACFP)のマネージドルールグループは、登録ページとアカウント作成のパスを指定し、要求の中の項目の位置を設定すると、漏えいした認証情報や使い捨てのメールアドレスなどを手がかりに危険な登録を検出します。WAF の中で動くため (3) を満たし、送信元の件数に頼らないため (2) にも効きます。アカウント乗っ取り防止(ATP)はログインの要求を調べる機能で、登録は対象外です。IP ごとのレートベースルールは送信元が分散した攻撃には上限に届きません。Cognito の脅威保護は会員情報の移行が前提になり (3) に反します。仮に不正がログインで起きているなら、ATP が正解になります。",
+  "why": {
+   "0": {
+    "why": "ATP はログインの要求に含まれる認証情報を調べる機能で、会員登録の要求は対象にならず、偽のアカウント作成は止まりません。",
+    "mark": [
+     "アカウント乗っ取り防止のマネージドルールグループを加え、ログインのパスを指定して"
+    ]
+   },
+   "1": {
+    "why": "要求は数千の IP から少数ずつ届くため、IP ごとの上限には達せず、登録の中身の危険度も見ないので偽の登録は通ります。",
+    "mark": [
+     "IP アドレスごとに 5 分間 100 件を上限にして"
+    ]
+   },
+   "2": {
+    "why": "Cognito の脅威保護を使うには会員情報をユーザープールへ移す必要があり、会員情報を移せないという制約に反します。",
+    "mark": [
+     "会員情報を Amazon Cognito のユーザープールへ移して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-acfp.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-acfp.html"
+  ],
+  "x": {
+   "axis": "登録の要求の中身で偽のアカウント作成を止められるか",
+   "reqs": [
+    "登録を検査",
+    "分散に有効",
+    "移行なし"
+   ],
+   "choices": [
+    {
+     "label": "ATP",
+     "cells": [
+      "ログインのみ",
+      "件数に頼らない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": null,
+       "label": "偽の登録者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ATP"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "登録 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cf",
+       "label": "登録要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "waf",
+       "label": "対象外",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "登録は検査しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IP ごとの上限",
+     "cells": [
+      "中身を見ない",
+      "上限に届かない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atka",
+       "svc": null,
+       "label": "送信元A"
+      },
+      {
+       "id": "atkb",
+       "svc": null,
+       "label": "送信元B"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "レート制限"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "登録 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atka",
+       "to": "waf",
+       "label": "少数ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "atkb",
+       "to": "waf",
+       "label": "少数ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "分散で上限未満"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Cognito 脅威保護",
+     "cells": [
+      "検出できる",
+      "件数に頼らない",
+      "移行が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": null,
+       "label": "偽の登録者"
+      },
+      {
+       "id": "cog",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "会員 DB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cog",
+       "label": "サインアップ",
+       "style": "solid"
+      },
+      {
+       "from": "db",
+       "to": "cog",
+       "label": "移行",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "会員情報を移せない"
+      }
+     ],
+     "cross": [
+      "db>cog"
+     ]
+    },
+    {
+     "label": "ACFP",
+     "cells": [
+      "項目を検査",
+      "件数に頼らない",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "atk",
+       "svc": null,
+       "label": "偽の登録者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ACFP"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "登録 API"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "会員 DB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "atk",
+       "to": "cf",
+       "label": "登録要求",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "waf",
+       "label": "検査",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "安全な登録",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "db",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ok",
+       "text": "メールと名前を評価"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ログインを守る機能と、アカウントの作成を守る機能はそれぞれどれですか?",
+    "送信元が数千に分かれた要求に、IP ごとの件数の上限は効くでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "アカウント乗っ取り防止のマネージドルールグループでログインのパスを指定し、ユーザー名とパスワードを検査させる構成です。",
+     "ATP は、漏えいした認証情報を使ったログインの試行やクレデンシャルスタッフィングからログインのページを守るときに使います。",
+     "本問の不正は新規登録で起きており、「ログインの不正は確認されていません」とあります。ATP は登録の要求を対象にしないため、偽のアカウント作成は止まりません。",
+     "ACFP は登録ページとアカウント作成のパスを対象に、登録の要求の項目から危険な登録を検出します。"
+    ],
+    "1": [
+     "会員登録のパスの要求を IP アドレスごとに数え、5 分間 100 件を超えた送信元からの登録をブロックする構成です。",
+     "IP ごとのレートベースルールは、少数の送信元から短時間に大量の要求が届く攻撃を抑えるときに使います。",
+     "要求は「数千の IP アドレスから少数ずつ」届くため、どの送信元も上限に達しません。登録の要求のユーザー名やメールアドレスの危険度も見ないため、偽の登録は通り続けます。",
+     "ACFP は送信元の件数ではなく登録の中身を評価するため、分散した攻撃でも偽の登録を見分けられます。"
+    ],
+    "2": [
+     "会員情報を Cognito のユーザープールへ移し、脅威保護で漏えいした認証情報によるサインアップを検出する構成です。",
+     "Cognito の脅威保護は、会員の認証をユーザープールで管理しているアプリで、危険なサインインやサインアップを抑えるときに使います。",
+     "会員情報は自社のデータベースで管理しており「別のサービスへ移すことはできず」とあるため、ユーザープールへの移行を前提にした方法は取れません。",
+     "ACFP は WAF の中で登録の要求を検査するため、会員情報を今のデータベースに置いたまま偽の登録を止められます。"
+    ]
+   }
+  }
+ }
+}

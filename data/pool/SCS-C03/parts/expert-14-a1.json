@@ -1,0 +1,1128 @@
+{
+ "SCS-C03-X146": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "RCP で組織外からの AssumeRole を拒否しベンダーだけ外部 ID 付きで許す",
+  "q": "ある企業のセキュリティチームは、AWS Organizations で 48 個のアカウントを管理しており、今後も毎月数個のアカウントが追加されます。各アカウントの管理者は、自分のアカウントの IAM ロールの信頼ポリシーを自由に編集できます。先月の監査で、3 つのアカウントのロールが組織外の個人の AWS アカウントから引き受け可能になっていたことが判明しました。組織外から引き受けてよいのは外部の監視ベンダーが使う 1 つの AWS アカウントだけで、その場合も外部 ID の指定を求めます。管理者が今後信頼ポリシーを誤って書いても効く予防策が必要で、AWS のサービスがサービスプリンシパルとしてロールを引き受ける動作は止めてはいけません。また、アカウントごとに設定を配る運用は増やしたくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに SCP を付け、sts:AssumeRole を aws:PrincipalOrgID が組織と一致しない場合に拒否し、ベンダーのアカウントだけを aws:PrincipalAccount の条件で除外して適用します。",
+   "IAM Access Analyzer の組織アナライザーで外部から引き受け可能なロールを検出し、EventBridge で検出結果を Lambda に送って、信頼ポリシーから外部のプリンシパルを削除します。",
+   "組織のルートに RCP を付け、sts:AssumeRole を組織外のプリンシパルには拒否し、AWS サービスとベンダーのアカウントを除外して、ベンダーの外部 ID が無い要求を拒否します。",
+   "StackSets で各アカウントのロールにアクセス許可の境界を付け、境界の中で sts:AssumeRole の呼び出し元を組織内とベンダーに限定して、新しいアカウントにも自動で配ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 組織外からの引き受けを管理者の書き間違いに関係なく予防する、(2) ベンダーの 1 アカウントだけを外部 ID 付きで許す、(3) AWS サービスの引き受けは止めない、(4) アカウントごとの配布を増やさない、の 4 つです。RCP は組織内のリソースに対して誰がアクセスできるかの上限を決めるポリシーで、STS のロールの引き受けにも効きます。aws:PrincipalOrgID で組織外を拒否し、aws:PrincipalIsAWSService で AWS サービスを、aws:PrincipalAccount でベンダーを除外し、sts:ExternalId が無いベンダーの要求を別の文で拒否すれば、ルートに付けるだけで (1)〜(4) を満たします。SCP は組織内のプリンシパルの権限だけを絞るため、組織外のアカウントからの呼び出しには効きません。Access Analyzer は検出してから直す仕組みで、検出までの間は引き受けられてしまいます。アクセス許可の境界はロールが実行できる操作を絞るもので、誰がロールを引き受けられるかは制御できません。仮に要件が既存の外部共有の洗い出しだけなら、Access Analyzer が正解になります。",
+  "why": {
+   "0": {
+    "why": "SCP は組織内のプリンシパルの権限だけを絞るため、組織外のアカウントがロールを引き受ける呼び出しには効きません。",
+    "mark": [
+     "組織のルートに SCP を付け"
+    ]
+   },
+   "1": {
+    "why": "検出してから信頼ポリシーを直す仕組みで、検出されるまでの間は組織外から引き受けられてしまい、予防になりません。",
+    "mark": [
+     "外部から引き受け可能なロールを検出し"
+    ]
+   },
+   "3": {
+    "why": "アクセス許可の境界はロールが実行できる操作の上限で、誰がロールを引き受けられるかは制御できず、配布の運用も増えます。",
+    "mark": [
+     "境界の中で sts:AssumeRole の呼び出し元を組織内とベンダーに限定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "組織外の呼び出し元を書き間違いと無関係に止められるか",
+   "reqs": [
+    "組織外を予防",
+    "例外の扱い",
+    "配布不要"
+   ],
+   "choices": [
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "外部に効かない",
+      "除外できる",
+      "ルートのみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "個人アカウント"
+      },
+      {
+       "id": "vend",
+       "svc": null,
+       "label": "ベンダー"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "rolea",
+       "svc": "iam-role",
+       "label": "ロールA"
+      },
+      {
+       "id": "roleb",
+       "svc": "iam-role",
+       "label": "ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "rolea",
+       "label": "SCP",
+       "style": "dashed"
+      },
+      {
+       "from": "org",
+       "to": "roleb",
+       "label": "SCP",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "rolea",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "vend",
+       "to": "roleb",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "組織外には効かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "検出して修正",
+     "cells": [
+      "事後の修正",
+      "手動で判断",
+      "組織で検出"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "個人アカウント"
+      },
+      {
+       "id": "rolea",
+       "svc": "iam-role",
+       "label": "ロールA"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "アナライザー"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "修正関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ext",
+       "to": "rolea",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "rolea",
+       "label": "検出",
+       "style": "dashed"
+      },
+      {
+       "from": "aa",
+       "to": "eb",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "検出まで引き受け可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RCP で拒否",
+     "cells": [
+      "組織外を拒否",
+      "サービスと外部ID",
+      "ルートのみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "個人アカウント"
+      },
+      {
+       "id": "vend",
+       "svc": null,
+       "label": "ベンダー"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "rolea",
+       "svc": "iam-role",
+       "label": "ロールA"
+      },
+      {
+       "id": "roleb",
+       "svc": "iam-role",
+       "label": "ロールB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "rolea",
+       "label": "RCP",
+       "style": "dashed"
+      },
+      {
+       "from": "org",
+       "to": "roleb",
+       "label": "RCP",
+       "style": "dashed"
+      },
+      {
+       "from": "ext",
+       "to": "rolea",
+       "label": "拒否",
+       "style": "solid"
+      },
+      {
+       "from": "vend",
+       "to": "roleb",
+       "label": "外部ID付き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "リソース側の上限"
+      }
+     ],
+     "cross": [
+      "ext>rolea"
+     ]
+    },
+    {
+     "label": "境界を配布",
+     "cells": [
+      "引き受けに無効",
+      "書けない",
+      "配布が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "rolea",
+       "svc": "iam-role",
+       "label": "ロールA"
+      },
+      {
+       "id": "roleb",
+       "svc": "iam-role",
+       "label": "ロールB"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "個人アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "rolea",
+       "label": "境界",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "roleb",
+       "label": "境界",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "rolea",
+       "label": "引き受け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rolea",
+       "tone": "ng",
+       "text": "信頼の範囲は絞れない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "組織内のプリンシパルを絞るポリシーと、組織内のリソースを守るポリシーの違いは?",
+    "「書き間違えても効く予防策」に当てはまらない選択肢はどれでしょうか?",
+    "AWS サービスによる引き受けを止めないための条件キーは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "組織のルートに SCP を付け、組織外の呼び出し元による sts:AssumeRole を拒否しようとする構成です。",
+     "SCP は、組織内のユーザーやロールが実行できる操作の上限を決め、特定のサービスやリージョンの利用を止めるときに使います。",
+     "本問で止めたいのは「組織外の個人の AWS アカウント」からの引き受けです。呼び出し元は組織の外にいるため SCP の評価対象にならず、信頼ポリシーが誤って書かれれば引き受けられます。",
+     "RCP はリソース側に上限を設けるため、呼び出し元が組織外であっても、組織内のロールの引き受けを拒否できます。"
+    ],
+    "1": [
+     "Access Analyzer の組織アナライザーで外部と共有されたロールを見つけ、Lambda で信頼ポリシーを直す構成です。",
+     "Access Analyzer は、組織や外部と共有されているリソースを洗い出し、意図しない共有を見つけるときに使います。",
+     "本問では「誤って書いても効く予防策」が求められています。検出と修正の間は組織外から引き受けられるうえ、ベンダーのロールかどうかの判断も関数に書き込む必要があります。",
+     "RCP なら信頼ポリシーの内容に関係なく組織外の引き受けを拒否するため、書き間違えた時点から効きます。"
+    ],
+    "3": [
+     "StackSets で各アカウントのロールにアクセス許可の境界を配り、呼び出し元を限定しようとする構成です。",
+     "アクセス許可の境界は、開発者が作るロールに付けて、そのロールが実行できる操作の上限を決めるときに使います。",
+     "境界はロールの権限を絞るもので、誰がそのロールを引き受けられるかには関係しません。さらに「アカウントごとに設定を配る運用は増やしたくない」という条件にも反します。",
+     "RCP は組織のルートに 1 つ付けるだけで、追加されるアカウントのロールにも引き受けの上限が効きます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X147": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "SCP で IAM ユーザーとキーの作成を止め、Roles Anywhere で長期キーをなくす",
+  "q": "ある製造企業は、AWS Organizations で 120 個のアカウントを管理し、社員のサインインは AWS IAM Identity Center にまとめています。監査で、作成から 400 日を超えたアクセスキーを持つ IAM ユーザーが 230 人分見つかり、その多くは工場にある 12 台のオンプレミスのバッチサーバーが Amazon S3 にファイルを送るためのものでした。工場では社内のプライベート CA がすでに各サーバーに証明書を発行しています。今後はどのメンバーアカウントでも IAM ユーザーとアクセスキーを新しく作れないようにする必要がありますが、クラウド基盤チームの緊急用ロールだけは例外にします。バッチサーバーは長期的なアクセスキーを使わずに処理を続ける必要があり、新しい VPN 回線は用意できません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "AWS Config のマネージドルール access-keys-rotated を組織の適合パックで配り、90 日を超えたアクセスキーを検出して、自動修復で新しいキーに入れ替えます。",
+   "組織のルートに SCP を付け、iam:CreateUser と iam:CreateAccessKey を拒否し、緊急用のロールだけを aws:PrincipalArn の条件で除外して、新しいアカウントにも継承させます。",
+   "IAM Identity Center にバッチサーバー用の許可セットを作り、サーバーごとのユーザーでサインインさせて、AWS CLI のセッションで一時的な認証情報を使わせます。",
+   "IAM Roles Anywhere で社内のプライベート CA を信頼アンカーに登録し、サーバーの証明書で一時的な認証情報を取得して、S3 への権限を持つロールを引き受けさせます。",
+   "AWS Secrets Manager にアクセスキーを保存して自動ローテーションを設定し、サーバーには起動時にシークレットを読み込ませて、キーを定期的に入れ替えます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) どのメンバーアカウントでも IAM ユーザーとアクセスキーを新しく作れなくする、(2) 緊急用ロールだけ例外にする、(3) バッチサーバーは長期キーなしで処理を続ける、(4) VPN を追加しない、の 4 つです。SCP で iam:CreateUser と iam:CreateAccessKey を拒否し、aws:PrincipalArn で緊急用ロールを除外すれば、(1) と (2) を組織全体で予防できます。IAM Roles Anywhere は、既存のプライベート CA を信頼アンカーにして、サーバーの証明書と引き換えに一時的な認証情報を発行するため、インターネット経由のまま (3) と (4) を満たします。Config ルールと Secrets Manager のローテーションは、どちらも長期キーを使い続ける前提です。Identity Center は人がサインインするための仕組みで、無人のバッチには向きません。仮にバッチサーバーが EC2 上にあるなら、インスタンスプロファイルのロールで一時的な認証情報を使うのが正解になります。",
+  "why": {
+   "0": {
+    "why": "古いキーを検出して入れ替えるだけで長期キーは残り、新しいユーザーやキーの作成も止められません。",
+    "mark": [
+     "90 日を超えたアクセスキーを検出して"
+    ]
+   },
+   "2": {
+    "why": "Identity Center は人が対話的にサインインする仕組みで、無人で動き続けるバッチサーバーの認証には向きません。",
+    "mark": [
+     "サーバーごとのユーザーでサインインさせて"
+    ]
+   },
+   "4": {
+    "why": "保存場所を変えても長期のアクセスキーを使い続けるうえ、シークレットを読むための認証情報も別に必要になります。",
+    "mark": [
+     "Secrets Manager にアクセスキーを保存して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/rolesanywhere/latest/userguide/introduction.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html"
+  ],
+  "x": {
+   "axis": "作成を止める予防と長期キーなしの認証を両立できるか",
+   "reqs": [
+    "作成を予防",
+    "長期キーなし",
+    "VPN 不要"
+   ],
+   "choices": [
+    {
+     "label": "Config で検出",
+     "cells": [
+      "検出のみ",
+      "キーが残る",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "適合パック"
+      },
+      {
+       "id": "usera",
+       "svc": "iam",
+       "label": "アカウントA"
+      },
+      {
+       "id": "userb",
+       "svc": "iam",
+       "label": "アカウントB"
+      },
+      {
+       "id": "srv",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "usera",
+       "label": "評価",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "userb",
+       "label": "評価",
+       "style": "dashed"
+      },
+      {
+       "from": "srv",
+       "to": "usera",
+       "label": "長期キー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srv",
+       "tone": "ng",
+       "text": "長期キーのまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP で作成拒否",
+     "cells": [
+      "組織全体で拒否",
+      "作らせない",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織ルート"
+      },
+      {
+       "id": "usera",
+       "svc": "iam",
+       "label": "アカウントA"
+      },
+      {
+       "id": "userb",
+       "svc": "iam",
+       "label": "アカウントB"
+      },
+      {
+       "id": "bg",
+       "svc": "iam-role",
+       "label": "緊急用ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "usera",
+       "label": "作成拒否",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "userb",
+       "label": "作成拒否",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "bg",
+       "label": "除外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "例外はロール ARN で"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Identity Center",
+     "cells": [
+      "止められない",
+      "対話が前提",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "srv",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "sso",
+       "svc": "sso",
+       "label": "IdC"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "srv",
+       "to": "sso",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "sso",
+       "to": "s3",
+       "label": "セッション",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srv",
+       "tone": "ng",
+       "text": "無人の処理に向かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Roles Anywhere",
+     "cells": [
+      "該当しない",
+      "証明書で取得",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ca",
+       "svc": "onprem",
+       "label": "社内 CA"
+      },
+      {
+       "id": "srv",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "ra",
+       "svc": "iam",
+       "label": "信頼アンカー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "S3 用ロール"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ca",
+       "to": "srv",
+       "label": "証明書",
+       "style": "dashed"
+      },
+      {
+       "from": "srv",
+       "to": "ra",
+       "label": "署名要求",
+       "style": "solid"
+      },
+      {
+       "from": "ra",
+       "to": "role",
+       "label": "一時認証",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "s3",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ra",
+       "tone": "ok",
+       "text": "CA を信頼アンカーに"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Secrets Manager",
+     "cells": [
+      "止められない",
+      "キーが残る",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "srv",
+       "svc": "onprem",
+       "label": "バッチサーバー"
+      },
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "srv",
+       "to": "sm",
+       "label": "キー取得",
+       "style": "solid"
+      },
+      {
+       "from": "srv",
+       "to": "s3",
+       "label": "長期キー",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sm",
+       "tone": "ng",
+       "text": "読む認証情報が別途"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "「新しく作れないようにする」は予防と検出のどちらで満たす要件でしょうか?",
+    "社内の CA の証明書を AWS の一時的な認証情報に換える仕組みは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Config の access-keys-rotated ルールを適合パックで組織に配り、古いアクセスキーを検出して入れ替える構成です。",
+     "access-keys-rotated は、IAM ユーザーのアクセスキーが決めた日数内に入れ替えられているかを評価し、古いキーを洗い出すときに使います。",
+     "本問では IAM ユーザーとアクセスキーを「新しく作れないようにする」ことと、バッチサーバーが「長期的なアクセスキーを使わずに」動くことが求められています。検出と入れ替えではどちらも満たせません。",
+     "SCP で作成を拒否し、Roles Anywhere で一時的な認証情報に切り替えれば、長期キーそのものが要らなくなります。"
+    ],
+    "2": [
+     "Identity Center にバッチサーバー用の許可セットを作り、サーバーごとのユーザーでサインインさせる構成です。",
+     "Identity Center は、社員が外部 IdP の ID でサインインし、許可セットで複数アカウントへアクセスするときに使います。",
+     "サインインには人によるブラウザーでの承認が必要で、セッションが切れるたびにやり直しになるため、無人で動き続けるバッチ処理を支えられません。IAM ユーザーの作成を止める要件にも応えていません。",
+     "Roles Anywhere ならサーバーの証明書で自動的に一時的な認証情報を取得でき、人の操作は要りません。"
+    ],
+    "4": [
+     "Secrets Manager にアクセスキーを保存し、自動ローテーションで定期的に入れ替える構成です。",
+     "Secrets Manager のローテーションは、データベースのパスワードなど、長く使う認証情報を定期的に更新するときに使います。",
+     "本問では「長期的なアクセスキーを使わずに」処理を続けることが求められていますが、この構成は長期キーを使い続けます。オンプレミスからシークレットを読むための認証情報も別に必要になります。",
+     "Roles Anywhere は社内 CA の証明書を使って一時的な認証情報を発行するため、保存する長期キーがなくなります。"
+    ]
+   },
+   "alone": {
+    "1": "この選択肢単独では新しい作成を止められても、既存のバッチサーバーが長期キーから移る先がありません。",
+    "3": "この選択肢単独ではバッチサーバーは移せますが、他のアカウントで IAM ユーザーやキーが新しく作られるのを止められません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "作成の予防",
+     "該当なし",
+     "長期キーの廃止",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X148": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "Control Tower のライフサイクルイベントで登録完了後の処理を起動する",
+  "q": "ある金融サービス企業は、AWS Control Tower の Account Factory で毎月 6 個ほどのアカウントを作成しています。各アカウントの登録が終わったら、共有サービスアカウントの AWS Step Functions ワークフローで VPC の CIDR の割り当てと社内台帳への登録を行っています。ワークフローは Control Tower が作る AWSControlTowerExecution ロールを引き受けるため、登録が完了する前に起動すると失敗し、実際に先月 2 件が失敗しました。登録の完了から 10 分以内に起動し、登録に失敗したアカウントでは起動しないことが求められます。一覧を定期的に問い合わせる処理は作らず、各アカウントに追加のリソースも置かない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "管理アカウントのホームリージョンで EventBridge ルールを作り、CreateManagedAccount のライフサイクルイベントで状態が SUCCEEDED のものを共有サービスアカウントのイベントバスへ送って起動します。",
+   "管理アカウントで EventBridge ルールを作り、CloudTrail に記録される Organizations の CreateAccount の API 呼び出しを条件に、共有サービスアカウントのイベントバスへ送って起動します。",
+   "共有サービスアカウントで EventBridge Scheduler を 5 分ごとに実行し、Lambda で組織のアカウント一覧と社内台帳を比べて、台帳に無いアカウントがあればワークフローを起動します。",
+   "StackSets のサービスマネージド型の自動デプロイを対象の OU に設定し、アカウントが OU に追加されたときにスタックを作って、カスタムリソースからワークフローを起動します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 登録の完了後 10 分以内に起動する、(2) 登録に失敗したアカウントでは起動しない、(3) 定期的な問い合わせをしない、(4) 各アカウントに追加のリソースを置かない、の 4 つです。Control Tower はアカウントの登録などの処理が終わると、ライフサイクルイベントを管理アカウントのホームリージョンの EventBridge に送ります。CreateManagedAccount のイベントは完了時に状態を含むため、SUCCEEDED だけを条件にすれば (1) と (2) を満たし、イベント駆動なので (3) と (4) にも合います。CreateAccount の API 呼び出しは作成の要求時に記録されるため、登録の完了前に起動してしまいます。Scheduler と Lambda による比較は定期的な問い合わせそのものです。StackSets のカスタムリソースは各アカウントにスタックを作るうえ、OU への追加は登録の完了を意味しません。仮に Control Tower を使わず Organizations だけでアカウントを作るなら、CreateAccountResult のイベントで状態を確かめる構成が候補になります。",
+  "why": {
+   "1": {
+    "why": "CreateAccount は作成を要求した時点で記録されるため、Control Tower の登録が終わる前にワークフローが起動してしまいます。",
+    "mark": [
+     "Organizations の CreateAccount の API 呼び出しを条件に"
+    ]
+   },
+   "2": {
+    "why": "5 分ごとに一覧を比べる処理は定期的な問い合わせそのもので、台帳に無いだけでは登録が完了したかも分かりません。",
+    "mark": [
+     "EventBridge Scheduler を 5 分ごとに実行し"
+    ]
+   },
+   "3": {
+    "why": "各アカウントにスタックを作るため追加のリソースが残り、OU への追加は登録の完了を意味しないため起動が早すぎることがあります。",
+    "mark": [
+     "アカウントが OU に追加されたときにスタックを作って"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/controltower/latest/userguide/lifecycle-events.html"
+  ],
+  "x": {
+   "axis": "登録の完了を確かめてから処理を起動できるか",
+   "reqs": [
+    "完了後に起動",
+    "失敗は除外",
+    "定期処理なし",
+    "追加リソース"
+   ],
+   "choices": [
+    {
+     "label": "ライフサイクル",
+     "cells": [
+      "完了時に通知",
+      "状態で判定",
+      "イベント駆動",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "ControlTower"
+      },
+      {
+       "id": "ebm",
+       "svc": "eventbridge",
+       "label": "管理側ルール"
+      },
+      {
+       "id": "ebs",
+       "svc": "eventbridge",
+       "label": "共有側バス"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ebm",
+       "label": "SUCCEEDED",
+       "style": "solid"
+      },
+      {
+       "from": "ebm",
+       "to": "ebs",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "sf",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sf",
+       "to": "acca",
+       "label": "ロール引受",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebm",
+       "tone": "ok",
+       "text": "完了後だけ起動"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CreateAccount",
+     "cells": [
+      "要求時に起動",
+      "判定できない",
+      "イベント駆動",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "ControlTower"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "ebm",
+       "svc": "eventbridge",
+       "label": "管理側ルール"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "trail",
+       "label": "作成要求",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "ebm",
+       "label": "API記録",
+       "style": "solid"
+      },
+      {
+       "from": "ebm",
+       "to": "sf",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "sf",
+       "to": "acca",
+       "label": "ロール引受",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sf",
+       "tone": "ng",
+       "text": "登録前に起動する"
+      }
+     ],
+     "cross": [
+      "sf>acca"
+     ]
+    },
+    {
+     "label": "定期的に比較",
+     "cells": [
+      "最大5分遅れ",
+      "判定できない",
+      "定期処理",
+      "なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "Scheduler"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "比較関数"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "fn",
+       "label": "5分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "org",
+       "label": "一覧取得",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "sf",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "定期的な問い合わせ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StackSets",
+     "cells": [
+      "OU 追加時",
+      "判定できない",
+      "イベント駆動",
+      "スタックが残る"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      },
+      {
+       "id": "cr",
+       "svc": "lambda",
+       "label": "カスタム資源"
+      },
+      {
+       "id": "sf",
+       "svc": "stepfn",
+       "label": "ワークフロー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "acca",
+       "label": "スタック",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "cr",
+       "label": "作成時",
+       "style": "solid"
+      },
+      {
+       "from": "cr",
+       "to": "sf",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "各アカウントに資源"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "「登録の完了」を知らせてくれるのは、どのサービスのどの通知でしょうか?",
+    "作成を要求した時点と、登録が終わった時点の違いは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "CloudTrail に記録される Organizations の CreateAccount の呼び出しを EventBridge で拾い、ワークフローを起動する構成です。",
+     "CreateAccount のイベントは、誰がいつアカウントの作成を要求したかを記録し、監査や通知に使うときに役立ちます。",
+     "この呼び出しはアカウントの作成を要求した時点で記録されます。Control Tower の登録はその後も続くため、AWSControlTowerExecution ロールができる前に起動し、先月と同じ失敗が起きます。",
+     "CreateManagedAccount のライフサイクルイベントは登録が終わってから届き、状態で成功だけを選べます。"
+    ],
+    "2": [
+     "EventBridge Scheduler で 5 分ごとに Lambda を動かし、組織のアカウント一覧と台帳を比べて差分を処理する構成です。",
+     "定期的な比較は、イベントが発行されないサービスの状態を追いかけるときや、取りこぼしを後から補うときに使います。",
+     "本問では「一覧を定期的に問い合わせる処理は作らず」とされています。さらに、台帳に無いことは登録が完了したことを意味しないため、登録中のアカウントでも起動してしまいます。",
+     "ライフサイクルイベントなら完了の通知を待つだけで、問い合わせの処理は要りません。"
+    ],
+    "3": [
+     "StackSets の自動デプロイで OU に追加されたアカウントにスタックを作り、カスタムリソースからワークフローを起動する構成です。",
+     "StackSets の自動デプロイは、OU に加わったアカウントへ共通のロールや設定をそろえて配るときに使います。",
+     "スタックとカスタムリソースが各アカウントに残り「追加のリソースも置かない」方針に反します。OU に追加された時点では Control Tower の登録が終わっていないこともあります。",
+     "ライフサイクルイベントは管理アカウントに届くため、各アカウントには何も置かずに起動できます。"
+    ]
+   }
+  }
+ }
+}

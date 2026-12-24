@@ -1,0 +1,1713 @@
+{
+ "SCS-C03-X064": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "c": "SAML だけの IdP は Cognito 経由で ALB の認証に使う",
+  "q": "ある保険会社は、社内向けの 6 つの Web アプリケーションを 2 つの AWS アカウントの Application Load Balancer(ALB)で公開しており、アプリケーションごとに独自のログイン画面と利用者の一覧を持っています。監査で、退職した社員のログイン情報が 3 つのアプリケーションに残っていたことが指摘されました。社員の ID は社内の IdP で一元管理されていますが、この IdP は SAML 2.0 だけに対応しています。セキュリティチームは、アプリケーションのコードを変更せずに ALB の段階で社内 IdP による認証を求め、認証されていない要求をターゲットに届けないようにしたいと考えています。認証後のセッションは 8 時間で切れる必要があり、認証のための追加のサーバーやプロキシは運用しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB のリスナールールに authenticate-oidc アクションを追加し、社内 IdP の SAML メタデータの URL を発行者に指定して、セッションのタイムアウトを 8 時間に設定します。",
+   "Amazon Cognito ユーザープールに社内 IdP を SAML で登録し、各アプリケーションのコードに Cognito の SDK を組み込んで、トークンの有効期限を 8 時間に設定します。",
+   "Amazon Cognito ユーザープールに社内 IdP を SAML で登録し、ALB のリスナールールに authenticate-cognito アクションを追加して、セッションのタイムアウトを 8 時間に設定します。",
+   "2 つのアカウントに Amazon EC2 で認証プロキシを構築して社内 IdP と SAML で連携し、ALB のターゲットをプロキシに向けて、プロキシのセッションを 8 時間に設定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) コードを変えずに ALB の段階で社内 IdP の認証を求める、(2) IdP は SAML 2.0 だけに対応している、(3) セッションを 8 時間で切り、追加のサーバーを運用しない、の 3 つです。ALB の認証アクションは OIDC 準拠の IdP か Amazon Cognito ユーザープールを相手にします。SAML だけの IdP はユーザープールにフェデレーションとして登録し、ALB の authenticate-cognito アクションでユーザープールを指定すれば、ALB が未認証の要求をログインへ転送し、認証後だけターゲットに届けます。セッションのタイムアウトはアクションの設定で 8 時間にできます。authenticate-oidc は SAML のメタデータを扱えず (2) に合いません。アプリケーションに SDK を組み込む方法は (1) に、EC2 の認証プロキシは (3) に反します。仮に社内 IdP が OIDC に対応していれば、authenticate-oidc で IdP を直接指定する構成が正解になります。",
+  "why": {
+   "0": {
+    "why": "authenticate-oidc は OIDC 準拠の IdP だけを相手にし、SAML のメタデータを発行者として扱えません。",
+    "mark": [
+     "社内 IdP の SAML メタデータの URL を発行者に指定して"
+    ]
+   },
+   "1": {
+    "why": "ユーザープールの連携は正しいものの、各アプリケーションのコードに SDK を組み込むため、コードを変えない条件に反します。",
+    "mark": [
+     "各アプリケーションのコードに Cognito の SDK を組み込んで"
+    ]
+   },
+   "3": {
+    "why": "SAML の認証はできますが、認証用の EC2 プロキシを各アカウントで運用することになり、追加のサーバーを運用しない条件に反します。",
+    "mark": [
+     "Amazon EC2 で認証プロキシを構築して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html",
+   "https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-saml-idp.html"
+  ],
+  "x": {
+   "axis": "SAML だけの IdP をコードなしで ALB の認証に使えるか",
+   "reqs": [
+    "SAML の IdP",
+    "コード不変",
+    "追加サーバー"
+   ],
+   "choices": [
+    {
+     "label": "OIDC で直接指定",
+     "cells": [
+      "扱えない",
+      "変えない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "社員"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "社内 IdP"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "idp",
+       "label": "OIDC",
+       "style": "dashed"
+      },
+      {
+       "from": "alb",
+       "to": "app",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "idp",
+       "tone": "ng",
+       "text": "SAML しか話せない"
+      }
+     ],
+     "cross": [
+      "alb>idp"
+     ]
+    },
+    {
+     "label": "SDK を組み込む",
+     "cells": [
+      "連携できる",
+      "改修が必要",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "社員"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      },
+      {
+       "id": "pool",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "社内 IdP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "app",
+       "label": "未認証も",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "pool",
+       "label": "SDK",
+       "style": "solid"
+      },
+      {
+       "from": "pool",
+       "to": "idp",
+       "label": "SAML",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "6 つのアプリを改修"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Cognito 経由で認証",
+     "cells": [
+      "連携できる",
+      "変えない",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "社員"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "pool",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "社内 IdP"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "pool",
+       "label": "認証",
+       "style": "solid"
+      },
+      {
+       "from": "pool",
+       "to": "idp",
+       "label": "SAML",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "app",
+       "label": "認証後のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ok",
+       "text": "ALB の段階で認証"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EC2 の認証プロキシ",
+     "cells": [
+      "連携できる",
+      "変えない",
+      "運用が増える"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "社員"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "px",
+       "svc": "ec2",
+       "label": "プロキシA"
+      },
+      {
+       "id": "px2",
+       "svc": "ec2",
+       "label": "プロキシB"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "社内 IdP"
+      },
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "px",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "px2",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "px",
+       "to": "idp",
+       "label": "SAML",
+       "style": "solid"
+      },
+      {
+       "from": "px",
+       "to": "app",
+       "label": "認証後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "px",
+       "tone": "ng",
+       "text": "プロキシを運用する"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ALB の認証アクションが直接話せる IdP の方式はどれでしょうか?",
+    "「コードを変更せずに」と「追加のサーバーを運用しない」を両方満たすのは?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ALB のリスナールールに authenticate-oidc アクションを置き、社内 IdP の SAML メタデータを発行者として指定しようとする構成です。",
+     "authenticate-oidc は、Okta や Microsoft Entra ID のように OIDC に対応した IdP を ALB から直接呼び出すときに使います。",
+     "本問の社内 IdP は SAML 2.0 だけに対応しています。OIDC のアクションには認可やトークンのエンドポイントが必要で、SAML のメタデータでは設定が成り立たず、ALB の段階での認証を始められません。",
+     "Cognito ユーザープールに SAML で IdP を登録すれば、ALB は authenticate-cognito でユーザープールを相手にでき、SAML だけの IdP でも認証できます。"
+    ],
+    "1": [
+     "Cognito ユーザープールに社内 IdP を SAML で登録し、各アプリケーションが SDK でユーザープールの認証を呼び出す構成です。",
+     "アプリケーションの中で利用者の属性や画面の流れを細かく制御したいとき、Cognito の SDK を組み込んで認証を実装します。",
+     "本問ではアプリケーションのコードを変更しないことが求められています。6 つのアプリケーションすべてを改修することになり、ALB は未認証の要求もそのままターゲットに届けてしまいます。",
+     "authenticate-cognito を ALB に置けば、同じユーザープールを使いながらコードに手を入れず、未認証の要求を ALB の段階で止められます。"
+    ],
+    "3": [
+     "2 つのアカウントに EC2 で認証プロキシを立て、ALB からプロキシに転送して社内 IdP と SAML で連携させる構成です。",
+     "ALB の認証アクションで扱えない独自の認証方式や、細かなセッション制御が必要なときに、自前の認証プロキシを置くことがあります。",
+     "本問では認証のための追加のサーバーやプロキシは運用しないことが求められています。プロキシの冗長化やパッチ適用、証明書の更新を自分たちで続けることになり、この条件を満たしません。",
+     "authenticate-cognito を使えば、ALB とユーザープールのマネージドな機能だけで SAML の IdP による認証とセッションの期限を設定できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X065": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "c": "Firewall Manager の WAF ポリシーはリージョンごとに作る",
+  "q": "ある企業は、AWS Organizations で 45 の AWS アカウントを管理しています。Web アプリケーションは東京リージョンとフランクフルトリージョンの Application Load Balancer(ALB)と、Amazon CloudFront のディストリビューションで公開されています。セキュリティチームは AWS Firewall Manager の管理者アカウントを設定し、使用するすべてのリージョンで各アカウントの AWS Config を有効にしました。今後追加されるアカウントやリソースも含め、すべての ALB と CloudFront のディストリビューションに共通の AWS WAF のマネージドルールを自動で関連付ける必要があります。作成するポリシーの数は必要最小限にし、各アカウントへのテンプレートの配布や手作業の関連付けは行いません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "東京とフランクフルトのそれぞれのリージョンで Firewall Manager の AWS WAF ポリシーを作成し、リソースの種類に ALB を選んで、自動修復を有効にします。",
+   "東京リージョンで Firewall Manager の AWS WAF ポリシーを 1 つ作成し、リソースの種類に ALB と CloudFront を選んで、自動修復を有効にします。",
+   "管理アカウントから AWS CloudFormation StackSets で各アカウントにウェブ ACL を配布し、ALB と CloudFront のディストリビューションに関連付けます。",
+   "米国東部(バージニア北部)リージョンで Firewall Manager のグローバルな AWS WAF ポリシーを作成し、リソースの種類に CloudFront を選んで、自動修復を有効にします。",
+   "東京とフランクフルトのそれぞれのリージョンで Firewall Manager の AWS WAF ポリシーを作成し、リソースの種類に ALB と CloudFront を選んで、自動修復を有効にします。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) 2 つのリージョンの ALB と CloudFront のすべてに共通のルールを自動で関連付ける、(2) 新しいアカウントやリソースにも及ぶ、(3) ポリシーは最小限で、テンプレートの配布や手作業をしない、の 3 つです。Firewall Manager のポリシーはリージョン単位で、ALB のようなリージョンのリソースは、それぞれのリージョンで作ったポリシーだけが対象にします。CloudFront はグローバルなリソースのため、米国東部(バージニア北部)で作るグローバルなポリシーで扱います。リージョンごとの ALB 用ポリシーと、CloudFront 用のグローバルなポリシーを組み合わせれば、自動修復で既存と新規のリソースにウェブ ACL が関連付きます。東京の 1 つのポリシーではフランクフルトの ALB と CloudFront に届かず、リージョンのポリシーで CloudFront は選べません。StackSets の配布は (3) に反します。仮に ALB が東京だけにあれば、東京の ALB 用ポリシーとグローバルなポリシーの 2 つが正解になります。",
+  "why": {
+   "1": {
+    "why": "Firewall Manager のポリシーはリージョン単位で、東京のポリシーはフランクフルトの ALB に届かず、CloudFront もリージョンのポリシーでは扱えません。",
+    "mark": [
+     "東京リージョンで Firewall Manager の AWS WAF ポリシーを 1 つ作成し"
+    ]
+   },
+   "2": {
+    "why": "関連付けはできますが、各アカウントにテンプレートを配布する方法で、テンプレートの配布をしない条件に反します。",
+    "mark": [
+     "AWS CloudFormation StackSets で各アカウントにウェブ ACL を配布し"
+    ]
+   },
+   "4": {
+    "why": "CloudFront のディストリビューションはグローバルなリソースで、東京やフランクフルトのリージョンのポリシーでは対象に選べません。",
+    "mark": [
+     "リソースの種類に ALB と CloudFront を選んで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/working-with-policies.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-policies.html"
+  ],
+  "x": {
+   "axis": "どのリージョンのポリシーがどのリソースを対象にできるか",
+   "reqs": [
+    "2 地域の ALB",
+    "CloudFront",
+    "配布なし"
+   ],
+   "choices": [
+    {
+     "label": "リージョンごとの ALB 用",
+     "cells": [
+      "両方に適用",
+      "担当しない",
+      "ポリシーのみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "FMS 管理者"
+      },
+      {
+       "id": "albt",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "albf",
+       "svc": "alb",
+       "label": "独の ALB"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fms",
+       "to": "albt",
+       "label": "東京ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "albf",
+       "label": "独ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "albt",
+       "label": "関連付け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fms",
+       "tone": "ok",
+       "text": "リージョンの ALB を担う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "東京で 1 つだけ",
+     "cells": [
+      "東京のみ",
+      "選べない",
+      "ポリシーのみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "FMS 管理者"
+      },
+      {
+       "id": "albt",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "albf",
+       "svc": "alb",
+       "label": "独の ALB"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fms",
+       "to": "albt",
+       "label": "東京ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "albf",
+       "label": "届かない",
+       "style": "dashed"
+      },
+      {
+       "from": "fms",
+       "to": "cf",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "albf",
+       "tone": "ng",
+       "text": "独の ALB が漏れる"
+      }
+     ],
+     "cross": [
+      "fms>albf",
+      "fms>cf"
+     ]
+    },
+    {
+     "label": "StackSets で配布",
+     "cells": [
+      "適用できる",
+      "適用できる",
+      "配布が必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": null,
+       "label": "管理アカウント"
+      },
+      {
+       "id": "acca",
+       "svc": null,
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": null,
+       "label": "アカウントB"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "acca",
+       "label": "スタック",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "accb",
+       "label": "スタック",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "waf",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mgmt",
+       "tone": "ng",
+       "text": "テンプレートを配布"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "グローバルの CF 用",
+     "cells": [
+      "担当しない",
+      "すべてに適用",
+      "ポリシーのみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "FMS 管理者"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "cf2",
+       "svc": "cloudfront",
+       "label": "CloudFront B"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "ウェブ ACL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fms",
+       "to": "cf",
+       "label": "グローバル",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "cf2",
+       "label": "グローバル",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cf",
+       "label": "関連付け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "us-east-1 で作成"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リージョンで CF も",
+     "cells": [
+      "両方に適用",
+      "選べない",
+      "ポリシーのみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "FMS 管理者"
+      },
+      {
+       "id": "albt",
+       "svc": "alb",
+       "label": "東京の ALB"
+      },
+      {
+       "id": "albf",
+       "svc": "alb",
+       "label": "独の ALB"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fms",
+       "to": "albt",
+       "label": "東京ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "albf",
+       "label": "独ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "cf",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "リージョンでは選べない"
+      }
+     ],
+     "cross": [
+      "fms>cf"
+     ]
+    }
+   ],
+   "review": [
+    "CloudFront のようなグローバルなリソースのポリシーはどこで作るでしょうか?",
+    "東京で作ったポリシーはフランクフルトの ALB にも及ぶでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "東京リージョンに Firewall Manager の WAF ポリシーを 1 つだけ作り、ALB と CloudFront をまとめて対象にしようとする構成です。",
+     "東京リージョンだけにリソースがある組織で、そのリージョンの ALB や API Gateway をまとめて保護するときの作り方です。",
+     "本問では東京とフランクフルトの両方の ALB と CloudFront が対象です。ポリシーは作ったリージョンのリソースだけに効くため、フランクフルトの ALB に届かず、CloudFront もリージョンのポリシーでは選べません。",
+     "フランクフルトにも ALB 用のポリシーを作り、米国東部(バージニア北部)のグローバルなポリシーで CloudFront を扱えば、すべてのリソースに届きます。"
+    ],
+    "2": [
+     "管理アカウントから StackSets でウェブ ACL を各アカウントに配り、ALB とディストリビューションに関連付ける構成です。",
+     "StackSets は、IAM ロールや Config ルールのように、同じ構成を複数のアカウントとリージョンへ配るときに使います。",
+     "本問では各アカウントへのテンプレートの配布をしないことが求められています。新しいリソースへの関連付けもテンプレートの中で作り込む必要があり、今後のリソースへの自動の適用も保てません。",
+     "Firewall Manager のポリシーなら、自動修復で既存と新規のリソースにウェブ ACL を関連付け、配布の仕組みを別に持つ必要がありません。"
+    ],
+    "4": [
+     "東京とフランクフルトのそれぞれに WAF ポリシーを作り、リソースの種類として ALB と CloudFront の両方を選ぼうとする構成です。",
+     "リージョンのポリシーは、そのリージョンの ALB、API Gateway のステージ、AppSync などのリージョンのリソースを保護するときに使います。",
+     "CloudFront のディストリビューションはグローバルなリソースで、本問の要件のうち CloudFront への適用は、東京やフランクフルトのポリシーでは満たせません。",
+     "ALB はリージョンごとのポリシーで、CloudFront は米国東部(バージニア北部)のグローバルなポリシーで、と分けて作るのが正しい組み合わせです。"
+    ]
+   },
+   "alone": {
+    "0": "2 つのリージョンの ALB には適用できますが、グローバルなリソースである CloudFront のディストリビューションは対象にできません。",
+    "3": "すべての CloudFront のディストリビューションに適用できますが、東京とフランクフルトの ALB はリージョンのポリシーが別に必要です。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "ALB を保護",
+     "該当なし",
+     "該当なし",
+     "CF を保護",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X066": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "c": "REST API を IAM 認証と PrincipalOrgID で組織内だけに限る",
+  "q": "ある製薬企業は、AWS Organizations で 30 の AWS アカウントを管理しており、共通アカウントの Amazon API Gateway の REST API(リージョン)で社内の在庫照会サービスを提供しています。現在は各アカウントのアプリケーションに API キーを配って呼び出させていますが、キーが社外のスクリプトに流出し、組織外から呼び出されていたことが判明しました。各アカウントの呼び出し元のロールには、すでに execute-api:Invoke を許可する IAM ポリシーがあります。今後は組織内のアカウントの IAM プリンシパルからの呼び出しだけを受け付け、組織に追加されるアカウントからも API 側の設定を変えずに呼び出せる必要があります。呼び出し元の判定のためのコードは書かず、API はリージョンのエンドポイントのまま運用します。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "メソッドの認可は NONE のままにし、リソースポリシーで aws:PrincipalOrgID が組織の ID に一致する場合だけ execute-api:Invoke を許可して、API をデプロイし直します。",
+   "メソッドの認可を AWS_IAM に変更し、リソースポリシーで aws:PrincipalOrgID が組織の ID に一致する場合だけ execute-api:Invoke を許可して、API をデプロイし直します。",
+   "メソッドの認可を AWS_IAM に変更し、リソースポリシーのプリンシパルに 30 のアカウント ID を列挙して execute-api:Invoke を許可し、API をデプロイし直します。",
+   "メソッドに Lambda オーソライザーを設定し、関数の中で Organizations のアカウント一覧と呼び出し元のアカウントを照合して、一致した場合だけ許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 組織内のアカウントの IAM プリンシパルからの呼び出しだけを受け付ける、(2) 追加されるアカウントも API 側の変更なしで呼び出せる、(3) 判定のコードを書かない、の 3 つです。メソッドの認可を AWS_IAM にすると、呼び出しには SigV4 の署名が必要になり、API Gateway は呼び出し元のプリンシパルを特定できます。リソースポリシーで aws:PrincipalOrgID を組織の ID に限れば、組織外のプリンシパルは拒否され、新しいアカウントも組織に入るだけで条件に一致します。ポリシーの変更はデプロイし直して反映します。認可が NONE のままでは要求が署名されず、条件キーに一致するプリンシパルがないため正規の呼び出しも通りません。アカウント ID の列挙は (2) に、Lambda オーソライザーは (3) に反します。仮に特定の数アカウントだけに許可したいなら、アカウント ID を列挙する方法が正解になります。",
+  "why": {
+   "0": {
+    "why": "認可が NONE のままでは要求に署名がなく呼び出し元のプリンシパルが分からないため、組織の条件に一致せず正規の呼び出しも拒否されます。",
+    "mark": [
+     "メソッドの認可は NONE のままにし"
+    ]
+   },
+   "2": {
+    "why": "組織内だけに限れますが、アカウントが追加されるたびにリソースポリシーを書き換えることになり、API 側を変えない条件に反します。",
+    "mark": [
+     "リソースポリシーのプリンシパルに 30 のアカウント ID を列挙して"
+    ]
+   },
+   "3": {
+    "why": "判定はできますが、呼び出し元を照合する処理を関数のコードで書いて保守することになり、コードを書かない条件に反します。",
+    "mark": [
+     "関数の中で Organizations のアカウント一覧と呼び出し元のアカウントを照合して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-resource-policies.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-authorization-flow.html"
+  ],
+  "x": {
+   "axis": "署名された呼び出しを組織単位で受け付けられるか",
+   "reqs": [
+    "組織内だけ",
+    "追加に追随",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "NONE と組織の条件",
+     "cells": [
+      "正規も拒否",
+      "追随する",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "iam-role",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "iam-role",
+       "label": "アカウントB"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "api",
+       "label": "署名なし",
+       "style": "dashed"
+      },
+      {
+       "from": "accb",
+       "to": "api",
+       "label": "署名なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "プリンシパル不明"
+      }
+     ],
+     "cross": [
+      "acca>api"
+     ]
+    },
+    {
+     "label": "IAM 認証と組織の条件",
+     "cells": [
+      "組織内だけ",
+      "追随する",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "iam-role",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "iam-role",
+       "label": "アカウントB"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      },
+      {
+       "id": "ext",
+       "svc": null,
+       "label": "組織外"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "api",
+       "label": "SigV4",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "api",
+       "label": "SigV4",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "api",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ok",
+       "text": "組織 ID で判定"
+      }
+     ],
+     "cross": [
+      "ext>api"
+     ]
+    },
+    {
+     "label": "アカウント ID を列挙",
+     "cells": [
+      "組織内だけ",
+      "書き換えが必要",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "iam-role",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accn",
+       "svc": "iam-role",
+       "label": "新アカウント"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "api",
+       "label": "SigV4",
+       "style": "solid"
+      },
+      {
+       "from": "accn",
+       "to": "api",
+       "label": "未登録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "accn",
+       "tone": "ng",
+       "text": "追加のたびに修正"
+      }
+     ],
+     "cross": [
+      "accn>api"
+     ]
+    },
+    {
+     "label": "Lambda で照合",
+     "cells": [
+      "組織内だけ",
+      "追随する",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "iam-role",
+       "label": "アカウントA"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "在庫 API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "オーソライザー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "api",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "照合",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "照合をコードで保守"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "aws:PrincipalOrgID を評価するには、要求に何が必要でしょうか?",
+    "「追加されるアカウントも API 側を変えずに」を満たす条件の書き方は?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "認可を NONE のままにして、リソースポリシーの aws:PrincipalOrgID の条件だけで呼び出し元を組織内に限ろうとする構成です。",
+     "認可が NONE のリソースポリシーは、送信元の IP アドレスや VPC エンドポイントのように、署名に頼らない条件で絞るときに使います。",
+     "本問では組織内の IAM プリンシパルからの呼び出しだけを受け付けることが求められています。署名のない要求は匿名として扱われ、組織の条件に一致しないため、正規のアカウントからの呼び出しも拒否されます。",
+     "認可を AWS_IAM にすれば要求が署名され、API Gateway が呼び出し元の組織を判定できるようになります。"
+    ],
+    "2": [
+     "認可を AWS_IAM にし、リソースポリシーのプリンシパルに 30 のアカウント ID を並べて呼び出しを許可する構成です。",
+     "アカウント ID の列挙は、組織の一部の決まったアカウントや、組織外の特定の取引先だけに許可するときに使います。",
+     "本問では組織に追加されるアカウントからも API 側の設定を変えずに呼び出せることが求められています。アカウントが増えるたびにポリシーを書き換えてデプロイし直す必要があり、この条件を満たしません。",
+     "aws:PrincipalOrgID の条件にすれば、アカウントが組織に加わるだけで許可の対象に入り、ポリシーを変える必要がありません。"
+    ],
+    "3": [
+     "Lambda オーソライザーを置き、関数の中で Organizations のアカウント一覧と呼び出し元を照合して許可を決める構成です。",
+     "Lambda オーソライザーは、独自のトークンや外部の ID 基盤の情報を使い、認可の判断を自由に組み立てたいときに使います。",
+     "本問では呼び出し元の判定のためのコードを書かないことが求められています。照合の処理やアカウント一覧の取得の失敗時の扱いを、関数として保守し続けることになります。",
+     "IAM 認証とリソースポリシーの条件キーを組み合わせれば、コードを書かずに組織内の呼び出しだけを受け付けられます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X067": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "c": "CloudFront の両区間を TLS 1.2 以上にする設定の組み合わせ",
+  "q": "ある決済代行企業は、カスタムドメインの Amazon CloudFront ディストリビューションで加盟店向けの管理画面を配信しており、オリジンはパブリックサブネットの Application Load Balancer(ALB)です。PCI DSS の監査で、視聴者から CloudFront までと CloudFront から ALB までの両方の区間について、TLS 1.2 以上での暗号化を示すよう求められました。現在は視聴者の HTTP の要求も受け付け、オリジンへの接続は HTTP で行っています。古いブラウザからの TLS 1.0 と 1.1 の接続は拒否してよい一方、HTTP でアクセスした加盟店は HTTPS へ誘導する必要があります。証明書は AWS Certificate Manager で発行し、アプリケーションのコードは変更しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ビューワープロトコルポリシーを Redirect HTTP to HTTPS にし、セキュリティポリシーに TLSv1.2_2021 を選んで、オリジンプロトコルポリシーは HTTP only のままにします。",
+   "ビューワープロトコルポリシーを Redirect HTTP to HTTPS にし、CloudFront の既定の証明書のまま TLS 1.2 を選んで、オリジンには HTTPS only で接続します。",
+   "ALB に TLS 1.2 以上のセキュリティポリシーの HTTPS リスナーを追加し、オリジンには HTTPS only で接続して、ビューワー側は HTTP と HTTPS の両方を受け付けます。",
+   "ビューワープロトコルポリシーを Redirect HTTP to HTTPS にし、セキュリティポリシーに TLSv1.2_2021 を選んで、ALB の TLS 1.2 以上の HTTPS リスナーに HTTPS only で接続します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 視聴者から CloudFront までを TLS 1.2 以上にし、HTTP は HTTPS へ誘導する、(2) CloudFront から ALB までも TLS 1.2 以上にする、(3) コードを変えない、の 3 つです。ビューワープロトコルポリシーの Redirect HTTP to HTTPS で HTTP の要求を誘導し、ACM のカスタム証明書を使うディストリビューションでセキュリティポリシーに TLSv1.2_2021 を選べば、視聴者側は TLS 1.2 以上に限られます。オリジン側は、ALB に TLS 1.2 以上のセキュリティポリシーの HTTPS リスナーを置き、オリジンプロトコルポリシーを HTTPS only にすれば暗号化されます。オリジンを HTTP のままにすると (2) に反します。既定の証明書ではカスタムドメインを使えず、最小の TLS も選べません。ビューワー側で HTTP を受け付けたままでは (1) に反します。仮に視聴者の HTTP を誘導せず拒否したいなら、ビューワープロトコルポリシーを HTTPS only にします。",
+  "why": {
+   "0": {
+    "why": "視聴者側は TLS 1.2 以上になりますが、オリジンへの接続が HTTP のままで、CloudFront から ALB までの区間が暗号化されません。",
+    "mark": [
+     "オリジンプロトコルポリシーは HTTP only のままにします"
+    ]
+   },
+   "1": {
+    "why": "既定の証明書ではカスタムドメインを使えず、セキュリティポリシーで最小の TLS バージョンを選ぶこともできません。",
+    "mark": [
+     "CloudFront の既定の証明書のまま TLS 1.2 を選んで"
+    ]
+   },
+   "2": {
+    "why": "オリジン側は暗号化されますが、ビューワー側で HTTP をそのまま受け付けるため、視聴者の区間の暗号化と HTTPS への誘導を満たしません。",
+    "mark": [
+     "ビューワー側は HTTP と HTTPS の両方を受け付けます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-viewers-to-cloudfront.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-https-cloudfront-to-custom-origin.html"
+  ],
+  "x": {
+   "axis": "視聴者側とオリジン側の両方を TLS 1.2 以上にできるか",
+   "reqs": [
+    "視聴者側",
+    "オリジン側",
+    "HTTP 誘導"
+   ],
+   "choices": [
+    {
+     "label": "オリジンは HTTP",
+     "cells": [
+      "TLS 1.2 以上",
+      "平文のまま",
+      "誘導する"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "加盟店"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "TLS 1.2",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTP",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "オリジン区間が平文"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既定の証明書",
+     "cells": [
+      "選べない",
+      "TLS で接続",
+      "誘導する"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "加盟店"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "独自ドメイン",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "最小の TLS を選べない"
+      }
+     ],
+     "cross": [
+      "user>cf"
+     ]
+    },
+    {
+     "label": "ALB 側だけ HTTPS",
+     "cells": [
+      "HTTP も受付",
+      "TLS 1.2 以上",
+      "誘導しない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "加盟店"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "HTTP",
+       "style": "dashed"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ng",
+       "text": "視聴者区間が平文"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両区間を TLS 1.2",
+     "cells": [
+      "TLS 1.2 以上",
+      "TLS 1.2 以上",
+      "誘導する"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": null,
+       "label": "加盟店"
+      },
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "acm",
+       "svc": null,
+       "label": "ACM 証明書"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "cf",
+       "label": "TLS 1.2",
+       "style": "solid"
+      },
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "TLS 1.2",
+       "style": "solid"
+      },
+      {
+       "from": "acm",
+       "to": "cf",
+       "label": "独自ドメイン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cf",
+       "tone": "ok",
+       "text": "両区間を暗号化"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudFront で最小の TLS バージョンを選ぶには、どの証明書が必要でしょうか?",
+    "監査が求める 2 つの区間のうち、オリジン側を決める設定はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "視聴者側は HTTPS へ誘導して TLSv1.2_2021 を選び、オリジンへの接続は HTTP のまま残す構成です。",
+     "オリジンへの HTTP 接続は、オリジンが HTTPS に対応しておらず、オリジンまでの区間の暗号化を求められないときに使われます。",
+     "本問では CloudFront から ALB までの区間も TLS 1.2 以上で暗号化することが求められています。オリジンプロトコルポリシーが HTTP only では、この区間は平文のままです。",
+     "ALB に TLS 1.2 以上の HTTPS リスナーを置き、オリジンプロトコルポリシーを HTTPS only にすれば両方の区間が暗号化されます。"
+    ],
+    "1": [
+     "視聴者を HTTPS へ誘導し、CloudFront の既定の証明書のまま最小の TLS を 1.2 にしようとする構成です。",
+     "既定の証明書は、cloudfront.net のドメイン名のまま配信し、独自のドメインを使わないときに使います。",
+     "本問の管理画面はカスタムドメインで配信されています。既定の証明書ではカスタムドメインを使えず、セキュリティポリシーで最小の TLS バージョンを選ぶこともできないため、視聴者側の要件を示せません。",
+     "ACM のカスタム証明書を使えば、セキュリティポリシーに TLSv1.2_2021 を選び、TLS 1.0 と 1.1 の接続を拒否できます。"
+    ],
+    "2": [
+     "ALB に TLS 1.2 以上の HTTPS リスナーを置いてオリジン側を暗号化し、ビューワー側は HTTP と HTTPS の両方を受け付ける構成です。",
+     "オリジン側の暗号化は、CloudFront からオリジンまでの区間を守り、オリジンを直接狙う盗聴を防ぐときに使います。",
+     "本問では視聴者から CloudFront までの区間も TLS 1.2 以上にし、HTTP の要求を HTTPS へ誘導することが求められています。HTTP を受け付けたままでは視聴者側が平文のままです。",
+     "ビューワープロトコルポリシーを Redirect HTTP to HTTPS にし、TLSv1.2_2021 を選べば、視聴者側も TLS 1.2 以上に限られます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X068": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "c": "アカウント単位のスロットリング上限をステージの制限で分け合う",
+  "q": "ある EC 企業は、1 つの AWS アカウントの東京リージョンで、匿名で使える商品カタログの REST API と、取引先が使う注文の REST API を Amazon API Gateway で公開しています。アカウントとリージョン単位のスロットリングの上限は既定の 10,000 件/秒のままです。ある晩、約 2 万の IP アドレスから 1 アドレスあたり少数ずつのスクレイピングがカタログ API に集中し、注文 API でも 429 エラーが多発しました。注文 API には少なくとも 3,000 件/秒の余地を残し、カタログ API は 4,000 件/秒まで受け付ければ十分です。アカウントの分割や API の移行は行わず、匿名の利用者に API キーは配布しません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "カタログ API のステージに既定のスロットリングとして 4,000 件/秒のレートを設定し、アカウント全体の上限のうち残りの容量を注文 API のために残します。",
+   "カタログ API に使用量プランを作成して 4,000 件/秒のスロットリングを設定し、匿名の利用者にも API キーを配布して、キーごとに要求数を抑えます。",
+   "カタログ API のステージのウェブ ACL に、送信元 IP ごとに 5 分間で 2,000 件を超える要求を遮断するレートベースルールを追加して、急増を抑えます。",
+   "注文 API のステージに既定のスロットリングとして 3,000 件/秒のレートを設定し、注文 API に使える容量をアカウント全体の上限から確保します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 注文 API に 3,000 件/秒以上の余地を残す、(2) カタログ API は 4,000 件/秒まで受け付ける、(3) アカウントを分けず、匿名の利用者に API キーを配らない、の 3 つです。API Gateway のアカウント単位の上限は同じリージョンのすべての API で共有され、ステージやメソッドのスロットリングはその中での上限として働きます。カタログ API のステージに 4,000 件/秒の上限を設定すれば、カタログ API がアカウントの容量を使い切れなくなり、注文 API には十分な余地が残ります。使用量プランは API キーの配布が前提で (3) に反します。レートベースルールは送信元 IP ごとの数え方のため、2 万のアドレスに分散した少数ずつの要求は合計が多くても止まりません。注文 API のステージの設定は上限であって容量の予約ではないため、カタログ API の急増で 429 が続きます。仮にアカウントを分けてよいなら、注文 API を別アカウントに移す方法も成り立ちます。",
+  "why": {
+   "1": {
+    "why": "使用量プランのスロットリングは API キーごとに働くため、匿名の利用者にキーを配布することになり、キーを配らない条件に反します。",
+    "mark": [
+     "匿名の利用者にも API キーを配布して"
+    ]
+   },
+   "2": {
+    "why": "レートベースルールは送信元 IP ごとに数えるため、2 万のアドレスに分散した少数ずつの要求は合計が多くても止まりません。",
+    "mark": [
+     "送信元 IP ごとに 5 分間で 2,000 件を超える要求を遮断する"
+    ]
+   },
+   "3": {
+    "why": "ステージのスロットリングは上限であって容量の予約ではないため、カタログ API がアカウントの容量を使い切る状況は変わりません。",
+    "mark": [
+     "注文 API に使える容量をアカウント全体の上限から確保します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html"
+  ],
+  "x": {
+   "axis": "共有の上限からどの API の取り分を抑えればよいか",
+   "reqs": [
+    "注文の余地",
+    "キー配布なし",
+    "分散に効く"
+   ],
+   "choices": [
+    {
+     "label": "カタログに上限",
+     "cells": [
+      "6,000 件残る",
+      "不要",
+      "合計で抑える"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bot",
+       "svc": null,
+       "label": "スクレイパー"
+      },
+      {
+       "id": "cat",
+       "svc": "apigw",
+       "label": "カタログ API"
+      },
+      {
+       "id": "ord",
+       "svc": "apigw",
+       "label": "注文 API"
+      },
+      {
+       "id": "ptn",
+       "svc": null,
+       "label": "取引先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bot",
+       "to": "cat",
+       "label": "4,000 まで",
+       "style": "solid"
+      },
+      {
+       "from": "ptn",
+       "to": "ord",
+       "label": "注文",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cat",
+       "tone": "ok",
+       "text": "使える量に上限"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "使用量プラン",
+     "cells": [
+      "残せる",
+      "配布が必要",
+      "キーごと"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "bot",
+       "svc": null,
+       "label": "スクレイパー"
+      },
+      {
+       "id": "key",
+       "svc": null,
+       "label": "API キー"
+      },
+      {
+       "id": "cat",
+       "svc": "apigw",
+       "label": "カタログ API"
+      },
+      {
+       "id": "ord",
+       "svc": "apigw",
+       "label": "注文 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "key",
+       "to": "bot",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "bot",
+       "to": "cat",
+       "label": "キー付き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "匿名にキーを配る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IP ごとのレート",
+     "cells": [
+      "残せない",
+      "不要",
+      "分散に効かない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bot",
+       "svc": null,
+       "label": "アドレスA"
+      },
+      {
+       "id": "bot2",
+       "svc": null,
+       "label": "アドレスB"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "レートベース"
+      },
+      {
+       "id": "cat",
+       "svc": "apigw",
+       "label": "カタログ API"
+      },
+      {
+       "id": "ord",
+       "svc": "apigw",
+       "label": "注文 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bot",
+       "to": "waf",
+       "label": "少数ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "bot2",
+       "to": "waf",
+       "label": "少数ずつ",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "cat",
+       "label": "通過",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "閾値に届かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "注文に上限",
+     "cells": [
+      "予約されない",
+      "不要",
+      "抑えない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "bot",
+       "svc": null,
+       "label": "スクレイパー"
+      },
+      {
+       "id": "cat",
+       "svc": "apigw",
+       "label": "カタログ API"
+      },
+      {
+       "id": "ord",
+       "svc": "apigw",
+       "label": "注文 API"
+      },
+      {
+       "id": "ptn",
+       "svc": null,
+       "label": "取引先"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bot",
+       "to": "cat",
+       "label": "制限なし",
+       "style": "solid"
+      },
+      {
+       "from": "ptn",
+       "to": "ord",
+       "label": "429",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ord",
+       "tone": "ng",
+       "text": "上限は予約ではない"
+      }
+     ],
+     "cross": [
+      "ptn>ord"
+     ]
+    }
+   ],
+   "review": [
+    "アカウント単位の上限は、同じリージョンの API どうしで共有されるでしょうか?",
+    "ステージのスロットリングは容量の予約と上限のどちらとして働きますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "カタログ API に使用量プランを作り、匿名の利用者にも API キーを配って、キーごとにスロットリングする構成です。",
+     "使用量プランは、取引先や有料の利用者ごとに API キーを発行し、要求数の上限やクォータを分けて管理するときに使います。",
+     "本問では匿名の利用者に API キーを配布しないことが求められています。スクレイパーもキーを取得すれば、キーごとの上限の中で要求を続けられ、合計の要求数も抑えにくくなります。",
+     "カタログ API のステージに既定のスロットリングを設定すれば、キーを配らずに API 全体で使える量に上限を設けられます。"
+    ],
+    "2": [
+     "カタログ API のステージにウェブ ACL を関連付け、送信元 IP ごとのレートベースルールで多すぎる要求を遮断する構成です。",
+     "レートベースルールは、少数の送信元から短時間に大量の要求が来る総当たりや DoS のような攻撃を抑えるときに使います。",
+     "本問の要求は約 2 万の IP アドレスに分散し、1 アドレスあたりは少数です。どのアドレスも閾値に届かないため遮断されず、合計がアカウントの上限を使い切る状況は変わりません。",
+     "ステージのスロットリングは送信元を問わず API 全体の合計で数えるため、分散した要求でもカタログ API の取り分を抑えられます。"
+    ],
+    "3": [
+     "注文 API のステージに 3,000 件/秒のスロットリングを設定し、注文 API の容量を確保しようとする構成です。",
+     "ステージのスロットリングは、ある API が受け付ける量に上限を設け、バックエンドを過負荷から守るときに使います。",
+     "本問では注文 API に 3,000 件/秒の余地を残すことが求められています。ステージの設定は上限であって予約ではないため、カタログ API がアカウントの 10,000 件/秒を使い切れば、注文 API は 429 を返し続けます。",
+     "取り分を抑えるべきなのは急増しているカタログ API の側で、そのステージに上限を設ければ注文 API に余地が残ります。"
+    ]
+   }
+  }
+ }
+}

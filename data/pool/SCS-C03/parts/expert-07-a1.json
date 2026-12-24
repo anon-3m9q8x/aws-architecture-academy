@@ -1,0 +1,2148 @@
+{
+ "SCS-C03-X069": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "Inspector の委任管理者をリージョンごとに指定し自動有効化と通知を集約する",
+  "q": "ある企業のセキュリティチームは、AWS Organizations で 48 個のアカウントを管理し、東京と大阪の 2 つのリージョンで Amazon EC2 インスタンス、Amazon ECR のイメージ、AWS Lambda 関数を運用しています。現在は各アカウントの担当者が Amazon Inspector を個別に有効にしており、棚卸しで有効にし忘れたアカウントが 5 個見つかりました。今後も毎月 2〜3 個のアカウントが追加される予定です。セキュリティアカウントで両リージョンの検出結果をまとめて確認でき、新しいアカウントも作成と同時に 3 種類のスキャン対象が有効になる必要があります。また、重大度が CRITICAL の検出結果は 15 分以内に Amazon SNS でセキュリティチームへ通知する必要があり、通知用のルールを各アカウントに配って保守する運用は避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "東京リージョンだけでセキュリティアカウントを Inspector の委任管理者に指定し、既存アカウントと新規アカウントの EC2・ECR・Lambda を自動で有効にして、委任管理者の EventBridge ルールで CRITICAL を SNS に送ります。",
+   "両リージョンでセキュリティアカウントを Inspector の委任管理者に指定し、既存アカウントと新規アカウントの EC2・ECR・Lambda を自動で有効にして、StackSets で各アカウントに配った EventBridge ルールで CRITICAL を SNS に送ります。",
+   "両リージョンでセキュリティアカウントを Inspector の委任管理者に指定し、既存アカウントと新規アカウントの EC2・ECR・Lambda を自動で有効にして、委任管理者の両リージョンの EventBridge ルールで CRITICAL を SNS に送ります。",
+   "両リージョンでセキュリティアカウントを Inspector の委任管理者に指定し、いまある 48 個のアカウントの EC2・ECR・Lambda だけを一括で有効にして、委任管理者の両リージョンの EventBridge ルールで CRITICAL を SNS に送ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 両リージョンの検出結果をセキュリティアカウントで確認する、(2) 新しいアカウントも作成と同時に EC2・ECR・Lambda のスキャンが有効になる、(3) CRITICAL を 15 分以内に通知し、ルールを各アカウントに配らない、の 3 つです。Inspector はリージョン単位のサービスなので、委任管理者はリージョンごとに指定します。委任管理者で新規メンバーの自動有効化を選べば (2) を満たし、検出結果のイベントは委任管理者のアカウントにも届くため、そこに置いた EventBridge ルールだけで (3) を満たせます。東京だけの指定では大阪の結果が集まりません。StackSets でルールを配る案は動きますが、避けたい運用そのものです。既存の 48 個だけの一括有効化では、追加されるアカウントが漏れます。仮にリージョンが東京だけなら、東京だけで委任管理者を指定する構成が正解になります。",
+  "why": {
+   "0": {
+    "why": "Inspector の委任管理者はリージョンごとに指定するため、東京だけでは大阪リージョンの検出結果が集まらず、スキャンも有効になりません。",
+    "mark": [
+     "東京リージョンだけでセキュリティアカウントを Inspector の委任管理者に指定し"
+    ]
+   },
+   "1": {
+    "why": "通知はできますが、ルールを各アカウントに配って保守する運用になり、避けたいとした条件に反します。",
+    "mark": [
+     "StackSets で各アカウントに配った EventBridge ルール"
+    ]
+   },
+   "3": {
+    "why": "いまあるアカウントだけを有効にしても、毎月追加されるアカウントは自動では有効にならず、再び漏れが生じます。",
+    "mark": [
+     "いまある 48 個のアカウントの EC2・ECR・Lambda だけを一括で有効にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/inspector/latest/user/admin-member-relationship.html",
+   "https://docs.aws.amazon.com/inspector/latest/user/eventbridge-integration.html"
+  ],
+  "x": {
+   "axis": "両リージョンの集約・新規アカウント・通知ルールの置き場所",
+   "reqs": [
+    "両リージョン",
+    "新規アカウント",
+    "ルール配布なし"
+   ],
+   "choices": [
+    {
+     "label": "東京だけ委任",
+     "cells": [
+      "大阪が漏れる",
+      "東京のみ自動",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "sec",
+       "label": "東京の結果",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "sec",
+       "label": "大阪の結果",
+       "style": "dashed"
+      },
+      {
+       "from": "sec",
+       "to": "eb",
+       "label": "CRITICAL",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ng",
+       "text": "大阪は未指定"
+      }
+     ],
+     "cross": [
+      "acb>sec"
+     ]
+    },
+    {
+     "label": "ルールを配布",
+     "cells": [
+      "集約できる",
+      "自動で有効",
+      "各アカウントに配布"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "aca",
+       "label": "ルール配布",
+       "style": "solid"
+      },
+      {
+       "from": "ss",
+       "to": "acb",
+       "label": "ルール配布",
+       "style": "solid"
+      },
+      {
+       "from": "aca",
+       "to": "sns",
+       "label": "CRITICAL",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "sns",
+       "label": "CRITICAL",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ss",
+       "tone": "ng",
+       "text": "配布と保守が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "両リージョン委任",
+     "cells": [
+      "集約できる",
+      "自動で有効",
+      "委任管理者だけ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "sec",
+       "label": "両リージョン",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "sec",
+       "label": "両リージョン",
+       "style": "solid"
+      },
+      {
+       "from": "sec",
+       "to": "eb",
+       "label": "CRITICAL",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "ルールは 1 か所"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "既存だけ有効",
+     "cells": [
+      "集約できる",
+      "新規が漏れる",
+      "委任管理者だけ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "inspector",
+       "label": "委任管理者"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acn",
+       "svc": "aws-account",
+       "label": "新規アカウント"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "sec",
+       "label": "検出結果",
+       "style": "solid"
+      },
+      {
+       "from": "acn",
+       "to": "sec",
+       "label": "未有効",
+       "style": "dashed"
+      },
+      {
+       "from": "sec",
+       "to": "eb",
+       "label": "CRITICAL",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acn",
+       "tone": "ng",
+       "text": "追加分は無効のまま"
+      }
+     ],
+     "cross": [
+      "acn>sec"
+     ]
+    }
+   ],
+   "review": [
+    "Inspector の委任管理者はどの単位で指定するでしょうか?",
+    "メンバーの検出結果のイベントはどのアカウントに届くでしょうか?",
+    "毎月増えるアカウントを漏らさない設定はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "東京リージョンだけでセキュリティアカウントを委任管理者に指定し、自動有効化と通知ルールもその 1 か所に置く構成です。",
+     "1 つのリージョンだけでワークロードを動かしている組織なら、そのリージョンで委任管理者を指定すれば集約と自動有効化がそろいます。",
+     "Inspector はリージョン単位のサービスで、委任管理者もリージョンごとに指定します。要件の「両リージョンの検出結果をまとめて確認」に対し、大阪リージョンのスキャンと検出結果が漏れます。",
+     "両リージョンで委任管理者を指定すれば、どちらのリージョンでも自動有効化と委任管理者側の通知ルールがそろいます。"
+    ],
+    "1": [
+     "両リージョンで委任管理者と自動有効化を設定し、通知用の EventBridge ルールは StackSets で各アカウントに配る構成です。",
+     "各アカウントのチームにも自分の検出結果を直接通知したいときは、StackSets で同じルールを配る方法が使えます。",
+     "通知自体は 15 分以内に届きますが、要件では「通知用のルールを各アカウントに配って保守する運用は避けたい」としています。アカウントが増えるたびに配布先の管理も必要です。",
+     "検出結果のイベントは委任管理者のアカウントにも届くため、委任管理者の両リージョンにルールを置くだけで全アカウント分を通知できます。"
+    ],
+    "3": [
+     "両リージョンで委任管理者を指定し、いまある 48 個のアカウントだけを一括で有効にして、通知ルールは委任管理者に置く構成です。",
+     "アカウントの増減がほとんどない組織で、既存のアカウントをまとめて有効にする初回の作業として使えます。",
+     "要件は「新しいアカウントも作成と同時に 3 種類のスキャン対象が有効になる」ことです。一括の有効化は実行した時点のメンバーだけが対象で、毎月追加されるアカウントは無効のまま残ります。",
+     "新規メンバーの自動有効化を選んでおけば、組織に加わったアカウントでも EC2・ECR・Lambda のスキャンが自動で始まります。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X070": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "SCP の条件キーで IMDSv2 とホップ数の上限を起動時に強制する",
+  "q": "ある企業は、AWS Organizations で 32 個のアカウントを管理し、各アカウントの開発チームが起動テンプレートや IaC のツールで Amazon EC2 インスタンスを自由に起動しています。外部の診断で、IMDSv1 が有効なインスタンスでは SSRF の脆弱性を通じてインスタンスロールの認証情報を取得できることが指摘されました。今後は全アカウントで、IMDSv2 を必須にしていないインスタンスの起動を、起動の時点で拒否する必要があります。一部のチームは EC2 上の Docker のブリッジネットワークのコンテナから IMDS を呼び出しているため、応答のホップ数の上限は 2 まで認めますが、それより大きい値は認めません。また、起動後にメタデータの設定を変更できるのは、セキュリティチームのロールだけに限る必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SCP で ec2:MetadataHttpTokens が required でない RunInstances と、ec2:MetadataHttpPutResponseHopLimit が 2 を超える RunInstances を拒否し、ModifyInstanceMetadataOptions もセキュリティチームのロール以外は拒否します。",
+   "SCP で ec2:MetadataHttpTokens が required でない RunInstances と、ec2:MetadataHttpPutResponseHopLimit が 1 を超える RunInstances を拒否し、ModifyInstanceMetadataOptions もセキュリティチームのロール以外は拒否します。",
+   "AWS Config の ec2-imdsv2-check ルールを組織の全アカウントに展開し、非準拠になったインスタンスを Systems Manager Automation で IMDSv2 必須とホップ数の上限 2 に変更して、変更の結果を記録します。",
+   "SCP で ec2:MetadataHttpTokens が required でない RunInstances と、ec2:MetadataHttpPutResponseHopLimit が 2 を超える RunInstances を拒否し、メタデータの設定変更は各アカウントの IAM ポリシーで制限します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) IMDSv2 を必須にしない起動を起動の時点で拒否する、(2) ホップ数の上限は 2 まで認め、それより大きい値は拒否する、(3) 起動後の設定変更はセキュリティチームのロールだけ、の 3 つです。RunInstances には ec2:MetadataHttpTokens と ec2:MetadataHttpPutResponseHopLimit の条件キーがあり、SCP で両方を条件にすれば全アカウントで起動前に拒否できます。さらに ModifyInstanceMetadataOptions を aws:PrincipalArn で除外して拒否すれば、アカウントの管理者でも後から IMDSv1 に戻せません。上限を 1 にするとブリッジネットワークのコンテナから IMDS に届かなくなります。Config と Automation は起動後に検出して直す仕組みで、起動時の拒否になりません。各アカウントの IAM ポリシーは、そのアカウントの管理者が書き換えられます。仮にコンテナから IMDS を使うチームがなければ、上限を 1 に絞る構成が正解になります。",
+  "why": {
+   "1": {
+    "why": "ホップ数の上限を 1 に絞ると、ブリッジネットワークのコンテナからの IMDSv2 の応答が届かず、2 まで認める要件に反します。",
+    "mark": [
+     "ec2:MetadataHttpPutResponseHopLimit が 1 を超える RunInstances を拒否し"
+    ]
+   },
+   "2": {
+    "why": "Config ルールは起動後のインスタンスを評価する検出の仕組みで、IMDSv1 のままの起動そのものは止められません。",
+    "mark": [
+     "非準拠になったインスタンスを Systems Manager Automation で IMDSv2 必須とホップ数の上限 2 に変更して"
+    ]
+   },
+   "3": {
+    "why": "各アカウントの IAM ポリシーはそのアカウントの管理者が変更できるため、変更をセキュリティチームのロールだけに限れません。",
+    "mark": [
+     "メタデータの設定変更は各アカウントの IAM ポリシーで制限します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-IMDS-new-instances.html",
+   "https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html"
+  ],
+  "x": {
+   "axis": "起動前の拒否・ホップ数・起動後の変更を組織で縛れるか",
+   "reqs": [
+    "起動時に拒否",
+    "上限 2 まで",
+    "変更の制限"
+   ],
+   "choices": [
+    {
+     "label": "SCP で 3 点を拒否",
+     "cells": [
+      "SCP で拒否",
+      "2 まで許可",
+      "SCP で限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "ctr",
+       "svc": "ecs",
+       "label": "コンテナ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "aca",
+       "label": "条件で拒否",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acb",
+       "label": "条件で拒否",
+       "style": "solid"
+      },
+      {
+       "from": "aca",
+       "to": "ec2",
+       "label": "IMDSv2 で起動",
+       "style": "solid"
+      },
+      {
+       "from": "ctr",
+       "to": "ec2",
+       "label": "2 ホップ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "起動前に条件で拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "上限 1 で拒否",
+     "cells": [
+      "SCP で拒否",
+      "コンテナ不可",
+      "SCP で限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "ctr",
+       "svc": "ecs",
+       "label": "コンテナ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "aca",
+       "label": "条件で拒否",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acb",
+       "label": "条件で拒否",
+       "style": "solid"
+      },
+      {
+       "from": "aca",
+       "to": "ec2",
+       "label": "上限 1",
+       "style": "solid"
+      },
+      {
+       "from": "ctr",
+       "to": "ec2",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ctr",
+       "tone": "ng",
+       "text": "応答が 1 ホップで消える"
+      }
+     ],
+     "cross": [
+      "ctr>ec2"
+     ]
+    },
+    {
+     "label": "Config で修復",
+     "cells": [
+      "起動後に修復",
+      "2 に変更",
+      "制限なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Automation"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "ec2",
+       "label": "IMDSv1 で起動",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "ec2",
+       "label": "後から評価",
+       "style": "dashed"
+      },
+      {
+       "from": "ssm",
+       "to": "ec2",
+       "label": "設定を修正",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "起動は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "変更は IAM で",
+     "cells": [
+      "SCP で拒否",
+      "2 まで許可",
+      "管理者が外せる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "aca",
+       "label": "起動を拒否",
+       "style": "solid"
+      },
+      {
+       "from": "iam",
+       "to": "ec2",
+       "label": "変更を制限",
+       "style": "dashed"
+      },
+      {
+       "from": "aca",
+       "to": "iam",
+       "label": "書き換え可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "アカウント側で外せる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "RunInstances で IMDS の設定を条件にできるキーは何でしょうか?",
+    "ブリッジネットワークのコンテナにはホップ数がいくつ必要でしょうか?",
+    "アカウントの管理者でも外せない制限はどこに書くでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "SCP で IMDSv2 を必須にしない起動と、ホップ数の上限が 1 を超える起動を拒否し、設定変更もセキュリティチームに限る構成です。",
+     "コンテナから IMDS を呼ぶワークロードがない組織では、上限を 1 に絞って、インスタンスの外へ認証情報が転送される経路を減らすのに使います。",
+     "要件では、ブリッジネットワークのコンテナのために「ホップ数の上限は 2 まで認めます」としています。上限 1 では応答がコンテナに届かず、そのチームの起動テンプレートが拒否されます。",
+     "条件を 2 を超える値の拒否にすれば、コンテナの利用を残しながら、3 以上の緩い設定だけを止められます。"
+    ],
+    "2": [
+     "Config の ec2-imdsv2-check ルールで非準拠のインスタンスを見つけ、Automation で IMDSv2 必須とホップ数の上限 2 に直す構成です。",
+     "すでに動いている多数のインスタンスを棚卸しし、IMDSv1 のままのものを見つけて直すときに使う検出と修復の仕組みです。",
+     "要件は「起動の時点で拒否」です。Config は起動後のインスタンスを評価するため、修復までの間は IMDSv1 のまま動きます。起動後の設定変更をセキュリティチームに限る制御もありません。",
+     "SCP の条件キーなら、IMDSv2 を必須にしない RunInstances の要求そのものを、全アカウントで起動前に拒否できます。"
+    ],
+    "3": [
+     "SCP で起動時の IMDSv2 とホップ数の上限を強制し、起動後のメタデータの設定変更は各アカウントの IAM ポリシーで制限する構成です。",
+     "アカウントの管理者を信頼でき、ユーザーごとに細かく権限を分けたい場合は、各アカウントの IAM ポリシーで制限する方法も使えます。",
+     "要件は、起動後の変更を「セキュリティチームのロールだけに限る」ことです。各アカウントの IAM ポリシーはそのアカウントの管理者が書き換えられ、IMDSv1 に戻す変更を止め切れません。",
+     "ModifyInstanceMetadataOptions も SCP で拒否し、セキュリティチームのロールだけを除外すれば、アカウントの管理者でも変更できません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X071": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "暗号化したゴールデン AMI を組織 ARN と KMS キーポリシーで複数リージョンに配る",
+  "q": "ある企業は、共有サービスアカウントの EC2 Image Builder で、CIS ベンチマークに沿って強化したゴールデン AMI を毎月作成しています。社内規程では、AMI の EBS スナップショットを共有サービスアカウントの AWS KMS カスタマーマネージドキーで暗号化することになっています。AWS Organizations の 45 個のワークロードアカウントは、東京と大阪の 2 つのリージョンでこの AMI からインスタンスを起動しますが、アカウントは毎月増えるため、アカウント ID を列挙する運用は避ける必要があります。最初の試行では、ワークロードアカウントから AMI は見えるものの、起動したインスタンスがすぐに終了しました。組織外のアカウントからは AMI もキーも使えないようにする必要があります。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "Image Builder の配布設定で、両リージョンの起動許可にワークロードアカウントの ID を 45 個列挙し、リージョンごとの KMS キーを指定して、AMI をコピーして配布します。",
+   "Image Builder の配布設定で、両リージョンの起動許可に組織の ARN を指定し、リージョンごとのカスタマーマネージドキーを指定して、AMI をコピーして配布します。",
+   "スナップショットの暗号化を AWS マネージドキーの aws/ebs に切り替え、各リージョンの既定のキーで暗号化して、ワークロードアカウントでの復号の許可を不要にします。",
+   "両リージョンの KMS キーのキーポリシーで、aws:PrincipalOrgID が自組織のプリンシパルに Decrypt、CreateGrant、DescribeKey などを許可します。",
+   "ワークロードアカウントの起動テンプレートで、EBS の暗号化に自アカウントのカスタマーマネージドキーを指定し、起動時にスナップショットを再暗号化して起動します。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) カスタマーマネージドキーで暗号化したまま両リージョンに配る、(2) アカウント ID を列挙しない、(3) 起動直後に終了する問題を解消する、(4) 組織外には AMI もキーも使わせない、の 4 つです。Image Builder の配布設定では、リージョンごとに起動許可として組織の ARN を指定でき、コピー先で使う KMS キーも指定できるので、(1)(2) と AMI 側の (4) を満たします。起動直後の終了は、起動側のアカウントがスナップショットのキーを使えないときに起きる典型的な症状です。キーポリシーで aws:PrincipalOrgID を条件に復号とグラントの作成を許可すれば、(3) とキー側の (4) を満たします。ID の列挙は避けたい運用です。aws/ebs のキーはポリシーを変更できず共有できません。起動時の再暗号化も元のキーでの復号が必要です。仮にアカウントが固定の数個なら、ID を列挙する配布設定でも要件を満たせます。",
+  "why": {
+   "0": {
+    "why": "起動許可にアカウント ID を列挙するため、毎月増えるアカウントのたびに設定の変更が必要で、列挙を避ける要件に反します。",
+    "mark": [
+     "ワークロードアカウントの ID を 45 個列挙し"
+    ]
+   },
+   "2": {
+    "why": "AWS マネージドキーはキーポリシーを変更できず他のアカウントと共有できないため、暗号化した AMI を他のアカウントで起動できず、規程にも反します。",
+    "mark": [
+     "AWS マネージドキーの aws/ebs に切り替え"
+    ]
+   },
+   "4": {
+    "why": "起動時に別のキーで再暗号化する場合も、元のスナップショットのキーで復号する許可が必要なため、キーポリシーの変更なしでは起動できません。",
+    "mark": [
+     "起動時にスナップショットを再暗号化して起動します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/imagebuilder/latest/userguide/cr-upd-ami-distribution-settings.html",
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/sharingamis-explicit.html"
+  ],
+  "x": {
+   "axis": "列挙なしで配布し、暗号化キーも組織にだけ使わせるには",
+   "reqs": [
+    "列挙しない",
+    "起動できる",
+    "組織内だけ"
+   ],
+   "choices": [
+    {
+     "label": "ID を列挙",
+     "cells": [
+      "45 個を列挙",
+      "キー次第",
+      "列挙先のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "ami",
+       "svc": "ec2",
+       "label": "ゴールデン AMI"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "ami",
+       "label": "毎月作成",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "aca",
+       "label": "ID で許可",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "acb",
+       "label": "ID で許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ami",
+       "tone": "ng",
+       "text": "追加のたびに変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "組織 ARN で配布",
+     "cells": [
+      "組織 ARN",
+      "キー許可と併用",
+      "組織内のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ib",
+       "svc": "imagebuilder",
+       "label": "ImageBuilder"
+      },
+      {
+       "id": "ami",
+       "svc": "ec2",
+       "label": "ゴールデン AMI"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ib",
+       "to": "ami",
+       "label": "両リージョン",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "aca",
+       "label": "組織で許可",
+       "style": "solid"
+      },
+      {
+       "from": "ami",
+       "to": "acb",
+       "label": "組織で許可",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ami",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ami",
+       "tone": "ok",
+       "text": "新規アカウントも対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "aws/ebs に変更",
+     "cells": [
+      "該当なし",
+      "共有できない",
+      "規程に反する"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ami",
+       "svc": "ec2",
+       "label": "ゴールデン AMI"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "aws/ebs"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kms",
+       "to": "ami",
+       "label": "既定で暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "aca",
+       "to": "kms",
+       "label": "復号できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "ポリシーを変えられない"
+      }
+     ],
+     "cross": [
+      "aca>kms"
+     ]
+    },
+    {
+     "label": "キーを組織に許可",
+     "cells": [
+      "条件キーで指定",
+      "復号できる",
+      "組織内のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "acb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ami",
+       "svc": "ec2",
+       "label": "ゴールデン AMI"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "kms",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "acb",
+       "to": "kms",
+       "label": "グラント",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ami",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ok",
+       "text": "PrincipalOrgID で限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "起動時に再暗号化",
+     "cells": [
+      "列挙しない",
+      "復号できない",
+      "組織内のみ"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ami",
+       "svc": "ec2",
+       "label": "ゴールデン AMI"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "aca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "kms2",
+       "svc": "kms",
+       "label": "自アカウントのキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aca",
+       "to": "ami",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "aca",
+       "to": "kms",
+       "label": "復号できない",
+       "style": "dashed"
+      },
+      {
+       "from": "kms2",
+       "to": "aca",
+       "label": "再暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "元のキーの許可が要る"
+      }
+     ],
+     "cross": [
+      "aca>kms"
+     ]
+    }
+   ],
+   "review": [
+    "暗号化した AMI を共有するとき、AMI のほかに何の許可が必要でしょうか?",
+    "アカウント ID を並べずに組織全体を指定する方法は何でしょうか?",
+    "他のアカウントと共有できない KMS キーはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Image Builder の配布設定で、起動許可にワークロードアカウントの ID を 45 個並べ、リージョンごとのキーでコピーして配る構成です。",
+     "配布先が数個の固定のアカウントで、組織の一部だけに AMI を見せたいときは、アカウント ID の指定が使えます。",
+     "要件では「アカウントは毎月増えるため、アカウント ID を列挙する運用は避ける」としています。追加のたびに配布設定を更新する必要があり、更新を忘れたアカウントでは AMI を使えません。",
+     "起動許可に組織の ARN を指定すれば、組織に加わったアカウントは設定を変えずに AMI を起動できます。"
+    ],
+    "2": [
+     "スナップショットの暗号化を AWS マネージドキーの aws/ebs に切り替え、キーの共有の設定をなくそうとする構成です。",
+     "1 つのアカウントの中だけで EBS を暗号化し、キーの管理をしたくない場合に使う既定のキーです。",
+     "社内規程は「カスタマーマネージドキーで暗号化」です。さらに aws/ebs のキーポリシーは変更できないため、他のアカウントに復号を許可できず、ワークロードアカウントでは起動できません。",
+     "カスタマーマネージドキーのまま、キーポリシーで組織のプリンシパルに使用を許可すれば、規程を守りながら起動できます。"
+    ],
+    "4": [
+     "ワークロードアカウントの起動テンプレートで自アカウントのキーを指定し、起動時にスナップショットを別のキーで暗号化し直す構成です。",
+     "共有された AMI から起動したボリュームを、起動側のアカウントが管理するキーで暗号化しておきたいときに使います。",
+     "再暗号化の処理でも、元のスナップショットを共有サービスアカウントのキーで復号する許可が必要です。キーポリシーで組織のプリンシパルに許可していないため、起動直後に終了する問題は解消しません。",
+     "共有元のキーのキーポリシーで aws:PrincipalOrgID を条件に許可すれば、起動側でキーを指定し直さなくても起動できます。"
+    ]
+   },
+   "alone": {
+    "1": "組織の ARN で AMI は見えるようになりますが、キーの使用が許可されないと、起動した直後にインスタンスが終了したままです。",
+    "3": "キーの使用は許可されますが、AMI の起動許可がないと、ワークロードアカウントからは AMI を見つけて起動できません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "AMI の共有",
+     "該当なし",
+     "キーの許可",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X072": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "ECS タスクロールの信頼ポリシーに SourceAccount と SourceArn を加える",
+  "q": "ある企業は、AWS Organizations の 3 つのアカウントで Amazon ECS on AWS Fargate を使い、注文、在庫、請求の 3 つのサービスを東京リージョンで動かしています。各サービスのタスクロールは IAM チームのテンプレートから作られ、信頼ポリシーでは ecs-tasks.amazonaws.com だけを Principal に指定しています。監査で、サービスプリンシパルに対する混乱した代理の対策が信頼ポリシーに入っていないと指摘されました。各ロールは自アカウントの ECS からだけ引き受けられる必要があります。また、今後は毎月 1〜2 個のサービスが追加されますが、追加のたびに信頼ポリシーを書き換える運用は避ける必要があり、既存のタスクの起動も止めてはいけません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各タスクロールの信頼ポリシーの Principal を ecs-tasks.amazonaws.com から自アカウントのルートに変え、アクセス許可の境界を付けて、ECS のタスクが引き受ける権限の範囲を自アカウントに限定します。",
+   "各タスクロールの信頼ポリシーに aws:PrincipalOrgID が自組織と一致する条件を加え、ecs-tasks.amazonaws.com の指定は残して、組織内からの引き受けだけを許可します。",
+   "SCP で、自アカウント以外の ECS のタスクがこれらのロールを引き受ける sts:AssumeRole を拒否し、各タスクロールの信頼ポリシーは ecs-tasks.amazonaws.com の指定だけのまま変えません。",
+   "各タスクロールの信頼ポリシーに、aws:SourceAccount が自アカウントと一致し、aws:SourceArn が自アカウントの ECS の ARN にワイルドカードで一致する条件を加えます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 各ロールを自アカウントの ECS からだけ引き受けられるようにする、(2) サービスの追加のたびに信頼ポリシーを書き換えない、(3) 既存のタスクの起動を止めない、の 3 つです。サービスプリンシパルがロールを引き受けるときは、要求元のアカウントとリソースが aws:SourceAccount と aws:SourceArn で渡されます。信頼ポリシーにこの 2 つの条件を加え、ARN は arn:aws:ecs:リージョン:アカウント:* のようにワイルドカードで指定すれば、(1) を満たしつつ新しいサービスも追加の変更なしで含まれます。Principal をアカウントのルートに変えると ECS がロールを引き受けられず、タスクが起動できません。aws:PrincipalOrgID はサービスプリンシパルの要求には含まれないため、引き受けが失敗します。SCP は組織内のプリンシパルを制限するもので、サービスが別のアカウントの代わりに行う引き受けは制御できません。仮に特定のクラスターだけに絞る要件なら、aws:SourceArn にそのクラスターを含む ARN を指定する形が正解になります。",
+  "why": {
+   "0": {
+    "why": "Principal からサービスプリンシパルを外すと ECS がロールを引き受けられず、既存のタスクの起動が止まります。",
+    "mark": [
+     "Principal を ecs-tasks.amazonaws.com から自アカウントのルートに変え"
+    ]
+   },
+   "1": {
+    "why": "サービスプリンシパルによる引き受けの要求には aws:PrincipalOrgID が含まれないため、条件が一致せず既存のタスクが起動できなくなります。",
+    "mark": [
+     "aws:PrincipalOrgID が自組織と一致する条件を加え"
+    ]
+   },
+   "2": {
+    "why": "SCP は組織内のプリンシパルの権限を制限するもので、サービスプリンシパルが行う引き受けや、組織外のアカウントからの要求は止められません。",
+    "mark": [
+     "SCP で、自アカウント以外の ECS のタスクがこれらのロールを引き受ける sts:AssumeRole を拒否し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"
+  ],
+  "x": {
+   "axis": "サービスプリンシパルの引き受けを自アカウントに絞る条件は",
+   "reqs": [
+    "自アカウント",
+    "追加で無変更",
+    "起動を維持"
+   ],
+   "choices": [
+    {
+     "label": "ルートに変更",
+     "cells": [
+      "限定できる",
+      "変更不要",
+      "起動できない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "注文サービス"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "root",
+       "svc": "aws-account",
+       "label": "自アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "root",
+       "to": "role",
+       "label": "引き受け可",
+       "style": "solid"
+      },
+      {
+       "from": "ecs",
+       "to": "role",
+       "label": "引き受け不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ecs",
+       "tone": "ng",
+       "text": "ECS が引き受けられない"
+      }
+     ],
+     "cross": [
+      "ecs>role"
+     ]
+    },
+    {
+     "label": "PrincipalOrgID",
+     "cells": [
+      "組織単位",
+      "変更不要",
+      "起動できない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "注文サービス"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "role",
+       "label": "組織 ID なし",
+       "style": "dashed"
+      },
+      {
+       "from": "org",
+       "to": "role",
+       "label": "条件",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "条件が一致しない"
+      }
+     ],
+     "cross": [
+      "ecs>role"
+     ]
+    },
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "効かない",
+      "変更不要",
+      "起動できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "注文サービス"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "外部アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "role",
+       "label": "代理で要求",
+       "style": "dashed"
+      },
+      {
+       "from": "scp",
+       "to": "ecs",
+       "label": "対象外",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "サービスは対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Source 条件",
+     "cells": [
+      "限定できる",
+      "ワイルドカード",
+      "起動できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ecs",
+       "svc": "fargate",
+       "label": "注文サービス"
+      },
+      {
+       "id": "ecs2",
+       "svc": "fargate",
+       "label": "在庫サービス"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "タスクロール"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "外部アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ecs",
+       "to": "role",
+       "label": "自アカウント",
+       "style": "solid"
+      },
+      {
+       "from": "ecs2",
+       "to": "role",
+       "label": "自アカウント",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "role",
+       "label": "不一致",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "要求元を条件で確認"
+      }
+     ],
+     "cross": [
+      "ext>role"
+     ]
+    }
+   ],
+   "review": [
+    "サービスプリンシパルの要求元を示す条件キーは何でしょうか?",
+    "SCP はどのプリンシパルの権限を制限するでしょうか?",
+    "新しいサービスも含めるには ARN をどう書くでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "タスクロールの信頼ポリシーの Principal を自アカウントのルートに変え、アクセス許可の境界で権限の範囲を絞ろうとする構成です。",
+     "同じアカウントの IAM ユーザーやロールにロールの引き受けを任せ、各プリンシパルの IAM ポリシーで誰が引き受けるかを決めたいときに使う書き方です。",
+     "Fargate のタスクにロールを渡すのは ECS のサービスなので、信頼ポリシーに ecs-tasks.amazonaws.com が必要です。外すと要件の「既存のタスクの起動も止めてはいけません」に反します。",
+     "サービスプリンシパルは残したまま、aws:SourceAccount と aws:SourceArn の条件を加えれば、起動を止めずに要求元を絞れます。"
+    ],
+    "1": [
+     "信頼ポリシーに aws:PrincipalOrgID の条件を加え、組織に属するプリンシパルからの引き受けだけを許可しようとする構成です。",
+     "組織内のほかのアカウントの IAM ロールにロールの引き受けを許可するとき、アカウント ID を列挙せずに範囲を決めるのに使います。",
+     "ECS のようなサービスプリンシパルの要求には組織 ID が含まれないため、条件が一致せず引き受けに失敗します。さらに範囲も組織単位で、要件の「自アカウントの ECS からだけ」より広くなります。",
+     "サービスプリンシパルには aws:SourceAccount と aws:SourceArn が渡されるため、こちらで自アカウントの ECS に絞ります。"
+    ],
+    "2": [
+     "SCP で、自アカウント以外の ECS のタスクによる sts:AssumeRole を拒否し、信頼ポリシーはそのままにする構成です。",
+     "組織内の IAM ユーザーやロールが、許可されていないロールを引き受けることを組織全体で止めたいときに使います。",
+     "SCP は組織内のプリンシパルの権限を制限するもので、サービスプリンシパルが別のアカウントの代わりに行う引き受けには効きません。混乱した代理の対策を「信頼ポリシーに」入れる指摘にも応えていません。",
+     "信頼ポリシーに aws:SourceAccount と aws:SourceArn の条件を書けば、ロールの側で要求元のアカウントを確認できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X073": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "Lambda のリソースポリシーで S3 バケットと所有元を両方確かめる",
+  "q": "ある企業は、東京リージョンの 1 つのアカウントで、取引先が Amazon S3 バケットに請求データの CSV をアップロードすると AWS Lambda 関数が取り込み処理を行う仕組みを作っています。同じアカウントには用途の違うバケットが 14 個あり、それらからこの関数を呼び出させてはいけません。S3 のイベント通知を設定しようとしたところ、送信先の検証で失敗しました。セキュリティチームは、関数のリソースベースポリシーで取り込み用バケットからの通知だけを許可することに加えて、バケットの ARN にはアカウント ID が含まれないため、同じ名前のバケットが削除後に別のアカウントで作り直された場合にも呼び出されないことを求めています。関数の実行ロールの権限は変えない必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "関数のリソースベースポリシーで Principal に s3.amazonaws.com を指定し、Condition に aws:SourceArn として取り込み用バケットの ARN だけを指定して、lambda:InvokeFunction を許可します。",
+   "関数のリソースベースポリシーで Principal に s3.amazonaws.com を指定し、Condition に取り込み用バケットの aws:SourceArn と所有元の aws:SourceAccount を指定して、呼び出しを許可します。",
+   "関数の実行ロールの信頼ポリシーに s3.amazonaws.com を加え、aws:SourceArn で取り込み用バケットの ARN を指定して、S3 が実行ロールを引き受けて関数を呼び出せるようにします。",
+   "関数のリソースベースポリシーで Principal に s3.amazonaws.com を指定し、Condition に自アカウントの aws:SourceAccount だけを指定して、lambda:InvokeFunction を許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 取り込み用バケットからの通知だけを許可する、(2) 同じ名前のバケットが別のアカウントで作り直されても呼び出されない、(3) 実行ロールの権限は変えない、の 3 つです。S3 が関数を呼び出す許可は関数のリソースベースポリシーに書き、aws:SourceArn でバケットを、aws:SourceAccount でバケットの所有アカウントを指定します。バケットの ARN にはアカウント ID が含まれないため、両方の条件をそろえて初めて (1) と (2) を満たします。aws:SourceArn だけでは別のアカウントの同名バケットを区別できません。aws:SourceAccount だけでは同じアカウントのほかの 14 個のバケットからも呼び出せます。実行ロールは関数が使う権限で、S3 による呼び出しの許可には関係せず、(3) にも反します。仮にバケットの再作成を考えなくてよいなら、aws:SourceArn だけでも呼び出し元のバケットは絞れます。",
+  "why": {
+   "0": {
+    "why": "バケットの ARN にはアカウント ID が含まれないため、同じ名前のバケットが別のアカウントで作り直された場合を区別できません。",
+    "mark": [
+     "aws:SourceArn として取り込み用バケットの ARN だけを指定して"
+    ]
+   },
+   "2": {
+    "why": "S3 による関数の呼び出しは関数のリソースベースポリシーで許可するもので、実行ロールの信頼ポリシーでは許可できず、実行ロールを変えない条件にも反します。",
+    "mark": [
+     "関数の実行ロールの信頼ポリシーに s3.amazonaws.com を加え"
+    ]
+   },
+   "3": {
+    "why": "アカウントだけの条件では、同じアカウントにある用途の違う 14 個のバケットからも関数を呼び出せてしまいます。",
+    "mark": [
+     "自アカウントの aws:SourceAccount だけを指定して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/with-s3.html",
+   "https://docs.aws.amazon.com/lambda/latest/dg/permissions-function-services.html"
+  ],
+  "x": {
+   "axis": "バケットと所有アカウントの両方を確かめているか",
+   "reqs": [
+    "バケット限定",
+    "再作成に強い",
+    "ロール不変"
+   ],
+   "choices": [
+    {
+     "label": "SourceArn だけ",
+     "cells": [
+      "限定できる",
+      "区別できない",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "取り込み用"
+      },
+      {
+       "id": "s3x",
+       "svc": "s3",
+       "label": "同名の別所有"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取り込み関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "s3x",
+       "to": "fn",
+       "label": "通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3x",
+       "tone": "ng",
+       "text": "ARN が同じになる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Arn と Account",
+     "cells": [
+      "限定できる",
+      "区別できる",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "取り込み用"
+      },
+      {
+       "id": "s3x",
+       "svc": "s3",
+       "label": "同名の別所有"
+      },
+      {
+       "id": "s3o",
+       "svc": "s3",
+       "label": "ほかの用途"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取り込み関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "s3x",
+       "to": "fn",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "s3o",
+       "to": "fn",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "2 つの条件で確認"
+      }
+     ],
+     "cross": [
+      "s3x>fn",
+      "s3o>fn"
+     ]
+    },
+    {
+     "label": "実行ロールに追加",
+     "cells": [
+      "許可されない",
+      "該当なし",
+      "変えてしまう"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "取り込み用"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取り込み関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "role",
+       "label": "引き受け",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "関数が使う",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "呼び出しの許可ではない"
+      }
+     ],
+     "cross": [
+      "s3>role"
+     ]
+    },
+    {
+     "label": "SourceAccount だけ",
+     "cells": [
+      "14 個も通る",
+      "区別できる",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "取り込み用"
+      },
+      {
+       "id": "s3o",
+       "svc": "s3",
+       "label": "ほかの用途"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "取り込み関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "通知",
+       "style": "solid"
+      },
+      {
+       "from": "s3o",
+       "to": "fn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s3o",
+       "tone": "ng",
+       "text": "同じアカウントは通る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "バケットの ARN に含まれない情報は何でしょうか?",
+    "S3 からの呼び出しを許可するポリシーはどこに書くでしょうか?",
+    "同じアカウントのほかのバケットを除くにはどの条件が必要でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "関数のリソースベースポリシーで s3.amazonaws.com に呼び出しを許可し、条件は aws:SourceArn のバケットの ARN だけにする構成です。",
+     "バケットが削除されて作り直される心配がなく、呼び出し元のバケットを 1 つに絞れればよい場合には、この条件で足ります。",
+     "要件には「同じ名前のバケットが削除後に別のアカウントで作り直された場合にも呼び出されない」ことがあります。バケットの ARN にはアカウント ID が含まれないため、作り直されたバケットも同じ ARN で条件に一致します。",
+     "aws:SourceAccount を加えれば、バケットの名前と所有アカウントの両方を確かめられます。"
+    ],
+    "2": [
+     "関数の実行ロールの信頼ポリシーに s3.amazonaws.com を加え、S3 が実行ロールを引き受けて関数を呼び出す形にしようとする構成です。",
+     "実行ロールは、関数のコードが S3 や DynamoDB などの AWS のサービスを呼び出すときに使う権限で、lambda.amazonaws.com が引き受けます。",
+     "S3 が関数を呼び出す許可は関数のリソースベースポリシーで与えるもので、実行ロールを引き受けても呼び出しは許可されません。要件の「実行ロールの権限は変えない」にも反します。",
+     "関数のリソースベースポリシーに、バケットの ARN と所有アカウントの条件を付けて s3.amazonaws.com を許可します。"
+    ],
+    "3": [
+     "関数のリソースベースポリシーで s3.amazonaws.com に呼び出しを許可し、条件は aws:SourceAccount の自アカウントだけにする構成です。",
+     "同じアカウントのどのバケットから呼ばれてもよい関数で、別のアカウントのバケットからの呼び出しだけを防ぎたいときに使えます。",
+     "要件は「取り込み用バケットからの通知だけを許可」することです。同じアカウントには用途の違うバケットが 14 個あり、アカウントだけの条件ではそれらからも呼び出せます。",
+     "aws:SourceArn で取り込み用バケットを指定して組み合わせれば、ほかのバケットからの呼び出しも止められます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X074": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "コンピューティングワークロードのセキュリティ",
+  "c": "エンクレーブイメージの入れ替えで両リージョンのキーポリシーの構成証明の値を更新する",
+  "q": "ある決済代行企業は、東京と大阪の 2 つのリージョンの Amazon EC2 で AWS Nitro Enclaves を使い、カード番号の復号をエンクレーブの中だけで行っています。復号に使う AWS KMS のマルチリージョンキーは東京がプライマリーキー、大阪がレプリカキーで、両方のキーポリシーで kms:RecipientAttestation:ImageSha384 の条件にエンクレーブイメージのハッシュを 1 つだけ指定しています。来週、監査部門が承認した新しいエンクレーブイメージに、両リージョンで 2 日かけて順に入れ替えます。入れ替えの間は旧イメージと新イメージの両方が復号できる必要があり、完了後は新イメージのハッシュだけが復号できる状態にする必要があります。エンクレーブイメージの署名には証明書を使っておらず、親インスタンスからの復号は認めません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "東京のプライマリーキーと大阪のレプリカキーのそれぞれのキーポリシーで、ImageSha384 の条件の値に新イメージのハッシュを加え、旧と新の 2 つを許可します。",
+   "東京のプライマリーキーのキーポリシーだけで、ImageSha384 の条件の値に新イメージのハッシュを加え、大阪のレプリカキーへの同期を待って旧と新の 2 つを許可します。",
+   "両リージョンで入れ替えが完了したら、両方のキーポリシーの ImageSha384 の条件から旧イメージのハッシュを外し、新イメージのハッシュだけを残します。",
+   "ImageSha384 の条件を kms:RecipientAttestation:PCR8 の条件に置き換え、エンクレーブイメージの署名に使う証明書の値で旧と新の両方を許可します。",
+   "親インスタンスの IAM ロールのポリシーに kms:Decrypt を加え、キーポリシーの ImageSha384 の条件を外して、入れ替えの間は親インスタンスからも復号します。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "要件は、(1) 入れ替えの間は旧と新の両方のイメージが復号できる、(2) 完了後は新イメージだけが復号できる、(3) 両リージョンで同じ扱いにする、(4) 親インスタンスからの復号は認めない、の 4 つです。マルチリージョンキーはキーの素材を共有しますが、キーポリシーはキーごとに独立しており、プライマリーキーの変更はレプリカキーに同期されません。そのため東京と大阪の両方のキーポリシーで ImageSha384 の条件に新しいハッシュを加え、入れ替えの完了後に旧ハッシュを外す 2 段階で (1)〜(4) を満たします。PCR8 は署名の証明書を条件にするもので、署名していないイメージでは使えません。条件を外して親インスタンスから復号させると (4) に反します。仮にイメージを証明書で署名していれば、PCR8 の条件で入れ替えのたびの更新をなくす構成も候補になります。",
+  "why": {
+   "1": {
+    "why": "マルチリージョンキーのキーポリシーはキーごとに独立しており、プライマリーキーを変えてもレプリカキーには同期されないため、大阪では新イメージが復号できません。",
+    "mark": [
+     "大阪のレプリカキーへの同期を待って"
+    ]
+   },
+   "3": {
+    "why": "PCR8 はエンクレーブイメージの署名に使った証明書の値で、証明書で署名していない本問のイメージでは条件に使えません。",
+    "mark": [
+     "kms:RecipientAttestation:PCR8 の条件に置き換え"
+    ]
+   },
+   "4": {
+    "why": "構成証明の条件を外して親インスタンスのロールに復号を許可すると、エンクレーブの外で平文が扱えるようになり、親インスタンスからの復号を認めない条件に反します。",
+    "mark": [
+     "入れ替えの間は親インスタンスからも復号します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/enclaves/latest/user/kms.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html"
+  ],
+  "x": {
+   "axis": "入れ替え中と完了後の許可を両リージョンでそろえるには",
+   "reqs": [
+    "旧新の併用",
+    "両リージョン",
+    "親は不可"
+   ],
+   "choices": [
+    {
+     "label": "両キーに追加",
+     "cells": [
+      "旧と新を許可",
+      "両方を更新",
+      "不可のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kmst",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "kmso",
+       "svc": "kms",
+       "label": "大阪のキー"
+      },
+      {
+       "id": "enc",
+       "svc": "ec2",
+       "label": "東京の Enclave"
+      },
+      {
+       "id": "enc2",
+       "svc": "ec2",
+       "label": "大阪の Enclave"
+      }
+     ],
+     "edges": [
+      {
+       "from": "enc",
+       "to": "kmst",
+       "label": "旧/新で復号",
+       "style": "solid"
+      },
+      {
+       "from": "enc2",
+       "to": "kmso",
+       "label": "旧/新で復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kmso",
+       "tone": "ok",
+       "text": "レプリカも更新"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プライマリーのみ",
+     "cells": [
+      "東京だけ",
+      "同期されない",
+      "不可のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kmst",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "kmso",
+       "svc": "kms",
+       "label": "大阪のキー"
+      },
+      {
+       "id": "enc",
+       "svc": "ec2",
+       "label": "東京の Enclave"
+      },
+      {
+       "id": "enc2",
+       "svc": "ec2",
+       "label": "大阪の Enclave"
+      }
+     ],
+     "edges": [
+      {
+       "from": "enc",
+       "to": "kmst",
+       "label": "旧/新で復号",
+       "style": "solid"
+      },
+      {
+       "from": "kmst",
+       "to": "kmso",
+       "label": "同期なし",
+       "style": "dashed"
+      },
+      {
+       "from": "enc2",
+       "to": "kmso",
+       "label": "新は拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kmso",
+       "tone": "ng",
+       "text": "ポリシーは独立"
+      }
+     ],
+     "cross": [
+      "enc2>kmso"
+     ]
+    },
+    {
+     "label": "完了後に旧を削除",
+     "cells": [
+      "新だけ残す",
+      "両方を更新",
+      "不可のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kmst",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "kmso",
+       "svc": "kms",
+       "label": "大阪のキー"
+      },
+      {
+       "id": "enc",
+       "svc": "ec2",
+       "label": "東京の Enclave"
+      },
+      {
+       "id": "enc2",
+       "svc": "ec2",
+       "label": "大阪の Enclave"
+      }
+     ],
+     "edges": [
+      {
+       "from": "enc",
+       "to": "kmst",
+       "label": "新で復号",
+       "style": "solid"
+      },
+      {
+       "from": "enc2",
+       "to": "kmso",
+       "label": "新で復号",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kmst",
+       "tone": "ok",
+       "text": "旧ハッシュを外す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "PCR8 に変更",
+     "cells": [
+      "使えない",
+      "両方を更新",
+      "不可のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kmst",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "enc",
+       "svc": "ec2",
+       "label": "東京の Enclave"
+      },
+      {
+       "id": "cert",
+       "svc": "acm",
+       "label": "署名証明書"
+      }
+     ],
+     "edges": [
+      {
+       "from": "enc",
+       "to": "kmst",
+       "label": "PCR8 なし",
+       "style": "dashed"
+      },
+      {
+       "from": "cert",
+       "to": "enc",
+       "label": "未使用",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cert",
+       "tone": "ng",
+       "text": "署名していない"
+      }
+     ],
+     "cross": [
+      "enc>kmst"
+     ]
+    },
+    {
+     "label": "親から復号",
+     "cells": [
+      "復号できる",
+      "両方を更新",
+      "親が復号"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "kmst",
+       "svc": "kms",
+       "label": "東京のキー"
+      },
+      {
+       "id": "host",
+       "svc": "ec2",
+       "label": "親インスタンス"
+      },
+      {
+       "id": "enc",
+       "svc": "ec2",
+       "label": "東京の Enclave"
+      }
+     ],
+     "edges": [
+      {
+       "from": "host",
+       "to": "kmst",
+       "label": "Decrypt",
+       "style": "solid"
+      },
+      {
+       "from": "enc",
+       "to": "kmst",
+       "label": "条件なし",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "host",
+       "tone": "ng",
+       "text": "外で平文になる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "マルチリージョンキーで共有されるものと、されないものは何でしょうか?",
+    "署名していないイメージで使える構成証明の値はどれでしょうか?",
+    "入れ替えの前と後で、条件の値はどう変わるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "東京のプライマリーキーのキーポリシーだけに新イメージのハッシュを加え、大阪のレプリカキーには同期で反映されるのを待つ構成です。",
+     "1 つのリージョンだけで Nitro Enclaves を使っている場合は、そのリージョンのキーのキーポリシーを変更すれば足ります。",
+     "マルチリージョンキーはキーの素材を共有しますが、キーポリシーはキーごとに独立しており同期されません。要件の「両リージョンで 2 日かけて順に入れ替え」で、大阪の新イメージは復号を拒否されます。",
+     "東京と大阪のキーポリシーをそれぞれ更新すれば、どちらのリージョンでも入れ替えの間に旧と新の両方が復号できます。"
+    ],
+    "3": [
+     "構成証明の条件を、イメージのハッシュから署名の証明書を表す PCR8 に置き換え、旧と新を同じ証明書で許可しようとする構成です。",
+     "エンクレーブイメージを自社の証明書で署名している場合に、イメージを作り直すたびにキーポリシーを書き換えずに済ませるのに使います。",
+     "本問ではイメージの署名に証明書を使っていないため、PCR8 に意味のある値がなく、条件として使えません。監査部門がイメージごとに承認する運用とも合いません。",
+     "ImageSha384 の条件に旧と新のハッシュを並べ、完了後に旧を外せば、承認したイメージだけを許可し続けられます。"
+    ],
+    "4": [
+     "親インスタンスの IAM ロールに kms:Decrypt を許可し、キーポリシーの構成証明の条件を外して、入れ替えの間は親インスタンスでも復号する構成です。",
+     "エンクレーブを使わず、EC2 のアプリケーションが自分のロールの権限でデータを復号するときの一般的な構成です。",
+     "要件には「親インスタンスからの復号は認めません」とあります。条件を外すと、入れ替えの間はエンクレーブの外でカード番号の平文が扱えるようになります。",
+     "条件はそのまま値だけを増やせば、エンクレーブの中だけで復号するという前提を保ったまま入れ替えられます。"
+    ]
+   },
+   "alone": {
+    "0": "旧と新の両方が復号できるようになりますが、完了後も旧イメージのハッシュが残り、新イメージだけに絞る要件を満たしません。",
+    "2": "旧イメージのハッシュを外すだけでは、新イメージのハッシュが最初から許可されておらず、入れ替えの間に新イメージが復号できません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "移行中の許可",
+     "不足",
+     "完了後の絞込",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}

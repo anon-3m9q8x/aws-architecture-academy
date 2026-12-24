@@ -1,0 +1,2161 @@
+{
+ "SCS-C03-X080": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "c": "リージョン間ピアリングでは SG 参照ができず専用サブネットの CIDR で絞る",
+  "q": "ある医療データ企業は、東京リージョンの分析用 VPC と大阪リージョンの DB 用 VPC を VPC ピアリングでつないでいます。DB 用 VPC の Amazon RDS for PostgreSQL のセキュリティグループに、分析用 VPC のアプリケーションのセキュリティグループを参照するルールを追加しようとしたところ、保存できませんでした。アプリケーションは Auto Scaling グループで専用の 2 つのサブネット(10.20.8.0/24 と 10.20.9.0/24)だけに起動され、IP アドレスはスケールのたびに変わります。同じ VPC の残りのサブネットにはバッチ処理のインスタンスがあり、監査で DB への接続を禁止されています。バッチ処理の設定は別のチームが管理しており、その設定が変わっても DB 側で接続を防げることが求められます。予算の都合で Transit Gateway の新設は認められていません。5432 番ポートで DB に接続できる送信元をアプリケーションだけに限るソリューションを選択してください。",
+  "o": [
+   "DB のセキュリティグループで分析用 VPC のセキュリティグループをアカウント ID 付きの形式で参照し直し、ピアリング接続の DNS 解決の設定を有効にして、5432 番を許可します。",
+   "DB のセキュリティグループで分析用 VPC 全体の CIDR を 5432 番で許可し、バッチ処理のインスタンスのセキュリティグループのアウトバウンドから 5432 番を外して、接続を止めます。",
+   "DB のセキュリティグループでアプリケーション専用の 2 つのサブネットの CIDR だけを 5432 番で許可し、アプリケーションは引き続きそのサブネットだけに起動して、送信元を限ります。",
+   "2 つの VPC の接続を Transit Gateway のピアリングに切り替え、Transit Gateway のセキュリティグループ参照を有効にして、アプリケーションのセキュリティグループを許可します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 送信元をアプリケーションだけに限る、(2) バッチ処理側の設定が変わっても DB 側で防ぐ、(3) Transit Gateway を新設しない、の 3 つです。ピアリング先のセキュリティグループを参照できるのは同じリージョンのピアリングだけで、リージョン間では参照できず CIDR で指定します。アプリケーションは専用の 2 つのサブネットにだけ起動されるため、その CIDR を DB のセキュリティグループで許可すれば、IP が変わっても (1) と (2) を満たします。参照の形式を変えてもリージョン間の制約は変わりません。VPC 全体の CIDR を許可してバッチ処理側で止める方法は、別チームの設定に依存し (2) に反します。Transit Gateway のセキュリティグループ参照は同じリージョンの VPC 間の機能で、新設自体が (3) に反します。仮に 2 つの VPC が同じリージョンにあれば、アプリケーションのセキュリティグループを参照する方法が正解になります。",
+  "why": {
+   "0": {
+    "why": "リージョン間の VPC ピアリングでは、参照の形式に関係なくピアリング先のセキュリティグループを参照できません。",
+    "mark": [
+     "アカウント ID 付きの形式で参照し直し"
+    ]
+   },
+   "1": {
+    "why": "VPC 全体を許可すると、バッチ処理を止めるのが別チームの管理する設定だけになり、DB 側で防ぐ要件を満たしません。",
+    "mark": [
+     "分析用 VPC 全体の CIDR を 5432 番で許可し"
+    ]
+   },
+   "3": {
+    "why": "Transit Gateway の新設は予算の制約に反し、そのセキュリティグループ参照も同じリージョン内の VPC 間でしか使えません。",
+    "mark": [
+     "接続を Transit Gateway のピアリングに切り替え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-security-groups.html",
+   "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html"
+  ],
+  "x": {
+   "axis": "リージョン間ピアリングで送信元をどう指定できるか",
+   "reqs": [
+    "アプリだけ",
+    "DB 側で防ぐ",
+    "TGW なし"
+   ],
+   "choices": [
+    {
+     "label": "SG 参照の形式変更",
+     "cells": [
+      "参照できない",
+      "設定できず",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリA"
+      },
+      {
+       "id": "app2",
+       "svc": "ec2",
+       "label": "アプリB"
+      },
+      {
+       "id": "pcx",
+       "svc": "vpcpeer",
+       "label": "ピアリング"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pcx",
+       "label": "5432",
+       "style": "solid"
+      },
+      {
+       "from": "app2",
+       "to": "pcx",
+       "label": "5432",
+       "style": "solid"
+      },
+      {
+       "from": "pcx",
+       "to": "db",
+       "label": "SG 参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "リージョン間は参照不可"
+      }
+     ],
+     "cross": [
+      "pcx>db"
+     ]
+    },
+    {
+     "label": "VPC 全体を許可",
+     "cells": [
+      "バッチも届く",
+      "別チーム頼み",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリA"
+      },
+      {
+       "id": "bat",
+       "svc": "ec2",
+       "label": "バッチ"
+      },
+      {
+       "id": "pcx",
+       "svc": "vpcpeer",
+       "label": "ピアリング"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pcx",
+       "label": "5432",
+       "style": "solid"
+      },
+      {
+       "from": "bat",
+       "to": "pcx",
+       "label": "送信側で抑止",
+       "style": "dashed"
+      },
+      {
+       "from": "pcx",
+       "to": "db",
+       "label": "VPC 全体",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bat",
+       "tone": "ng",
+       "text": "別チームの設定に依存"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "専用サブネットの CIDR",
+     "cells": [
+      "2 サブネット",
+      "DB の SG で",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリA"
+      },
+      {
+       "id": "app2",
+       "svc": "ec2",
+       "label": "アプリB"
+      },
+      {
+       "id": "bat",
+       "svc": "ec2",
+       "label": "バッチ"
+      },
+      {
+       "id": "pcx",
+       "svc": "vpcpeer",
+       "label": "ピアリング"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pcx",
+       "label": "8.0/24",
+       "style": "solid"
+      },
+      {
+       "from": "app2",
+       "to": "pcx",
+       "label": "9.0/24",
+       "style": "solid"
+      },
+      {
+       "from": "pcx",
+       "to": "db",
+       "label": "5432",
+       "style": "solid"
+      },
+      {
+       "from": "bat",
+       "to": "pcx",
+       "label": "拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ok",
+       "text": "サブネットの CIDR で限定"
+      }
+     ],
+     "cross": [
+      "bat>pcx"
+     ]
+    },
+    {
+     "label": "TGW ピアリング",
+     "cells": [
+      "参照できない",
+      "参照に依存",
+      "新設が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "アプリA"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW 東京"
+      },
+      {
+       "id": "tgw2",
+       "svc": "tgw",
+       "label": "TGW 大阪"
+      },
+      {
+       "id": "db",
+       "svc": "rds",
+       "label": "PostgreSQL"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tgw",
+       "label": "5432",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "tgw2",
+       "label": "ピアリング",
+       "style": "solid"
+      },
+      {
+       "from": "tgw2",
+       "to": "db",
+       "label": "SG 参照",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgw",
+       "tone": "ng",
+       "text": "予算の制約に反する"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ピアリング先のセキュリティグループを参照できるのはどんな条件のときでしょうか?",
+    "IP が変わるインスタンスを CIDR で絞れるのは、起動先がどう決まっているからでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "DB のセキュリティグループで、ピアリング先のセキュリティグループをアカウント ID 付きの形式で参照し直そうとする構成です。",
+     "アカウント ID 付きの参照は、同じリージョンで別アカウントの VPC とピアリングしているときに、相手のセキュリティグループを指定するのに使います。",
+     "本問は東京と大阪のリージョン間ピアリングです。リージョン間ではどの形式でもピアリング先のセキュリティグループを参照できず、DNS 解決の設定も送信元の指定には関係しません。",
+     "正解はアプリケーション専用のサブネットの CIDR を指定するため、リージョン間でも DB 側で送信元を限れます。"
+    ],
+    "1": [
+     "DB 側では分析用 VPC 全体を許可し、バッチ処理のインスタンスのアウトバウンドで 5432 番を外して接続を止めようとする構成です。",
+     "送信側のアウトバウンドの制限は、インスタンスの持ち主が自分の通信先を絞るときに使う、送信元側の防御です。",
+     "本問ではバッチ処理の設定を別のチームが管理しており、その設定が変わっても DB 側で接続を防ぐことが求められています。DB 側の許可が VPC 全体のままでは、この要件を満たしません。",
+     "正解は DB のセキュリティグループで許可する範囲をアプリケーションのサブネットに限るため、送信側の設定に左右されません。"
+    ],
+    "3": [
+     "VPC ピアリングを Transit Gateway のピアリングに切り替え、セキュリティグループ参照の機能でアプリケーションを許可しようとする構成です。",
+     "Transit Gateway のセキュリティグループ参照は、同じリージョンで同じ Transit Gateway につながる VPC どうしで、相手のグループを指定するときに使います。",
+     "本問では予算の都合で Transit Gateway の新設が認められていません。さらに、Transit Gateway のピアリングをまたぐリージョン間の通信ではセキュリティグループを参照できません。",
+     "正解は既存のピアリングのまま、DB のセキュリティグループに専用サブネットの CIDR を書くだけで送信元を限れます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X081": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "c": "Firewall Manager の分散型 Network Firewall ポリシーとルートの監視",
+  "q": "ある小売企業は、AWS Organizations の 45 個のアカウントで、それぞれインターネットゲートウェイを持つ VPC を運用しています。新しい VPC が毎月数個作られており、AWS Network Firewall を置かないまま公開された VPC があることが監査で指摘されました。店舗システムの遅延の要件から、送信の検査は Transit Gateway で集約せず、それぞれの VPC の中で行う必要があります。検査のルールは中央のセキュリティチームが 1 か所で管理し、新しいアカウントや VPC が増えても担当者の手作業なしで同じ検査を適用する必要があります。また、ファイアウォールのエンドポイントを経由するルートが設定されていない VPC を、セキュリティチームが一覧で把握できる必要があります。カスタムのコードを新たに保守することは避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "StackSets で各アカウントに Network Firewall とファイアウォールポリシーを配り、新しい VPC の作成を EventBridge で検知して、Lambda 関数がスタックを追加します。",
+   "Firewall Manager で分散型の Network Firewall ポリシーを作成して対象の OU に適用し、ルートの監視を有効にして、経路の不備を検出結果として確認します。",
+   "Firewall Manager で集中型の Network Firewall ポリシーを作成して検査用 VPC にファイアウォールを置き、各 VPC の送信を Transit Gateway 経由で検査します。",
+   "Firewall Manager でセキュリティグループのポリシーを作成して対象の OU に適用し、送信先を許可リストに限るルールを各 VPC のインスタンスに配って、検査します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 各 VPC の中で送信を検査する、(2) ルールを 1 か所で管理し新しいアカウントや VPC にも手作業なしで適用する、(3) ファイアウォールを経由しないルートの VPC を把握する、(4) カスタムのコードを保守しない、の 4 つです。Firewall Manager の分散型の Network Firewall ポリシーは、範囲内の各 VPC にファイアウォールのエンドポイントを作成し、共通のファイアウォールポリシーを適用します。ルートの監視を有効にすると、エンドポイントを経由しないルートを持つ VPC が非準拠として報告され、(3) を満たします。StackSets と Lambda の組み合わせは動きますが、検知と追加のコードを保守することになり (4) に反します。集中型のポリシーは Transit Gateway で集約するため (1) に反します。セキュリティグループはパケットを検査せず、ドメインによる制御もできません。仮に遅延の制約がなく集約が許されるなら、集中型のポリシーが正解になります。",
+  "why": {
+   "0": {
+    "why": "新しい VPC の検知とスタックの追加を Lambda のコードで保守することになり、カスタムのコードを避ける条件に反します。",
+    "mark": [
+     "Lambda 関数がスタックを追加します"
+    ]
+   },
+   "2": {
+    "why": "集中型は Transit Gateway で検査用 VPC に集約する方式で、各 VPC の中で検査する遅延の要件に反します。",
+    "mark": [
+     "集中型の Network Firewall ポリシーを作成して検査用 VPC にファイアウォールを置き"
+    ]
+   },
+   "3": {
+    "why": "セキュリティグループはポートと IP で通信を許可するだけで、Network Firewall のようにトラフィックの中身を検査できません。",
+    "mark": [
+     "セキュリティグループのポリシーを作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/network-firewall-policies.html",
+   "https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html"
+  ],
+  "x": {
+   "axis": "各 VPC での検査を組織に自動で広げ経路も確かめられるか",
+   "reqs": [
+    "VPC 内で検査",
+    "自動で適用",
+    "経路の把握",
+    "コード不要"
+   ],
+   "choices": [
+    {
+     "label": "StackSets と Lambda",
+     "cells": [
+      "各 VPC",
+      "検知して追加",
+      "別途必要",
+      "コードが必要"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "VPC 作成"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "追加関数"
+      },
+      {
+       "id": "nfw",
+       "svc": "networkfirewall",
+       "label": "FW アカウントA"
+      },
+      {
+       "id": "nfw2",
+       "svc": "networkfirewall",
+       "label": "FW アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "検知",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "fms",
+       "label": "スタック追加",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "nfw",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "nfw2",
+       "label": "配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "コードの保守が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "分散型ポリシー",
+     "cells": [
+      "各 VPC",
+      "OU に自動",
+      "ルート監視",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": "fwm",
+       "label": "Firewall Mgr"
+      },
+      {
+       "id": "nfw",
+       "svc": "networkfirewall",
+       "label": "FW アカウントA"
+      },
+      {
+       "id": "nfw2",
+       "svc": "networkfirewall",
+       "label": "FW アカウントB"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "vpc2",
+       "svc": "vpc",
+       "label": "VPC B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fms",
+       "to": "nfw",
+       "label": "自動作成",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "nfw2",
+       "label": "自動作成",
+       "style": "solid"
+      },
+      {
+       "from": "vpc",
+       "to": "nfw",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "vpc2",
+       "to": "nfw2",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fms",
+       "tone": "ok",
+       "text": "経路の不備も報告"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "集中型ポリシー",
+     "cells": [
+      "検査用 VPC",
+      "OU に自動",
+      "満たす",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": "fwm",
+       "label": "Firewall Mgr"
+      },
+      {
+       "id": "vpc",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "vpc2",
+       "svc": "vpc",
+       "label": "VPC B"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "nfw",
+       "svc": "networkfirewall",
+       "label": "検査用 FW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "vpc",
+       "to": "tgw",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "vpc2",
+       "to": "tgw",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "nfw",
+       "label": "集約",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "nfw",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tgw",
+       "tone": "ng",
+       "text": "集約で遅延が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SG ポリシー",
+     "cells": [
+      "検査しない",
+      "OU に自動",
+      "できない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fms",
+       "svc": "fwm",
+       "label": "Firewall Mgr"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG アカウントA"
+      },
+      {
+       "id": "sg2",
+       "svc": "security-group",
+       "label": "SG アカウントB"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "IGW"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fms",
+       "to": "sg",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "sg2",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "igw",
+       "label": "ポートのみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ng",
+       "text": "中身は検査できない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "検査を各 VPC で行うか集約するかを分けている要件の語はどれでしょうか?",
+    "ファイアウォールが作られても使われていない VPC を見つけるには何が要るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "StackSets で各アカウントに Network Firewall を配り、新しい VPC の作成を EventBridge で検知して Lambda 関数でスタックを足す構成です。",
+     "StackSets は、組織の複数のアカウントやリージョンに同じ CloudFormation テンプレートを展開するときに使います。",
+     "本問ではカスタムのコードを新たに保守しないことが求められています。新しい VPC を検知してスタックを追加する処理は Lambda 関数で書くことになり、経路の不備を一覧にする仕組みも別に作る必要があります。",
+     "Firewall Manager の分散型ポリシーなら、範囲内の VPC へのエンドポイントの作成と経路の監視を設定だけで行えます。"
+    ],
+    "2": [
+     "Firewall Manager の集中型ポリシーで検査用 VPC にファイアウォールを置き、各 VPC の送信を Transit Gateway で集めて検査する構成です。",
+     "集中型のモデルは、多数の VPC の検査を 1 か所のファイアウォールにまとめ、エンドポイントの数と費用を抑えたいときに使います。",
+     "本問では店舗システムの遅延の要件から、送信の検査を Transit Gateway で集約せず各 VPC の中で行う必要があります。検査用 VPC を経由する経路はこの制約に反します。",
+     "正解の分散型モデルは各 VPC の中にエンドポイントを作るため、通信を別の VPC へ回さずに検査できます。"
+    ],
+    "3": [
+     "Firewall Manager のセキュリティグループのポリシーで、送信先を絞るルールを OU の各 VPC のインスタンスに配る構成です。",
+     "セキュリティグループのポリシーは、組織のリソースに共通のセキュリティグループを適用したり、過度に広いルールを監査したりするときに使います。",
+     "本問で求められているのは Network Firewall による送信の検査です。セキュリティグループはポートと IP アドレスで許可するだけで、パケットの中身やドメインを検査できず、経路の不備も把握できません。",
+     "正解は各 VPC に Network Firewall のエンドポイントを置き、共通のルールで通信の中身まで検査します。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X082": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "c": "集約したインターフェイスエンドポイントを PHZ で各 VPC から既定の名前で使う",
+  "q": "ある保険会社は、AWS Transit Gateway で 20 個のスポーク VPC と共有サービス VPC をつないでいます。各スポーク VPC に AWS Secrets Manager と AWS KMS のインターフェイスエンドポイントを作成しており、40 本分のエンドポイントの時間料金が負担になっています。コスト削減のため、エンドポイントを共有サービス VPC の 1 か所に集約することになりました。スポーク VPC のアプリケーションは SDK の既定のエンドポイント名を使っており、コードや設定ファイルは変更できません。通信はインターネットを経由させず、集約したエンドポイントでは組織内のプリンシパルからの要求だけを許可する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "共有サービス VPC のエンドポイントでプライベート DNS を有効のままにし、Transit Gateway のルートでスポーク VPC からエンドポイントのサブネットへ届くようにして、名前を解決させます。",
+   "スポーク VPC の SDK の設定で共有サービス VPC のエンドポイント固有の DNS 名を指定し、エンドポイントポリシーで aws:PrincipalOrgID を条件に、組織内だけを許可します。",
+   "共有サービス VPC に NAT ゲートウェイを置き、スポーク VPC の通信を Transit Gateway から NAT ゲートウェイ経由で公開のエンドポイントへ送り、エンドポイントを廃止します。",
+   "エンドポイントのプライベート DNS を無効にし、サービス名のプライベートホストゾーンにエンドポイントを登録して各スポーク VPC に関連付け、aws:PrincipalOrgID で組織内を許可します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) エンドポイントを共有サービス VPC に集約する、(2) アプリケーションのコードや設定を変えず既定の名前で使う、(3) インターネットを経由しない、(4) 組織内のプリンシパルだけを許可する、の 4 つです。プライベート DNS で作られるゾーンはエンドポイントの VPC でしか使えないため、集約では無効にし、secretsmanager.<リージョン>.amazonaws.com などの名前のプライベートホストゾーンにエンドポイントを指すエイリアスを置き、各スポーク VPC に関連付けます。これで既定の名前が集約したエンドポイントの IP に解決され、(2) と (3) を満たし、エンドポイントポリシーの aws:PrincipalOrgID で (4) を満たします。プライベート DNS を有効のままにしても、スポーク VPC では公開の IP に解決されます。固有の DNS 名を指定する方法は (2) に反し、NAT ゲートウェイは (3) に反します。仮に SDK の設定を変更できるなら、固有の DNS 名を指定する方法も選択肢になります。",
+  "why": {
+   "0": {
+    "why": "プライベート DNS で作られるゾーンはエンドポイントのある VPC にしか効かず、スポーク VPC では既定の名前が公開の IP に解決されます。",
+    "mark": [
+     "プライベート DNS を有効のままにし"
+    ]
+   },
+   "1": {
+    "why": "SDK の設定でエンドポイント固有の DNS 名を指定することになり、コードや設定ファイルを変更しない条件に反します。",
+    "mark": [
+     "SDK の設定で共有サービス VPC のエンドポイント固有の DNS 名を指定し"
+    ]
+   },
+   "2": {
+    "why": "NAT ゲートウェイから公開のエンドポイントへ送るとインターネットを経由することになり、通信の要件に反します。",
+    "mark": [
+     "NAT ゲートウェイ経由で公開のエンドポイントへ送り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/manage-dns-names.html",
+   "https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/centralized-access-to-vpc-private-endpoints.html"
+  ],
+  "x": {
+   "axis": "集約したエンドポイントを既定の名前で別の VPC から使えるか",
+   "reqs": [
+    "既定の名前",
+    "経路が閉域",
+    "組織内だけ"
+   ],
+   "choices": [
+    {
+     "label": "プライベート DNS のまま",
+     "cells": [
+      "公開 IP に解決",
+      "外へ出る",
+      "未設定"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "スポークA"
+      },
+      {
+       "id": "app2",
+       "svc": "ec2",
+       "label": "スポークB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "集約 EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tgw",
+       "label": "経路のみ",
+       "style": "solid"
+      },
+      {
+       "from": "app2",
+       "to": "tgw",
+       "label": "経路のみ",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "使われない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "名前が公開 IP になる"
+      }
+     ],
+     "cross": [
+      "tgw>vpce"
+     ]
+    },
+    {
+     "label": "固有の DNS 名を指定",
+     "cells": [
+      "設定変更が要る",
+      "閉域",
+      "PrincipalOrgID"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "スポークA"
+      },
+      {
+       "id": "app2",
+       "svc": "ec2",
+       "label": "スポークB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "集約 EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tgw",
+       "label": "固有名",
+       "style": "solid"
+      },
+      {
+       "from": "app2",
+       "to": "tgw",
+       "label": "固有名",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "API",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "SDK の設定変更が必要"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NAT ゲートウェイ",
+     "cells": [
+      "既定の名前",
+      "外へ出る",
+      "制御なし"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "スポークA"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT"
+      },
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "公開 EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "tgw",
+       "label": "API",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "nat",
+       "label": "送信",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "inet",
+       "label": "外部",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "インターネット経由"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "PHZ を各 VPC に関連付け",
+     "cells": [
+      "EP の IP に解決",
+      "閉域",
+      "PrincipalOrgID"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ec2",
+       "label": "スポークA"
+      },
+      {
+       "id": "app2",
+       "svc": "ec2",
+       "label": "スポークB"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "PHZ"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "集約 EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "phz",
+       "label": "名前解決",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "tgw",
+       "label": "API",
+       "style": "solid"
+      },
+      {
+       "from": "app2",
+       "to": "tgw",
+       "label": "API",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "vpce",
+       "label": "閉域",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "phz",
+       "tone": "ok",
+       "text": "既定の名前を EP へ"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "プライベート DNS が作るゾーンは、どの VPC の名前解決に効くでしょうか?",
+    "コードを変えずに既定の名前を別の IP に向けるには何を関連付けるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "共有サービス VPC のエンドポイントのプライベート DNS を有効のままにし、Transit Gateway のルートだけを用意する構成です。",
+     "プライベート DNS は、エンドポイントと同じ VPC のアプリケーションが、既定の名前のまま自動でエンドポイントを使えるようにするときに使います。",
+     "本問ではスポーク VPC のアプリケーションが既定の名前で使う必要があります。プライベート DNS のゾーンはスポーク VPC には効かず、名前が公開の IP に解決されるため、エンドポイントへの経路があっても使われません。",
+     "正解はサービス名のプライベートホストゾーンを各スポーク VPC に関連付け、既定の名前を集約したエンドポイントの IP に向けます。"
+    ],
+    "1": [
+     "スポーク VPC の SDK の設定でエンドポイント固有の DNS 名を指定し、エンドポイントポリシーで組織内だけを許可する構成です。",
+     "エンドポイント固有の DNS 名は、特定のエンドポイントを明示して使いたいときや、プライベート DNS を使えないときに指定します。",
+     "本問ではアプリケーションのコードや設定ファイルを変更できないことが制約です。20 個のスポーク VPC のアプリケーションで接続先の名前を書き換える必要があり、この制約に反します。",
+     "正解は DNS の側でサービスの既定の名前をエンドポイントに向けるため、アプリケーションの設定はそのままで済みます。"
+    ],
+    "2": [
+     "エンドポイントを廃止し、スポーク VPC の通信を共有サービス VPC の NAT ゲートウェイから公開のエンドポイントへ送る構成です。",
+     "NAT ゲートウェイの集約は、プライベートサブネットのインスタンスがインターネット上の宛先へ送信するときの出口をまとめるために使います。",
+     "本問では通信がインターネットを経由しないことが求められています。NAT ゲートウェイ経由ではインターネット上の公開のエンドポイントへ送ることになり、エンドポイントポリシーによる組織内の制限もかけられません。",
+     "正解はインターフェイスエンドポイントを残して集約するため、通信は AWS のネットワーク内に閉じたまま、ポリシーで組織内に限れます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X083": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "c": "PrivateLink のリージョン間接続で別リージョンの取引先に API を公開",
+  "q": "ある決済代行会社は、東京リージョンの Network Load Balancer の背後で不正検知の API を動かし、AWS PrivateLink のエンドポイントサービスとして取引先のアカウントに公開しています。新たに、シンガポールリージョンだけで事業を行う取引先 8 社がこの API を使うことになりました。取引先の VPC の CIDR は自社や他社の VPC と重複しており、VPC ピアリングや Transit Gateway でつなぐことはできません。通信はインターネットを経由させず、自社はシンガポールリージョンに API の複製や新しいロードバランサーを置かずに運用したいと考えています。接続は許可した取引先のアカウントからのものに限り、さらに自社が 1 件ずつ承認したものだけを受け付ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "エンドポイントサービスにシンガポールリージョンをサポート対象として加え、許可プリンシパルに取引先のアカウントを登録して承認を必須にし、取引先がシンガポールでエンドポイントを作成します。",
+   "シンガポールリージョンに NLB とエンドポイントサービスを新しく作り、東京の API を IP ターゲットとして登録して承認を必須にし、取引先がシンガポールでエンドポイントを作成します。",
+   "東京リージョンの API を API Gateway のエッジ最適化 API として公開し、取引先のアカウント ID をリソースポリシーで許可して、シンガポールの VPC から呼び出させます。",
+   "取引先の VPC と自社の VPC をリージョン間の VPC ピアリングでつなぎ、重複しない範囲だけをルートテーブルに加えて、取引先からの通信をセキュリティグループで許可します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) シンガポールの取引先から使える、(2) CIDR が重複していてもつながる、(3) インターネットを経由しない、(4) シンガポールに API や新しいロードバランサーを置かない、(5) 許可したアカウントからの接続を承認制にする、の 5 つです。PrivateLink のリージョン間接続では、エンドポイントサービスにサポートするリージョンを加えると、利用者はそのリージョンの VPC からインターフェイスエンドポイントを作成して接続できます。PrivateLink は一方向の接続で CIDR の重複に影響されず、許可プリンシパルと承認の設定もそのまま使えるため、全要件を満たします。シンガポールに NLB を作る方法は (4) に反し、東京の IP に届ける経路も別に必要です。エッジ最適化 API はインターネットから呼び出すため (3) に反します。CIDR が重複する VPC どうしはピアリングできず (2) に反します。仮にシンガポールに NLB を置くことが許されるなら、現地にエンドポイントサービスを作る方法も選択肢になります。",
+  "why": {
+   "1": {
+    "why": "シンガポールに新しいロードバランサーを置かない条件に反し、東京の IP ターゲットに届けるためのリージョン間の経路も別に必要です。",
+    "mark": [
+     "シンガポールリージョンに NLB とエンドポイントサービスを新しく作り"
+    ]
+   },
+   "2": {
+    "why": "エッジ最適化 API はインターネット経由で呼び出す公開の API で、インターネットを経由しない要件に反します。",
+    "mark": [
+     "API Gateway のエッジ最適化 API として公開し"
+    ]
+   },
+   "3": {
+    "why": "CIDR が重複する VPC どうしは VPC ピアリングを作成できず、ピアリングを使えないという前提にも反します。",
+    "mark": [
+     "リージョン間の VPC ピアリングでつなぎ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html",
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html"
+  ],
+  "x": {
+   "axis": "別リージョンの利用者に閉域で一方向に公開できるか",
+   "reqs": [
+    "CIDR 重複",
+    "閉域",
+    "現地に置かない",
+    "承認制"
+   ],
+   "choices": [
+    {
+     "label": "リージョン間接続",
+     "cells": [
+      "影響なし",
+      "PrivateLink",
+      "東京のみ",
+      "承認必須"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "vpc",
+       "label": "取引先A"
+      },
+      {
+       "id": "cli2",
+       "svc": "vpc",
+       "label": "取引先B"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "SG の EP"
+      },
+      {
+       "id": "svc",
+       "svc": "nlb",
+       "label": "東京 NLB"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "不正検知 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "vpce",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "cli2",
+       "to": "vpce",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "svc",
+       "label": "リージョン間",
+       "style": "solid"
+      },
+      {
+       "from": "svc",
+       "to": "api",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vpce",
+       "tone": "ok",
+       "text": "現地で EP を作るだけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "現地に NLB を新設",
+     "cells": [
+      "影響なし",
+      "経路が別途",
+      "新設が要る",
+      "承認必須"
+     ],
+     "ok": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "vpc",
+       "label": "取引先A"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "SG の EP"
+      },
+      {
+       "id": "nlb2",
+       "svc": "nlb",
+       "label": "SG NLB"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "不正検知 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "vpce",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "nlb2",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "nlb2",
+       "to": "api",
+       "label": "IP ターゲット",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nlb2",
+       "tone": "ng",
+       "text": "現地に NLB を置く"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エッジ最適化 API",
+     "cells": [
+      "影響なし",
+      "公開経由",
+      "東京のみ",
+      "承認なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "vpc",
+       "label": "取引先A"
+      },
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "apigw",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "不正検知 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "inet",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "inet",
+       "to": "apigw",
+       "label": "公開",
+       "style": "solid"
+      },
+      {
+       "from": "apigw",
+       "to": "api",
+       "label": "統合",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inet",
+       "tone": "ng",
+       "text": "インターネット経由"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リージョン間ピアリング",
+     "cells": [
+      "作成できない",
+      "閉域",
+      "東京のみ",
+      "承認なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "vpc",
+       "label": "取引先A"
+      },
+      {
+       "id": "pcx",
+       "svc": "vpcpeer",
+       "label": "ピアリング"
+      },
+      {
+       "id": "own",
+       "svc": "vpc",
+       "label": "自社 VPC"
+      },
+      {
+       "id": "api",
+       "svc": "ec2",
+       "label": "不正検知 API"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "pcx",
+       "label": "重複 CIDR",
+       "style": "dashed"
+      },
+      {
+       "from": "pcx",
+       "to": "own",
+       "label": "接続",
+       "style": "dashed"
+      },
+      {
+       "from": "own",
+       "to": "api",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pcx",
+       "tone": "ng",
+       "text": "重複 CIDR は不可"
+      }
+     ],
+     "cross": [
+      "cli>pcx"
+     ]
+    }
+   ],
+   "review": [
+    "利用者と提供者の CIDR が重複していても使える接続方式はどれでしょうか?",
+    "「新しいロードバランサーを置かない」で外れる選択肢はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "シンガポールに NLB とエンドポイントサービスを新しく作り、東京の API を IP ターゲットとして登録する構成です。",
+     "利用者と同じリージョンにエンドポイントサービスを用意する方式は、リージョン間接続が使えないときに PrivateLink で公開する方法です。",
+     "本問ではシンガポールに新しいロードバランサーを置かないことが求められています。また、シンガポールの NLB から東京の IP に届けるには、リージョン間の経路を別に用意する必要があります。",
+     "正解は東京のエンドポイントサービスにシンガポールを加えるだけで、現地に新しい設備を置かずに公開できます。"
+    ],
+    "2": [
+     "東京の API を API Gateway のエッジ最適化 API として公開し、リソースポリシーで取引先のアカウントを許可する構成です。",
+     "エッジ最適化 API は、世界中のクライアントがインターネットから呼び出す API を、CloudFront の拠点経由で配信するときに使います。",
+     "本問では通信がインターネットを経由しないことが求められています。取引先の VPC から公開のエンドポイントを呼び出すことになり、自社が接続を 1 件ずつ承認する仕組みもありません。",
+     "正解は PrivateLink のインターフェイスエンドポイントで接続するため、通信は AWS のネットワーク内に閉じ、承認も必須にできます。"
+    ],
+    "3": [
+     "取引先の VPC と自社の VPC をリージョン間の VPC ピアリングでつなぎ、重複しない範囲だけをルートに加える構成です。",
+     "リージョン間の VPC ピアリングは、CIDR の重複しない VPC どうしを、双方向のプライベートな経路で直接つなぐときに使います。",
+     "本問では取引先の VPC の CIDR が自社や他社と重複しており、ピアリングでつなげないことが前提です。重複する CIDR の VPC どうしはピアリング接続を作成できません。",
+     "正解の PrivateLink は利用者の VPC にエンドポイントの IP を置く一方向の接続のため、CIDR の重複に影響されません。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X084": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "c": "DNS Firewall の許可ルールでリダイレクト先のドメインを信頼する",
+  "q": "ある製薬会社は、研究用の 15 個の VPC で Route 53 Resolver DNS Firewall を使い、承認したドメインのリストを ALLOW、すべてのドメインを BLOCK とする許可リスト方式で名前解決を制限しています。ルールグループはネットワークアカウントで作成し、AWS RAM で 3 つの研究アカウントに共有しています。新しく承認した SaaS のドメインを許可リストに加えましたが、研究用インスタンスからの名前解決が失敗します。調べると、このドメインは CNAME で CDN のドメインに転送されており、CDN 側のドメイン名は時期によって変わることが分かりました。許可リスト方式は維持し、CDN のドメインを含む広いワイルドカードを許可リストに加えることはセキュリティチームが認めていません。変更はネットワークアカウントの 1 か所だけで行う必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "許可リストに CDN 側のドメインの上位をワイルドカードで加え、ネットワークアカウントでルールグループを更新して、共有先のすべての VPC に変更を反映させます。",
+   "DNS Firewall のフェイルオープンを有効にし、評価できない問い合わせの名前解決を続けさせて、共有先の VPC で SaaS のドメインの応答を受け取れるようにします。",
+   "SaaS のドメインの ALLOW ルールでリダイレクトのチェーンのドメインを信頼する設定に変え、共有しているルールグループを更新して、転送先を検査対象から外します。",
+   "研究用の VPC に Route 53 Resolver のアウトバウンドエンドポイントを作り、SaaS のドメインの転送ルールで社外の DNS サーバーに問い合わせて、評価を避けます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) SaaS のドメインの名前解決を通す、(2) 許可リスト方式を保ち広いワイルドカードを加えない、(3) 変更をネットワークアカウントの 1 か所で行う、の 3 つです。DNS Firewall は既定で、CNAME などリダイレクトのチェーンにあるすべてのドメインを検査するため、転送先の CDN のドメインが許可リストになければ BLOCK に当たります。ALLOW ルールのリダイレクトの扱いを、チェーンのドメインを信頼する設定に変えると、最初の SaaS のドメインだけが評価され (1) を満たします。共有しているルールグループの 1 つのルールを変えるだけなので (2) と (3) も満たします。ワイルドカードの追加は (2) に反します。フェイルオープンは DNS Firewall が評価できない障害時の動作で、BLOCK に当たる問い合わせは通りません。転送ルールで評価を避ける方法は許可リストの統制を崩し、各アカウントでの設定も必要です。仮に CDN のドメイン名が固定で個別に承認できるなら、そのドメインを許可リストに加える方法が正解になります。",
+  "why": {
+   "0": {
+    "why": "CDN 側の上位ドメインをワイルドカードで許可することになり、広いワイルドカードを加えない条件に反します。",
+    "mark": [
+     "CDN 側のドメインの上位をワイルドカードで加え"
+    ]
+   },
+   "1": {
+    "why": "フェイルオープンは DNS Firewall が評価できない障害時の動作で、BLOCK のルールに当たった問い合わせは通りません。",
+    "mark": [
+     "DNS Firewall のフェイルオープンを有効にし"
+    ]
+   },
+   "3": {
+    "why": "DNS Firewall の評価を避けて許可リストの統制を崩す方法で、研究アカウントごとのエンドポイントや転送ルールも必要です。",
+    "mark": [
+     "社外の DNS サーバーに問い合わせて、評価を避けます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-rule-settings.html",
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall.html"
+  ],
+  "x": {
+   "axis": "CNAME の転送先で止まる許可リストをどう通すか",
+   "reqs": [
+    "SaaS を解決",
+    "許可リスト維持",
+    "1 か所で変更"
+   ],
+   "choices": [
+    {
+     "label": "CDN をワイルドカード",
+     "cells": [
+      "解決できる",
+      "広く許可",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "研究A"
+      },
+      {
+       "id": "ec22",
+       "svc": "ec2",
+       "label": "研究B"
+      },
+      {
+       "id": "dnsfw",
+       "svc": "r53resolver",
+       "label": "DNS Firewall"
+      },
+      {
+       "id": "list",
+       "svc": null,
+       "label": "許可リスト"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "dnsfw",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "ec22",
+       "to": "dnsfw",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "dnsfw",
+       "to": "list",
+       "label": "*.cdn",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "list",
+       "tone": "ng",
+       "text": "広いワイルドカード"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "フェイルオープン",
+     "cells": [
+      "BLOCK のまま",
+      "維持",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "研究A"
+      },
+      {
+       "id": "dnsfw",
+       "svc": "r53resolver",
+       "label": "DNS Firewall"
+      },
+      {
+       "id": "cdn",
+       "svc": null,
+       "label": "CDN ドメイン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "dnsfw",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "dnsfw",
+       "to": "cdn",
+       "label": "BLOCK",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dnsfw",
+       "tone": "ng",
+       "text": "障害時だけの動作"
+      }
+     ],
+     "cross": [
+      "dnsfw>cdn"
+     ]
+    },
+    {
+     "label": "リダイレクトを信頼",
+     "cells": [
+      "解決できる",
+      "維持",
+      "ルール 1 つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "研究A"
+      },
+      {
+       "id": "ec22",
+       "svc": "ec2",
+       "label": "研究B"
+      },
+      {
+       "id": "dnsfw",
+       "svc": "r53resolver",
+       "label": "DNS Firewall"
+      },
+      {
+       "id": "saas",
+       "svc": null,
+       "label": "SaaS ドメイン"
+      },
+      {
+       "id": "cdn",
+       "svc": null,
+       "label": "CDN ドメイン"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "dnsfw",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "ec22",
+       "to": "dnsfw",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "dnsfw",
+       "to": "saas",
+       "label": "ALLOW",
+       "style": "solid"
+      },
+      {
+       "from": "saas",
+       "to": "cdn",
+       "label": "CNAME",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dnsfw",
+       "tone": "ok",
+       "text": "最初のドメインだけ評価"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "転送ルールで回避",
+     "cells": [
+      "解決できる",
+      "統制が崩れる",
+      "各アカウント"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "研究A"
+      },
+      {
+       "id": "out",
+       "svc": "r53resolver",
+       "label": "アウトバウンド"
+      },
+      {
+       "id": "ext",
+       "svc": "onprem",
+       "label": "社外 DNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "out",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "out",
+       "to": "ext",
+       "label": "問い合わせ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "out",
+       "tone": "ng",
+       "text": "評価を避ける運用"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "許可したドメインが CNAME で別のドメインを返すと、DNS Firewall は何を検査するでしょうか?",
+    "フェイルオープンが働くのはどんなときでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CDN 側のドメインの上位をワイルドカードで許可リストに加え、共有しているルールグループを更新する構成です。",
+     "許可リストへのドメインの追加は、承認した外部サービスのドメイン名が決まっているときに、その名前だけを通すために使います。",
+     "本問では CDN のドメインを含む広いワイルドカードを加えることを、セキュリティチームが認めていません。CDN の上位ドメインを許可すると、同じ CDN を使う無関係なサイトの名前解決まで通ります。",
+     "正解は SaaS のドメインの ALLOW ルールでリダイレクトを信頼するため、許可するのは承認した 1 つのドメインのままです。"
+    ],
+    "1": [
+     "DNS Firewall のフェイルオープンを有効にし、評価できない問い合わせの名前解決を続けさせる構成です。",
+     "フェイルオープンは、DNS Firewall が問い合わせを評価できない障害時に、名前解決を止めずに続けたいときに使う設定です。",
+     "本問の失敗は障害ではなく、CNAME の転送先の CDN のドメインが許可リストになく BLOCK に当たっていることが原因です。評価できている問い合わせにはフェイルオープンは働きません。",
+     "正解はリダイレクトのチェーンの扱いを変え、許可した SaaS のドメインから先の転送先を検査の対象から外します。"
+    ],
+    "3": [
+     "研究用の VPC にアウトバウンドエンドポイントを作り、SaaS のドメインの問い合わせを社外の DNS サーバーへ転送する構成です。",
+     "Resolver のアウトバウンドエンドポイントと転送ルールは、オンプレミスなど VPC の外にある DNS サーバーで特定のドメインを解決するときに使います。",
+     "本問では許可リスト方式を維持し、変更をネットワークアカウントの 1 か所で行う必要があります。評価を避ける目的で転送する運用は統制を崩し、3 つの研究アカウントそれぞれに設定も必要です。",
+     "正解は共有しているルールグループの 1 つのルールを変えるだけで、許可リストの評価を保ったまま名前解決を通せます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X085": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 3,
+  "t": "ネットワークセキュリティ",
+  "c": "TGW の関連付けの変更と伝播の削除で感染した VPC を隔離する",
+  "q": "ある通信会社は、同じリージョンの 16 個のスポーク VPC を AWS Transit Gateway に接続し、すべてのスポークのアタッチメントを 1 つの共有ルートテーブルに関連付けて、同じテーブルに伝播させています。調査用のセキュリティ VPC は専用のルートテーブルに関連付けられており、各スポークの経路はそのテーブルにも伝播しています。ある日、スポーク VPC の 1 つ(10.40.0.0/16)でマルウェアの感染が疑われ、直ちに隔離することになりました。ほかのスポークから隔離 VPC へも、隔離 VPC からほかのスポークへも通信できないようにし、セキュリティ VPC からは調査のために隔離 VPC へ接続し続ける必要があります。ほかの 15 個のスポーク VPC の設定は変更しません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "隔離 VPC のアタッチメントを Transit Gateway から削除し、セキュリティ VPC からは Session Manager で接続して、隔離 VPC とほかの VPC の通信を止めます。",
+   "隔離 VPC のアタッチメントを共有ルートテーブルから外して新しい隔離用のルートテーブルに関連付け、セキュリティ VPC の CIDR 宛てのルートだけを置きます。",
+   "ほかの 15 個のスポーク VPC のネットワーク ACL に、10.40.0.0/16 との送受信を拒否するルールを番号の小さい位置で加えて、隔離 VPC との通信を止めます。",
+   "セキュリティ VPC のルートテーブルから隔離 VPC の伝播を削除し、10.40.0.0/16 宛てのブラックホールルートを追加して、隔離 VPC への経路を止めます。",
+   "共有ルートテーブルから隔離 VPC のアタッチメントの伝播を削除し、10.40.0.0/16 宛てのブラックホールルートを追加して、ほかの VPC からの経路を止めます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) ほかのスポークから隔離 VPC へ届かない、(2) 隔離 VPC からほかのスポークへ届かない、(3) セキュリティ VPC から隔離 VPC へ接続できる、(4) ほかのスポークの設定を変えない、の 4 つです。Transit Gateway では、アタッチメントが関連付けられたルートテーブルがそのアタッチメントからの送信先を決め、伝播は経路を載せるテーブルを決めます。隔離 VPC を隔離用のルートテーブルに関連付け直し、セキュリティ VPC 宛てだけを置くと (2) を満たします。共有ルートテーブルから隔離 VPC の伝播を消し、ブラックホールルートを置くと (1) を満たします。セキュリティ VPC のテーブルは変えないため (3) も保たれます。アタッチメントの削除は (3) のネットワーク経路を失います。各スポークの ACL の変更は (4) に反し、セキュリティ VPC のテーブルの変更は (3) に反します。仮に調査の接続が不要なら、アタッチメントを削除する方法でも隔離できます。",
+  "why": {
+   "0": {
+    "why": "アタッチメントを削除するとセキュリティ VPC から隔離 VPC へのネットワークの経路もなくなり、調査の接続を続ける要件に反します。",
+    "mark": [
+     "アタッチメントを Transit Gateway から削除し"
+    ]
+   },
+   "2": {
+    "why": "ほかの 15 個のスポーク VPC のネットワーク ACL を変更することになり、それらの設定を変えない条件に反します。",
+    "mark": [
+     "ほかの 15 個のスポーク VPC のネットワーク ACL に"
+    ]
+   },
+   "3": {
+    "why": "セキュリティ VPC のルートテーブルから経路を消すと、調査のための接続そのものが止まり、ほかのスポークからの経路は残ります。",
+    "mark": [
+     "セキュリティ VPC のルートテーブルから隔離 VPC の伝播を削除し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html",
+   "https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html"
+  ],
+  "x": {
+   "axis": "関連付けと伝播のどちらで往路と復路を断つか",
+   "reqs": [
+    "他から届かない",
+    "隔離側から出ない",
+    "調査は続く",
+    "他は変えない"
+   ],
+   "choices": [
+    {
+     "label": "アタッチメント削除",
+     "cells": [
+      "届かない",
+      "出ない",
+      "経路がない",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "vpc",
+       "label": "隔離 VPC"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "sec",
+       "svc": "vpc",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "ssm",
+       "svc": "ssm",
+       "label": "Session Mgr"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "tgw",
+       "label": "削除",
+       "style": "dashed"
+      },
+      {
+       "from": "sec",
+       "to": "tgw",
+       "label": "調査",
+       "style": "solid"
+      },
+      {
+       "from": "ssm",
+       "to": "q",
+       "label": "管理のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sec",
+       "tone": "ng",
+       "text": "調査の経路が消える"
+      }
+     ],
+     "cross": [
+      "q>tgw"
+     ]
+    },
+    {
+     "label": "隔離用テーブルへ関連付け",
+     "cells": [
+      "伝播が残る",
+      "出ない",
+      "届く",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "q",
+       "svc": "vpc",
+       "label": "隔離 VPC"
+      },
+      {
+       "id": "qrt",
+       "svc": "route-table",
+       "label": "隔離用 RT"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "sec",
+       "svc": "vpc",
+       "label": "セキュリティ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "q",
+       "to": "qrt",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "qrt",
+       "to": "tgw",
+       "label": "SEC 宛のみ",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "sec",
+       "label": "調査",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "qrt",
+       "tone": "ok",
+       "text": "隔離側の送信先を限る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "各スポークの ACL",
+     "cells": [
+      "届かない",
+      "出ない",
+      "届く",
+      "15 VPC を変更"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s1",
+       "svc": "network-acl",
+       "label": "スポークA"
+      },
+      {
+       "id": "s2",
+       "svc": "network-acl",
+       "label": "スポークB"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "q",
+       "svc": "vpc",
+       "label": "隔離 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "tgw",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "s2",
+       "to": "tgw",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "tgw",
+       "to": "q",
+       "label": "経路は残る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "s1",
+       "tone": "ng",
+       "text": "他の VPC を変更する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "セキュリティ側を削除",
+     "cells": [
+      "経路が残る",
+      "経路が残る",
+      "止まる",
+      "満たす"
+     ],
+     "ok": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "vpc",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "srt",
+       "svc": "route-table",
+       "label": "SEC 用 RT"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "TGW"
+      },
+      {
+       "id": "q",
+       "svc": "vpc",
+       "label": "隔離 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "srt",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "srt",
+       "to": "tgw",
+       "label": "ブラックホール",
+       "style": "dashed"
+      },
+      {
+       "from": "tgw",
+       "to": "q",
+       "label": "調査不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srt",
+       "tone": "ng",
+       "text": "調査の経路を消す"
+      }
+     ],
+     "cross": [
+      "tgw>q"
+     ]
+    },
+    {
+     "label": "共有テーブルの伝播削除",
+     "cells": [
+      "届かない",
+      "関連付け次第",
+      "届く",
+      "満たす"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s1",
+       "svc": "vpc",
+       "label": "スポークA"
+      },
+      {
+       "id": "s2",
+       "svc": "vpc",
+       "label": "スポークB"
+      },
+      {
+       "id": "srt",
+       "svc": "route-table",
+       "label": "共有 RT"
+      },
+      {
+       "id": "q",
+       "svc": "vpc",
+       "label": "隔離 VPC"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s1",
+       "to": "srt",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "s2",
+       "to": "srt",
+       "label": "関連付け",
+       "style": "solid"
+      },
+      {
+       "from": "srt",
+       "to": "q",
+       "label": "ブラックホール",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "srt",
+       "tone": "ok",
+       "text": "他からの経路を断つ"
+      }
+     ],
+     "cross": [
+      "srt>q"
+     ]
+    }
+   ],
+   "review": [
+    "アタッチメントの送信先を決めるのは、関連付けと伝播のどちらでしょうか?",
+    "調査の接続を残すために触ってはいけないテーブルはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "隔離 VPC のアタッチメントを Transit Gateway から削除し、調査には Session Manager を使おうとする構成です。",
+     "アタッチメントの削除は、VPC を Transit Gateway のネットワークから切り離し、どの VPC とも通信させたくないときに使います。",
+     "本問ではセキュリティ VPC から隔離 VPC へ調査のために接続し続ける必要があります。アタッチメントを消すとその経路もなくなり、ネットワークを使う調査ツールが届かなくなります。",
+     "正解は隔離 VPC を隔離用のルートテーブルに関連付け直すため、セキュリティ VPC との経路だけを残せます。"
+    ],
+    "2": [
+     "ほかの 15 個のスポーク VPC のネットワーク ACL に、隔離 VPC の CIDR との送受信を拒否するルールを加える構成です。",
+     "ネットワーク ACL の拒否ルールは、サブネットの単位で特定の CIDR との通信をステートレスに止めたいときに使います。",
+     "本問ではほかの 15 個のスポーク VPC の設定を変更しないことが求められています。15 個の VPC のサブネットごとに ACL を変える必要があり、作業量も多く制約に反します。",
+     "正解は Transit Gateway のルートテーブルだけを変えるため、ほかのスポーク VPC には手を加えずに隔離できます。"
+    ],
+    "3": [
+     "セキュリティ VPC が関連付けられたルートテーブルから隔離 VPC の伝播を消し、ブラックホールルートを置く構成です。",
+     "セキュリティ VPC のルートテーブルの変更は、調査用の VPC から特定の VPC への到達を止めたいときに行います。",
+     "本問ではセキュリティ VPC から隔離 VPC への接続を続ける必要があります。この変更は調査の経路そのものを止め、一方で共有ルートテーブルの経路は残るため、ほかのスポークとの通信も止まりません。",
+     "正解はセキュリティ VPC のテーブルには触れず、共有ルートテーブルと隔離 VPC の関連付けだけを変えます。"
+    ]
+   },
+   "alone": {
+    "1": "隔離 VPC からの送信先は限れますが、共有ルートテーブルに隔離 VPC の経路が残り、ほかのスポークから隔離 VPC へ通信が届きます。",
+    "4": "ほかのスポークから隔離 VPC への経路は断てますが、隔離 VPC は共有ルートテーブルに関連付けられたままで、ほかのスポークへ送信できます。"
+   },
+   "role": {
+    "head": "隔離の役割",
+    "cells": [
+     "該当なし",
+     "隔離側の送信",
+     "該当なし",
+     "該当なし",
+     "他からの経路"
+    ]
+   }
+  }
+ }
+}

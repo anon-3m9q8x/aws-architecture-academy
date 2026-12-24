@@ -1,0 +1,2184 @@
+{
+ "SCS-C03-X025": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "アクセス許可の境界に logs 権限がなく CloudWatch エージェントが送れない",
+  "q": "ある企業は、AWS Organizations で 40 のアプリケーションアカウントを運用しています。開発チームが作る IAM ロールには、プラットフォームチームが AWS CloudFormation StackSets で配布するアクセス許可の境界を付けることを SCP で義務付けています。開発チームは EC2 インスタンスに CloudWatch エージェントを導入し、インスタンスプロファイルのロールに CloudWatchAgentServerPolicy をアタッチしましたが、ログが Amazon CloudWatch Logs に届かず、エージェントのログには PutLogEvents の AccessDenied が記録されています。境界と SCP による統制の仕組みは維持し、追加する権限はアプリケーションのロググループに限る必要があります。今後追加されるアカウントでも同じ問題が起きないようにします。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SCP に logs:CreateLogStream と logs:PutLogEvents の Allow を追加し、組織のルートにアタッチして、すべてのアカウントのロールにログ送信の権限を与えます。",
+   "インスタンスプロファイルのロールに CloudWatchAgentAdminPolicy も追加でアタッチし、エージェントの設定の保存も許可して、ログ送信の権限を広げます。",
+   "StackSets で配布する境界のポリシーに、エージェントが使う logs の操作をアプリケーションのロググループの ARN に限って追加し、全アカウントへ更新します。",
+   "インスタンスプロファイルのロールから境界を外し、CloudWatchAgentServerPolicy だけで権限が評価されるようにして、エージェントのログ送信を許可します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) 境界と SCP の統制を維持する、(2) 追加する権限をアプリケーションのロググループに限る、(3) 新しいアカウントでも同じ問題を起こさない、の 3 つです。アクセス許可の境界は、ロールのポリシーが許可しても境界が許可しない操作を実行させない上限です。ロールに CloudWatchAgentServerPolicy があっても、境界に logs の操作がなければ PutLogEvents は拒否されます。StackSets で配布している境界のポリシーにロググループの ARN を絞った logs の操作を足せば (1)〜(3) を満たし、新しいアカウントにも自動で配られます。SCP は許可を与えないため、Allow を足しても境界の上限は変わりません。管理ポリシーを足しても境界の外の操作は実行できず、権限も広がります。境界を外すと SCP の義務付けに反し、ロールの更新自体が拒否されます。仮に境界を使っていない組織なら、ロールのポリシーの見直しが正解になります。",
+  "why": {
+   "0": {
+    "why": "SCP は許可を与えないため、Allow を追加しても境界が許可しない PutLogEvents は拒否されたままです。",
+    "mark": [
+     "SCP に logs:CreateLogStream と logs:PutLogEvents の Allow を追加し"
+    ]
+   },
+   "1": {
+    "why": "ロールのポリシーを増やしても境界の上限は変わらず、ログは届かないうえ不要な権限まで付きます。",
+    "mark": [
+     "CloudWatchAgentAdminPolicy も追加でアタッチし"
+    ]
+   },
+   "3": {
+    "why": "境界の付与は SCP で義務付けられているため外せず、統制を維持する要件にも反します。",
+    "mark": [
+     "ロールから境界を外し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-iam-roles-for-cloudwatch-agent.html"
+  ],
+  "x": {
+   "axis": "境界を付けたロールで実際に使える権限はどこで決まるか",
+   "reqs": [
+    "統制を維持",
+    "最小権限",
+    "新アカウント"
+   ],
+   "choices": [
+    {
+     "label": "SCP に Allow を追加",
+     "cells": [
+      "維持",
+      "広すぎる",
+      "届かない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec22",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ロール"
+      },
+      {
+       "id": "bnd",
+       "svc": "iam-policy",
+       "label": "境界"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アプリのログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "ec22",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "role",
+       "label": "上限のみ",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "送信拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ng",
+       "text": "SCP は許可を与えない"
+      }
+     ],
+     "cross": [
+      "role>lg"
+     ]
+    },
+    {
+     "label": "管理ポリシーを追加",
+     "cells": [
+      "維持",
+      "広すぎる",
+      "届かない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec22",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ロール"
+      },
+      {
+       "id": "bnd",
+       "svc": "iam-policy",
+       "label": "境界"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アプリのログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "ec22",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "bnd",
+       "to": "role",
+       "label": "上限",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "送信拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bnd",
+       "tone": "ng",
+       "text": "境界の上限は同じ"
+      }
+     ],
+     "cross": [
+      "role>lg"
+     ]
+    },
+    {
+     "label": "境界に logs を追加",
+     "cells": [
+      "維持",
+      "ARN を限定",
+      "自動で配布"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ss",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec22",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ロール"
+      },
+      {
+       "id": "bnd",
+       "svc": "iam-policy",
+       "label": "境界"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アプリのログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ss",
+       "to": "bnd",
+       "label": "全体に配布",
+       "style": "solid"
+      },
+      {
+       "from": "ec2",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "ec22",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "bnd",
+       "to": "role",
+       "label": "上限",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bnd",
+       "tone": "ok",
+       "text": "上限に送信を含める"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "境界を外す",
+     "cells": [
+      "統制が崩れる",
+      "広すぎる",
+      "拒否される"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "ロール"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "アプリのログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ec2",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "role",
+       "label": "更新拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "送信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ng",
+       "text": "境界の義務付けに反する"
+      }
+     ],
+     "cross": [
+      "org>role"
+     ]
+    }
+   ],
+   "review": [
+    "ロールのポリシーが許可していても実行できないのは、どの仕組みが上限を決めているときでしょうか?",
+    "SCP に Allow を書くと、何が変わり何が変わらないでしょうか?",
+    "新しいアカウントへ同じ修正を届ける経路はすでにどこにありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SCP に logs のログ送信の操作を Allow として追加し、組織のルートにアタッチしてすべてのロールに権限を与えようとする構成です。",
+     "SCP は、組織の各アカウントで使える操作の上限を決め、特定のサービスやリージョンの利用を止めるときに使います。",
+     "SCP は許可を与える仕組みではなく、上限を決めるだけです。ロールに付いた境界が PutLogEvents を許可していない以上、SCP に Allow を書いてもエージェントのログ送信は拒否されたままです。",
+     "境界のポリシー自体に logs の操作を足せば、ロールのポリシーと境界の両方が許可する状態になり、送信が通ります。"
+    ],
+    "1": [
+     "インスタンスプロファイルのロールに CloudWatchAgentAdminPolicy も追加し、エージェントの設定の保存まで許可する構成です。",
+     "この管理ポリシーは、エージェントの設定を Parameter Store に保存する管理用のインスタンスに一時的に付けるときに使います。",
+     "実際に使える権限は、ロールのポリシーと境界の両方が許可する範囲です。ポリシーをいくら増やしても境界に logs の操作がなければ送信は拒否され、さらに追加する権限をアプリケーションのロググループに限る要件にも反します。",
+     "境界にロググループの ARN を絞った logs の操作を足せば、ロール側は今の管理ポリシーのままで送信できます。"
+    ],
+    "3": [
+     "インスタンスプロファイルのロールから境界を外し、ロールのポリシーだけで権限が評価されるようにする構成です。",
+     "境界を外すのは、統制の対象外として管理者が作る、組織の運用に必要な特別なロールに限られます。",
+     "本問では境界の付与を SCP で義務付けており、統制の仕組みを維持することが求められています。境界を外す操作は SCP で拒否されるうえ、外せたとしても開発チームのロールが上限なしに権限を持てるようになります。",
+     "境界のポリシー側を StackSets で更新すれば、統制を保ったまま全アカウントのロールでログ送信だけを許可できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X026": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "クロスアカウントの宛先のアクセスポリシーを組織 ID の条件にする",
+  "q": "ある企業は、AWS Organizations の 60 アカウントにある Amazon CloudWatch Logs のロググループから、ログ分析アカウントの CloudWatch Logs の宛先(destination)を経由して Amazon Kinesis Data Streams にログを集めています。宛先のアクセスポリシーには、既存のアカウント ID を 1 つずつ Principal に列挙しています。新しく組織に加わったアカウントでサブスクリプションフィルターを作成しようとしたところ、AccessDeniedException で失敗しました。宛先が使う IAM ロールの信頼ポリシーと Kinesis への権限は正しく動作しています。毎月 3〜5 アカウントが加わる予定で、そのたびにポリシーを書き換える運用や新しい仕組みは作らず、組織外のアカウントからの送信は拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "宛先のアクセスポリシーで Principal を * にし、aws:PrincipalOrgID の条件に組織 ID を指定して、組織内のアカウントだけにフィルターの作成を許可します。",
+   "宛先のアクセスポリシーで Principal を * にし、aws:SourceIp の条件に各アカウントの NAT ゲートウェイのアドレスを指定して、フィルターの作成を許可します。",
+   "アカウントの作成を EventBridge ルールで検知して Lambda 関数を起動し、宛先のアクセスポリシーへ新しいアカウント ID を追記して、作成を許可します。",
+   "Kinesis Data Streams のストリームにリソースベースポリシーを設定して組織 ID を条件に指定し、各アカウントのロググループから直接書き込ませます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 新しいアカウントでもポリシーを書き換えずにフィルターを作れる、(2) 新しい仕組みを作らない、(3) 組織外のアカウントは拒否する、の 3 つです。送信側がフィルターを作れるかは、宛先のアクセスポリシーで決まります。Principal を * にして aws:PrincipalOrgID で組織 ID を条件にすれば、組織に加わったアカウントは自動的に許可され、組織外は拒否されるため (1)〜(3) を満たします。aws:SourceIp はフィルター作成の API を呼ぶ場所の IP で、NAT のアドレスとは限らず、アカウントごとの追記も残ります。Lambda で追記する方法は動きますが、新しい仕組みを作ることになり (2) に反します。サブスクリプションフィルターは別アカウントの Kinesis に直接は書けず、宛先を経由する必要があります。仮に組織外の取引先アカウントも含めるなら、そのアカウント ID の列挙を併用することになります。",
+  "why": {
+   "1": {
+    "why": "フィルター作成の API を呼ぶ送信元は NAT のアドレスとは限らず、アカウントが増えるたびにアドレスの追記も必要です。",
+    "mark": [
+     "aws:SourceIp の条件に各アカウントの NAT ゲートウェイのアドレスを指定して"
+    ]
+   },
+   "2": {
+    "why": "追記は自動化できますが、新しい仕組みを作って保守することになり、その制約に反します。",
+    "mark": [
+     "Lambda 関数を起動し、宛先のアクセスポリシーへ新しいアカウント ID を追記して"
+    ]
+   },
+   "3": {
+    "why": "サブスクリプションフィルターは別アカウントのストリームに直接は書けず、宛先を経由する必要があります。",
+    "mark": [
+     "各アカウントのロググループから直接書き込ませます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateDestination.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Cross-Account-Log_Subscription-New-Account.html"
+  ],
+  "x": {
+   "axis": "新しいアカウントを書き換えなしで受け入れる条件はどれか",
+   "reqs": [
+    "書換え不要",
+    "仕組み不要",
+    "組織外拒否"
+   ],
+   "choices": [
+    {
+     "label": "組織 ID の条件",
+     "cells": [
+      "自動で許可",
+      "不要",
+      "拒否できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acta",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "actb",
+       "svc": "cwlogs",
+       "label": "新アカウント"
+      },
+      {
+       "id": "dest",
+       "svc": "cwlogs",
+       "label": "宛先"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "Kinesis"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acta",
+       "to": "dest",
+       "label": "フィルター",
+       "style": "solid"
+      },
+      {
+       "from": "actb",
+       "to": "dest",
+       "label": "フィルター",
+       "style": "solid"
+      },
+      {
+       "from": "dest",
+       "to": "kds",
+       "label": "ロールで書込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dest",
+       "tone": "ok",
+       "text": "組織内なら自動で許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "送信元 IP の条件",
+     "cells": [
+      "追記が残る",
+      "不要",
+      "IP が合わない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "acta",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "actb",
+       "svc": "cwlogs",
+       "label": "新アカウント"
+      },
+      {
+       "id": "dest",
+       "svc": "cwlogs",
+       "label": "宛先"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "Kinesis"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acta",
+       "to": "dest",
+       "label": "フィルター",
+       "style": "solid"
+      },
+      {
+       "from": "actb",
+       "to": "dest",
+       "label": "作成拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "dest",
+       "to": "kds",
+       "label": "ロールで書込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dest",
+       "tone": "ng",
+       "text": "API の送信元と合わない"
+      }
+     ],
+     "cross": [
+      "actb>dest"
+     ]
+    },
+    {
+     "label": "Lambda で追記",
+     "cells": [
+      "自動で追記",
+      "仕組みが要る",
+      "拒否できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "追記関数"
+      },
+      {
+       "id": "actb",
+       "svc": "cwlogs",
+       "label": "新アカウント"
+      },
+      {
+       "id": "dest",
+       "svc": "cwlogs",
+       "label": "宛先"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "Kinesis"
+      }
+     ],
+     "edges": [
+      {
+       "from": "eb",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "dest",
+       "label": "ID を追記",
+       "style": "solid"
+      },
+      {
+       "from": "actb",
+       "to": "dest",
+       "label": "フィルター",
+       "style": "solid"
+      },
+      {
+       "from": "dest",
+       "to": "kds",
+       "label": "ロールで書込",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "保守する仕組みが増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Kinesis に直接",
+     "cells": [
+      "作れない",
+      "不要",
+      "拒否できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acta",
+       "svc": "cwlogs",
+       "label": "アカウントA"
+      },
+      {
+       "id": "actb",
+       "svc": "cwlogs",
+       "label": "新アカウント"
+      },
+      {
+       "id": "kds",
+       "svc": "kinesis",
+       "label": "Kinesis"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acta",
+       "to": "kds",
+       "label": "直接書込",
+       "style": "dashed"
+      },
+      {
+       "from": "actb",
+       "to": "kds",
+       "label": "直接書込",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kds",
+       "tone": "ng",
+       "text": "別アカウントは宛先経由"
+      }
+     ],
+     "cross": [
+      "acta>kds",
+      "actb>kds"
+     ]
+    }
+   ],
+   "review": [
+    "フィルターの作成を許すかどうかは、送信側と受信側のどちらのポリシーで決まるでしょうか?",
+    "「そのたびに書き換えない」を満たすには、アカウントを何で見分ければよいでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "宛先のアクセスポリシーで、各アカウントの NAT ゲートウェイのアドレスを aws:SourceIp の条件にしてフィルターの作成を許可する構成です。",
+     "aws:SourceIp は、社内ネットワークなど決まった場所から呼ばれる API だけを許可したいときに使う条件です。",
+     "フィルターの作成はコンソールやパイプラインから呼ばれ、送信元が NAT のアドレスとは限りません。新しいアカウントが加わるたびにアドレスを追記する必要もあり、そのたびにポリシーを書き換えない要件を満たしません。",
+     "aws:PrincipalOrgID で組織 ID を条件にすれば、呼び出し元の場所によらず、組織内のアカウントかどうかで判断できます。"
+    ],
+    "2": [
+     "アカウントの作成を EventBridge で検知し、Lambda 関数で宛先のアクセスポリシーに新しいアカウント ID を書き足す構成です。",
+     "イベントを契機にした追記は、条件キーでは表せない個別の許可を、自動で配るときに使う方法です。",
+     "フィルターは作れるようになりますが、本問では新しい仕組みを作らないことが求められています。関数のコード、権限、失敗したときの再実行を保守し続けることになります。",
+     "組織 ID の条件にすれば、ポリシーは一度書き換えるだけで、以後は組織に加わったアカウントが自動で許可されます。"
+    ],
+    "3": [
+     "Kinesis Data Streams のストリームにリソースベースポリシーを付け、各アカウントのロググループから直接書き込ませようとする構成です。",
+     "ストリームのリソースベースポリシーは、別アカウントのアプリケーションや Lambda 関数がストリームを読み書きするときに使います。",
+     "CloudWatch Logs のサブスクリプションフィルターは、別アカウントのストリームを直接の送信先にできず、受信側の宛先を経由する必要があります。この構成ではフィルターを作れず、ログは集まりません。",
+     "宛先のアクセスポリシーを組織 ID の条件にすれば、今の宛先とロールをそのまま使って新しいアカウントを受け入れられます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X027": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "レプリカキーのキーポリシーのサービスプリンシパルが元のリージョンのまま",
+  "q": "ある金融企業は、東京リージョンの Amazon CloudWatch Logs のロググループを AWS KMS のマルチリージョンキーで暗号化しています。キーポリシーでは、CloudWatch Logs のサービスプリンシパルと暗号化コンテキストの条件で、使えるロググループを絞っています。災害対策として大阪リージョンに同じ構成を用意するため、キーのレプリカを大阪に作成し、東京のキーポリシーをそのままレプリカにも設定しました。大阪のロググループにレプリカキーを関連付けようとしたところ、AccessDeniedException で失敗しました。条件による制限は維持し、東京の設定は変えずに、大阪のロググループでもカスタマーマネージドキーによる暗号化を使う必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "大阪のロググループに東京のプライマリキーの ARN を関連付け、キーポリシーはそのままにして、リージョンをまたいで同じキーで暗号化させます。",
+   "レプリカのキーポリシーでサービスプリンシパルを logs.ap-northeast-3.amazonaws.com にし、暗号化コンテキストの ARN も大阪に合わせて関連付けます。",
+   "レプリカのキーポリシーで、大阪のロググループに書き込むアプリケーションの IAM ロールに kms:Encrypt と kms:GenerateDataKey を許可して関連付けます。",
+   "大阪のロググループは CloudWatch Logs の AWS マネージドキー aws/logs で暗号化し、キーポリシーの管理を AWS に任せて、条件の設定を不要にします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) 条件による制限を維持する、(2) 東京の設定を変えない、(3) 大阪でもカスタマーマネージドキーを使う、の 3 つです。CloudWatch Logs のロググループの暗号化では、キーを使うのはアプリケーションではなく logs.<リージョン>.amazonaws.com のサービスプリンシパルで、暗号化コンテキストにはロググループの ARN が入ります。マルチリージョンキーのレプリカはキーポリシーを共有せず、それぞれ独自に持つため、大阪のレプリカのポリシーを大阪のプリンシパルと ARN に直せば (1)〜(3) を満たします。CloudWatch Logs は同じリージョンのキーしか使えず、東京のキーは関連付けられません。アプリケーションのロールに許可しても、暗号化するのはサービスなので効果がありません。aws/logs という AWS マネージドキーは存在しません。仮に条件の維持が不要なら、プリンシパルをリージョンごとに並べる書き方も選べます。",
+  "why": {
+   "0": {
+    "why": "CloudWatch Logs のロググループには、同じリージョンの KMS キーしか関連付けられません。",
+    "mark": [
+     "東京のプライマリキーの ARN を関連付け"
+    ]
+   },
+   "2": {
+    "why": "ロググループのデータを暗号化するのは CloudWatch Logs のサービスで、アプリケーションのロールに許可しても関連付けは通りません。",
+    "mark": [
+     "アプリケーションの IAM ロールに kms:Encrypt と kms:GenerateDataKey を許可して"
+    ]
+   },
+   "3": {
+    "why": "CloudWatch Logs には aws/logs という AWS マネージドキーはなく、カスタマーマネージドキーを使う要件にも合いません。",
+    "mark": [
+     "AWS マネージドキー aws/logs で暗号化し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html"
+  ],
+  "x": {
+   "axis": "レプリカキーをロググループに使わせる許可はどこに書くか",
+   "reqs": [
+    "条件を維持",
+    "東京は不変",
+    "CMK を使用"
+   ],
+   "choices": [
+    {
+     "label": "東京のキーを使う",
+     "cells": [
+      "維持",
+      "不変",
+      "関連付け不可"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lgt",
+       "svc": "cwlogs",
+       "label": "東京のログ"
+      },
+      {
+       "id": "lgo",
+       "svc": "cwlogs",
+       "label": "大阪のログ"
+      },
+      {
+       "id": "kt",
+       "svc": "kms",
+       "label": "プライマリ"
+      },
+      {
+       "id": "ko",
+       "svc": "kms",
+       "label": "レプリカ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lgt",
+       "to": "kt",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "lgo",
+       "to": "kt",
+       "label": "別リージョン",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lgo",
+       "tone": "ng",
+       "text": "同じリージョンのキーのみ"
+      }
+     ],
+     "cross": [
+      "lgo>kt"
+     ]
+    },
+    {
+     "label": "レプリカのポリシー修正",
+     "cells": [
+      "維持",
+      "不変",
+      "使用できる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "lgt",
+       "svc": "cwlogs",
+       "label": "東京のログ"
+      },
+      {
+       "id": "lgo",
+       "svc": "cwlogs",
+       "label": "大阪のログ"
+      },
+      {
+       "id": "kt",
+       "svc": "kms",
+       "label": "プライマリ"
+      },
+      {
+       "id": "ko",
+       "svc": "kms",
+       "label": "レプリカ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lgt",
+       "to": "kt",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "lgo",
+       "to": "ko",
+       "label": "大阪の主体",
+       "style": "solid"
+      },
+      {
+       "from": "kt",
+       "to": "ko",
+       "label": "鍵素材のみ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ko",
+       "tone": "ok",
+       "text": "ポリシーは個別に持つ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アプリのロールに許可",
+     "cells": [
+      "維持",
+      "不変",
+      "通らない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "アプリのロール"
+      },
+      {
+       "id": "lgo",
+       "svc": "cwlogs",
+       "label": "大阪のログ"
+      },
+      {
+       "id": "ko",
+       "svc": "kms",
+       "label": "レプリカ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ko",
+       "label": "許可を追加",
+       "style": "dashed"
+      },
+      {
+       "from": "lgo",
+       "to": "ko",
+       "label": "東京の主体",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ko",
+       "tone": "ng",
+       "text": "使うのはサービス側"
+      }
+     ],
+     "cross": [
+      "lgo>ko"
+     ]
+    },
+    {
+     "label": "aws/logs を使う",
+     "cells": [
+      "該当なし",
+      "不変",
+      "存在しない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "lgo",
+       "svc": "cwlogs",
+       "label": "大阪のログ"
+      },
+      {
+       "id": "aml",
+       "svc": "kms",
+       "label": "aws/logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "lgo",
+       "to": "aml",
+       "label": "関連付け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aml",
+       "tone": "ng",
+       "text": "そのキーは存在しない"
+      }
+     ],
+     "cross": [
+      "lgo>aml"
+     ]
+    }
+   ],
+   "review": [
+    "ロググループの暗号化で KMS を呼び出すのは、アプリケーションとサービスのどちらでしょうか?",
+    "マルチリージョンキーのレプリカどうしで共有されるもの、されないものは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "大阪のロググループに東京のプライマリキーの ARN を指定し、リージョンをまたいで同じキーで暗号化させようとする構成です。",
+     "別のリージョンのキーを直接呼ぶ使い方は、クライアント側で暗号化するアプリケーションなどに限られます。",
+     "CloudWatch Logs のロググループには、同じリージョンにある KMS キーしか関連付けられません。東京のキーは大阪のロググループで使えず、大阪でもカスタマーマネージドキーを使う要件を満たせません。",
+     "大阪のレプリカキーのポリシーを大阪のサービスプリンシパルと ARN に直せば、東京に触れずに同じリージョンのキーで暗号化できます。"
+    ],
+    "2": [
+     "レプリカのキーポリシーで、大阪のロググループに書き込むアプリケーションの IAM ロールに暗号化の操作を許可する構成です。",
+     "ロールへの kms の許可は、アプリケーションが自分でデータを暗号化して S3 などに保存するときに使います。",
+     "ロググループのデータを暗号化して保存するのは CloudWatch Logs のサービスです。キーポリシーに大阪の logs サービスプリンシパルが許可されていない限り、関連付けは拒否されたままです。",
+     "サービスプリンシパルを logs.ap-northeast-3.amazonaws.com にすれば、関連付けと暗号化をサービスが行えるようになります。"
+    ],
+    "3": [
+     "大阪のロググループを CloudWatch Logs 用の AWS マネージドキー aws/logs で暗号化し、キーポリシーの管理を任せようとする構成です。",
+     "AWS マネージドキーは、aws/s3 や aws/ebs のように、それを用意しているサービスで手軽に暗号化するときに使います。",
+     "CloudWatch Logs には aws/logs という AWS マネージドキーはありません。ロググループの既定の暗号化はサービスの管理するキーで行われ、カスタマーマネージドキーを使う要件と条件による制限も満たせません。",
+     "レプリカキーのポリシーを大阪に合わせれば、制限を保ったままカスタマーマネージドキーで暗号化できます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X028": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "集約したインターフェイスエンドポイントを他の VPC から名前解決できない",
+  "q": "ある企業は、ネットワークアカウントの共有サービス VPC に Amazon CloudWatch Logs のインターフェイスエンドポイントを置き、AWS Transit Gateway でつないだ 8 つのワークロード VPC から共用する設計にしました。ワークロード VPC はインターネットへの経路を持たず、プライベートサブネットの EC2 インスタンスで CloudWatch エージェントを動かしています。共有サービス VPC 内のインスタンスからはログが届きますが、ワークロード VPC ではエージェントがタイムアウトし、logs.ap-northeast-1.amazonaws.com はパブリック IP アドレスに解決されていました。エンドポイントのセキュリティグループは、共有サービス VPC の CIDR からの 443 番だけを許可しています。NAT ゲートウェイは追加せず、VPC ごとにエンドポイントを作らずに解決する必要があります。この問題を解決するために必要な手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "共有サービス VPC に CloudWatch Logs のゲートウェイエンドポイントを作成し、各ワークロード VPC のルートテーブルにプレフィックスリストへの経路を追加します。",
+   "エンドポイントのプライベート DNS を無効にし、logs.ap-northeast-1.amazonaws.com のプライベートホストゾーンにエンドポイントへのエイリアスを作り、各 VPC に関連付けます。",
+   "エンドポイントのポリシーにワークロード VPC のアカウントを Principal として追加し、logs:PutLogEvents を許可して、ワークロード VPC からの送信を受け付けます。",
+   "エンドポイントのセキュリティグループに、Transit Gateway でつないだワークロード VPC の CIDR からの 443 番のインバウンドを追加して、通信を受け付けます。",
+   "各ワークロード VPC の DHCP オプションセットで、ドメインネームサーバーを共有サービス VPC の CIDR の +2 のアドレスにして、エンドポイントの名前を解決させます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "要件は、(1) 他の VPC から集約したエンドポイントへ届かせる、(2) NAT ゲートウェイを足さない、(3) VPC ごとにエンドポイントを作らない、の 3 つです。プライベート DNS はエンドポイントのある VPC の中でしか効かず、ほかの VPC ではサービス名がパブリック IP に解決されます。プライベート DNS を無効にし、サービス名のプライベートホストゾーンにエンドポイントへのエイリアスを作ってワークロード VPC にも関連付ければ、名前が私有アドレスに向きます。加えてセキュリティグループでワークロード VPC の CIDR から 443 番を許可します。CloudWatch Logs のゲートウェイエンドポイントはありません。ポリシーでは名前解決は直りません。VPC の +2 の DNS は、その VPC の外からの問い合わせに応えません。仮に VPC ごとにエンドポイントを作ってよいなら、各 VPC でプライベート DNS を有効にするだけで済みます。",
+  "why": {
+   "0": {
+    "why": "ゲートウェイエンドポイントがあるのは S3 と DynamoDB だけで、CloudWatch Logs のものはありません。",
+    "mark": [
+     "CloudWatch Logs のゲートウェイエンドポイントを作成し"
+    ]
+   },
+   "2": {
+    "why": "原因は名前がパブリック IP に解決されることで、エンドポイントのポリシーを変えても通信はエンドポイントに届きません。",
+    "mark": [
+     "エンドポイントのポリシーにワークロード VPC のアカウントを Principal として追加し"
+    ]
+   },
+   "4": {
+    "why": "VPC の +2 にある DNS は、その VPC の外からの問い合わせに応えないため、ほかの VPC からは使えません。",
+    "mark": [
+     "ドメインネームサーバーを共有サービス VPC の CIDR の +2 のアドレスにして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html",
+   "https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/centralized-access-to-vpc-private-endpoints.html"
+  ],
+  "x": {
+   "axis": "他の VPC から集約エンドポイントに届かせる 2 つの条件は何か",
+   "reqs": [
+    "名前解決",
+    "通信の許可",
+    "NAT 不要"
+   ],
+   "choices": [
+    {
+     "label": "ゲートウェイ型を作成",
+     "cells": [
+      "存在しない",
+      "変わらない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wa",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "wb",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "ゲートウェイ型"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wa",
+       "to": "tgw",
+       "label": "経路",
+       "style": "solid"
+      },
+      {
+       "from": "wb",
+       "to": "tgw",
+       "label": "経路",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "ep",
+       "label": "作れない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "Logs 用は存在しない"
+      }
+     ],
+     "cross": [
+      "tgw>ep"
+     ]
+    },
+    {
+     "label": "ホストゾーンで解決",
+     "cells": [
+      "私有アドレス",
+      "別途必要",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wa",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "wb",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "phz",
+       "svc": "route53",
+       "label": "ホストゾーン"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "Logs の EP"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wa",
+       "to": "phz",
+       "label": "名前解決",
+       "style": "dashed"
+      },
+      {
+       "from": "wb",
+       "to": "phz",
+       "label": "名前解決",
+       "style": "dashed"
+      },
+      {
+       "from": "wa",
+       "to": "tgw",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "ep",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "lg",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "phz",
+       "tone": "ok",
+       "text": "名前を EP に向ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "EP ポリシーに追加",
+     "cells": [
+      "変わらない",
+      "変わらない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wa",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "Logs の EP"
+      },
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "パブリック IP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wa",
+       "to": "inet",
+       "label": "経路なし",
+       "style": "dashed"
+      },
+      {
+       "from": "ep",
+       "to": "wa",
+       "label": "未到達",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inet",
+       "tone": "ng",
+       "text": "名前は公開側のまま"
+      }
+     ],
+     "cross": [
+      "wa>inet"
+     ]
+    },
+    {
+     "label": "SG に CIDR を追加",
+     "cells": [
+      "別途必要",
+      "443 を許可",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wa",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "wb",
+       "svc": "ec2",
+       "label": "VPC B の EC2"
+      },
+      {
+       "id": "tgw",
+       "svc": "tgw",
+       "label": "Transit GW"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "EP の SG"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "Logs の EP"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "Logs"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wa",
+       "to": "tgw",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "wb",
+       "to": "tgw",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "tgw",
+       "to": "sg",
+       "label": "443",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "ep",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "lg",
+       "label": "送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ok",
+       "text": "他の VPC から受け付け"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "+2 の DNS を指定",
+     "cells": [
+      "応答しない",
+      "変わらない",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wa",
+       "svc": "ec2",
+       "label": "VPC A の EC2"
+      },
+      {
+       "id": "dns",
+       "svc": "r53resolver",
+       "label": "共有の +2"
+      },
+      {
+       "id": "ep",
+       "svc": "vpce",
+       "label": "Logs の EP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wa",
+       "to": "dns",
+       "label": "問い合わせ",
+       "style": "dashed"
+      },
+      {
+       "from": "dns",
+       "to": "ep",
+       "label": "未到達",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dns",
+       "tone": "ng",
+       "text": "VPC 外には応えない"
+      }
+     ],
+     "cross": [
+      "wa>dns"
+     ]
+    }
+   ],
+   "review": [
+    "プライベート DNS が効く範囲は、エンドポイントのある VPC の中と外のどちらでしょうか?",
+    "名前が正しく解決できたあと、パケットを止めうるものは何が残るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "共有サービス VPC に CloudWatch Logs のゲートウェイエンドポイントを作り、ワークロード VPC のルートにプレフィックスリストを足す構成です。",
+     "ゲートウェイエンドポイントは、S3 と DynamoDB への通信をルートテーブルの経路で VPC 内から送るときに使います。",
+     "CloudWatch Logs にはゲートウェイエンドポイントがありません。そもそもゲートウェイエンドポイントは Transit Gateway でつないだ別の VPC からは使えず、ワークロード VPC からエンドポイントへ届かせる要件を満たせません。",
+     "インターフェイスエンドポイントの名前をホストゾーンでワークロード VPC にも向け、セキュリティグループで受け付ければ届きます。"
+    ],
+    "2": [
+     "エンドポイントのポリシーにワークロード VPC のアカウントを足し、logs:PutLogEvents を許可して送信を受け付けようとする構成です。",
+     "エンドポイントのポリシーは、エンドポイントを通る操作やリソースを絞り、組織外への持ち出しを防ぐときに使います。",
+     "ワークロード VPC ではサービス名がパブリック IP に解決され、通信はそもそもエンドポイントに向かっていません。ポリシーを変えても、インターネットへの経路がない以上タイムアウトは続きます。",
+     "名前をホストゾーンでエンドポイントに向け、セキュリティグループで 443 番を許可すれば、今のポリシーのままで届きます。"
+    ],
+    "4": [
+     "ワークロード VPC の DHCP オプションセットで、共有サービス VPC の +2 のアドレスを DNS サーバーに指定する構成です。",
+     "DHCP オプションセットのドメインネームサーバーは、オンプレミスの DNS や Resolver のインバウンドエンドポイントを使わせるときに設定します。",
+     "VPC の +2 にある DNS は、その VPC の中からの問い合わせにしか応えません。ワークロード VPC のインスタンスは名前を解決できなくなり、ログの送信だけでなくほかの通信まで止まります。",
+     "プライベートホストゾーンをワークロード VPC に関連付ければ、各 VPC の DNS のままでエンドポイントの私有アドレスを返せます。"
+    ]
+   },
+   "alone": {
+    "1": "名前はエンドポイントの私有アドレスに解決されますが、セキュリティグループがワークロード VPC の CIDR を許可していないため、接続は受け付けられません。",
+    "3": "セキュリティグループで 443 番を受け付けても、名前がパブリック IP に解決されたままなので、インスタンスはエンドポイントに向かわずタイムアウトが続きます。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "名前解決",
+     "該当なし",
+     "通信の許可",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X029": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "フローログの集約間隔は作成後に変えられず作り直して検知を早める",
+  "q": "ある企業のセキュリティチームは、5 つのアカウントの本番 VPC で VPC フローログを Amazon CloudWatch Logs に配信し、メトリクスフィルターと CloudWatch アラームで、データベースのサブネットへの拒否された通信の急増を検知しています。データベースのサブネットには、Xen ベースの旧世代インスタンスタイプで動く自社管理のデータベースサーバーが並んでいます。インシデント対応の手順では、不審な通信の開始から 5 分以内にアラームが鳴ることを求めていますが、演習では検知まで 12 分以上かかりました。フローログは AWS CloudFormation のテンプレートでデフォルトの設定のまま作成されており、アラームの期間は 1 分です。追加のエージェントやコンピューティングは動かさず、既存のメトリクスフィルターとアラームはそのまま使う必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "既存のフローログの最大集約間隔を 60 秒に変更し、フローログは作り直さずに設定だけを更新して、記録がまとめて届くまでの待ち時間を短くします。",
+   "フローログの配信先を Amazon Data Firehose に変え、バッファ間隔を 60 秒にして、Amazon S3 に保存したログをアラームの評価に使うようにします。",
+   "アラームの期間を 10 秒の高解像度にし、評価期間を 1 にして、メトリクスフィルターの値が届いた直後にアラームが鳴るように設定を変えます。",
+   "各アカウントのテンプレートでフローログの最大集約間隔を 60 秒に変更し、フローログを作り直して、記録がまとめて届くまでの待ち時間を短くします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) 通信の開始から 5 分以内に検知する、(2) エージェントやコンピューティングを追加しない、(3) 既存のメトリクスフィルターとアラームを使う、の 3 つです。フローログの最大集約間隔はデフォルトが 10 分で、記録はその間隔でまとめられてから配信されるため、12 分以上の遅れの主因になります。Nitro ベースのインスタンスでは指定によらず 1 分以内ですが、本問は Xen ベースのため影響を受けます。フローログは作成後に設定を変更できないため、テンプレートで 60 秒に直して作り直せば (1)〜(3) を満たします。既存のフローログの設定だけを更新することはできません。Firehose に変えても集約間隔は 10 分のままで、既存のメトリクスフィルターも使えなくなります。アラームの期間を短くしても、ログが届く時刻は変わりません。仮にインスタンスがすべて Nitro ベースなら、集約間隔以外の遅れを調べることになります。",
+  "why": {
+   "0": {
+    "why": "フローログは作成後に設定を変更できず、集約間隔を変えるには作り直す必要があります。",
+    "mark": [
+     "フローログは作り直さずに設定だけを更新して"
+    ]
+   },
+   "1": {
+    "why": "集約間隔は 10 分のままで記録の遅れは変わらず、既存のメトリクスフィルターとアラームも使えなくなります。",
+    "mark": [
+     "配信先を Amazon Data Firehose に変え"
+    ]
+   },
+   "2": {
+    "why": "遅れはフローログの記録が届くまでの時間で、アラームの期間を短くしてもログが届く時刻は変わりません。",
+    "mark": [
+     "アラームの期間を 10 秒の高解像度にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html",
+   "https://docs.aws.amazon.com/vpc/latest/userguide/working-with-flow-logs.html"
+  ],
+  "x": {
+   "axis": "検知の遅れはどこで生まれ、どう直せるか",
+   "reqs": [
+    "5 分以内",
+    "追加なし",
+    "既存を利用"
+   ],
+   "choices": [
+    {
+     "label": "設定だけを更新",
+     "cells": [
+      "変更できない",
+      "追加なし",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dba",
+       "svc": "ec2",
+       "label": "DB サーバーA"
+      },
+      {
+       "id": "dbb",
+       "svc": "ec2",
+       "label": "DB サーバーB"
+      },
+      {
+       "id": "fl",
+       "svc": "vpc",
+       "label": "フローログ"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dba",
+       "to": "fl",
+       "label": "通信",
+       "style": "solid"
+      },
+      {
+       "from": "dbb",
+       "to": "fl",
+       "label": "通信",
+       "style": "solid"
+      },
+      {
+       "from": "fl",
+       "to": "lg",
+       "label": "10 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "lg",
+       "to": "al",
+       "label": "フィルター",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fl",
+       "tone": "ng",
+       "text": "作成後は変更できない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Firehose に変更",
+     "cells": [
+      "遅れは同じ",
+      "追加なし",
+      "使えない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "dba",
+       "svc": "ec2",
+       "label": "DB サーバーA"
+      },
+      {
+       "id": "fl",
+       "svc": "vpc",
+       "label": "フローログ"
+      },
+      {
+       "id": "fh",
+       "svc": "firehose",
+       "label": "Firehose"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "保存先"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dba",
+       "to": "fl",
+       "label": "通信",
+       "style": "solid"
+      },
+      {
+       "from": "fl",
+       "to": "fh",
+       "label": "10 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "fh",
+       "to": "s3",
+       "label": "60 秒",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "al",
+       "label": "評価不可",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "al",
+       "tone": "ng",
+       "text": "既存のフィルター不可"
+      }
+     ],
+     "cross": [
+      "s3>al"
+     ]
+    },
+    {
+     "label": "高解像度アラーム",
+     "cells": [
+      "遅れは同じ",
+      "追加なし",
+      "そのまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dba",
+       "svc": "ec2",
+       "label": "DB サーバーA"
+      },
+      {
+       "id": "fl",
+       "svc": "vpc",
+       "label": "フローログ"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dba",
+       "to": "fl",
+       "label": "通信",
+       "style": "solid"
+      },
+      {
+       "from": "fl",
+       "to": "lg",
+       "label": "10 分ごと",
+       "style": "solid"
+      },
+      {
+       "from": "lg",
+       "to": "al",
+       "label": "10 秒期間",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fl",
+       "tone": "ng",
+       "text": "届くまでの遅れが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "60 秒で作り直す",
+     "cells": [
+      "約 1 分ごと",
+      "追加なし",
+      "そのまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "テンプレート"
+      },
+      {
+       "id": "dba",
+       "svc": "ec2",
+       "label": "DB サーバーA"
+      },
+      {
+       "id": "dbb",
+       "svc": "ec2",
+       "label": "DB サーバーB"
+      },
+      {
+       "id": "fl",
+       "svc": "vpc",
+       "label": "フローログ"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "al",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "fl",
+       "label": "作り直し",
+       "style": "solid"
+      },
+      {
+       "from": "dba",
+       "to": "fl",
+       "label": "通信",
+       "style": "solid"
+      },
+      {
+       "from": "dbb",
+       "to": "fl",
+       "label": "通信",
+       "style": "solid"
+      },
+      {
+       "from": "fl",
+       "to": "lg",
+       "label": "60 秒ごと",
+       "style": "solid"
+      },
+      {
+       "from": "lg",
+       "to": "al",
+       "label": "フィルター",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fl",
+       "tone": "ok",
+       "text": "集約間隔を 60 秒に"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "フローログの記録は、どのくらいの間隔でまとめられてから届くでしょうか?",
+    "作成済みのフローログで変えられる設定と、変えられない設定はどれでしょうか?",
+    "インスタンスの世代によって、集約間隔の効き方はどう変わるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "既存のフローログの最大集約間隔を 60 秒に変え、作り直さずに設定だけを更新しようとする構成です。",
+     "設定の更新だけで済ませる方法は、タグのように作成後も変更できる属性を変えるときに使えます。",
+     "フローログは作成後に集約間隔や記録の形式などの設定を変更できません。設定だけを更新しようとしても受け付けられず、5 分以内に検知する要件を満たせないまま残ります。",
+     "テンプレートで集約間隔を 60 秒に直してフローログを作り直せば、記録が約 1 分ごとに届くようになります。"
+    ],
+    "1": [
+     "フローログの配信先を Data Firehose に変え、バッファ間隔を 60 秒にして、S3 に保存したログで評価しようとする構成です。",
+     "Firehose への配信は、フローログを SIEM や S3 などへ変換しながら流したいときに使います。",
+     "記録がまとめられる最大集約間隔は 10 分のままなので、遅れの主因は変わりません。さらに既存のメトリクスフィルターとアラームは CloudWatch Logs のロググループを前提としており、そのまま使う要件にも反します。",
+     "配信先は変えずに集約間隔を 60 秒にして作り直せば、既存のフィルターとアラームのまま検知が早まります。"
+    ],
+    "2": [
+     "アラームの期間を 10 秒の高解像度にし、評価期間を 1 にして、値が届いた直後に鳴らそうとする構成です。",
+     "高解像度のアラームは、アプリケーションが 1 分より細かい間隔でメトリクスを送り、素早く反応したいときに使います。",
+     "遅れはフローログの記録が 10 分ごとにまとめて届くことから生じています。アラームの評価を細かくしてもログが届く時刻は変わらず、5 分以内に検知する要件を満たせません。",
+     "フローログ側の集約間隔を 60 秒にして作り直せば、ログが届くまでの遅れそのものが短くなります。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-X030": {
+  "tier": "expert",
+  "lv": 4,
+  "d": 1,
+  "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "ロググループの作成を拒否する SCP の下で Lambda のログを残す",
+  "q": "ある企業は、ロググループの保持期間とタグを一元管理するため、logs:CreateLogGroup をプラットフォームチームのデプロイ用ロール以外に拒否する SCP を、ワークロード用の 25 アカウントに適用しました。その後、各アカウントで新しくデプロイした AWS Lambda 関数のログが Amazon CloudWatch Logs に出なくなりましたが、関数自体は正常に動作しています。実行ロールには AWSLambdaBasicExecutionRole がアタッチされています。関数はプラットフォームチームのデプロイ用ロールが AWS CloudFormation で作成しています。SCP は変更せず、関数のコードも変えずに、新しい関数のログを保持期間 400 日で残す必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "関数と同じテンプレートで /aws/lambda/<関数名> のロググループを保持期間 400 日で定義し、関数がそれに依存するようにして、デプロイ用ロールで先に作らせます。",
+   "各関数の実行ロールに logs:CreateLogGroup を明示的に許可するポリシーを追加し、関数の初回の呼び出し時にロググループを作成させるようにします。",
+   "SCP の拒否の対象から aws:PrincipalArn の条件ですべての Lambda 実行ロールを除外し、関数がそれぞれロググループを作成できるようにします。",
+   "ロググループの作成を EventBridge で検知して Lambda 関数を起動し、作成されたロググループの保持期間を 400 日に設定するようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) SCP を変えない、(2) 関数のコードを変えない、(3) 新しい関数のログを保持期間 400 日で残す、の 3 つです。Lambda はロググループがなければ実行ロールの権限で作成しますが、SCP がそれを拒否しているため、ログが出なくなりました。ロググループがすでにあれば、実行ロールにはログストリームの作成と書き込みの権限だけで足ります。テンプレートでロググループを保持期間 400 日で定義し、デプロイ用ロールが関数より先に作れば (1)〜(3) を満たします。実行ロールに許可を足しても SCP の拒否が優先されます。SCP から実行ロールを除外すると、SCP を変えないという条件に反し、一元管理も崩れます。EventBridge で保持期間を設定する方法は、ロググループの作成自体が拒否されているため動き出しません。仮に SCP を変えてよいなら、除外の条件を設計し直す選択肢もあります。",
+  "why": {
+   "1": {
+    "why": "SCP の明示的な拒否は IAM の許可より優先されるため、実行ロールに許可を足してもロググループは作れません。",
+    "mark": [
+     "logs:CreateLogGroup を明示的に許可するポリシーを追加し"
+    ]
+   },
+   "2": {
+    "why": "SCP を変えないという条件に反し、各関数が保持期間を決めずにロググループを作れるようになって一元管理も崩れます。",
+    "mark": [
+     "SCP の拒否の対象から aws:PrincipalArn の条件ですべての Lambda 実行ロールを除外し"
+    ]
+   },
+   "3": {
+    "why": "ロググループの作成自体が SCP で拒否されているため、検知するイベントが起きず、ログは出ないままです。",
+    "mark": [
+     "ロググループの作成を EventBridge で検知して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_evaluation.html"
+  ],
+  "x": {
+   "axis": "作成が拒否される中でロググループを用意できる主体は誰か",
+   "reqs": [
+    "SCP は不変",
+    "コード不変",
+    "400 日保持"
+   ],
+   "choices": [
+    {
+     "label": "テンプレートで先に作成",
+     "cells": [
+      "不変",
+      "不変",
+      "定義で設定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dep",
+       "svc": "iam-role",
+       "label": "デプロイ用"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "テンプレート"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数A"
+      },
+      {
+       "id": "fn2",
+       "svc": "lambda",
+       "label": "関数B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dep",
+       "to": "cfn",
+       "label": "デプロイ",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "lg",
+       "label": "先に作成",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "fn2",
+       "to": "lg",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lg",
+       "tone": "ok",
+       "text": "作成済みなら書ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "実行ロールに許可",
+     "cells": [
+      "不変",
+      "不変",
+      "作れない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数A"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "role",
+       "label": "拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "作成拒否",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "明示的な拒否が優先"
+      }
+     ],
+     "cross": [
+      "role>lg"
+     ]
+    },
+    {
+     "label": "SCP から除外",
+     "cells": [
+      "変更する",
+      "不変",
+      "統制が崩れる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数A"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "role",
+       "label": "除外",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "lg",
+       "label": "無期限で作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "SCP を変えてしまう"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "作成後に保持設定",
+     "cells": [
+      "不変",
+      "不変",
+      "起動しない"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数A"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "関数のログ"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "fix",
+       "svc": "lambda",
+       "label": "保持設定"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "lg",
+       "label": "作成拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "eb",
+       "to": "fix",
+       "label": "起動",
+       "style": "dashed"
+      },
+      {
+       "from": "fix",
+       "to": "lg",
+       "label": "保持期間",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ng",
+       "text": "検知する作成がない"
+      }
+     ],
+     "cross": [
+      "fn>lg"
+     ]
+    }
+   ],
+   "review": [
+    "ロググループがすでにあるとき、Lambda の実行ロールに要る権限は何でしょうか?",
+    "SCP の拒否を受けないのは、この組織ではどのロールでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "各関数の実行ロールに logs:CreateLogGroup を明示的に許可し、初回の呼び出し時にロググループを作らせようとする構成です。",
+     "実行ロールへの作成の許可は、SCP で制限していないアカウントで、関数ごとにロググループを自動で作らせたいときに使います。",
+     "実行ロールには AWSLambdaBasicExecutionRole ですでに作成の許可があります。SCP の明示的な拒否は IAM の許可より優先されるため、許可を足してもロググループは作られず、ログは出ないままです。",
+     "デプロイ用ロールがテンプレートでロググループを先に作れば、実行ロールは作成なしで書き込むだけになります。"
+    ],
+    "2": [
+     "SCP の拒否の対象から aws:PrincipalArn の条件で Lambda の実行ロールを除外し、関数ごとにロググループを作らせる構成です。",
+     "SCP の除外の条件は、パイプラインや管理用のロールなど、統制を受けずに操作させる特定の主体を決めるときに使います。",
+     "本問では SCP を変えないことが求められています。さらに実行ロールが自由にロググループを作れると、保持期間が無期限のまま作られ、保持期間とタグを一元管理するという SCP の目的が崩れます。",
+     "テンプレートでロググループを保持期間 400 日で定義すれば、SCP に触れずに一元管理の形のままログを残せます。"
+    ],
+    "3": [
+     "ロググループが作られたことを EventBridge で検知し、Lambda 関数で保持期間を 400 日に設定しようとする構成です。",
+     "作成をきっかけにした自動設定は、作られたロググループに保持期間やタグをあとから付けて、設定漏れを直すときに使います。",
+     "本問ではロググループの作成自体が SCP で拒否されています。検知すべき作成のイベントが起きないため保持設定の関数は動かず、新しい関数のログを残す要件を満たせません。",
+     "テンプレートでロググループを先に作っておけば、作成の拒否に当たらず、最初から保持期間 400 日で残せます。"
+    ]
+   }
+  }
+ }
+}
