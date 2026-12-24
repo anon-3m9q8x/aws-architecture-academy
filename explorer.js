@@ -1,6 +1,7 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
 import { conceptFigures } from "./concept-figures.js";
+import { overviewBullets } from "./overview-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
 import { SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
@@ -1508,7 +1509,19 @@ function openKind(s, i, from = "variants") {
   });
   const grid = el("div", "ex-about");
   const ov = el("div", "ex-box wide");
-  ov.append(el("h3", "", "概要"), richMarks("p", detail));
+  // 概要は、分けられるものを箇条書きにする
+  const { lead, items } = overviewBullets(name, detail);
+  ov.append(el("h3", "", "概要"));
+  if (lead) ov.append(richMarks("p", lead));
+  if (items.length) {
+    const ul = el("ul", "kind-points");
+    items.forEach(({ term, text }) => {
+      const li = richMarks("li", text);
+      if (term) li.prepend(el("b", "kind-term", term));
+      ul.append(li);
+    });
+    ov.append(ul);
+  }
   const us = el("div", "ex-box wide");
   us.append(el("h3", "", "使いどころ"), richMarks("p", use));
   const pt = el("div", "ex-box tip wide");
