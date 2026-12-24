@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S356": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "リソースのコンプライアンス評価",
+  "c": "Security Hub CSPM の中央設定で OU ごとに標準を適用する",
+  "q": "ある食品メーカーは、AWS Organizations で 40 のアカウントを東京と大阪のリージョンで運用し、セキュリティアカウントを AWS Security Hub CSPM の委任管理者にしています。標準とコントロールは各アカウントの担当者がリージョンごとに設定しており、有効な標準がアカウントによって異なっています。セキュリティチームは、セキュリティアカウントから OU ごとに有効にする標準を決め、新しいアカウントにも同じ設定を自動で適用したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各アカウントに AWS CloudFormation StackSets で標準を有効にするテンプレートを配り、新しいアカウントには手作業で追加します。",
+   "管理アカウントで SCP を作成し、OU ごとに無効にしてはいけない標準を指定して、標準の設定を各アカウントに適用させます。",
+   "セキュリティアカウントで AWS Config の組織の適合パックを展開し、Security Hub CSPM の標準の設定を各アカウントに配ります。",
+   "セキュリティアカウントで中央設定を有効にし、有効にする標準とコントロールを書いた設定ポリシーを作って、OU ごとに関連付けます。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) セキュリティアカウントから OU ごとに有効にする標準を決める、(2) 複数のリージョンにも同じ設定を適用する、(3) 新しいアカウントにも自動で適用する、の 3 つです。Security Hub CSPM の中央設定では、委任管理者が有効にする標準やコントロールを設定ポリシーに書き、OU やアカウントに関連付けます。ホームリージョンとリンクしたリージョンに適用され、関連付けた OU に新しく入ったアカウントにも引き継がれるため (1)〜(3) を満たします。StackSets で配る方法は新しいアカウントへの追加が手作業になり (3) に反します。SCP は操作を拒否するだけで、標準を有効にする設定はしません。適合パックは Config のルールを配るもので、Security Hub CSPM の標準の設定は変えません。仮に全アカウントで同じ標準でよく OU の違いがないなら、組織全体に 1 つの設定ポリシーを関連付けるだけで足ります。",
+  "why": {
+   "0": {"why": "新しいアカウントへの追加が手作業になり、自動で同じ設定を適用する要件を満たしません。", "mark": ["新しいアカウントには手作業で追加します"]},
+   "1": {"why": "SCP は操作を拒否するだけで、標準を有効にする設定を各アカウントに適用する機能はありません。", "mark": ["標準の設定を各アカウントに適用させます"]},
+   "2": {"why": "適合パックは Config のルールを配るもので、Security Hub CSPM の標準の設定は変えません。", "mark": ["Security Hub CSPM の標準の設定を各アカウントに配ります"]}
+  },
+  "src": ["https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html", "https://docs.aws.amazon.com/securityhub/latest/userguide/configuration-policies-overview.html"],
+  "x": {
+   "axis": "OU ごとの標準を新しいアカウントにも自動で配れるか",
+   "reqs": ["OU ごとに指定", "新規に自動"],
+   "choices": [
+    {"label": "StackSets で配布", "cells": ["可能", "手作業で追加"], "ok": [true, false],
+     "nodes": [{"id": "sec", "svc": "cfn", "label": "StackSets"}, {"id": "acca", "svc": "securityhub", "label": "アカウントA"}, {"id": "accb", "svc": "securityhub", "label": "アカウントB"}, {"id": "accn", "svc": "securityhub", "label": "新アカウント"}],
+     "edges": [{"from": "sec", "to": "acca", "label": "テンプレート", "style": "solid"}, {"from": "sec", "to": "accb", "label": "テンプレート", "style": "solid"}, {"from": "sec", "to": "accn", "label": "手作業", "style": "dashed"}],
+     "callouts": [{"at": "accn", "tone": "ng", "text": "新規は手作業で追加"}], "cross": []},
+    {"label": "SCP で指定", "cells": ["拒否のみ", "設定しない"], "ok": [false, false],
+     "nodes": [{"id": "org", "svc": "orgs", "label": "管理アカウント"}, {"id": "acca", "svc": "securityhub", "label": "アカウントA"}, {"id": "accb", "svc": "securityhub", "label": "アカウントB"}],
+     "edges": [{"from": "org", "to": "acca", "label": "SCP", "style": "dashed"}, {"from": "org", "to": "accb", "label": "SCP", "style": "dashed"}],
+     "callouts": [{"at": "org", "tone": "ng", "text": "標準は有効にならない"}], "cross": []},
+    {"label": "適合パック", "cells": ["対象外", "対象外"], "ok": [false, false],
+     "nodes": [{"id": "sec", "svc": "config", "label": "適合パック"}, {"id": "acca", "svc": "securityhub", "label": "アカウントA"}, {"id": "accb", "svc": "securityhub", "label": "アカウントB"}],
+     "edges": [{"from": "sec", "to": "acca", "label": "ルール配布", "style": "dashed"}, {"from": "sec", "to": "accb", "label": "ルール配布", "style": "dashed"}],
+     "callouts": [{"at": "sec", "tone": "ng", "text": "標準の設定は変えない"}], "cross": []},
+    {"label": "中央設定", "cells": ["ポリシーで指定", "自動で適用"], "ok": [true, true],
+     "nodes": [{"id": "sec", "svc": "securityhub", "label": "委任管理者"}, {"id": "acca", "svc": "securityhub", "label": "アカウントA"}, {"id": "accb", "svc": "securityhub", "label": "アカウントB"}, {"id": "accn", "svc": "securityhub", "label": "新アカウント"}],
+     "edges": [{"from": "sec", "to": "acca", "label": "設定ポリシー", "style": "solid"}, {"from": "sec", "to": "accb", "label": "設定ポリシー", "style": "solid"}, {"from": "sec", "to": "accn", "label": "自動で継承", "style": "solid"}],
+     "callouts": [{"at": "sec", "tone": "ok", "text": "OU ごとに一元設定"}], "cross": []}
+   ],
+   "review": ["Security Hub CSPM で標準の有効化を組織全体から管理する仕組みは何でしょうか?", "「新しいアカウントにも自動で」を満たさないのは、どの配り方ですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["StackSets で各アカウントに標準を有効にするテンプレートを配り、新しいアカウントには手作業で追加する構成です。", "StackSets は、IAM ロールや通知の設定など同じリソースを多数のアカウントとリージョンへ一度に配るときに使います。", "本問では新しいアカウントにも同じ設定を自動で適用することが求められています。新しいアカウントを手作業で追加する運用では、漏れが出て今と同じばらつきが生じます。", "中央設定の設定ポリシーは OU に関連付けるため、その OU に入った新しいアカウントにも自動で引き継がれます。"],
+    "1": ["管理アカウントで SCP を作成し、OU ごとに無効にしてはいけない標準を指定して設定を適用させようとする構成です。", "SCP は、組織のアカウントで呼び出せる API の上限を決め、標準を無効にする操作などを拒否するときに使います。", "SCP は操作を拒否するだけで、標準を有効にしたりコントロールを設定したりする機能はありません。今有効になっていない標準は有効にならず、ばらつきは解消しません。", "中央設定なら、有効にする標準そのものを設定ポリシーに書き、委任管理者から OU ごとに適用できます。"],
+    "2": ["セキュリティアカウントで Config の組織の適合パックを展開し、Security Hub CSPM の標準の設定を配ろうとする構成です。", "組織の適合パックは、Config のルールと修復の設定をまとめて組織の全アカウントに配るときに使います。", "適合パックが配るのは Config のルールで、Security Hub CSPM でどの標準を有効にするかは変えられません。OU ごとに標準を決める要件を満たせません。", "Security Hub CSPM の中央設定は、標準とコントロールの有効化を委任管理者の設定ポリシーで管理する仕組みです。"]
+   }
+  }
+ }
+}

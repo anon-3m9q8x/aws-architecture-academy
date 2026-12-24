@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S131": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "多数のファイルからなる動画を署名付き Cookie で会員に限る",
+  "q": "ある語学学習サービスの企業は、有料会員向けの講義動画を HLS 形式で Amazon S3 に保存し、オリジンアクセスコントロール(OAC)を設定した Amazon CloudFront で配信しています。1 本の講義は再生リストと数百のセグメントファイルに分かれており、プレーヤーはこれらを順に取得します。会員以外が URL を共有しても視聴できないよう、ログインした会員だけに配信を限る必要があります。セグメントごとに URL を書き換える処理は追加したくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "セグメントファイルごとに CloudFront の署名付き URL を生成し、再生リストの中の URL をすべて署名付き URL に書き換えて配信します。",
+   "S3 の署名付き URL を講義ごとに 1 つ発行し、プレーヤーが同じ署名でバケット内のすべてのセグメントを取得できるようにします。",
+   "CloudFront のキャッシュポリシーで会員 ID の Cookie をキャッシュキーに含め、会員ごとに別のキャッシュとして動画を配信します。",
+   "ログイン時に CloudFront の署名付き Cookie を発行し、動画のパスに信頼されたキーグループを設定して、Cookie のない要求を拒否します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) ログインした会員だけに配信する、(2) 再生リストとセグメントの URL を書き換えない、の 2 つです。CloudFront の署名付き Cookie は、1 つの Cookie で複数のファイルへのアクセスを許可でき、ビヘイビアに信頼されたキーグループを設定すると、有効な Cookie のない要求は拒否されます。URL はそのままなので (2) も満たします。セグメントごとの署名付き URL は動作しますが、再生リストの書き換えが必要で (2) に反します。S3 の署名付き URL は 1 つのオブジェクトに対するもので、OAC で守ったバケットへ CloudFront を通らずに届く経路にもなります。Cookie をキャッシュキーに含めてもアクセスの可否は判定されません。仮に配るファイルが 1 本の PDF のように 1 つだけなら、署名付き URL が正解になります。",
+  "why": {
+   "0": {"why": "配信は限れますが、再生リストの中の数百の URL を書き換える処理が必要になり、条件に反します。", "mark": ["再生リストの中の URL をすべて署名付き URL に書き換えて"]},
+   "1": {"why": "S3 の署名付き URL は 1 つのオブジェクトにしか使えず、CloudFront と OAC を通らない経路にもなります。", "mark": ["同じ署名でバケット内のすべてのセグメントを取得できるようにします"]},
+   "2": {"why": "キャッシュキーはキャッシュの分け方を決めるだけで、会員かどうかを判定して要求を拒否する仕組みではありません。", "mark": ["会員 ID の Cookie をキャッシュキーに含め"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-choosing-signed-urls-cookies.html", "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-signed-cookies.html"],
+  "x": {
+   "axis": "URL を変えずに多数のファイルを会員に限れるか",
+   "reqs": ["会員に限定", "URL 書換なし"],
+   "choices": [
+    {"label": "署名付き URL", "cells": ["可能", "全 URL を書換"], "ok": [true, false],
+     "nodes": [{"id": "mem", "svc": null, "label": "会員"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "講義動画"}, {"id": "app", "svc": null, "label": "会員サイト"}],
+     "edges": [{"from": "app", "to": "mem", "label": "数百の URL", "style": "solid"}, {"from": "mem", "to": "cf", "label": "署名付き", "style": "solid"}, {"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "再生リストを書き換え"}], "cross": []},
+    {"label": "S3 の署名付き URL", "cells": ["1 件だけ", "経路が増える"], "ok": [false, false],
+     "nodes": [{"id": "mem", "svc": null, "label": "会員"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "講義動画"}],
+     "edges": [{"from": "mem", "to": "s3", "label": "直接取得", "style": "dashed"}, {"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "1 オブジェクトのみ"}], "cross": ["mem>s3"]},
+    {"label": "キャッシュキー", "cells": ["判定しない", "不要"], "ok": [false, true],
+     "nodes": [{"id": "mem", "svc": null, "label": "会員"}, {"id": "oth", "svc": null, "label": "会員以外"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "講義動画"}],
+     "edges": [{"from": "mem", "to": "cf", "label": "Cookie", "style": "solid"}, {"from": "oth", "to": "cf", "label": "共有 URL", "style": "solid"}, {"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "誰でも取得できる"}], "cross": []},
+    {"label": "署名付き Cookie", "cells": ["Cookie で判定", "URL はそのまま"], "ok": [true, true],
+     "nodes": [{"id": "mem", "svc": null, "label": "会員"}, {"id": "app", "svc": null, "label": "会員サイト"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "講義動画"}],
+     "edges": [{"from": "app", "to": "mem", "label": "Cookie 発行", "style": "solid"}, {"from": "mem", "to": "cf", "label": "Cookie 付き", "style": "solid"}, {"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ok", "text": "1 つの Cookie で全件"}], "cross": []}
+   ],
+   "review": ["守りたいファイルが 1 つのときと数百のときで、向いている仕組みはどう変わるでしょうか?", "キャッシュの分け方とアクセスの可否は、同じ設定で決まるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["セグメントファイルごとに CloudFront の署名付き URL を作り、再生リストの URL を書き換えて配る構成です。", "署名付き URL は、ダウンロード用のファイルなど個別のファイルへのアクセスを、期限付きで特定の利用者に許すときに使います。", "会員に限ることはできますが、1 本の講義に数百あるセグメントの URL を再生リストごとに署名し直す処理が必要です。「URL を書き換える処理は追加したくない」に反します。", "署名付き Cookie なら、ログイン時に 1 回発行するだけで、URL を変えずに動画のパス全体を会員に限れます。"],
+    "1": ["S3 の署名付き URL を講義ごとに 1 つ発行し、プレーヤーがバケットから直接取得する構成です。", "S3 の署名付き URL は、バケットの 1 つのオブジェクトを、認証情報を持たない相手に一時的に取得させるときに使います。", "署名は 1 つのオブジェクトにしか効かず、同じ署名で数百のセグメントは取得できません。CloudFront と OAC を通らずにバケットへ届く経路を作ることにもなります。", "CloudFront の署名付き Cookie は CloudFront の入口でまとめて判定し、OAC で守ったバケットへの経路も変えません。"],
+    "2": ["キャッシュポリシーで会員 ID の Cookie をキャッシュキーに含め、会員ごとにキャッシュを分ける構成です。", "キャッシュキーに Cookie を含める設定は、利用者ごとに内容が変わるページを誤って共有しないようにするときに使います。", "キャッシュの分け方が変わるだけで、Cookie がない要求や会員以外の要求を拒否する判定は行われません。共有された URL から誰でも動画を取得できます。", "署名付き Cookie は信頼されたキーグループの署名を CloudFront が検証し、有効な Cookie のない要求を拒否します。"]
+   }
+  }
+ },
+ "SCS-C03-S132": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "Shield Advanced の自動アプリケーションレイヤー DDoS 緩和を使う",
+  "q": "あるスポーツ中継の企業は、AWS Shield Advanced で Amazon CloudFront のディストリビューションを保護し、AWS WAF のウェブ ACL を関連付けています。試合のある夜間に HTTP フラッド攻撃を受けた際、当番の担当者が攻撃の特徴を調べて WAF のルールを手作業で追加するまで 40 分かかりました。夜間の担当者は 1 名だけです。アプリケーション層の攻撃を検知したら、人の操作を待たずに緩和のルールが適用される必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Shield Response Team(SRT)へのアクセスを許可し、攻撃を受けたときにサポートケースを開いて、SRT にルールの作成を依頼します。",
+   "Shield Advanced の自動アプリケーションレイヤー DDoS 緩和を有効にし、検知した攻撃に合わせて作られるルールのアクションをブロックにします。",
+   "Amazon CloudWatch で DDoSDetected メトリクスのアラームを作成し、Amazon SNS で当番の担当者に通知して、ルールの追加を早めます。",
+   "ウェブ ACL に AWS マネージドルールの IP 評価リストを追加し、Amazon の脅威情報で既知の悪性 IP アドレスからの要求をブロックします。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) アプリケーション層の攻撃を検知したら緩和する、(2) 人の操作を待たない、の 2 つです。Shield Advanced の自動アプリケーションレイヤー DDoS 緩和は、保護対象のリソースで攻撃を検知すると、通常時の通信と比べて攻撃の特徴を割り出し、ウェブ ACL の中に緩和のルールを作って適用します。アクションをブロックにすれば、担当者の作業を待たずに攻撃の要求が止まります。SRT への依頼はサポートケースを開く人の操作が必要です。アラームと通知は担当者に早く知らせるだけで、ルールの追加は手作業のままです。IP 評価リストは既知の悪性 IP にしか効かず、今回の攻撃元に合わせた緩和にはなりません。仮に作られるルールを確かめてから止めたいなら、アクションをカウントにして始める形が正解になります。",
+  "why": {
+   "0": {"why": "SRT の支援は受けられますが、サポートケースを開くという人の操作が起点になり、条件に反します。", "mark": ["攻撃を受けたときにサポートケースを開いて"]},
+   "2": {"why": "通知で気付くのは早くなりますが、ルールの追加は担当者の手作業のままです。", "mark": ["当番の担当者に通知して"]},
+   "3": {"why": "既知の悪性 IP アドレスにしか効かず、今回の攻撃の特徴に合わせたルールにはなりません。", "mark": ["既知の悪性 IP アドレスからの要求をブロックします"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/ddos-automatic-app-layer-response.html"],
+  "x": {
+   "axis": "攻撃の検知から緩和までを人の手なしで行えるか",
+   "reqs": ["攻撃に合う", "人手なし"],
+   "choices": [
+    {"label": "SRT に依頼", "cells": ["SRT が作成", "ケースが必要"], "ok": [true, false],
+     "nodes": [{"id": "shd", "svc": "shield", "label": "Shield Adv"}, {"id": "ops", "svc": null, "label": "担当者"}, {"id": "srt", "svc": null, "label": "SRT"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "ops", "to": "srt", "label": "ケース", "style": "solid"}, {"from": "srt", "to": "waf", "label": "ルール作成", "style": "solid"}, {"from": "shd", "to": "ops", "label": "検知", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "人の操作が起点"}], "cross": []},
+    {"label": "自動 L7 緩和", "cells": ["特徴を割出し", "自動で適用"], "ok": [true, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "shd", "svc": "shield", "label": "Shield Adv"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "atk", "to": "cf", "label": "HTTP 洪水", "style": "solid"}, {"from": "shd", "to": "waf", "label": "ルール追加", "style": "solid"}, {"from": "waf", "to": "cf", "label": "ブロック", "style": "solid"}],
+     "callouts": [{"at": "shd", "tone": "ok", "text": "検知と緩和を自動化"}], "cross": []},
+    {"label": "アラーム通知", "cells": ["人が判断", "手作業が残る"], "ok": [true, false],
+     "nodes": [{"id": "shd", "svc": "shield", "label": "Shield Adv"}, {"id": "cw", "svc": "cloudwatch", "label": "CloudWatch"}, {"id": "sns", "svc": "sns", "label": "SNS"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "shd", "to": "cw", "label": "DDoS 検知", "style": "solid"}, {"from": "cw", "to": "sns", "label": "アラーム", "style": "solid"}, {"from": "sns", "to": "ops", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "追加は手作業のまま"}], "cross": []},
+    {"label": "IP 評価リスト", "cells": ["既知の IP のみ", "自動"], "ok": [false, true],
+     "nodes": [{"id": "atk", "svc": null, "label": "攻撃元"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "atk", "to": "cf", "label": "HTTP 洪水", "style": "solid"}, {"from": "waf", "to": "cf", "label": "既知 IP", "style": "dashed"}],
+     "callouts": [{"at": "atk", "tone": "ng", "text": "未知の攻撃元は通る"}], "cross": []}
+   ],
+   "review": ["攻撃のたびに特徴が変わるとき、あらかじめ用意した一覧で足りるでしょうか?", "自動で作られたルールをすぐ止める設定にするか、まず数えるかは何で決めるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["SRT にアカウントへのアクセスを許可し、攻撃のたびにサポートケースを開いてルールの作成を頼む構成です。", "SRT への依頼は、自動の緩和で止まらない複雑な攻撃を、専門のチームに分析してもらうときに使います。", "支援は受けられますが、ケースを開くのは夜間 1 名の担当者です。「人の操作を待たずに緩和のルールが適用される」を満たさず、ケースの対応にも時間がかかります。", "自動アプリケーションレイヤー DDoS 緩和は、検知から WAF のルールの適用までを Shield Advanced が行います。"],
+    "2": ["DDoSDetected メトリクスにアラームを設定し、SNS で当番の担当者に知らせる構成です。", "DDoS のメトリクスのアラームは、攻撃の発生を関係者にすぐ知らせ、状況の確認を始めるときに使います。", "気付くまでの時間は短くなりますが、攻撃の特徴を調べてルールを追加するのは担当者の手作業です。40 分かかった原因はそのまま残ります。", "自動の緩和を有効にすれば、通知とは別に Shield Advanced が攻撃に合わせたルールをすぐに適用します。"],
+    "3": ["ウェブ ACL に IP 評価リストのマネージドルールを加え、Amazon の脅威情報にある悪性 IP アドレスを止める構成です。", "IP 評価リストは、ボットや攻撃に使われていると Amazon が把握している IP アドレスを、平常時から止めておくときに使います。", "HTTP フラッドの攻撃元は乗っ取られた端末などで、一覧にない IP アドレスも多く含まれます。今回の攻撃の特徴に合わせたルールは作られず、検知に応じた緩和になりません。", "自動の緩和は攻撃中の通信と平常時の通信を比べて特徴を割り出すため、一覧にない攻撃元にも効くルールを作ります。"]
+   }
+  }
+ },
+ "SCS-C03-S133": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "WAF の CAPTCHA アクションで人の操作を確かめる",
+  "q": "あるフリマアプリの企業は、Amazon CloudFront と AWS WAF で会員登録のページを公開しています。最近、自動化ツールによる捨てアカウントの大量登録が増えていますが、送信元の IP アドレスは毎回変わり、要求の内容も通常の利用者と区別できません。正規の利用者の登録を止めずに、人が操作していることを確かめてから登録を受け付ける必要があります。登録画面のアプリケーションは変更しない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "会員登録のページのパスに一致するルールをウェブ ACL に加え、アクションに CAPTCHA を指定して、パズルを解いた要求だけを通します。",
+   "会員登録のページのパスに一致するルールをウェブ ACL に加え、アクションにブロックを指定して、登録の要求をすべて止めます。",
+   "レートベースルールで送信元の IP アドレスごとに要求数を数え、5 分間に 100 件を超えた IP アドレスからの登録をブロックします。",
+   "AWS マネージドルールの匿名 IP リストを加え、VPN やホスティング事業者からの要求をブロックして、自動化ツールを止めます。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 人が操作していることを確かめる、(2) 正規の利用者の登録は止めない、(3) アプリケーションを変えない、の 3 つです。AWS WAF の CAPTCHA アクションは、ルールに一致した要求にパズルを表示し、解いた利用者にトークンを付けて、有効な間は通します。ウェブ ACL の設定だけで (1)〜(3) を満たします。同じルールでもアクションがブロックなら、正規の利用者の登録も止まり (2) に反します。レートベースルールは IP アドレスごとに数えるため、毎回 IP が変わる今回のツールには効きません。匿名 IP リストは送信元の種類で判定するもので、家庭用の回線を経由したツールは通り、VPN を使う正規の利用者を止めることもあります。仮に送信元の IP が固定されているなら、レートベースルールが正解になります。",
+  "why": {
+   "1": {"why": "登録の要求をすべて止めるため、正規の利用者も登録できなくなります。", "mark": ["登録の要求をすべて止めます"]},
+   "2": {"why": "IP アドレスごとに数えるため、毎回送信元が変わるツールの要求は上限に達しません。", "mark": ["送信元の IP アドレスごとに要求数を数え"]},
+   "3": {"why": "送信元の種類で判定するため、一般の回線を経由するツールは通り、人の操作かどうかは確かめられません。", "mark": ["VPN やホスティング事業者からの要求をブロックして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-captcha-and-challenge.html"],
+  "x": {
+   "axis": "IP が変わる相手に人の操作かを確かめられるか",
+   "reqs": ["人を確認", "正規は通す", "アプリ不変"],
+   "choices": [
+    {"label": "CAPTCHA", "cells": ["パズルで確認", "解けば通る", "WAF の設定"], "ok": [true, true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "bot", "svc": null, "label": "自動化ツール"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "reg", "svc": null, "label": "登録画面"}],
+     "edges": [{"from": "user", "to": "cf", "label": "解答済み", "style": "solid"}, {"from": "bot", "to": "cf", "label": "未解答", "style": "dashed"}, {"from": "waf", "to": "cf", "label": "CAPTCHA", "style": "solid"}, {"from": "cf", "to": "reg", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ok", "text": "人だけが通過"}], "cross": ["bot>cf"]},
+    {"label": "パスでブロック", "cells": ["確認しない", "利用者も止まる", "WAF の設定"], "ok": [false, false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "bot", "svc": null, "label": "自動化ツール"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "user", "to": "cf", "label": "登録", "style": "solid"}, {"from": "bot", "to": "cf", "label": "登録", "style": "solid"}, {"from": "waf", "to": "cf", "label": "ブロック", "style": "solid"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "正規の登録も止まる"}], "cross": ["user>cf", "bot>cf"]},
+    {"label": "レートベース", "cells": ["IP で数える", "通る", "WAF の設定"], "ok": [false, true, true],
+     "nodes": [{"id": "bot", "svc": null, "label": "ツールIP1"}, {"id": "bot2", "svc": null, "label": "ツールIP2"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "bot", "to": "cf", "label": "少数", "style": "solid"}, {"from": "bot2", "to": "cf", "label": "少数", "style": "solid"}, {"from": "waf", "to": "cf", "label": "IP 別集計", "style": "dashed"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "上限に達しない"}], "cross": []},
+    {"label": "匿名 IP リスト", "cells": ["種類で判定", "VPN 利用者も", "WAF の設定"], "ok": [false, false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "bot", "svc": null, "label": "自動化ツール"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "user", "to": "cf", "label": "VPN 経由", "style": "solid"}, {"from": "bot", "to": "cf", "label": "家庭回線", "style": "solid"}, {"from": "waf", "to": "cf", "label": "匿名 IP", "style": "dashed"}],
+     "callouts": [{"at": "bot", "tone": "ng", "text": "一般回線なら通る"}], "cross": ["user>cf"]}
+   ],
+   "review": ["送信元の IP アドレスで判定する方法が効かないのはどんなときでしょうか?", "止めることと確かめることでは、正規の利用者への影響はどう違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["会員登録のページのパスに一致するルールでアクションをブロックにし、登録の要求をすべて止める構成です。", "パスに一致するブロックのルールは、使っていない管理画面や廃止したページへのアクセスを止めるときに使います。", "自動化ツールの登録は止まりますが、正規の利用者の登録も同じく止まります。本問の「正規の利用者の登録を止めずに」に反し、人の操作かどうかも確かめていません。", "同じルールでもアクションを CAPTCHA にすれば、パズルを解いた人の登録だけを受け付けられます。"],
+    "2": ["レートベースルールで送信元の IP アドレスごとに要求を数え、上限を超えた IP アドレスを止める構成です。", "レートベースルールは、特定の送信元から短時間に大量の要求が届く総当たりや洪水型の攻撃を抑えるときに使います。", "本問では「送信元の IP アドレスは毎回変わり」とされています。1 つの IP アドレスからの要求は少ないため上限に達せず、ツールの登録は通り続けます。", "CAPTCHA は送信元に関係なく要求ごとに人の操作を確かめるため、IP アドレスが変わるツールにも効きます。"],
+    "3": ["匿名 IP リストのマネージドルールを加え、VPN やホスティング事業者からの要求を止める構成です。", "匿名 IP リストは、身元を隠すための VPN やプロキシ、クラウドのホストからのアクセスを止めたいときに使います。", "送信元の種類で判定するため、家庭用の回線を経由するツールは通ります。VPN を使う正規の利用者を止めることもあり、人の操作かどうかを確かめる要件も満たしません。", "CAPTCHA は送信元の種類ではなく、パズルを解けるかどうかで人を確かめるため、正規の利用者は解いて登録を続けられます。"]
+   }
+  }
+ },
+ "SCS-C03-S134": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "CloudFront のマネージドプレフィックスリストで ALB への直接アクセスを防ぐ",
+  "q": "ある不動産情報サイトの企業は、Amazon CloudFront に AWS WAF のウェブ ACL を関連付け、オリジンにはインターネット向けの Application Load Balancer を使っています。脆弱性診断で、ALB の DNS 名に直接アクセスすると CloudFront と WAF を通らずにサイトが表示されることが指摘されました。CloudFront の IP アドレス範囲は変わることがあります。セキュリティチームは IP アドレスの一覧を手作業で更新したくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB のセキュリティグループに、公開されている CloudFront の IP アドレス範囲を CIDR で登録し、範囲が変わったら担当者が登録し直します。",
+   "ALB にも同じウェブ ACL を関連付け、CloudFront を通らない要求にも同じルールを適用して、直接のアクセスは許可したままにします。",
+   "ALB のセキュリティグループのインバウンドルールで、送信元に CloudFront のオリジン向けの AWS マネージドプレフィックスリストを指定します。",
+   "ALB で AWS Shield Advanced を有効にし、CloudFront 以外からの要求を DDoS 攻撃として検出して、自動でブロックするよう設定します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) CloudFront を通らない ALB への直接アクセスを防ぐ、(2) CloudFront の IP アドレス範囲の更新を手作業で行わない、の 2 つです。AWS が管理する CloudFront のオリジン向けプレフィックスリスト(com.amazonaws.global.cloudfront.origin-facing)をセキュリティグループの送信元に指定すると、CloudFront のオリジン向けの IP アドレスからの接続だけが許可され、範囲の変更も AWS が反映します。CIDR を登録する方法は (1) を満たしますが、更新が手作業で (2) に反します。ALB に同じウェブ ACL を付けても直接のアクセスは残ります。Shield Advanced は DDoS 攻撃を検知する仕組みで、経路の違いでは止めません。仮に CloudFront の経由をさらに厳密に確かめたいなら、オリジンのカスタムヘッダーを ALB のリスナールールで検査する方法を組み合わせます。",
+  "why": {
+   "0": {"why": "直接のアクセスは防げますが、範囲が変わるたびに担当者が登録し直す必要があり、条件に反します。", "mark": ["範囲が変わったら担当者が登録し直します"]},
+   "1": {"why": "同じルールが適用されるだけで、CloudFront を通らない直接のアクセスはそのまま届きます。", "mark": ["直接のアクセスは許可したままにします"]},
+   "3": {"why": "Shield Advanced は DDoS 攻撃を検知する仕組みで、CloudFront を通らない通常の要求を経路の違いで止めません。", "mark": ["CloudFront 以外からの要求を DDoS 攻撃として検出して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/LocationsOfEdgeServers.html", "https://docs.aws.amazon.com/vpc/latest/userguide/working-with-aws-managed-prefix-lists.html"],
+  "x": {
+   "axis": "一覧を手で保守せずに CloudFront 以外を拒めるか",
+   "reqs": ["直接を拒否", "手作業なし"],
+   "choices": [
+    {"label": "CIDR を登録", "cells": ["拒否できる", "更新は手作業"], "ok": [true, false],
+     "nodes": [{"id": "user", "svc": null, "label": "攻撃者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "cf", "to": "alb", "label": "許可", "style": "solid"}, {"from": "user", "to": "alb", "label": "直接", "style": "dashed"}, {"from": "ops", "to": "alb", "label": "CIDR 更新", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "一覧を手で保守"}], "cross": ["user>alb"]},
+    {"label": "ALB にも WAF", "cells": ["直接は届く", "不要"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "攻撃者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "cf", "to": "alb", "label": "転送", "style": "solid"}, {"from": "user", "to": "alb", "label": "直接", "style": "solid"}, {"from": "waf", "to": "alb", "label": "同じ ACL", "style": "dashed"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "直接の経路が残る"}], "cross": []},
+    {"label": "プレフィックスリスト", "cells": ["SG で拒否", "AWS が更新"], "ok": [true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "攻撃者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "waf", "to": "cf", "label": "検査", "style": "solid"}, {"from": "cf", "to": "alb", "label": "許可", "style": "solid"}, {"from": "user", "to": "alb", "label": "直接", "style": "dashed"}],
+     "callouts": [{"at": "alb", "tone": "ok", "text": "CloudFront のみ許可"}], "cross": ["user>alb"]},
+    {"label": "Shield Advanced", "cells": ["経路で止めない", "不要"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "攻撃者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "shd", "svc": "shield", "label": "Shield Adv"}],
+     "edges": [{"from": "cf", "to": "alb", "label": "転送", "style": "solid"}, {"from": "user", "to": "alb", "label": "直接", "style": "solid"}, {"from": "shd", "to": "alb", "label": "DDoS 検知", "style": "dashed"}],
+     "callouts": [{"at": "shd", "tone": "ng", "text": "通常の要求は通す"}], "cross": []}
+   ],
+   "review": ["送信元の範囲が変わるとき、その一覧を保守するのは誰にできるでしょうか?", "WAF のルールを増やすことと、経路そのものを閉じることは何が違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["公開されている CloudFront の IP アドレス範囲を、ALB のセキュリティグループに CIDR で登録する構成です。", "CIDR での許可は、取引先の拠点など送信元の範囲が決まっていて、めったに変わらない相手を許可するときに使います。", "直接のアクセスは防げますが、CloudFront の範囲が変わるたびに担当者が登録し直す必要があります。本問の「一覧を手作業で更新したくない」に反し、更新漏れで障害を起こすおそれもあります。", "マネージドプレフィックスリストは AWS が範囲を保守するため、セキュリティグループで指定するだけで最新の範囲が反映されます。"],
+    "1": ["ALB にも CloudFront と同じウェブ ACL を関連付け、直接のアクセスにも同じルールを適用する構成です。", "ALB への WAF の関連付けは、CloudFront を使わずに ALB を直接公開するときに、ALB の手前で要求を検査するときに使います。", "直接のアクセスにもルールはかかりますが、CloudFront を通らない経路自体は残ります。診断で指摘された「CloudFront と WAF を通らずに表示される」状態を閉じることになりません。", "プレフィックスリストでセキュリティグループを絞れば、CloudFront 以外からの接続は ALB に届く前に拒否されます。"],
+    "3": ["ALB で Shield Advanced を有効にし、CloudFront 以外からの要求を攻撃として止めようとする構成です。", "Shield Advanced は、大規模な DDoS 攻撃の検知と緩和、SRT の支援、攻撃による費用の補填を受けたいときに使います。", "Shield Advanced は通常の量の要求を経路の違いだけで攻撃と判定しません。ALB の DNS 名への通常の直接アクセスは止まらず、要件を満たしません。", "セキュリティグループにプレフィックスリストを指定すれば、量に関係なく CloudFront 以外からの接続を拒否できます。"]
+   }
+  }
+ },
+ "SCS-C03-S135": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "レスポンスヘッダーポリシーでセキュリティヘッダーをコードなしで加える",
+  "q": "ある地方銀行のグループ会社は、Amazon S3 の静的サイトをオリジンアクセスコントロール(OAC)付きの Amazon CloudFront で配信しています。外部の診断で、応答に Strict-Transport-Security と X-Content-Type-Options のヘッダーがないことが指摘されました。オリジンが S3 のため、ウェブサーバーの設定でヘッダーを加えることはできません。関数のコードを書いて保守することも避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CloudFront Functions のビューワーレスポンスのイベントに関数を関連付け、関数のコードで 2 つのヘッダーを応答に加えます。",
+   "S3 の各オブジェクトのメタデータに 2 つのヘッダーを設定し、CloudFront がオリジンの応答のヘッダーをそのまま返すようにします。",
+   "ビヘイビアのビューワープロトコルポリシーを Redirect HTTP to HTTPS に変更し、HTTP の要求を HTTPS へ転送します。",
+   "CloudFront のレスポンスヘッダーポリシーで、マネージドの SecurityHeadersPolicy を対象のビヘイビアに関連付けます。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 応答に Strict-Transport-Security と X-Content-Type-Options を加える、(2) オリジンの設定に頼らない、(3) 関数のコードを書かない、の 3 つです。CloudFront のレスポンスヘッダーポリシーは、ビヘイビアに関連付けるだけで、ビューワーへの応答にヘッダーを加えます。マネージドの SecurityHeadersPolicy には両方のヘッダーが含まれ、設定だけで (1)〜(3) を満たします。CloudFront Functions でも加えられますが、コードの保守が必要で (3) に反します。S3 のオブジェクトに付けられるのは Content-Type などの決まったヘッダーと x-amz-meta- の独自メタデータで、これらのヘッダーは設定できません。HTTPS へのリダイレクトはヘッダーを加えません。仮に値を独自に決めたいなら、カスタムのレスポンスヘッダーポリシーを作る形が正解になります。",
+  "why": {
+   "0": {"why": "ヘッダーは加えられますが、関数のコードを書いて保守することになり、条件に反します。", "mark": ["関数のコードで 2 つのヘッダーを応答に加えます"]},
+   "1": {"why": "S3 のオブジェクトに設定できるのは決まったヘッダーと独自メタデータだけで、これらのヘッダーは付けられません。", "mark": ["S3 の各オブジェクトのメタデータに 2 つのヘッダーを設定し"]},
+   "2": {"why": "HTTP を HTTPS へ転送するだけで、指摘された 2 つのヘッダーは応答に加わりません。", "mark": ["HTTP の要求を HTTPS へ転送します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/modifying-response-headers.html", "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-response-headers-policies.html"],
+  "x": {
+   "axis": "オリジンもコードも変えずにヘッダーを加えられるか",
+   "reqs": ["ヘッダー追加", "コード不要"],
+   "choices": [
+    {"label": "CloudFront Functions", "cells": ["加えられる", "コードが必要"], "ok": [true, false],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "fn", "svc": null, "label": "関数"}, {"id": "s3", "svc": "s3", "label": "静的サイト"}],
+     "edges": [{"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}, {"from": "fn", "to": "cf", "label": "応答を変更", "style": "solid"}, {"from": "cf", "to": "user", "label": "応答", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "コードを保守する"}], "cross": []},
+    {"label": "S3 のメタデータ", "cells": ["設定できない", "不要"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "静的サイト"}],
+     "edges": [{"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}, {"from": "cf", "to": "user", "label": "応答", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "このヘッダーは不可"}], "cross": []},
+    {"label": "HTTPS へ転送", "cells": ["加わらない", "不要"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "静的サイト"}],
+     "edges": [{"from": "user", "to": "cf", "label": "HTTP→HTTPS", "style": "solid"}, {"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "ヘッダーは足りない"}], "cross": []},
+    {"label": "応答ヘッダーポリシー", "cells": ["マネージドで追加", "設定のみ"], "ok": [true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "s3", "svc": "s3", "label": "静的サイト"}],
+     "edges": [{"from": "cf", "to": "s3", "label": "OAC", "style": "solid"}, {"from": "cf", "to": "user", "label": "HSTS 付き", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ok", "text": "ポリシーでヘッダー追加"}], "cross": []}
+   ],
+   "review": ["オリジンで加えられないヘッダーは、どこで加えればよいでしょうか?", "リダイレクトとヘッダーの追加は、それぞれ何を防ぐための設定でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["CloudFront Functions をビューワーレスポンスのイベントに関連付け、コードで 2 つのヘッダーを加える構成です。", "CloudFront Functions は、URL の書き換えや要求の内容に応じた振り分けなど、設定だけではできない軽い処理をエッジで行うときに使います。", "ヘッダーは加えられますが、関数のコードを書いて版の管理やテストを続ける必要があります。本問の「関数のコードを書いて保守することも避けたい」に反します。", "レスポンスヘッダーポリシーなら、マネージドのポリシーを関連付けるだけで同じヘッダーを加えられます。"],
+    "1": ["S3 の各オブジェクトのメタデータにヘッダーを設定し、CloudFront にそのまま返させようとする構成です。", "S3 のメタデータは、Content-Type や Cache-Control などオブジェクトの扱いを決めるヘッダーや、x-amz-meta- で始まる独自の情報を付けるときに使います。", "S3 のオブジェクトに設定できるヘッダーは決まっており、Strict-Transport-Security などは付けられません。オブジェクトが増えるたびに設定する手間も生じます。", "レスポンスヘッダーポリシーは CloudFront の応答に加えるため、オリジンの S3 で設定できないヘッダーも返せます。"],
+    "2": ["ビューワープロトコルポリシーを Redirect HTTP to HTTPS にして、HTTP の要求を HTTPS へ転送する構成です。", "HTTPS へのリダイレクトは、利用者が HTTP で接続したときに暗号化された接続へ移すときに使います。", "転送は行われますが、応答に Strict-Transport-Security や X-Content-Type-Options は加わりません。診断の指摘はそのまま残ります。", "レスポンスヘッダーポリシーで HSTS を加えれば、ブラウザーが以後の接続を初めから HTTPS で行うようになります。"]
+   }
+  }
+ }
+}

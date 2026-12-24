@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S180": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークセキュリティ", "date": "2026-12-11",
+  "c": "Gateway Load Balancer でサードパーティの IPS に受信を透過的に通す",
+  "q": "ある製造業の企業は、オンプレミスで使っているサードパーティ製の侵入防止システム(IPS)を AWS でも使うことを社内規程で定めています。インターネットから本番 VPC の Web サーバーへの受信は、すべて IPS のアプライアンスで検査してから届ける必要があります。アプライアンスは 3 台で負荷を分散し、1 台が故障しても検査を続けたいと考えています。送信元の IP アドレスは変えずにアプライアンスへ渡します。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Network Load Balancer の背後に 3 台のアプライアンスを置き、インターネットゲートウェイからの受信を NLB に送って、検査後に Web サーバーへ転送します。",
+   "AWS Network Firewall を本番 VPC に作成し、Suricata 互換のルールに IPS と同じシグネチャを登録して、インターネットからの受信を検査します。",
+   "3 台のアプライアンスに Elastic IP アドレスを付け、Route 53 の加重ルーティングで利用者の接続を振り分けて、検査後に Web サーバーへ転送します。",
+   "Gateway Load Balancer の背後に 3 台のアプライアンスを登録し、インターネットゲートウェイのエッジ関連付けで受信をそのエンドポイントに通します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) サードパーティ製の IPS で検査する、(2) 3 台で負荷を分散し故障時も続ける、(3) 送信元の IP アドレスを変えずに渡す、の 3 つです。Gateway Load Balancer は、通信を GENEVE でカプセル化して元のパケットのままアプライアンスへ渡すロードバランサーで、ヘルスチェックで故障した台を外します。インターネットゲートウェイのエッジ関連付けのルートテーブルで、Web サーバーのサブネットへの受信を Gateway Load Balancer エンドポイントに向ければ、すべての受信が検査を通り (1)〜(3) を満たします。NLB はインターネットゲートウェイの次の経路として指定できず、検査後に元の宛先へ透過的に戻す仕組みもありません。Network Firewall は AWS のサービスで、サードパーティ製の IPS を使う規程に反します。Elastic IP と加重ルーティングでは、アプライアンスが宛先となって送信元の扱いが変わり、ヘルスチェックの切り替えも DNS の反映を待ちます。仮に規程がなければ、Network Firewall も候補になります。",
+  "why": {
+   "0": {"why": "NLB はインターネットゲートウェイからの経路の次に指定できず、検査後に元の宛先へ透過的に戻せません。", "mark": ["インターネットゲートウェイからの受信を NLB に送って"]},
+   "1": {"why": "AWS のマネージドなファイアウォールであり、サードパーティ製の IPS を使う社内規程に反します。", "mark": ["AWS Network Firewall を本番 VPC に作成し"]},
+   "2": {"why": "アプライアンスが接続の宛先になるため透過的な検査にならず、故障時の切り替えも DNS の反映を待ちます。", "mark": ["Route 53 の加重ルーティングで利用者の接続を振り分けて"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html", "https://docs.aws.amazon.com/vpc/latest/userguide/gateway-route-table-integration.html"],
+  "x": {
+   "axis": "自社の IPS に元のパケットのまま分散して通せるか",
+   "reqs": ["他社製 IPS", "分散と冗長", "送信元を維持"],
+   "choices": [
+    {"label": "NLB の背後に配置", "cells": ["使える", "分散できる", "経路にできない"], "ok": [true, true, false],
+     "nodes": [{"id": "igw", "svc": "igw", "label": "IGW"}, {"id": "lb", "svc": "nlb", "label": "NLB"}, {"id": "ipa", "svc": "ec2", "label": "IPS 1"}, {"id": "ipb", "svc": "ec2", "label": "IPS 2"}, {"id": "web", "svc": "ec2", "label": "Web サーバー"}],
+     "edges": [{"from": "igw", "to": "lb", "label": "受信", "style": "dashed"}, {"from": "lb", "to": "ipa", "label": "分散", "style": "solid"}, {"from": "lb", "to": "ipb", "label": "分散", "style": "solid"}, {"from": "ipa", "to": "web", "label": "転送", "style": "dashed"}],
+     "callouts": [{"at": "lb", "tone": "ng", "text": "IGW の次に置けない"}], "cross": ["igw>lb"]},
+    {"label": "Network Firewall", "cells": ["規程に反する", "マネージド", "維持できる"], "ok": [false, true, true],
+     "nodes": [{"id": "igw", "svc": "igw", "label": "IGW"}, {"id": "nfw", "svc": "networkfirewall", "label": "Firewall"}, {"id": "web", "svc": "ec2", "label": "Web サーバー"}],
+     "edges": [{"from": "igw", "to": "nfw", "label": "受信", "style": "solid"}, {"from": "nfw", "to": "web", "label": "検査後", "style": "solid"}],
+     "callouts": [{"at": "nfw", "tone": "ng", "text": "他社製 IPS ではない"}], "cross": []},
+    {"label": "EIP と加重ルーティング", "cells": ["使える", "DNS で切替", "宛先が変わる"], "ok": [true, false, false],
+     "nodes": [{"id": "r53", "svc": "route53", "label": "Route 53"}, {"id": "ipa", "svc": "ec2", "label": "IPS 1"}, {"id": "ipb", "svc": "ec2", "label": "IPS 2"}, {"id": "ipc", "svc": "ec2", "label": "IPS 3"}, {"id": "web", "svc": "ec2", "label": "Web サーバー"}],
+     "edges": [{"from": "r53", "to": "ipa", "label": "加重", "style": "dashed"}, {"from": "r53", "to": "ipb", "label": "加重", "style": "dashed"}, {"from": "r53", "to": "ipc", "label": "加重", "style": "dashed"}, {"from": "ipb", "to": "web", "label": "再送信", "style": "solid"}],
+     "callouts": [{"at": "ipb", "tone": "ng", "text": "透過的な検査ではない"}], "cross": []},
+    {"label": "Gateway LB に登録", "cells": ["使える", "ヘルスチェック", "GENEVE で維持"], "ok": [true, true, true],
+     "nodes": [{"id": "igw", "svc": "igw", "label": "IGW"}, {"id": "gwe", "svc": "vpce", "label": "GWLB EP"}, {"id": "lb", "svc": "gwlb", "label": "GWLB"}, {"id": "ipa", "svc": "ec2", "label": "IPS 1"}, {"id": "ipb", "svc": "ec2", "label": "IPS 2"}, {"id": "ipc", "svc": "ec2", "label": "IPS 3"}, {"id": "web", "svc": "ec2", "label": "Web サーバー"}],
+     "edges": [{"from": "igw", "to": "gwe", "label": "エッジ経路", "style": "solid"}, {"from": "gwe", "to": "lb", "label": "受信", "style": "solid"}, {"from": "lb", "to": "ipa", "label": "GENEVE", "style": "solid"}, {"from": "lb", "to": "ipb", "label": "GENEVE", "style": "solid"}, {"from": "lb", "to": "ipc", "label": "GENEVE", "style": "solid"}, {"from": "gwe", "to": "web", "label": "検査後", "style": "solid"}],
+     "callouts": [{"at": "lb", "tone": "ok", "text": "元のパケットで分散"}], "cross": []}
+   ],
+   "review": ["インターネットゲートウェイからの受信を、検査用の経路へ向けるにはどこにルートを書くでしょうか?", "「サードパーティ製の IPS を使う」という規程に、AWS のマネージドなサービスは応えられるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Network Load Balancer の背後に 3 台の IPS を置き、インターネットからの受信を NLB 経由で検査してから Web サーバーへ送る構成です。", "NLB は、TCP や UDP のアプリケーションへの接続を、送信元の IP アドレスを保ったまま複数のターゲットへ分散するときに使います。", "インターネットゲートウェイのエッジ関連付けのルートで NLB を次の経路に指定することはできません。アプライアンスが検査後に元の宛先へ戻す仕組みも自前で作る必要があります。", "Gateway Load Balancer はエンドポイントを経路に指定でき、検査後の通信を元の宛先へ透過的に戻します。"],
+    "1": ["AWS Network Firewall を本番 VPC に作成し、Suricata 互換のルールに IPS と同じシグネチャを登録して受信を検査する構成です。", "Network Firewall は、アプライアンスの運用をせずに VPC の通信をステートフルに検査したいときに使うマネージドなサービスです。", "検査の機能はありますが、社内規程は「サードパーティ製の侵入防止システム(IPS)を AWS でも使う」ことを定めています。AWS のサービスに置き換える構成はこの規程に反します。", "Gateway Load Balancer を使えば、規程で定めたサードパーティ製のアプライアンスをそのまま検査に使えます。"],
+    "2": ["3 台の IPS に Elastic IP アドレスを付け、Route 53 の加重ルーティングで利用者の接続を各台へ振り分ける構成です。", "加重ルーティングは、複数のエンドポイントに決めた割合でアクセスを分けるときや、段階的な切り替えに使います。", "利用者の接続先が IPS になるため、検査後に Web サーバーへ送り直す必要があり、透過的な検査になりません。故障した台を外すにも DNS の反映を待つことになります。", "Gateway Load Balancer は経路の途中で元のパケットのまま分散し、ヘルスチェックで故障した台をすぐに外します。"]
+   }
+  }
+ }
+}

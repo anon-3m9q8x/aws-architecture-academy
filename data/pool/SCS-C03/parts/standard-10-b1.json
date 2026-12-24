@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S214": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "Verified Permissions でアプリの認可規則をコードから切り離す",
+  "q": "ある企業は、動物病院向けの予約管理 SaaS を Amazon API Gateway と AWS Lambda で提供しています。現在は「獣医師は担当する病院のカルテだけを更新できる」といった判定を各 Lambda 関数の if 文で書いており、規則を変えるたびに 30 個の関数を修正して再デプロイしています。監査では、どの規則で許可したかを一か所で確認できないことも指摘されました。アプリケーションの細かな認可の規則をコードから切り離し、一元的に管理する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "利用者ごとに IAM ユーザーを作成して病院ごとの IAM ポリシーを付け、Lambda 関数から利用者の認証情報で API を呼び出します。",
+   "Amazon Cognito のユーザープールに病院ごとのグループを作り、トークンに含まれるグループ名を各 Lambda 関数の if 文で判定します。",
+   "Verified Permissions のポリシーストアに Cedar で規則を定義し、各関数から IsAuthorized を呼んで判定します。",
+   "AWS IAM Access Analyzer でカルテの API へのアクセスを分析し、検出結果をもとに各 Lambda 関数の判定のロジックを修正します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 細かな認可の規則をアプリケーションのコードから切り離す、(2) 規則を一元的に管理し、どの規則で許可したかを確認できる、の 2 つです。Amazon Verified Permissions は、アプリケーションの認可の規則を Cedar のポリシーとしてポリシーストアに保存し、IsAuthorized API にプリンシパル・アクション・リソースを渡すと許可か拒否かを返します。規則の変更はポリシーストアの更新だけで済み、判定の根拠になったポリシーも返されるため (1) と (2) を満たします。IAM ユーザーとポリシーは AWS のリソースへの操作を制御するもので、カルテのような業務データの規則には向きません。Cognito のグループを使っても判定が関数の if 文に残り (1) に反します。Access Analyzer は IAM やリソースのポリシーを分析するもので、アプリケーションの要求を判定しません。仮に規則が「病院ごとに API 全体を使えるか」だけなら、Cognito のグループと API Gateway の認可で足りる場合もあります。",
+  "why": {
+   "0": {"why": "IAM ポリシーは AWS のリソースへの操作を制御するもので、カルテのような業務データ単位の規則をアプリケーションの外で管理する仕組みではありません。", "mark": ["利用者ごとに IAM ユーザーを作成して病院ごとの IAM ポリシーを付け"]},
+   "1": {"why": "グループ名は渡せますが、判定は各関数の if 文に残るため、規則を変えるたびに関数の修正が必要なままです。", "mark": ["各 Lambda 関数の if 文で判定します"]},
+   "3": {"why": "Access Analyzer は IAM やリソースのポリシーを分析するサービスで、アプリケーションへの要求を許可するか判定する機能はありません。", "mark": ["検出結果をもとに各 Lambda 関数の判定のロジックを修正します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/what-is-avp.html", "https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/policy-stores.html"],
+  "x": {
+   "axis": "認可の規則をコードの外で一元管理できるか",
+   "reqs": ["コード分離", "一元管理"],
+   "choices": [
+    {"label": "IAM ユーザー", "cells": ["業務データ不可", "利用者ごと"], "ok": [false, false],
+     "nodes": [{"id": "vet", "svc": null, "label": "獣医師"}, {"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "fn", "svc": "lambda", "label": "予約関数"}, {"id": "iam", "svc": "iam", "label": "IAM ユーザー"}],
+     "edges": [{"from": "vet", "to": "api", "label": "要求", "style": "solid"}, {"from": "api", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "fn", "to": "iam", "label": "認証情報", "style": "dashed"}],
+     "callouts": [{"at": "iam", "tone": "ng", "text": "カルテ単位は表せない"}], "cross": []},
+    {"label": "Cognito グループ", "cells": ["if 文が残る", "関数ごと"], "ok": [false, false],
+     "nodes": [{"id": "vet", "svc": null, "label": "獣医師"}, {"id": "cog", "svc": "cognito", "label": "ユーザープール"}, {"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "fn", "svc": "lambda", "label": "予約関数"}],
+     "edges": [{"from": "vet", "to": "cog", "label": "サインイン", "style": "solid"}, {"from": "vet", "to": "api", "label": "トークン", "style": "solid"}, {"from": "api", "to": "fn", "label": "呼び出し", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "判定はコードのまま"}], "cross": []},
+    {"label": "Verified Permissions", "cells": ["Cedar で定義", "ポリシーストア"], "ok": [true, true],
+     "nodes": [{"id": "vet", "svc": null, "label": "獣医師"}, {"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "fn", "svc": "lambda", "label": "予約関数"}, {"id": "avp", "svc": "verifiedpermissions", "label": "ポリシーストア"}],
+     "edges": [{"from": "vet", "to": "api", "label": "要求", "style": "solid"}, {"from": "api", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "fn", "to": "avp", "label": "判定を依頼", "style": "solid"}],
+     "callouts": [{"at": "avp", "tone": "ok", "text": "規則を一か所で管理"}], "cross": []},
+    {"label": "Analyzer", "cells": ["判定しない", "分析のみ"], "ok": [false, false],
+     "nodes": [{"id": "api", "svc": "apigw", "label": "API Gateway"}, {"id": "fn", "svc": "lambda", "label": "予約関数"}, {"id": "aa", "svc": "accessanalyzer", "label": "Analyzer"}],
+     "edges": [{"from": "api", "to": "fn", "label": "呼び出し", "style": "solid"}, {"from": "aa", "to": "fn", "label": "分析", "style": "dashed"}],
+     "callouts": [{"at": "aa", "tone": "ng", "text": "アプリの要求は判定外"}], "cross": ["aa>fn"]}
+   ],
+   "review": ["AWS のリソースへの権限と、アプリ内のデータへの権限を分けて考えていますか?", "規則を変えたとき、コードの修正が要らないのはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["利用者ごとに IAM ユーザーを作り、病院ごとの IAM ポリシーを付けて、その認証情報で API を呼び出させる構成です。", "IAM ユーザーとポリシーは、S3 や DynamoDB などの AWS のリソースに対する操作を、人やワークロードごとに制御するときに使います。", "本問の規則は「担当する病院のカルテだけを更新できる」というアプリケーション内の業務データの判定です。IAM ポリシーではこの単位を表せず、利用者が増えるたびに IAM ユーザーも増え、一元的な管理になりません。", "Verified Permissions なら、カルテや病院をエンティティとして Cedar で規則を書き、アプリケーションから判定だけを問い合わせられます。"],
+    "1": ["Cognito のユーザープールに病院ごとのグループを作り、トークンのグループ名を各関数の if 文で調べる構成です。", "Cognito のグループは、利用者の所属をトークンに載せ、API Gateway の認可や IAM ロールの選択に使うときに役立ちます。", "所属は分かりますが、「担当する病院のカルテだけを更新できる」という判定は各関数の if 文に残ります。規則を変えるたびに 30 個の関数を直す状況は変わらず、コードから切り離す要件を満たしません。", "Verified Permissions に規則を移せば、関数は IsAuthorized を呼ぶだけになり、規則の変更はポリシーストアの更新で済みます。"],
+    "3": ["IAM Access Analyzer でカルテの API へのアクセスを分析し、その結果から関数の判定を直そうとする構成です。", "Access Analyzer は、IAM やリソースベースのポリシーを分析し、外部との共有や使われていない権限を見つけるときに使います。", "Access Analyzer はアプリケーションへの個々の要求を許可するか判定しません。判定のロジックは関数の中に残ったままで、規則をコードから切り離して一元的に管理する要件に応えられません。", "Verified Permissions は要求ごとに許可か拒否かを返す判定のサービスで、規則そのものをポリシーストアで管理できます。"]
+   }
+  }
+ },
+ "SCS-C03-S215": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "S3 通知を受ける SNS トピックで混乱した代理を防ぐ条件",
+  "q": "ある企業は、建設現場の写真を Amazon S3 バケットに保存し、オブジェクトが作成されたときの S3 イベント通知を Amazon SNS トピックへ送っています。トピックのアクセスポリシーは、プリンシパルを s3.amazonaws.com とし、sns:Publish を条件なしで許可しています。セキュリティレビューで、他のアカウントのバケットからもこのトピックへ通知を送らせることができると指摘されました。通知の仕組みは止めずに、自社のこのバケットからの通知だけを受け付けるように修正する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "トピックのアクセスポリシーに、aws:SourceArn でバケットの ARN を、aws:SourceAccount で自社のアカウント ID を条件として加えます。",
+   "トピックのアクセスポリシーのプリンシパルを s3.amazonaws.com から自社アカウントのルートの ARN に変えて、発行を自社に限ります。",
+   "バケットポリシーに aws:SourceArn でトピックの ARN を条件として加えて、このバケットから送れる通知先をトピックだけに限ります。",
+   "トピックのアクセスポリシーに aws:PrincipalOrgID で自社の組織 ID を条件として加えて、組織の外からの通知の発行を拒否します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 通知の仕組みを止めない、(2) 自社のこのバケットからの通知だけを受け付ける、の 2 つです。プリンシパルが s3.amazonaws.com だけだと、S3 サービスがどのアカウントのバケットのために発行しても許可され、混乱した代理の問題になります。aws:SourceArn でバケットの ARN を、aws:SourceAccount でバケットの所有アカウントを条件にすれば、S3 サービスがこのバケットのために送る通知だけが許可され、(1) と (2) を満たします。プリンシパルをアカウントのルートに変えると S3 サービスが発行できなくなり (1) に反します。バケットポリシーは S3 への要求を制御するもので、SNS 側で受け付ける相手を絞れません。サービスプリンシパルからの要求には aws:PrincipalOrgID が含まれないため、通知が届かなくなります。仮に発行するのが自社の別アカウントの IAM ロールなら、aws:PrincipalOrgID の条件で組織内に絞る方法が使えます。",
+  "why": {
+   "1": {"why": "S3 イベント通知は S3 サービスプリンシパルが発行するため、プリンシパルをアカウントのルートに変えると通知そのものが拒否されます。", "mark": ["自社アカウントのルートの ARN に変えて"]},
+   "2": {"why": "バケットポリシーは S3 への要求を制御するもので、SNS トピックがどのバケットからの通知を受け付けるかは絞れません。", "mark": ["バケットポリシーに aws:SourceArn でトピックの ARN を条件として加えて"]},
+   "3": {"why": "サービスプリンシパルからの要求には aws:PrincipalOrgID が含まれないため、条件が満たされず自社のバケットの通知も届かなくなります。", "mark": ["aws:PrincipalOrgID で自社の組織 ID を条件として加えて"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/grant-destinations-permissions-to-s3.html"],
+  "x": {
+   "axis": "S3 サービスがどのバケットのために送ったかを絞れるか",
+   "reqs": ["通知を継続", "送信元を限定"],
+   "choices": [
+    {"label": "送信元の条件", "cells": ["届く", "このバケットのみ"], "ok": [true, true],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "写真バケット"}, {"id": "other", "svc": "s3", "label": "他社バケット"}, {"id": "sns", "svc": "sns", "label": "通知トピック"}],
+     "edges": [{"from": "bkt", "to": "sns", "label": "通知", "style": "solid"}, {"from": "other", "to": "sns", "label": "拒否", "style": "dashed"}],
+     "callouts": [{"at": "sns", "tone": "ok", "text": "送信元の ARN で照合"}], "cross": ["other>sns"]},
+    {"label": "ルートの ARN", "cells": ["届かない", "S3 が発行不可"], "ok": [false, false],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "写真バケット"}, {"id": "sns", "svc": "sns", "label": "通知トピック"}, {"id": "root", "svc": "aws-account", "label": "自社ルート"}],
+     "edges": [{"from": "bkt", "to": "sns", "label": "通知", "style": "solid"}, {"from": "root", "to": "sns", "label": "許可", "style": "dashed"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "S3 の発行が拒否"}], "cross": ["bkt>sns"]},
+    {"label": "バケットポリシー", "cells": ["届く", "SNS 側は無条件"], "ok": [true, false],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "写真バケット"}, {"id": "other", "svc": "s3", "label": "他社バケット"}, {"id": "sns", "svc": "sns", "label": "通知トピック"}],
+     "edges": [{"from": "bkt", "to": "sns", "label": "通知", "style": "solid"}, {"from": "other", "to": "sns", "label": "通知", "style": "solid"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "他社からも受け付ける"}], "cross": []},
+    {"label": "PrincipalOrgID", "cells": ["届かない", "キーが無い"], "ok": [false, false],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "写真バケット"}, {"id": "sns", "svc": "sns", "label": "通知トピック"}, {"id": "org", "svc": "orgs", "label": "組織"}],
+     "edges": [{"from": "bkt", "to": "sns", "label": "通知", "style": "solid"}, {"from": "org", "to": "sns", "label": "条件", "style": "dashed"}],
+     "callouts": [{"at": "sns", "tone": "ng", "text": "条件が一致しない"}], "cross": ["bkt>sns"]}
+   ],
+   "review": ["通知を発行しているのは、自社のロールでしょうか、S3 サービスでしょうか?", "受け付ける側のポリシーで、どのバケットのための発行かを確かめる条件は何でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["トピックのアクセスポリシーのプリンシパルを、S3 サービスから自社アカウントのルートの ARN に置き換える構成です。", "アカウントのルートの ARN をプリンシパルに書くのは、そのアカウントの IAM ロールやユーザーに発行を任せるときの書き方です。", "S3 イベント通知は S3 サービスプリンシパルが発行するため、s3.amazonaws.com を外すと通知そのものが拒否されます。「通知の仕組みは止めずに」という要件に反します。", "S3 サービスをプリンシパルに残したまま、aws:SourceArn と aws:SourceAccount でどのバケットのための発行かを絞るのが正解です。"],
+    "2": ["バケットポリシーに aws:SourceArn でトピックの ARN を書き、このバケットの通知先を絞ろうとする構成です。", "バケットポリシーは、S3 のバケットやオブジェクトに対する要求を、誰にどの条件で許すかを決めるときに使います。", "問題は他社のバケットからもトピックに発行できることで、制御すべきなのは SNS 側です。自社のバケットポリシーを変えても他社のバケットの通知には効かず、送信元を限る要件を満たしません。", "トピックのアクセスポリシーで送信元のバケットとアカウントを条件にすれば、受け付ける側で他社からの通知を拒否できます。"],
+    "3": ["トピックのアクセスポリシーに aws:PrincipalOrgID を加え、組織外からの発行を拒否しようとする構成です。", "aws:PrincipalOrgID は、組織内のアカウントの IAM ロールやユーザーだけにリソースへのアクセスを許すときに使います。", "S3 イベント通知を発行するのは S3 サービスプリンシパルで、どの組織にも属さないため要求に aws:PrincipalOrgID が含まれません。条件が一致せず、自社のバケットの通知も止まります。", "サービスプリンシパルには aws:SourceArn と aws:SourceAccount を使い、どのリソースのための要求かで絞ります。"]
+   }
+  }
+ },
+ "SCS-C03-S216": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "Access Analyzer の未使用アクセスアナライザーで使われない権限を洗い出す",
+  "q": "ある企業は、AWS Organizations で 40 のアカウントを運用しています。プロジェクトの終了や担当者の異動が続き、使われなくなった IAM ロールや、付与されたまま一度も使われていない権限が各アカウントに残っています。セキュリティチームは、こうした使われていないロール、アクセスキー、権限を組織全体で継続的に洗い出したいと考えています。各アカウントの利用状況を集計するスクリプトを作成して運用することは避ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "IAM Access Analyzer の外部アクセスアナライザーを組織を信頼ゾーンとして作成し、組織外と共有されたロールの検出結果を確認します。",
+   "各アカウントで IAM の認証情報レポートを毎月ダウンロードし、Lambda 関数で集計して、最終使用日の古いユーザーを一覧にします。",
+   "AWS Config のマネージドルールで IAM ポリシーの内容を評価し、管理者権限を含むポリシーが付いたロールを非準拠として一覧にします。",
+   "委任管理者のアカウントで IAM Access Analyzer の未使用アクセスアナライザーを組織を対象に作成し、検出結果を一覧で確認します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 使われていないロール、アクセスキー、権限を組織全体で継続的に洗い出す、(2) 集計のスクリプトを作成・運用しない、の 2 つです。IAM Access Analyzer の未使用アクセスアナライザーは、組織を対象にすると全メンバーアカウントの IAM ロールとユーザーを継続的に調べ、未使用のロール、アクセスキー、パスワード、サービスやアクションの権限を検出結果として出すため、(1) と (2) を満たします。外部アクセスアナライザーは組織外との共有を見つけるもので、使われていない権限は対象外です。認証情報レポートの集計はスクリプトの運用が必要で、ロールの権限も分かりません。Config のルールはポリシーの書かれた内容を評価するだけで、実際に使われたかは分かりません。仮に要件が組織外と共有されたリソースの検出なら、外部アクセスアナライザーが正解になります。",
+  "why": {
+   "0": {"why": "外部アクセスアナライザーは組織外と共有されたリソースを見つけるもので、使われていないロールや権限は検出しません。", "mark": ["外部アクセスアナライザーを組織を信頼ゾーンとして作成し"]},
+   "1": {"why": "集計の Lambda 関数を作成して運用することになり、対象も IAM ユーザーだけでロールの使われていない権限は分かりません。", "mark": ["Lambda 関数で集計して"]},
+   "2": {"why": "Config のルールはポリシーに書かれた内容を評価するだけで、ロールや権限が実際に使われているかは判断しません。", "mark": ["IAM ポリシーの内容を評価し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-findings.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-concepts-unused-access-analysis.html"],
+  "x": {
+   "axis": "使われていない権限を組織全体で自動で見つけられるか",
+   "reqs": ["未使用を検出", "組織全体", "スクリプト不要"],
+   "choices": [
+    {"label": "外部アクセス", "cells": ["共有のみ", "可能", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "aa", "svc": "accessanalyzer", "label": "Analyzer"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}, {"id": "ext", "svc": null, "label": "組織外"}],
+     "edges": [{"from": "aa", "to": "aca", "label": "共有を分析", "style": "solid"}, {"from": "aa", "to": "acb", "label": "共有を分析", "style": "solid"}, {"from": "ext", "to": "aca", "label": "共有", "style": "dashed"}],
+     "callouts": [{"at": "aa", "tone": "ng", "text": "未使用の権限は対象外"}], "cross": []},
+    {"label": "認証情報レポート", "cells": ["ユーザーのみ", "手作業で収集", "関数が必要"], "ok": [false, false, false],
+     "nodes": [{"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}, {"id": "fn", "svc": "lambda", "label": "集計関数"}],
+     "edges": [{"from": "aca", "to": "fn", "label": "レポート", "style": "solid"}, {"from": "acb", "to": "fn", "label": "レポート", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "スクリプトの運用"}], "cross": []},
+    {"label": "Config ルール", "cells": ["内容のみ", "可能", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}],
+     "edges": [{"from": "cfg", "to": "aca", "label": "ポリシー評価", "style": "solid"}, {"from": "cfg", "to": "acb", "label": "ポリシー評価", "style": "solid"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "使ったかは分からない"}], "cross": []},
+    {"label": "未使用アクセス", "cells": ["ロールと権限", "委任管理者", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "aa", "svc": "accessanalyzer", "label": "Analyzer"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}, {"id": "acc", "svc": "aws-account", "label": "アカウントC"}],
+     "edges": [{"from": "aa", "to": "aca", "label": "利用を分析", "style": "solid"}, {"from": "aa", "to": "acb", "label": "利用を分析", "style": "solid"}, {"from": "aa", "to": "acc", "label": "利用を分析", "style": "solid"}],
+     "callouts": [{"at": "aa", "tone": "ok", "text": "未使用を継続的に検出"}], "cross": []}
+   ],
+   "review": ["ポリシーに書かれた内容と、実際に使われたかどうかを区別していますか?", "組織外との共有を探す機能と、使われていない権限を探す機能の違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["IAM Access Analyzer の外部アクセスアナライザーを組織を信頼ゾーンとして作り、組織外と共有されたロールを確認する構成です。", "外部アクセスアナライザーは、S3 バケットや IAM ロールなどが信頼ゾーンの外のプリンシパルと共有されていないかを見つけるときに使います。", "本問で探したいのは、使われなくなったロールや一度も使われていない権限です。外部アクセスアナライザーは共有の有無だけを調べるため、組織内で放置された権限は検出結果に出ません。", "未使用アクセスアナライザーなら、ロールとユーザーの利用状況から使われていないロール、アクセスキー、権限を検出結果として出します。"],
+    "1": ["各アカウントで IAM の認証情報レポートを毎月ダウンロードし、Lambda 関数で集計して古いユーザーを一覧にする構成です。", "認証情報レポートは、1 つのアカウントの IAM ユーザーのパスワードやアクセスキーの状態を、監査のために一覧で確認するときに使います。", "40 アカウント分の取得と集計の関数を作って運用することになり、スクリプトを避ける要件に反します。レポートは IAM ユーザーだけが対象で、ロールの使われていない権限も分かりません。", "未使用アクセスアナライザーは委任管理者のアカウントから組織全体を継続的に調べ、ロールの権限まで検出結果として出します。"],
+    "2": ["AWS Config のマネージドルールで IAM ポリシーの内容を評価し、管理者権限を含むロールを非準拠にする構成です。", "Config のルールは、IAM ポリシーに管理者権限が含まれていないかなど、設定の内容が基準に合っているかを継続的に評価するときに使います。", "ルールが見るのはポリシーに何が書かれているかで、ロールや権限が実際に使われたかは評価しません。管理者権限でないまま放置された権限も見落とし、使われていない権限を洗い出す要件を満たしません。", "未使用アクセスアナライザーは、ロールの最終使用やサービスごとの利用状況をもとに、使われていない権限を直接示します。"]
+   }
+  }
+ },
+ "SCS-C03-S217": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "Access Analyzer のカスタムポリシーチェックでデプロイ前に止める",
+  "q": "ある企業は、20 のチームが AWS CloudFormation テンプレートで IAM ロールとポリシーを作成し、AWS CodePipeline でデプロイしています。最近、あるチームのポリシーに iam:PassRole と s3:DeleteBucket がワイルドカードのリソースで含まれたまま、本番に適用されていました。セキュリティチームは、指定した危険な操作を許可するポリシーをデプロイの前に検出して止めたいと考えています。担当者がテンプレートを目視で確認する運用は避ける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "デプロイ後に IAM Access Analyzer のポリシー生成を実行し、CloudTrail の記録から作ったポリシーでチームのポリシーを置き換えます。",
+   "CodeBuild の段階で Access Analyzer の check-access-not-granted を実行し、FAIL ならデプロイを止めます。",
+   "AWS Config の IAM ポリシーを評価するルールを有効にし、指定の操作を含むポリシーを非準拠として検出して、担当者に通知します。",
+   "パイプラインに手動承認の段階を加え、セキュリティチームの担当者がテンプレートの IAM ポリシーを確認してから、本番へデプロイします。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 指定した危険な操作を許可するポリシーをデプロイの前に検出して止める、(2) 目視の確認に頼らない、の 2 つです。IAM Access Analyzer のカスタムポリシーチェックの CheckAccessNotGranted は、ポリシーが指定したアクションを許可しているかを自動推論で判定し、PASS か FAIL を返します。パイプラインの CodeBuild でテンプレートのポリシーを検査し、FAIL ならビルドを失敗させれば (1) と (2) を満たします。ポリシー生成はデプロイ後の CloudTrail の記録から最小権限のひな形を作るもので、事前に止められません。Config のルールは作成されたあとのポリシーを評価する検出の仕組みです。手動承認は目視の確認そのもので (2) に反します。仮に要件が「すでに本番にあるポリシーの見直し」なら、Config のルールやポリシー生成が候補になります。",
+  "why": {
+   "0": {"why": "ポリシー生成はデプロイ後の CloudTrail の記録を使うため、危険なポリシーが本番に適用されるのを事前に止められません。", "mark": ["デプロイ後に IAM Access Analyzer のポリシー生成を実行し"]},
+   "2": {"why": "Config のルールは作成されたあとのポリシーを評価する検出の仕組みで、デプロイの前に止める要件を満たしません。", "mark": ["非準拠として検出して、担当者に通知します"]},
+   "3": {"why": "担当者がテンプレートを確認する目視の運用そのもので、避けたい運用に当たります。", "mark": ["セキュリティチームの担当者がテンプレートの IAM ポリシーを確認してから"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html"],
+  "x": {
+   "axis": "危険な許可をデプロイ前に自動で止められるか",
+   "reqs": ["デプロイ前", "目視なし"],
+   "choices": [
+    {"label": "ポリシー生成", "cells": ["デプロイ後", "自動"], "ok": [false, true],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}, {"id": "ct", "svc": "cloudtrail", "label": "CloudTrail"}, {"id": "aa", "svc": "accessanalyzer", "label": "Analyzer"}],
+     "edges": [{"from": "pipe", "to": "cfn", "label": "デプロイ", "style": "solid"}, {"from": "ct", "to": "aa", "label": "記録", "style": "solid"}],
+     "callouts": [{"at": "cfn", "tone": "ng", "text": "本番に適用済み"}], "cross": []},
+    {"label": "カスタムポリシーチェック", "cells": ["ビルドで検査", "自動で判定"], "ok": [true, true],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cb", "svc": "codebuild", "label": "検査ビルド"}, {"id": "aa", "svc": "accessanalyzer", "label": "Analyzer"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}],
+     "edges": [{"from": "pipe", "to": "cb", "label": "検査", "style": "solid"}, {"from": "cb", "to": "aa", "label": "チェック", "style": "solid"}, {"from": "pipe", "to": "cfn", "label": "合格時のみ", "style": "dashed"}],
+     "callouts": [{"at": "cb", "tone": "ok", "text": "FAIL ならデプロイ停止"}], "cross": []},
+    {"label": "Config ルール", "cells": ["作成後に検出", "自動"], "ok": [false, true],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "pipe", "to": "cfn", "label": "デプロイ", "style": "solid"}, {"from": "cfg", "to": "cfn", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "適用後の検出のみ"}], "cross": []},
+    {"label": "手動承認", "cells": ["可能", "目視が必要"], "ok": [true, false],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "sec", "svc": "user", "label": "担当者"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}],
+     "edges": [{"from": "pipe", "to": "sec", "label": "承認依頼", "style": "solid"}, {"from": "pipe", "to": "cfn", "label": "承認後", "style": "solid"}],
+     "callouts": [{"at": "sec", "tone": "ng", "text": "目視の確認が残る"}], "cross": []}
+   ],
+   "review": ["「デプロイの前に」と「作成されたあとに検出」の違いを意識していますか?", "人の確認を挟まずに、指定した操作の許可を判定できるのはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["デプロイ後に Access Analyzer のポリシー生成を実行し、CloudTrail の記録から作ったポリシーで置き換える構成です。", "ポリシー生成は、ロールが実際に呼んだ操作を CloudTrail から読み取り、最小権限のポリシーのひな形を作るときに使います。", "ポリシー生成は動いたあとの記録を材料にするため、危険なポリシーはいったん本番に適用されます。「デプロイの前に検出して止めたい」という要件を満たしません。", "カスタムポリシーチェックなら、デプロイ前のテンプレートのポリシーを検査し、指定の操作を許可していればパイプラインを止められます。"],
+    "2": ["AWS Config の IAM ポリシーを評価するルールで、指定の操作を含むポリシーを非準拠にして通知する構成です。", "Config のルールは、すでに作成されたリソースの設定が基準に合っているかを継続的に評価し、検出するときに使います。", "評価はポリシーが作成されたあとに行われるため、危険なポリシーが本番に適用されるのは防げません。デプロイの前に止める要件に対して、検出の仕組みでは足りません。", "カスタムポリシーチェックはパイプラインの中でデプロイ前に判定し、FAIL ならその時点で止められます。"],
+    "3": ["パイプラインに手動承認の段階を加え、セキュリティチームの担当者がテンプレートを確認してからデプロイする構成です。", "手動承認は、本番への反映の前に責任者の判断を挟みたいときや、自動で判定できない変更を確認するときに使います。", "担当者がテンプレートの IAM ポリシーを読んで確認するのは、避けたいとされている目視の運用そのものです。20 のチームの変更が集まると見落としも起きやすくなります。", "カスタムポリシーチェックなら、指定の操作の許可を自動推論で判定するため、人の確認なしに止められます。"]
+   }
+  }
+ },
+ "SCS-C03-S218": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "明示的な Deny で管理者権限から一部の操作だけを除く",
+  "q": "ある企業は、AWS Organizations を使わずに 1 つの AWS アカウントでゲーム配信の基盤を運用しています。運用担当の 8 人は、AdministratorAccess を付けた IAM グループに所属しています。監査で、運用担当が AWS CloudTrail の証跡を停止または削除できる状態にあると指摘されました。運用担当のそのほかの権限は今のまま変えずに、証跡の停止と削除だけを防ぐ必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "cloudtrail:StopLogging と cloudtrail:DeleteTrail を拒否する SCP を作成してアカウントに適用し、証跡の変更を防ぎます。",
+   "cloudtrail:StopLogging と cloudtrail:DeleteTrail の Deny だけを書いたポリシーを、運用担当のアクセス許可の境界に設定します。",
+   "cloudtrail:StopLogging と cloudtrail:DeleteTrail を明示的に Deny するポリシーを作成し、運用担当の IAM グループに付けます。",
+   "cloudtrail:StopLogging と cloudtrail:DeleteTrail 以外を NotAction で Allow するポリシーを作成し、運用担当の IAM グループに付けます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 証跡の停止と削除を防ぐ、(2) そのほかの権限は変えない、の 2 つです。IAM のポリシー評価では、どこかに明示的な Deny があると、AdministratorAccess の Allow があってもその操作は拒否されます。2 つの操作を Deny するポリシーをグループに付ければ、ほかの操作は AdministratorAccess のまま許可されるため (1) と (2) を満たします。SCP は AWS Organizations の機能で、組織を使わないアカウントには適用できません。アクセス許可の境界は許可の上限を決めるもので、Deny だけを書いた境界には Allow がないため、すべての操作が拒否され (2) に反します。NotAction の Allow を足しても、AdministratorAccess の Allow が残るため 2 つの操作は許可されたままです。仮にアカウントが組織に属し、全員の操作を止めたいなら、SCP で拒否する方法が正解になります。",
+  "why": {
+   "0": {"why": "SCP は AWS Organizations の機能で、組織を使わずに運用している単独のアカウントには適用できません。", "mark": ["拒否する SCP を作成してアカウントに適用し"]},
+   "1": {"why": "境界は許可の上限で、Allow のない境界ではすべての操作が拒否されるため、そのほかの権限まで失われます。", "mark": ["Deny だけを書いたポリシーを、運用担当のアクセス許可の境界に設定します"]},
+   "3": {"why": "Allow を足しても AdministratorAccess の Allow が残るため、証跡の停止と削除は許可されたままです。", "mark": ["NotAction で Allow するポリシーを作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html"],
+  "x": {
+   "axis": "管理者の許可より優先して一部の操作を拒否できるか",
+   "reqs": ["2 操作を拒否", "他は維持"],
+   "choices": [
+    {"label": "SCP", "cells": ["適用できない", "変化なし"], "ok": [false, true],
+     "nodes": [{"id": "grp", "svc": "iam", "label": "運用グループ"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "org", "svc": "orgs", "label": "組織なし"}],
+     "edges": [{"from": "grp", "to": "ct", "label": "停止・削除", "style": "solid"}, {"from": "org", "to": "grp", "label": "SCP", "style": "dashed"}],
+     "callouts": [{"at": "org", "tone": "ng", "text": "組織がなく適用不可"}], "cross": ["org>grp"]},
+    {"label": "Deny だけの境界", "cells": ["拒否される", "全操作が拒否"], "ok": [true, false],
+     "nodes": [{"id": "grp", "svc": "iam", "label": "運用グループ"}, {"id": "pb", "svc": "iam-policy", "label": "境界"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "ec2", "svc": "ec2", "label": "配信サーバー"}],
+     "edges": [{"from": "pb", "to": "grp", "label": "上限", "style": "dashed"}, {"from": "grp", "to": "ct", "label": "拒否", "style": "solid"}, {"from": "grp", "to": "ec2", "label": "拒否", "style": "solid"}],
+     "callouts": [{"at": "pb", "tone": "ng", "text": "Allow がなく全拒否"}], "cross": ["grp>ct", "grp>ec2"]},
+    {"label": "明示的な Deny", "cells": ["Deny が優先", "管理者のまま"], "ok": [true, true],
+     "nodes": [{"id": "grp", "svc": "iam", "label": "運用グループ"}, {"id": "deny", "svc": "iam-policy", "label": "Deny ポリシー"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "ec2", "svc": "ec2", "label": "配信サーバー"}],
+     "edges": [{"from": "deny", "to": "grp", "label": "付与", "style": "solid"}, {"from": "grp", "to": "ct", "label": "拒否", "style": "solid"}, {"from": "grp", "to": "ec2", "label": "許可", "style": "solid"}],
+     "callouts": [{"at": "deny", "tone": "ok", "text": "2 操作だけを拒否"}], "cross": ["grp>ct"]},
+    {"label": "NotAction の Allow", "cells": ["許可が残る", "変化なし"], "ok": [false, true],
+     "nodes": [{"id": "grp", "svc": "iam", "label": "運用グループ"}, {"id": "admin", "svc": "iam-policy", "label": "管理者権限"}, {"id": "ct", "svc": "cloudtrail", "label": "証跡"}],
+     "edges": [{"from": "admin", "to": "grp", "label": "Allow", "style": "solid"}, {"from": "grp", "to": "ct", "label": "停止・削除", "style": "solid"}],
+     "callouts": [{"at": "admin", "tone": "ng", "text": "Allow が打ち消せない"}], "cross": []}
+   ],
+   "review": ["Allow を足すことと、Deny を足すことの効き方の違いは?", "アクセス許可の境界に Allow が 1 つもないと、何が起きるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["証跡の停止と削除を拒否する SCP を作成し、アカウントに適用して運用担当の操作を止めようとする構成です。", "SCP は、AWS Organizations のメンバーアカウントで使える権限の上限を、OU やアカウント単位でまとめて決めるときに使います。", "本問のアカウントは AWS Organizations を使わずに運用されており、SCP を作成して適用する場所がありません。証跡の停止と削除を防ぐ要件を満たせません。", "単独のアカウントでも、IAM ポリシーの明示的な Deny なら AdministratorAccess の Allow より優先して 2 つの操作だけを拒否できます。"],
+    "1": ["証跡の停止と削除の Deny だけを書いたポリシーを、運用担当のアクセス許可の境界に設定する構成です。", "アクセス許可の境界は、ユーザーやロールが持てる許可の上限を決め、委任した管理者が権限を広げすぎないようにするときに使います。", "境界で許可されるのは、境界の Allow と ID ベースのポリシーの Allow が重なる操作だけです。Deny だけの境界では重なりがなく、すべての操作が拒否され「そのほかの権限は今のまま」に反します。", "明示的な Deny をグループに付ける方法なら、AdministratorAccess の許可はそのままで、2 つの操作だけを拒否できます。"],
+    "3": ["証跡の停止と削除以外を NotAction で Allow するポリシーを作り、運用担当のグループに付ける構成です。", "NotAction の Allow は、特定の操作を除いた広い許可を、1 つのポリシーで簡潔に与えたいときに使います。", "Allow は許可を足すだけで、ほかのポリシーの許可を取り消しません。AdministratorAccess の Allow が残るため、証跡の停止と削除は許可されたままで、監査の指摘は解消しません。", "許可を打ち消すには明示的な Deny が必要で、Deny は AdministratorAccess の Allow より優先されます。"]
+   }
+  }
+ }
+}

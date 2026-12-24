@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S334": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "State Manager の関連付けでエージェントの導入と設定を保ち続ける",
+  "q": "ある食品メーカーは、Amazon EC2 の約 300 台の Linux インスタンスを運用しており、Auto Scaling で台数が毎日増減しています。セキュリティチームは、すべてのインスタンスに Amazon CloudWatch エージェントを同じ設定で入れてログを集める必要があると考えています。現在は担当者が新しいインスタンスを見つけるたびに Run Command で手動で導入しており、入れ忘れが続いています。新しく起動したインスタンスにも起動後すぐに同じ設定が自動で適用され、設定が外れても元に戻るようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Systems Manager の Run Command で全インスタンスにエージェントの導入文書を実行し、担当者が毎週 Fleet Manager で未導入を確認します。",
+   "起動テンプレートのユーザーデータにエージェントの導入手順を書き、Auto Scaling グループで新しく起動するインスタンスに導入します。",
+   "Systems Manager の State Manager で関連付けを作成し、タグでインスタンスを対象にして、導入と設定の文書を定期的に適用します。",
+   "Systems Manager の Maintenance Windows を作成し、毎月 1 回の時間帯に導入のタスクを登録して、その時点のインスタンスに適用します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 新しく起動したインスタンスにも起動後すぐに自動で適用する、(2) 設定が外れても元に戻す、(3) すべてのインスタンスに同じ設定を入れる、の 3 つです。State Manager の関連付けは、タグなどで指定した対象に文書を適用し続ける仕組みで、対象に新しく加わったインスタンスには登録されたときに適用され、その後もスケジュールで繰り返し適用されます。これで (1)〜(3) を満たします。Run Command は 1 回きりの実行で、新しいインスタンスへの適用は人の確認に頼ります。ユーザーデータは起動時に 1 回だけ動くため、後から設定が外れても戻らず、既存のインスタンスにも入りません。Maintenance Windows は決まった時間帯にしか動かず、新しいインスタンスは次の時間帯まで未導入のままです。仮に作業を業務時間外に限る必要があるなら、Maintenance Windows と組み合わせる構成が正解になります。",
+  "why": {
+   "0": {"why": "Run Command は 1 回きりの実行で、新しいインスタンスへの導入は担当者の毎週の確認に頼るため、自動で適用されません。", "mark": ["担当者が毎週 Fleet Manager で未導入を確認します"]},
+   "1": {"why": "ユーザーデータは起動時に 1 回だけ動くため、設定が外れても元に戻らず、既存のインスタンスにも入りません。", "mark": ["起動テンプレートのユーザーデータにエージェントの導入手順を書き"]},
+   "3": {"why": "毎月 1 回の時間帯にしか動かないため、新しいインスタンスは次の時間帯まで未導入のままになります。", "mark": ["毎月 1 回の時間帯に導入のタスクを登録して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-state.html", "https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-about.html"],
+  "x": {
+   "axis": "新しいインスタンスにも自動で適用し続けられるか",
+   "reqs": ["起動後すぐ", "外れたら戻す", "全台に同じ"],
+   "choices": [
+    {"label": "Run Command と確認", "cells": ["人が見つける", "戻らない", "漏れが出る"], "ok": [false, false, false],
+     "nodes": [{"id": "ops", "svc": null, "label": "担当者"}, {"id": "ssm", "svc": "ssm", "label": "Run Command"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "ops", "to": "ssm", "label": "手動実行", "style": "solid"}, {"from": "ssm", "to": "ec2a", "label": "1 回導入", "style": "solid"}, {"from": "ssm", "to": "ec2b", "label": "未導入", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "毎週の確認に頼る"}], "cross": ["ssm>ec2b"]},
+    {"label": "ユーザーデータ", "cells": ["起動時のみ", "戻らない", "既存は対象外"], "ok": [true, false, false],
+     "nodes": [{"id": "lt", "svc": "ec2", "label": "起動テンプレート"}, {"id": "asg", "svc": "asg", "label": "Auto Scaling"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "lt", "to": "asg", "label": "起動設定", "style": "solid"}, {"from": "asg", "to": "ec2a", "label": "起動時 1 回", "style": "solid"}, {"from": "asg", "to": "ec2b", "label": "起動時 1 回", "style": "solid"}],
+     "callouts": [{"at": "ec2a", "tone": "ng", "text": "外れても戻らない"}], "cross": []},
+    {"label": "State Manager", "cells": ["登録時に適用", "定期的に再適用", "タグで全台"], "ok": [true, true, true],
+     "nodes": [{"id": "ssm", "svc": "ssm", "label": "状態管理"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}, {"id": "cw", "svc": "cloudwatch", "label": "CloudWatch"}],
+     "edges": [{"from": "ssm", "to": "ec2a", "label": "タグで適用", "style": "solid"}, {"from": "ssm", "to": "ec2b", "label": "タグで適用", "style": "solid"}, {"from": "ec2a", "to": "cw", "label": "ログ", "style": "solid"}, {"from": "ec2b", "to": "cw", "label": "ログ", "style": "solid"}],
+     "callouts": [{"at": "ssm", "tone": "ok", "text": "状態を保ち続ける"}], "cross": []},
+    {"label": "Maintenance Windows", "cells": ["月 1 回まで待つ", "月 1 回", "その時点の台"], "ok": [false, true, true],
+     "nodes": [{"id": "mw", "svc": "ssm", "label": "メンテ時間帯"}, {"id": "ec2a", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "mw", "to": "ec2a", "label": "月 1 回", "style": "solid"}, {"from": "mw", "to": "ec2b", "label": "次回まで待つ", "style": "dashed"}],
+     "callouts": [{"at": "ec2b", "tone": "ng", "text": "起動後しばらく未導入"}], "cross": []}
+   ],
+   "review": ["1 回きりの実行と、望ましい状態を保ち続ける仕組みの違いは?", "「起動後すぐに」と「設定が外れても元に戻る」の両方に合うのはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Run Command でエージェントの導入文書を全インスタンスに実行し、担当者が毎週 Fleet Manager で未導入のインスタンスを確認する構成です。", "Run Command は、決まった操作をその場で多数のインスタンスへ 1 回だけ実行したいときに使います。", "実行した時点のインスタンスにしか入らず、新しく起動したインスタンスは担当者の毎週の確認まで未導入です。「起動後すぐに同じ設定が自動で適用」を満たさず、今の入れ忘れも解消しません。", "State Manager の関連付けなら、タグに合う新しいインスタンスに自動で適用し、その後も定期的に適用し直します。"],
+    "1": ["起動テンプレートのユーザーデータに導入手順を書き、Auto Scaling で起動するインスタンスに導入する構成です。", "ユーザーデータは、インスタンスの初回起動時に一度だけ必要な初期設定を済ませたいときに使います。", "ユーザーデータは起動時に 1 回動くだけで、後からエージェントが止められたり設定が変えられたりしても元に戻りません。すでに動いているインスタンスにも入らず、要件を満たしません。", "State Manager は登録時の適用に加えて、スケジュールで繰り返し適用するため、外れた設定も元に戻ります。"],
+    "3": ["Maintenance Windows で毎月 1 回の時間帯を決め、その時間帯に導入のタスクを実行する構成です。", "Maintenance Windows は、再起動を伴うパッチの適用など、業務に影響する作業を決まった時間帯に限りたいときに使います。", "タスクが動くのは毎月 1 回の時間帯だけです。台数が毎日増減する環境では、新しく起動したインスタンスが最大で約 1 か月ログを送らないままになり、「起動後すぐに」を満たしません。", "State Manager の関連付けは、新しいインスタンスが対象に加わった時点で適用するため、待ち時間が生じません。"]
+   }
+  }
+ }
+}

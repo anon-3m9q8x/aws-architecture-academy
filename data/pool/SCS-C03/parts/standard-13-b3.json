@@ -1,0 +1,294 @@
+{
+ "SCS-C03-S290": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 5,
+  "t": "機密データ・シークレット・暗号化キーの保護",
+  "c": "KMS の非対称キーで署名し公開鍵だけで機器の中で検証する",
+  "q": "ある医療機器メーカーは、病院の機器に配布するファームウェアにデジタル署名を付け、機器は署名を確かめてから更新を適用しています。今は署名用の秘密鍵をビルドサーバーのファイルに置いており、監査で、秘密鍵を外に持ち出せない形で管理するよう求められました。機器には AWS に接続できない環境に置かれるものもあり、署名の検証は機器の中で公開鍵だけを使って行います。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "KMS で署名用の非対称キーを作成し、ビルドで Sign API を呼び出して署名し、GetPublicKey で取得した公開鍵を機器に組み込みます。",
+   "KMS で HMAC キーを作成し、ビルドで GenerateMac API を呼び出して MAC を付け、機器では同じ HMAC キーを使って MAC を検証します。",
+   "秘密鍵を Secrets Manager のシークレットに保存し、ビルドのたびにシークレットから秘密鍵を取り出して、ビルドサーバーで署名します。",
+   "KMS で署名用の非対称キーを作成し、ビルドで Sign API を呼び出して署名し、機器からは KMS の Verify API を呼んで確かめます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 署名用の秘密鍵を外に持ち出せない形で管理する、(2) AWS に接続できない機器の中で、公開鍵だけで検証する、の 2 つです。KMS の非対称キー(SIGN_VERIFY)は、秘密鍵が KMS の外に出ず、Sign API で署名を作れます。公開鍵は GetPublicKey で取り出せるため、機器に組み込めば AWS に接続せずに機器の中で検証できます。HMAC キーは検証にも同じ秘密のキーが必要で、キーは KMS から出せないため、機器の中では検証できず (2) を満たしません。Secrets Manager に置いた秘密鍵は、ビルドのたびにサーバーへ取り出されるため (1) に反します。機器から Verify API を呼ぶ方法は、AWS に接続できない機器では使えず (2) に合いません。仮にすべての機器が AWS に接続できるなら、Verify API での検証も選べます。",
+  "why": {
+   "1": {
+    "why": "HMAC の検証には同じ秘密のキーが必要で、キーは KMS の外に出せないため、機器の中では検証できません。",
+    "mark": [
+     "機器では同じ HMAC キーを使って MAC を検証します"
+    ]
+   },
+   "2": {
+    "why": "ビルドのたびに秘密鍵がサーバーへ取り出されるため、持ち出せない形で管理する要件に反します。",
+    "mark": [
+     "シークレットから秘密鍵を取り出して"
+    ]
+   },
+   "3": {
+    "why": "AWS に接続できない機器からは Verify API を呼べず、機器の中で検証する要件に合いません。",
+    "mark": [
+     "機器からは KMS の Verify API を呼んで確かめます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/symmetric-asymmetric.html",
+   "https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html"
+  ],
+  "x": {
+   "axis": "秘密鍵を出さずに署名し、オフラインの機器で検証できるか",
+   "reqs": [
+    "秘密鍵を出さない",
+    "機器の中で検証"
+   ],
+   "choices": [
+    {
+     "label": "非対称キーで署名",
+     "cells": [
+      "KMS の中",
+      "公開鍵で検証"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "build",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名キー"
+      },
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "機器A"
+      },
+      {
+       "id": "dev2",
+       "svc": null,
+       "label": "機器B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "build",
+       "to": "kms",
+       "label": "Sign",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "dev",
+       "label": "署名付き配布",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "dev2",
+       "label": "署名付き配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ok",
+       "text": "公開鍵だけで検証"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "HMAC キー",
+     "cells": [
+      "KMS の中",
+      "検証できない"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "build",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "HMAC キー"
+      },
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "機器A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "build",
+       "to": "kms",
+       "label": "MAC 生成",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "同じキー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "秘密のキーが無い"
+      }
+     ],
+     "cross": [
+      "dev>kms"
+     ]
+    },
+    {
+     "label": "シークレットに保存",
+     "cells": [
+      "取り出される",
+      "公開鍵で検証"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sm",
+       "svc": "secrets",
+       "label": "秘密鍵"
+      },
+      {
+       "id": "build",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "機器A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sm",
+       "to": "build",
+       "label": "取り出し",
+       "style": "solid"
+      },
+      {
+       "from": "build",
+       "to": "dev",
+       "label": "署名付き配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "build",
+       "tone": "ng",
+       "text": "秘密鍵がサーバーに"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Verify API で検証",
+     "cells": [
+      "KMS の中",
+      "接続が必要"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "build",
+       "svc": "codebuild",
+       "label": "ビルド"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "署名キー"
+      },
+      {
+       "id": "dev",
+       "svc": null,
+       "label": "機器A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "build",
+       "to": "kms",
+       "label": "Sign",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "kms",
+       "label": "Verify",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dev",
+       "tone": "ng",
+       "text": "オフラインでは呼べない"
+      }
+     ],
+     "cross": [
+      "dev>kms"
+     ]
+    }
+   ],
+   "review": [
+    "非対称キーのうち、KMS の外に取り出せるのはどちらの鍵?",
+    "HMAC と電子署名では、検証する側が持つ鍵はどう違う?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "KMS の HMAC キーでファームウェアに MAC を付け、機器の側でも同じ HMAC キーを使って MAC を確かめる構成です。",
+     "HMAC キーは、トークンやメッセージの改ざんを、KMS を呼び出せるシステムの中で確かめたいときに使います。",
+     "MAC の検証には付けたときと同じ秘密のキーが必要ですが、KMS の HMAC キーは外に取り出せません。AWS に接続できない機器の中で検証するという要件を満たしません。",
+     "非対称キーの署名なら、公開鍵だけを機器に渡せば、秘密の情報を持たせずに機器の中で検証できます。"
+    ],
+    "2": [
+     "秘密鍵を Secrets Manager のシークレットに保存し、ビルドのたびに取り出してビルドサーバーで署名する構成です。",
+     "Secrets Manager は、パスワードや API キーのように、アプリケーションが値そのものを取り出して使う秘密情報を保管するときに使います。",
+     "署名のたびに秘密鍵の値がビルドサーバーのメモリやファイルに取り出されます。秘密鍵を外に持ち出せない形で管理するという監査の要求に反します。",
+     "KMS の非対称キーなら秘密鍵は KMS の外に出ず、Sign API の呼び出しだけで署名を作れます。"
+    ],
+    "3": [
+     "KMS の非対称キーで署名を作り、機器からは KMS の Verify API を呼び出して署名を確かめる構成です。",
+     "Verify API は、公開鍵を配る手間を省き、AWS に接続できるシステムで KMS に検証を任せたいときに使います。",
+     "機器には AWS に接続できない環境に置かれるものがあり、その機器からは Verify API を呼べません。機器の中で公開鍵だけを使って検証する要件に合いません。",
+     "GetPublicKey で取り出した公開鍵を機器に組み込めば、AWS に接続しなくても機器の中で検証できます。"
+    ]
+   }
+  }
+ }
+}

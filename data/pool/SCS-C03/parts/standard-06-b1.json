@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S126": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "ALB の OIDC 認証アクションでコードを変えずにログインを求める",
+  "q": "ある製造企業は、社内の在庫照会アプリケーションを Application Load Balancer の背後の Amazon EC2 で運用しています。リモートワークの拡大に伴い社外からも HTTPS で接続できるようにしましたが、アプリケーション自体にはログイン機能がありません。社員の認証には、OpenID Connect(OIDC)に対応した社内の ID プロバイダーをすでに使っています。アプリケーションのコードは変更できません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ALB の前に Amazon CloudFront を配置し、署名付き Cookie を発行して、Cookie を持つ社員の要求だけをオリジンへ転送します。",
+   "AWS WAF のウェブ ACL を ALB に関連付け、社員の自宅の IP アドレスを IP セットに登録して、それ以外の要求をブロックします。",
+   "ALB の HTTPS リスナーのルールに authenticate-oidc のアクションを追加し、社内の ID プロバイダーで認証された要求だけを転送します。",
+   "Amazon Cognito ユーザープールに社員を登録し、アプリケーションに Cognito の SDK を組み込んで、ログイン画面を追加します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 社外からの接続で社員の認証を求める、(2) 既存の OIDC の ID プロバイダーを使う、(3) アプリケーションのコードを変えない、の 3 つです。ALB のリスナールールの authenticate-oidc アクションは、未認証の要求を ID プロバイダーへリダイレクトし、認証済みのセッションの要求だけをターゲットへ転送します。認証は ALB が担うためコードの変更は不要で、(1)〜(3) を満たします。署名付き Cookie は誰かが発行する仕組みが必要で、ID プロバイダーと結び付きません。自宅の IP アドレスでの制限は人の認証ではなく、IP が変わると使えなくなります。Cognito の SDK を組み込む方法は (3) に反します。仮に ID プロバイダーがなく利用者を新たに管理するなら、ALB の authenticate-cognito アクションが正解になります。",
+  "why": {
+   "0": {"why": "署名付き Cookie は発行する仕組みを別に作る必要があり、社内の ID プロバイダーでの認証とは結び付きません。", "mark": ["署名付き Cookie を発行して"]},
+   "1": {"why": "IP アドレスでの制限は人を認証するものではなく、自宅の IP が変わるたびに登録し直す必要があります。", "mark": ["社員の自宅の IP アドレスを IP セットに登録して"]},
+   "3": {"why": "SDK を組み込んでログイン画面を追加するにはアプリケーションのコードを変更する必要があります。", "mark": ["アプリケーションに Cognito の SDK を組み込んで"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html"],
+  "x": {
+   "axis": "コードを変えずに既存の ID で認証を求められるか",
+   "reqs": ["社員の認証", "既存 IdP", "コード不変"],
+   "choices": [
+    {"label": "署名付き Cookie", "cells": ["発行の仕組み別", "結び付かない", "変更が必要"], "ok": [false, false, false],
+     "nodes": [{"id": "user", "svc": null, "label": "社員"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "在庫照会"}],
+     "edges": [{"from": "user", "to": "cf", "label": "Cookie", "style": "solid"}, {"from": "cf", "to": "alb", "label": "転送", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "IdP と連携しない"}], "cross": []},
+    {"label": "自宅 IP の許可", "cells": ["IP で判定", "使わない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "社員"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "在庫照会"}],
+     "edges": [{"from": "user", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "waf", "to": "alb", "label": "IP セット", "style": "dashed"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "人の認証ではない"}], "cross": []},
+    {"label": "ALB の OIDC 認証", "cells": ["ALB が要求", "OIDC で連携", "変更なし"], "ok": [true, true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "社員"}, {"id": "idp", "svc": null, "label": "社内 IdP"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "在庫照会"}],
+     "edges": [{"from": "user", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "idp", "label": "OIDC", "style": "solid"}, {"from": "alb", "to": "app", "label": "認証済み", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ok", "text": "認証を ALB が担う"}], "cross": []},
+    {"label": "Cognito SDK", "cells": ["可能", "別に管理", "変更が必要"], "ok": [true, false, false],
+     "nodes": [{"id": "user", "svc": null, "label": "社員"}, {"id": "cog", "svc": "cognito", "label": "Cognito"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "在庫照会"}],
+     "edges": [{"from": "user", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}, {"from": "app", "to": "cog", "label": "SDK", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "コードの変更が必要"}], "cross": []}
+   ],
+   "review": ["認証の処理をアプリケーションの手前で行えるサービスはどれでしょうか?", "IP アドレスでの制限と人の認証は何が違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ALB の前に CloudFront を置き、署名付き Cookie を持つ要求だけをオリジンへ転送する構成です。", "署名付き Cookie は、有料コンテンツなど複数のファイルへのアクセスを、アプリケーションが認めた利用者に限るときに使います。", "Cookie を発行するには、利用者を確かめて署名する仕組みを別に作る必要があります。本問の「社内の ID プロバイダーを使う」「コードは変更できない」をどちらも満たしません。", "ALB の authenticate-oidc アクションなら、既存の ID プロバイダーでの認証を ALB の設定だけで求められます。"],
+    "1": ["WAF の IP セットに社員の自宅の IP アドレスを登録し、それ以外からの要求をブロックする構成です。", "IP セットは、取引先や拠点など送信元の IP アドレスが決まっている相手だけを許可するときに使います。", "本問では社員の認証が求められています。IP での制限は人を確かめるものではなく、家庭の回線は IP が変わることが多いため、登録の保守も続きます。", "OIDC の認証アクションは社員一人ひとりを ID プロバイダーで認証し、接続する場所には左右されません。"],
+    "3": ["Cognito のユーザープールに社員を登録し、アプリケーションに SDK を組み込んでログイン画面を作る構成です。", "Cognito の SDK は、自社で開発するアプリケーションに会員登録やログインの機能を組み込むときに使います。", "本問では「アプリケーションのコードは変更できません」とされています。SDK の組み込みはコードの変更そのものであり、既存の ID プロバイダーとは別に利用者を管理することにもなります。", "ALB の認証アクションを使えば、アプリケーションに手を入れずに既存の ID プロバイダーで認証できます。"]
+   }
+  }
+ },
+ "SCS-C03-S127": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "プライベート API のリソースポリシーで呼び出せるエンドポイントを絞る",
+  "q": "ある保険会社は、契約照会の REST API を Amazon API Gateway のプライベート API として作成し、業務システムの VPC にある execute-api のインターフェイス VPC エンドポイント経由で呼び出しています。同じアカウントには別の部署の VPC もあり、そこにも execute-api のエンドポイントがあります。監査で、この API を業務システムの VPC のエンドポイントからだけ呼び出せるようにするよう指摘されました。API の実装は変更しない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "API のリソースポリシーに、aws:SourceVpce 条件キーで業務システムのエンドポイント以外からの呼び出しを拒否する文を加え、API を再デプロイします。",
+   "業務システムの VPC エンドポイントのセキュリティグループで、業務システムのサブネットからの HTTPS だけを許可し、別の部署のエンドポイントはそのままにします。",
+   "API Gateway の使用量プランを作成して API キーを業務システムに配布し、API キーを持たない要求をメソッドの設定で拒否します。",
+   "業務システムの VPC エンドポイントのポリシーで呼び出し先をこの API に限り、別の部署のエンドポイントのポリシーはそのままにします。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 業務システムの VPC エンドポイントからだけ呼び出せるようにする、(2) API の実装を変えない、の 2 つです。プライベート API のリソースポリシーで aws:SourceVpce 条件キーを使うと、指定したエンドポイント ID 以外を経由した execute-api:Invoke を拒否できます。設定は API 側のポリシーだけで済み、変更を反映するには再デプロイします。業務システム側のセキュリティグループやエンドポイントポリシーを絞っても、別の部署のエンドポイントからの経路は残ります。API キーは使用量の識別のためのもので、認可の仕組みとしては使えません。仮に VPC 単位で絞りたいなら、aws:SourceVpc 条件キーを使う形でも正解になります。",
+  "why": {
+   "1": {"why": "業務システム側のエンドポイントへの接続を絞るだけで、別の部署のエンドポイントからの呼び出しは止まりません。", "mark": ["別の部署のエンドポイントはそのままにします"]},
+   "2": {"why": "API キーは使用量を識別するためのもので、漏れれば誰でも使えるため、呼び出し元を絞る認可には使えません。", "mark": ["API キーを業務システムに配布し"]},
+   "3": {"why": "自分のエンドポイントのポリシーを絞っても、別の部署のエンドポイントのポリシーは API を許したままです。", "mark": ["別の部署のエンドポイントのポリシーはそのままにします"]}
+  },
+  "src": ["https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-private-api-create.html", "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-resource-policies-examples.html"],
+  "x": {
+   "axis": "別の部署のエンドポイントからの経路を閉じられるか",
+   "reqs": ["経路を限定", "実装不変"],
+   "choices": [
+    {"label": "SourceVpce で拒否", "cells": ["API 側で判定", "ポリシーのみ"], "ok": [true, true],
+     "nodes": [{"id": "biz", "svc": "vpce", "label": "業務 VPCE"}, {"id": "oth", "svc": "vpce", "label": "他部署 VPCE"}, {"id": "api", "svc": "apigw", "label": "契約照会 API"}],
+     "edges": [{"from": "biz", "to": "api", "label": "許可", "style": "solid"}, {"from": "oth", "to": "api", "label": "拒否", "style": "dashed"}],
+     "callouts": [{"at": "api", "tone": "ok", "text": "ID で経路を判定"}], "cross": ["oth>api"]},
+    {"label": "SG で絞る", "cells": ["他部署は残る", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "biz", "svc": "vpce", "label": "業務 VPCE"}, {"id": "oth", "svc": "vpce", "label": "他部署 VPCE"}, {"id": "api", "svc": "apigw", "label": "契約照会 API"}],
+     "edges": [{"from": "biz", "to": "api", "label": "呼び出し", "style": "solid"}, {"from": "oth", "to": "api", "label": "呼び出し", "style": "solid"}],
+     "callouts": [{"at": "oth", "tone": "ng", "text": "他部署の経路が残る"}], "cross": []},
+    {"label": "API キー", "cells": ["認可ではない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "biz", "svc": "vpce", "label": "業務 VPCE"}, {"id": "oth", "svc": "vpce", "label": "他部署 VPCE"}, {"id": "api", "svc": "apigw", "label": "契約照会 API"}],
+     "edges": [{"from": "biz", "to": "api", "label": "キー付き", "style": "solid"}, {"from": "oth", "to": "api", "label": "キー流用", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ng", "text": "キーは認可に使えない"}], "cross": []},
+    {"label": "自部署の VPCE 方針", "cells": ["他部署は残る", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "biz", "svc": "vpce", "label": "業務 VPCE"}, {"id": "oth", "svc": "vpce", "label": "他部署 VPCE"}, {"id": "api", "svc": "apigw", "label": "契約照会 API"}],
+     "edges": [{"from": "biz", "to": "api", "label": "この API", "style": "solid"}, {"from": "oth", "to": "api", "label": "全 API 可", "style": "solid"}],
+     "callouts": [{"at": "oth", "tone": "ng", "text": "他部署の経路が残る"}], "cross": []}
+   ],
+   "review": ["呼び出される側と呼び出す側のどちらで絞れば、すべての経路を閉じられるでしょうか?", "API キーが向いている用途は何でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["業務システムの VPC エンドポイントのセキュリティグループで、業務システムのサブネットからの HTTPS だけを許可する構成です。", "エンドポイントのセキュリティグループは、そのエンドポイントに接続できる VPC 内の送信元を絞るときに使います。", "本問の要件は、この API を業務システムのエンドポイントからだけ呼び出せるようにすることです。別の部署のエンドポイントは手付かずのため、そこからの呼び出しは引き続き届きます。", "リソースポリシーで aws:SourceVpce を条件にすれば、API 側でどのエンドポイントを経由したかを判定でき、ほかの経路をまとめて閉じられます。"],
+    "2": ["使用量プランと API キーを作り、キーを持たない要求を拒否する構成です。", "API キーと使用量プランは、取引先ごとの要求数や割り当てを識別して管理するときに使います。", "API キーは要求のヘッダーに付けるだけの値で、別の部署の VPC からでもキーがあれば呼び出せます。AWS も API キーを認可の手段に使わないよう案内しており、経路を限る要件を満たしません。", "リソースポリシーはエンドポイント ID という経路そのものを条件にするため、キーの漏えいに左右されずに呼び出し元を限れます。"],
+    "3": ["業務システム側の VPC エンドポイントのポリシーで、呼び出し先をこの API に限る構成です。", "エンドポイントポリシーは、そのエンドポイントから VPC の外へ出る呼び出しの対象を絞るときに使います。", "絞られるのは業務システム側のエンドポイントを通る要求だけです。別の部署のエンドポイントのポリシーは既定のままで、この API を含むすべての API の呼び出しを許しています。", "API 側のリソースポリシーで経由できるエンドポイントを指定すれば、どの VPC に新しいエンドポイントが作られても、この API には届きません。"]
+   }
+  }
+ },
+ "SCS-C03-S128": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "使用量プランで取引先ごとに要求数の上限を設ける",
+  "q": "ある地図情報サービスの企業は、Amazon API Gateway の REST API で経路検索の API を取引先 40 社に提供しています。先月、1 社が誤った設定のバッチから大量の要求を送り続け、ほかの取引先への応答が遅くなりました。取引先には API キーを 1 社に 1 つずつ発行しています。取引先ごとに 1 秒あたりの要求数の上限を設け、上限を超えた分は拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ステージのデフォルトのメソッドスロットリングでレートとバーストを下げ、すべての取引先の要求を合計で上限以内に収めます。",
+   "アカウント単位のスロットリングの上限緩和を申請し、リージョン全体で受け付けられる 1 秒あたりの要求数を引き上げます。",
+   "統合先の Lambda 関数の予約済み同時実行数を小さく設定し、上限を超えた呼び出しを Lambda 側でスロットリングします。",
+   "取引先ごとに使用量プランを作成してスロットリングのレートとバーストを設定し、各社の API キーを対応するプランに関連付けます。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 取引先ごとに 1 秒あたりの要求数の上限を設ける、(2) 上限を超えた分を拒否する、の 2 つです。使用量プランは、関連付けた API キーごとにスロットリングのレートとバーストを適用し、超えた要求には 429 を返します。各社のキーを別々のプランに関連付ければ、1 社の過剰な要求がほかの取引先の枠を食うことはありません。ステージのスロットリングは全取引先の合計にかかるため、1 社が枠を使い切るとほかの取引先も拒否されます。アカウントの上限緩和は受け付ける量を増やすだけで、取引先ごとの上限になりません。Lambda の予約済み同時実行数も全取引先で共有され、取引先を区別できません。仮に全社に同じ上限を課すだけなら、1 つの使用量プランにすべてのキーを関連付ける形でも正解になります。",
+  "why": {
+   "0": {"why": "ステージのスロットリングは全取引先の合計にかかるため、1 社が枠を使い切るとほかの取引先も拒否されます。", "mark": ["すべての取引先の要求を合計で上限以内に収めます"]},
+   "1": {"why": "受け付けられる総量を増やすだけで、取引先ごとの上限を設けることにはなりません。", "mark": ["上限緩和を申請し"]},
+   "2": {"why": "同時実行数は全取引先で共有されるため、どの取引先の要求かを区別して制限できません。", "mark": ["予約済み同時実行数を小さく設定し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html", "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html"],
+  "x": {
+   "axis": "1 社の過剰な要求をその社の枠だけで止められるか",
+   "reqs": ["取引先ごと", "超過を拒否"],
+   "choices": [
+    {"label": "ステージ制限", "cells": ["全社の合計", "429 を返す"], "ok": [false, true],
+     "nodes": [{"id": "pa", "svc": null, "label": "取引先A"}, {"id": "pb", "svc": null, "label": "取引先B"}, {"id": "api", "svc": "apigw", "label": "経路検索 API"}, {"id": "fn", "svc": "lambda", "label": "検索処理"}],
+     "edges": [{"from": "pa", "to": "api", "label": "大量", "style": "solid"}, {"from": "pb", "to": "api", "label": "通常", "style": "solid"}, {"from": "api", "to": "fn", "label": "統合", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ng", "text": "枠を全社で共有"}], "cross": []},
+    {"label": "上限緩和", "cells": ["区別しない", "拒否が減る"], "ok": [false, false],
+     "nodes": [{"id": "pa", "svc": null, "label": "取引先A"}, {"id": "pb", "svc": null, "label": "取引先B"}, {"id": "api", "svc": "apigw", "label": "経路検索 API"}, {"id": "fn", "svc": "lambda", "label": "検索処理"}],
+     "edges": [{"from": "pa", "to": "api", "label": "大量", "style": "solid"}, {"from": "pb", "to": "api", "label": "通常", "style": "solid"}, {"from": "api", "to": "fn", "label": "統合", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "負荷がそのまま届く"}], "cross": []},
+    {"label": "同時実行の予約", "cells": ["区別しない", "Lambda で拒否"], "ok": [false, true],
+     "nodes": [{"id": "pa", "svc": null, "label": "取引先A"}, {"id": "pb", "svc": null, "label": "取引先B"}, {"id": "api", "svc": "apigw", "label": "経路検索 API"}, {"id": "fn", "svc": "lambda", "label": "検索処理"}],
+     "edges": [{"from": "pa", "to": "api", "label": "大量", "style": "solid"}, {"from": "pb", "to": "api", "label": "通常", "style": "solid"}, {"from": "api", "to": "fn", "label": "統合", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "同時実行は全社共有"}], "cross": []},
+    {"label": "使用量プラン", "cells": ["キーごとに設定", "429 を返す"], "ok": [true, true],
+     "nodes": [{"id": "pa", "svc": null, "label": "取引先A"}, {"id": "pb", "svc": null, "label": "取引先B"}, {"id": "api", "svc": "apigw", "label": "経路検索 API"}, {"id": "fn", "svc": "lambda", "label": "検索処理"}],
+     "edges": [{"from": "pa", "to": "api", "label": "A の上限", "style": "solid"}, {"from": "pb", "to": "api", "label": "B の上限", "style": "solid"}, {"from": "api", "to": "fn", "label": "統合", "style": "solid"}],
+     "callouts": [{"at": "api", "tone": "ok", "text": "キーごとに上限"}], "cross": []}
+   ],
+   "review": ["取引先を見分ける手がかりとして、すでに配っているものは何でしょうか?", "合計にかかる上限と取引先ごとの上限では、1 社が暴走したときの影響はどう違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["ステージのデフォルトのメソッドスロットリングを下げ、API 全体の要求数を抑える構成です。", "ステージやメソッドのスロットリングは、バックエンドを守るために API 全体で受け付ける要求の量を抑えるときに使います。", "本問は取引先ごとの上限を求めています。ステージの上限は全取引先の合計にかかるため、1 社のバッチが枠を使い切ると、ほかの 39 社の要求まで拒否されます。", "使用量プランなら取引先ごとの API キーに上限を結び付けられ、1 社の過剰な要求はその社の枠の中で止まります。"],
+    "1": ["アカウント単位のスロットリングの上限緩和を申請し、リージョン全体で受け付ける要求数を増やす構成です。", "上限緩和は、正当な利用が増えて API Gateway のアカウントの上限に達しそうなときに申請します。", "受け付けられる量が増えると、誤ったバッチの要求もそのままバックエンドに届きます。取引先ごとに上限を設けて超過を拒否する要件とは逆の向きの対応です。", "使用量プランでキーごとに上限を設ければ、受け付ける総量を変えずに 1 社だけを抑えられます。"],
+    "2": ["統合先の Lambda 関数の予約済み同時実行数を小さくし、Lambda の側で呼び出しを抑える構成です。", "予約済み同時実行数は、ある関数が使える同時実行の数を確保したり、下流のデータベースを守るために抑えたりするときに使います。", "同時実行数はすべての取引先からの呼び出しで共有されます。どの取引先の要求かを区別できないため、1 社の大量の要求でほかの取引先の呼び出しも失敗します。", "使用量プランは API Gateway の入口で API キーごとに判定するため、取引先を区別して上限を超えた分だけを拒否できます。"]
+   }
+  }
+ },
+ "SCS-C03-S129": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "Firewall Manager の WAF ポリシーで組織の ALB に自動で適用する",
+  "q": "ある小売企業は、AWS Organizations で 18 の AWS アカウントを管理し、各アカウントの開発チームが Application Load Balancer を作成してサービスを公開しています。セキュリティチームはすべての ALB に共通の AWS WAF のマネージドルールを適用したいと考えていますが、各チームに設定を依頼している現状では適用漏れが見つかっています。今後追加されるアカウントや ALB にも、セキュリティチームの操作なしで適用される必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各アカウントに同じウェブ ACL を AWS CloudFormation StackSets で作成し、ALB への関連付けは各チームが作成時に行うよう手順書で定めます。",
+   "AWS Firewall Manager の管理者アカウントを指定し、AWS WAF のポリシーで ALB を対象にマネージドルールを設定して、自動修復を有効にします。",
+   "AWS Config のルールで WAF が関連付けられていない ALB を検出し、セキュリティチームにメールで通知して、担当者が関連付けます。",
+   "各アカウントに AWS Lambda 関数を配置し、週に 1 回 WAF が関連付けられていない ALB を探して、共通のウェブ ACL を関連付けます。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 組織のすべての ALB に共通のマネージドルールを適用する、(2) 新しいアカウントや ALB にも自動で適用する、(3) セキュリティチームの操作を要しない、の 3 つです。Firewall Manager の AWS WAF ポリシーは、組織内の対象範囲のアカウントにウェブ ACL を作成し、自動修復を有効にすると条件に合う ALB へ関連付けます。新しいアカウントや ALB も評価の対象に加わるため (1)〜(3) を満たします。StackSets の方法は関連付けが各チームの手作業のままで、漏れが残ります。Config で検出して通知する方法は、関連付けを担当者が行うため (3) に反します。週 1 回の Lambda は最大 1 週間の空白ができ、関数の保守も必要です。仮に適用を強制せず状況の確認だけでよいなら、自動修復を無効にしたポリシーで準拠状況を見る形が正解になります。",
+  "why": {
+   "0": {"why": "ウェブ ACL は配れても、ALB への関連付けが各チームの手作業のままなので、適用漏れはなくなりません。", "mark": ["ALB への関連付けは各チームが作成時に行う"]},
+   "2": {"why": "検出はできますが、関連付けを担当者が行うため、セキュリティチームの操作なしで適用する条件を満たしません。", "mark": ["担当者が関連付けます"]},
+   "3": {"why": "週に 1 回の実行では新しい ALB が最大 1 週間保護されず、関数の保守も自分たちで続ける必要があります。", "mark": ["週に 1 回"]}
+  },
+  "src": ["https://docs.aws.amazon.com/waf/latest/developerguide/waf-policies.html", "https://docs.aws.amazon.com/waf/latest/developerguide/fms-auto-remediation.html"],
+  "x": {
+   "axis": "新しい ALB にも人手なしで WAF を付けられるか",
+   "reqs": ["全 ALB", "新規も自動", "操作不要"],
+   "choices": [
+    {"label": "StackSets で配布", "cells": ["漏れが残る", "関連付けは手動", "チームの作業"], "ok": [false, false, false],
+     "nodes": [{"id": "sec", "svc": "orgs", "label": "管理アカウント"}, {"id": "acta", "svc": null, "label": "アカウントA"}, {"id": "actb", "svc": null, "label": "アカウントB"}, {"id": "albb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "sec", "to": "acta", "label": "ACL 作成", "style": "solid"}, {"from": "sec", "to": "actb", "label": "ACL 作成", "style": "solid"}, {"from": "actb", "to": "albb", "label": "手順書", "style": "dashed"}],
+     "callouts": [{"at": "albb", "tone": "ng", "text": "関連付けは各チーム"}], "cross": []},
+    {"label": "Firewall Manager", "cells": ["対象を自動評価", "自動修復", "不要"], "ok": [true, true, true],
+     "nodes": [{"id": "sec", "svc": null, "label": "FMS 管理者"}, {"id": "acta", "svc": null, "label": "アカウントA"}, {"id": "actb", "svc": null, "label": "アカウントB"}, {"id": "albb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "sec", "to": "acta", "label": "ポリシー", "style": "solid"}, {"from": "sec", "to": "actb", "label": "ポリシー", "style": "solid"}, {"from": "waf", "to": "albb", "label": "自動関連付", "style": "solid"}],
+     "callouts": [{"at": "sec", "tone": "ok", "text": "新しい ALB も自動で"}], "cross": []},
+    {"label": "Config で検出", "cells": ["検出のみ", "通知まで", "担当者が作業"], "ok": [false, false, false],
+     "nodes": [{"id": "cfg", "svc": "config", "label": "Config"}, {"id": "albb", "svc": "alb", "label": "ALB"}, {"id": "sns", "svc": "sns", "label": "通知"}, {"id": "ops", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "cfg", "to": "albb", "label": "評価", "style": "solid"}, {"from": "cfg", "to": "sns", "label": "非準拠", "style": "solid"}, {"from": "sns", "to": "ops", "label": "メール", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "手作業で関連付け"}], "cross": []},
+    {"label": "週次の Lambda", "cells": ["可能", "最大 1 週遅れ", "保守が必要"], "ok": [true, false, false],
+     "nodes": [{"id": "fna", "svc": "lambda", "label": "関数A"}, {"id": "fnb", "svc": "lambda", "label": "関数B"}, {"id": "albb", "svc": "alb", "label": "ALB"}, {"id": "waf", "svc": "waf", "label": "WAF"}],
+     "edges": [{"from": "fnb", "to": "albb", "label": "週 1 回", "style": "dashed"}, {"from": "waf", "to": "albb", "label": "関連付け", "style": "solid"}, {"from": "fna", "to": "waf", "label": "参照", "style": "dashed"}],
+     "callouts": [{"at": "albb", "tone": "ng", "text": "最大 1 週間無防備"}], "cross": []}
+   ],
+   "review": ["ウェブ ACL を作ることと ALB に関連付けることは、それぞれ誰が行っているでしょうか?", "新しいアカウントが組織に加わったとき、どの仕組みなら追加の作業なしで適用されるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["StackSets で各アカウントに同じウェブ ACL を作り、ALB への関連付けは各チームに任せる構成です。", "StackSets は、組織の複数のアカウントやリージョンに同じリソースをまとめて配るときに使います。", "ウェブ ACL は配れても、ALB への関連付けは手順書に頼る手作業のままです。現状の「適用漏れが見つかっている」原因が残り、新しい ALB にも自動では適用されません。", "Firewall Manager はウェブ ACL の作成から ALB への関連付けまでを自動修復で行い、新しい ALB も対象に含めます。"],
+    "2": ["Config のルールで WAF が関連付けられていない ALB を検出し、通知を受けた担当者が関連付ける構成です。", "Config のルールは、リソースの設定が社内の基準を満たしているかを継続して評価し、違反を記録するときに使います。", "検出と通知までは自動ですが、関連付けはセキュリティチームの担当者が行います。本問の「セキュリティチームの操作なしで適用される」を満たしません。", "Firewall Manager の自動修復なら、基準を満たさない ALB を見つけた時点でウェブ ACL を関連付けるところまで行います。"],
+    "3": ["各アカウントに Lambda 関数を置き、週に 1 回 WAF のない ALB を探して共通のウェブ ACL を関連付ける構成です。", "独自の Lambda 関数による定期処理は、マネージドの機能がない運用作業を自動化するときに使います。", "実行が週 1 回のため、新しく作られた ALB は最大で 1 週間 WAF なしで公開されます。新しいアカウントへの関数の配置や、関数自体の保守もセキュリティチームの作業として残ります。", "Firewall Manager はマネージドの機能として組織全体を継続して評価し、関数を作らずに新しいアカウントと ALB にも適用します。"]
+   }
+  }
+ },
+ "SCS-C03-S130": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークエッジのセキュリティ", "date": "2026-12-11",
+  "c": "CloudFront のフィールドレベル暗号化で特定の項目をエッジで暗号化する",
+  "q": "あるオンライン旅行代理店は、Amazon CloudFront の背後の Application Load Balancer と Amazon EC2 で予約サイトを運用しています。予約フォームから POST で送られるパスポート番号は、ウェブサーバーやログ収集の仕組みを通る間も平文で見えないようにする必要があります。パスポート番号を読めるのは、本人確認を担当する内部サービスだけに限ります。利用者との通信はすでに HTTPS で暗号化されています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CloudFront とオリジンの間の通信も HTTPS に設定し、ALB に AWS Certificate Manager の証明書を割り当てて、経路のすべてを暗号化します。",
+   "EC2 の EBS ボリュームを AWS KMS のカスタマーマネージドキーで暗号化し、キーポリシーで本人確認のサービスのロールにだけ復号を許可します。",
+   "CloudFront でフィールドレベル暗号化を設定してパスポート番号の項目を公開鍵で暗号化し、秘密鍵は本人確認のサービスだけが持つようにします。",
+   "CloudFront のオリジンリクエストポリシーで、パスポート番号の項目をオリジンへ転送しないよう設定し、本人確認のサービスへ直接送ります。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) パスポート番号をウェブサーバーやログの経路で平文にしない、(2) 本人確認のサービスだけが読める、の 2 つです。フィールドレベル暗号化は、POST の本文のうち指定した項目を CloudFront のエッジで公開鍵により暗号化し、そのままオリジンへ渡します。復号に使う秘密鍵を本人確認のサービスだけが持てば、途中のウェブサーバーやログには暗号文しか残らず (1)(2) を満たします。オリジンまで HTTPS にしても、ALB や EC2 で復号されれば平文になります。EBS の暗号化は保存時の保護で、処理中のアプリケーションからは平文で見えます。オリジンリクエストポリシーが扱うのはヘッダー、Cookie、クエリ文字列で、本文の項目は選べません。仮に保護したいのが保存されたデータだけなら、KMS による保存時の暗号化が正解になります。",
+  "why": {
+   "0": {"why": "経路は暗号化されても ALB や EC2 で復号されるため、ウェブサーバーではパスポート番号が平文で見えます。", "mark": ["経路のすべてを暗号化します"]},
+   "1": {"why": "EBS の暗号化は保存時の保護で、ウェブサーバーのアプリケーションやログには平文のまま渡ります。", "mark": ["EC2 の EBS ボリュームを AWS KMS のカスタマーマネージドキーで暗号化し"]},
+   "3": {"why": "オリジンリクエストポリシーが扱うのはヘッダーや Cookie、クエリ文字列で、POST の本文の項目は選べません。", "mark": ["パスポート番号の項目をオリジンへ転送しないよう設定し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/field-level-encryption.html"],
+  "x": {
+   "axis": "途中のサーバーで平文にせず特定の項目を渡せるか",
+   "reqs": ["途中で平文なし", "読める先を限定"],
+   "choices": [
+    {"label": "オリジンも HTTPS", "cells": ["ALB で復号", "限定できない"], "ok": [false, false],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "web", "svc": "ec2", "label": "ウェブ"}, {"id": "idv", "svc": null, "label": "本人確認"}],
+     "edges": [{"from": "user", "to": "cf", "label": "HTTPS", "style": "solid"}, {"from": "cf", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "web", "label": "平文の番号", "style": "solid"}, {"from": "web", "to": "idv", "label": "番号", "style": "solid"}],
+     "callouts": [{"at": "web", "tone": "ng", "text": "ここで平文になる"}], "cross": []},
+    {"label": "EBS 暗号化", "cells": ["処理中は平文", "限定できない"], "ok": [false, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "web", "svc": "ec2", "label": "ウェブ"}, {"id": "kms", "svc": "kms", "label": "KMS"}, {"id": "idv", "svc": null, "label": "本人確認"}],
+     "edges": [{"from": "cf", "to": "web", "label": "平文の番号", "style": "solid"}, {"from": "kms", "to": "web", "label": "保存時", "style": "dashed"}, {"from": "web", "to": "idv", "label": "番号", "style": "solid"}],
+     "callouts": [{"at": "web", "tone": "ng", "text": "保存時だけの保護"}], "cross": []},
+    {"label": "フィールドレベル暗号化", "cells": ["エッジで暗号化", "秘密鍵で限定"], "ok": [true, true],
+     "nodes": [{"id": "user", "svc": null, "label": "利用者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "web", "svc": "ec2", "label": "ウェブ"}, {"id": "idv", "svc": null, "label": "本人確認"}],
+     "edges": [{"from": "user", "to": "cf", "label": "HTTPS", "style": "solid"}, {"from": "cf", "to": "alb", "label": "暗号文", "style": "solid"}, {"from": "alb", "to": "web", "label": "暗号文", "style": "solid"}, {"from": "web", "to": "idv", "label": "暗号文", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ok", "text": "公開鍵で項目を暗号化"}, {"at": "idv", "tone": "ok", "text": "秘密鍵で復号"}], "cross": []},
+    {"label": "転送しない設定", "cells": ["本文は選べない", "経路がない"], "ok": [false, false],
+     "nodes": [{"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "idv", "svc": null, "label": "本人確認"}],
+     "edges": [{"from": "cf", "to": "alb", "label": "本文ごと", "style": "solid"}, {"from": "cf", "to": "idv", "label": "直接送信", "style": "dashed"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "本文の項目は扱えない"}], "cross": ["cf>idv"]}
+   ],
+   "review": ["HTTPS で守られるのは、どこからどこまでの区間でしょうか?", "復号に使う鍵を持つのは誰にすべきでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["CloudFront とオリジンの間も HTTPS にし、ALB に ACM の証明書を割り当てて経路全体を暗号化する構成です。", "オリジンまでの HTTPS は、CloudFront からオリジンへの区間で通信が盗み見られたり改ざんされたりするのを防ぐときに使います。", "TLS は ALB や EC2 で終端され、アプリケーションは本文を平文で受け取ります。本問の「ウェブサーバーやログ収集の仕組みを通る間も平文で見えないように」を満たしません。", "フィールドレベル暗号化なら、TLS の終端とは別に項目そのものが暗号化され、本人確認のサービスまで暗号文のまま届きます。"],
+    "1": ["EC2 の EBS ボリュームを KMS のカスタマーマネージドキーで暗号化し、キーポリシーで復号を絞る構成です。", "EBS の暗号化は、ディスクに保存されたデータやスナップショットを、媒体の持ち出しやスナップショットの共有から守るときに使います。", "暗号化されるのは保存されたブロックで、EC2 で動くアプリケーションは本文を平文で扱います。ログにも平文の番号が書かれうるため、途中で平文にしない要件を満たしません。", "フィールドレベル暗号化はエッジで項目を暗号化するため、EC2 のアプリケーションやログには暗号文しか渡りません。"],
+    "3": ["オリジンリクエストポリシーでパスポート番号の項目をオリジンに渡さず、本人確認のサービスへ直接送ろうとする構成です。", "オリジンリクエストポリシーは、オリジンへ転送するヘッダー、Cookie、クエリ文字列を選ぶときに使います。", "POST の本文の中の項目は、このポリシーで選んで外すことはできません。CloudFront から本人確認のサービスへ別に送る仕組みもないため、要件の流れを作れません。", "フィールドレベル暗号化は本文の指定した項目だけを暗号化して、そのまま既存の経路で本人確認のサービスまで届けます。"]
+   }
+  }
+ }
+}

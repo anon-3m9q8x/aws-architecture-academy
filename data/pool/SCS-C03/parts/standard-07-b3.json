@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S158": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "コンピューティングワークロードのセキュリティ",
+  "c": "Inspector のハイブリッドスキャンでエージェントのない EC2 を検査",
+  "q": "ある製造企業は、Amazon Inspector で約 120 台の Amazon EC2 インスタンスの脆弱性を継続的にスキャンしています。そのうち 40 台は製造装置のベンダーが提供するイメージで動いており、SSM エージェントが入っていないため、スキャンの対象外と表示されています。ベンダーとの契約で、これらのインスタンスにエージェントやソフトウェアを追加することは認められていません。40 台についてもソフトウェアの脆弱性を検出する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "GuardDuty の EC2 向け Malware Protection を有効にし、40 台の EBS ボリュームをスキャンして、検出結果を Security Hub に送ります。",
+   "Systems Manager Distributor で 40 台に SSM エージェントを配布し、マネージドノードにして、Inspector のスキャン対象に加えます。",
+   "Inspector のディープインスペクションを有効にし、40 台のアプリケーションのパッケージも検査して、検出結果を一覧で確認します。",
+   "Inspector の EC2 スキャンモードをハイブリッドに変更し、40 台を EBS スナップショットからエージェントレスでスキャンします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) エージェントのない 40 台のソフトウェアの脆弱性を検出する、(2) インスタンスにエージェントやソフトウェアを追加しない、の 2 つです。Inspector の EC2 スキャンモードをハイブリッドにすると、SSM で管理されているインスタンスはエージェントベースで、管理されていないインスタンスは EBS ボリュームのスナップショットからエージェントレスでスキャンされます。インスタンスに何も入れずに脆弱性を検出できるため (1)(2) を満たします。GuardDuty の Malware Protection はマルウェアを探す機能で、パッケージの脆弱性は検出しません。エージェントの配布は契約で認められていない追加にあたり (2) に反します。ディープインスペクションはエージェントベースのスキャンを広げる設定で、エージェントのないインスタンスは対象になりません。仮にエージェントの導入が認められているなら、エージェントを入れてマネージドノードにする方法でも要件を満たします。",
+  "why": {
+   "0": {"why": "Malware Protection はマルウェアを探す機能で、ソフトウェアパッケージの脆弱性は検出しません。", "mark": ["GuardDuty の EC2 向け Malware Protection を有効にし"]},
+   "1": {"why": "エージェントを配布することは、契約で認められていないソフトウェアの追加にあたります。", "mark": ["40 台に SSM エージェントを配布し"]},
+   "2": {"why": "ディープインスペクションはエージェントベースのスキャンを広げる設定で、エージェントのないインスタンスは対象になりません。", "mark": ["Inspector のディープインスペクションを有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html"],
+  "x": {
+   "axis": "エージェントを入れずに脆弱性を検出できるのはどれか",
+   "reqs": ["脆弱性を検出", "追加導入なし"],
+   "choices": [
+    {"label": "Malware Protection", "cells": ["マルウェアのみ", "導入なし"], "ok": [false, true],
+     "nodes": [{"id": "gd", "svc": "guardduty", "label": "GuardDuty"}, {"id": "ec2", "svc": "ec2", "label": "装置用A"}, {"id": "ec2b", "svc": "ec2", "label": "装置用B"}],
+     "edges": [{"from": "gd", "to": "ec2", "label": "EBS 検査", "style": "solid"}, {"from": "gd", "to": "ec2b", "label": "EBS 検査", "style": "solid"}],
+     "callouts": [{"at": "gd", "tone": "ng", "text": "脆弱性は見ない"}], "cross": []},
+    {"label": "エージェント配布", "cells": ["検出できる", "契約に反する"], "ok": [true, false],
+     "nodes": [{"id": "ssm", "svc": "ssm", "label": "Distributor"}, {"id": "ec2", "svc": "ec2", "label": "装置用A"}, {"id": "insp", "svc": "inspector", "label": "Inspector"}],
+     "edges": [{"from": "ssm", "to": "ec2", "label": "エージェント", "style": "solid"}, {"from": "insp", "to": "ec2", "label": "スキャン", "style": "solid"}],
+     "callouts": [{"at": "ec2", "tone": "ng", "text": "追加導入にあたる"}], "cross": []},
+    {"label": "ディープ検査", "cells": ["対象外のまま", "導入なし"], "ok": [false, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ec2", "svc": "ec2", "label": "装置用A"}, {"id": "ec2b", "svc": "ec2", "label": "装置用B"}],
+     "edges": [{"from": "insp", "to": "ec2", "label": "要エージェント", "style": "dashed"}, {"from": "insp", "to": "ec2b", "label": "要エージェント", "style": "dashed"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "エージェント前提"}], "cross": ["insp>ec2", "insp>ec2b"]},
+    {"label": "ハイブリッドモード", "cells": ["検出できる", "導入なし"], "ok": [true, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "snap", "svc": "ebs", "label": "スナップショット"}, {"id": "ec2", "svc": "ec2", "label": "装置用A"}, {"id": "ec2b", "svc": "ec2", "label": "装置用B"}],
+     "edges": [{"from": "ec2", "to": "snap", "label": "EBS", "style": "solid"}, {"from": "ec2b", "to": "snap", "label": "EBS", "style": "solid"}, {"from": "insp", "to": "snap", "label": "スキャン", "style": "solid"}],
+     "callouts": [{"at": "insp", "tone": "ok", "text": "エージェントレス"}], "cross": []}
+   ],
+   "review": ["探したいのはマルウェアか、それともソフトウェアの脆弱性でしょうか?", "「ソフトウェアを追加することは認められていない」に当てはまる選択肢はどれですか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["GuardDuty の EC2 向け Malware Protection で 40 台の EBS ボリュームを検査し、結果を Security Hub に集める構成です。", "Malware Protection は、GuardDuty が不審な挙動を検出したインスタンスやオンデマンドで指定したボリュームにマルウェアがないかを調べるときに使います。", "本問で求められているのはソフトウェアの脆弱性の検出で、マルウェアの有無ではありません。古いパッケージに既知の脆弱性があっても、この機能では検出されません。", "Inspector のハイブリッドスキャンは同じく EBS スナップショットを使い、パッケージの脆弱性を検出します。"],
+    "1": ["Distributor で 40 台に SSM エージェントを配布し、マネージドノードにして Inspector の対象に加える構成です。", "エージェントの配布は、自社で管理するインスタンスをまとめて Systems Manager の管理下に置きたいときに使います。", "スキャンはできるようになりますが、ベンダーとの契約で「エージェントやソフトウェアを追加することは認められていません」。この条件に反するため採用できません。", "ハイブリッドスキャンなら、インスタンスに何も入れずにスナップショットから脆弱性を検出できます。"],
+    "2": ["Inspector のディープインスペクションを有効にし、アプリケーションのパッケージまで検査範囲を広げる構成です。", "ディープインスペクションは、SSM で管理されている Linux インスタンスで、言語のパッケージなども検査したいときに使います。", "この機能はエージェントベースのスキャンを前提としており、SSM エージェントのない 40 台は対象外のままです。脆弱性を検出するという要件を満たせません。", "スキャンモードをハイブリッドにすれば、管理されていないインスタンスもエージェントレスでスキャンされます。"]
+   }
+  }
+ }
+}

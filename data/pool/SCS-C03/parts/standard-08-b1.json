@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S170": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークセキュリティ", "date": "2026-12-11",
+  "c": "Verified Access で VPN なしに ID を評価してアプリ単位で公開",
+  "q": "ある医療機器メーカーは、社内向けの品質管理 Web アプリケーションをプライベートサブネットの Application Load Balancer の背後で運用しています。外部の委託先 40 名には AWS Client VPN を配布していますが、VPN に接続すると同じ VPC の他のサーバーにも到達できることが監査で指摘されました。委託先は IAM Identity Center のユーザーとして登録済みです。VPN クライアントを使わずに、接続ごとにユーザーのグループを評価して、このアプリケーションだけにアクセスさせる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Client VPN の承認ルールを委託先のグループに設定し、到達できる宛先を ALB のサブネットに絞って、既存の VPN 接続を使い続けます。",
+   "ALB をパブリックサブネットに移し、セキュリティグループで委託先の拠点の IP アドレス範囲だけを許可して、インターネットから直接アクセスさせます。",
+   "AWS Verified Access で IAM Identity Center を信頼プロバイダーにし、ALB をエンドポイントにして、グループを条件に許可します。",
+   "委託先ごとに IAM ユーザーを作成し、ALB のリスナールールで IAM の認証情報を確認して、署名のない要求を拒否してアプリケーションを公開します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) VPN クライアントを使わない、(2) 接続ごとにユーザーのグループを評価する、(3) このアプリケーションだけに到達させる、の 3 つです。AWS Verified Access は、IAM Identity Center などの信頼プロバイダーから受け取ったユーザーの情報を、Cedar で書いたアクセスポリシーで要求ごとに評価し、許可した要求だけを ALB のエンドポイントへ届けます。ブラウザーからアクセスするだけなので (1) を満たし、ネットワークではなくアプリケーション単位で公開するため (3) も満たします。Client VPN の承認ルールは宛先を絞れますが、VPN クライアントを使い続けるため (1) に反します。拠点の IP アドレスで許可する方法は、ユーザーのグループを評価しないため (2) を満たしません。ALB のリスナールールには IAM の署名を検証する機能がなく、要求を認証できません。仮に VPN の利用を続けてよい条件なら、Client VPN の承認ルールで宛先を絞る方法が候補になります。",
+  "why": {
+   "0": {"why": "宛先は絞れますが、VPN クライアントを使い続けるため、VPN を使わないという要件に反します。", "mark": ["既存の VPN 接続を使い続けます"]},
+   "1": {"why": "送信元の IP アドレスで許可するだけで、接続ごとにユーザーのグループを評価できません。", "mark": ["委託先の拠点の IP アドレス範囲だけを許可して"]},
+   "3": {"why": "ALB のリスナールールには IAM の署名を検証する機能がないため、要求を認証できません。", "mark": ["ALB のリスナールールで IAM の認証情報を確認して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/verified-access/latest/ug/what-is-verified-access.html", "https://docs.aws.amazon.com/verified-access/latest/ug/user-trust.html"],
+  "x": {
+   "axis": "VPN なしでユーザーを評価しアプリ単位で通せるか",
+   "reqs": ["VPN不要", "グループ評価", "アプリ限定"],
+   "choices": [
+    {"label": "Client VPN 承認ルール", "cells": ["VPN が必要", "グループで可", "宛先を絞れる"], "ok": [false, true, true],
+     "nodes": [{"id": "usr", "svc": "user", "label": "委託先"}, {"id": "vpn", "svc": "clientvpn", "label": "Client VPN"}, {"id": "alb", "svc": "alb", "label": "社内アプリ"}],
+     "edges": [{"from": "usr", "to": "vpn", "label": "VPN 接続", "style": "solid"}, {"from": "vpn", "to": "alb", "label": "承認ルール", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ng", "text": "VPN クライアントが残る"}], "cross": []},
+    {"label": "IP アドレスで許可", "cells": ["不要", "評価しない", "公開される"], "ok": [true, false, true],
+     "nodes": [{"id": "usr", "svc": "user", "label": "委託先"}, {"id": "igw", "svc": "igw", "label": "IGW"}, {"id": "alb", "svc": "alb", "label": "社内アプリ"}],
+     "edges": [{"from": "usr", "to": "igw", "label": "拠点の IP", "style": "solid"}, {"from": "igw", "to": "alb", "label": "SG で許可", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "ユーザーを見ていない"}], "cross": []},
+    {"label": "Verified Access", "cells": ["不要", "要求ごとに評価", "ALB だけ"], "ok": [true, true, true],
+     "nodes": [{"id": "usr", "svc": "user", "label": "委託先"}, {"id": "ava", "svc": "verifiedaccess", "label": "VA インスタンス"}, {"id": "sso", "svc": "sso", "label": "IdC"}, {"id": "alb", "svc": "alb", "label": "社内アプリ"}],
+     "edges": [{"from": "usr", "to": "ava", "label": "ブラウザー", "style": "solid"}, {"from": "ava", "to": "sso", "label": "ユーザー情報", "style": "dashed"}, {"from": "ava", "to": "alb", "label": "許可時のみ", "style": "solid"}],
+     "callouts": [{"at": "ava", "tone": "ok", "text": "グループを要求ごとに評価"}], "cross": []},
+    {"label": "IAM ユーザーで署名", "cells": ["不要", "検証できない", "公開される"], "ok": [true, false, false],
+     "nodes": [{"id": "usr", "svc": "user", "label": "委託先"}, {"id": "iam", "svc": "iam", "label": "IAM ユーザー"}, {"id": "alb", "svc": "alb", "label": "社内アプリ"}],
+     "edges": [{"from": "iam", "to": "usr", "label": "認証情報", "style": "dashed"}, {"from": "usr", "to": "alb", "label": "署名付き要求", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ng", "text": "署名を検証できない"}], "cross": ["usr>alb"]}
+   ],
+   "review": ["VPN を使わずに、ユーザーの情報で要求を通すかを決めるサービスはどれでしょうか?", "「接続ごとにユーザーのグループを評価」に IP アドレスの許可は応えられるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Client VPN の承認ルールで、委託先のグループが到達できる宛先を ALB のサブネットだけに絞る構成です。", "承認ルールは、VPN に接続したユーザーのグループごとに、到達できるネットワークの範囲を分けるときに使います。", "宛先を絞ることで監査の指摘には応えられますが、委託先は引き続き VPN クライアントを使います。「VPN クライアントを使わずに」という要件を満たしません。", "Verified Access なら、ブラウザーからアクセスするだけで、要求ごとにユーザーのグループを評価してアプリケーションへ届けます。"],
+    "1": ["ALB をパブリックサブネットに移し、委託先の拠点の IP アドレス範囲だけをセキュリティグループで許可する構成です。", "IP アドレスでの許可は、接続元の拠点が固定されていて、利用者を区別する必要がない公開範囲の制限に使います。", "拠点の中の誰でもアクセスでき、在宅の委託先は接続できません。「接続ごとにユーザーのグループを評価」する仕組みがありません。", "Verified Access は IAM Identity Center のグループを条件にしたポリシーで、利用者ごとに要求の可否を決めます。"],
+    "3": ["委託先ごとに IAM ユーザーを作り、ALB のリスナールールで IAM の認証情報を確認しようとする構成です。", "IAM の署名付き要求は、AWS のサービスの API や、IAM 認証を設定した API Gateway などを呼び出すときに使います。", "ALB のリスナールールはパスやヘッダーで振り分ける機能で、IAM の署名を検証できません。要求を認証できず、IAM ユーザーの長期の認証情報を配る負担も増えます。", "Verified Access は既存の IAM Identity Center のユーザーをそのまま使い、認証と評価をサービス側で行います。"]
+   }
+  }
+ },
+ "SCS-C03-S171": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークセキュリティ", "date": "2026-12-11",
+  "c": "Network Access Analyzer で IGW から DB サブネットへの全経路を調べる",
+  "q": "ある決済代行会社は、カード情報を扱う Amazon RDS のデータベースを 3 つの VPC のプライベートサブネットに配置しています。年次の監査に向けて、インターネットゲートウェイからデータベースのサブネットへ到達できる経路が 1 つもないことを、すべての経路を対象に示す必要があります。セキュリティグループとルートテーブルはチームごとに変更されており、どこに経路があるかは事前に分かりません。パケットを送らずに、設定だけから分析する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Network Access Analyzer でインターネットゲートウェイを送信元、データベースのサブネットを宛先とするスコープを作り、分析して検出結果を確認します。",
+   "VPC Reachability Analyzer でインターネットゲートウェイとデータベースを 1 組ずつ指定し、経路を 1 つずつ分析して、到達できるかを確認します。",
+   "VPC フローログを有効にしてデータベースのサブネットへの通信を記録し、Amazon Athena でインターネットからの接続がないことを集計します。",
+   "Amazon Inspector で EC2 のネットワーク到達可能性の検出結果を確認し、データベースのサブネットに関する検出結果がないことを示します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) どこにあるか分からない経路も含めてすべてを対象にする、(2) パケットを送らず設定だけから分析する、の 2 つです。Network Access Analyzer は、送信元と宛先の条件をスコープとして定義すると、ルートテーブル・セキュリティグループ・ネットワーク ACL などの設定から、条件に合うすべての経路を検出結果として示します。検出結果が 0 件なら、到達できる経路がないことの根拠になります。Reachability Analyzer も設定から分析しますが、送信元と宛先を 1 組ずつ指定するため、事前に分からない経路を漏れなく調べられません。フローログは実際に流れた通信の記録で、経路があるかどうかは示せません。Inspector のネットワーク到達可能性は EC2 インスタンスが対象で、RDS は含まれません。仮に特定の 1 組の通信が届かない原因を調べるなら、Reachability Analyzer が正解になります。",
+  "why": {
+   "1": {"why": "1 組ずつ指定して調べるため、事前に分からない経路を含めてすべてを漏れなく対象にできません。", "mark": ["1 組ずつ指定し"]},
+   "2": {"why": "実際に流れた通信の記録であり、通信がなかったことは経路がないことの証明になりません。", "mark": ["インターネットからの接続がないことを集計します"]},
+   "3": {"why": "ネットワーク到達可能性の検出結果は EC2 インスタンスが対象で、RDS のデータベースは含まれません。", "mark": ["EC2 のネットワーク到達可能性の検出結果を確認し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/network-access-analyzer/what-is-network-access-analyzer.html"],
+  "x": {
+   "axis": "未知の経路も含めて設定だけから全経路を示せるか",
+   "reqs": ["全経路が対象", "設定から分析"],
+   "choices": [
+    {"label": "Network Access 分析", "cells": ["スコープで全件", "設定のみ"], "ok": [true, true],
+     "nodes": [{"id": "igw", "svc": "igw", "label": "IGW"}, {"id": "naa", "svc": "vpc", "label": "アクセス分析"}, {"id": "dba", "svc": "rds", "label": "VPC A の DB"}, {"id": "dbb", "svc": "rds", "label": "VPC B の DB"}, {"id": "dbc", "svc": "rds", "label": "VPC C の DB"}],
+     "edges": [{"from": "naa", "to": "igw", "label": "送信元", "style": "dashed"}, {"from": "naa", "to": "dba", "label": "宛先", "style": "dashed"}, {"from": "naa", "to": "dbb", "label": "宛先", "style": "dashed"}, {"from": "naa", "to": "dbc", "label": "宛先", "style": "dashed"}],
+     "callouts": [{"at": "naa", "tone": "ok", "text": "条件に合う経路をすべて検出"}], "cross": []},
+    {"label": "Reachability 分析", "cells": ["1 組ずつ", "設定のみ"], "ok": [false, true],
+     "nodes": [{"id": "igw", "svc": "igw", "label": "IGW"}, {"id": "naa", "svc": "vpc", "label": "到達性分析"}, {"id": "dba", "svc": "rds", "label": "VPC A の DB"}],
+     "edges": [{"from": "naa", "to": "igw", "label": "1 組指定", "style": "dashed"}, {"from": "naa", "to": "dba", "label": "1 組指定", "style": "dashed"}],
+     "callouts": [{"at": "naa", "tone": "ng", "text": "未知の経路を漏らす"}], "cross": []},
+    {"label": "フローログを集計", "cells": ["流れた分だけ", "実通信を記録"], "ok": [false, false],
+     "nodes": [{"id": "dba", "svc": "rds", "label": "VPC A の DB"}, {"id": "fl", "svc": "vpc", "label": "フローログ"}, {"id": "ath", "svc": "athena", "label": "Athena"}],
+     "edges": [{"from": "dba", "to": "fl", "label": "通信記録", "style": "solid"}, {"from": "ath", "to": "fl", "label": "集計", "style": "dashed"}],
+     "callouts": [{"at": "ath", "tone": "ng", "text": "経路の有無は示せない"}], "cross": []},
+    {"label": "Inspector の検出結果", "cells": ["EC2 のみ", "設定から"], "ok": [false, true],
+     "nodes": [{"id": "ins", "svc": "inspector", "label": "Inspector"}, {"id": "ec2", "svc": "ec2", "label": "EC2"}, {"id": "dba", "svc": "rds", "label": "VPC A の DB"}],
+     "edges": [{"from": "ins", "to": "ec2", "label": "到達可能性", "style": "solid"}, {"from": "ins", "to": "dba", "label": "対象外", "style": "dashed"}],
+     "callouts": [{"at": "dba", "tone": "ng", "text": "RDS は対象外"}], "cross": ["ins>dba"]}
+   ],
+   "review": ["「どこに経路があるかは事前に分かりません」に、1 組ずつ調べる方法は応えられるでしょうか?", "通信がなかった記録と、経路がないことの証明は同じでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["VPC Reachability Analyzer で、インターネットゲートウェイとデータベースを 1 組ずつ指定して経路を分析する構成です。", "Reachability Analyzer は、特定の送信元と宛先の間で通信が届くか、届かないならどの設定が止めているかを調べるときに使います。", "本問では、どこに経路があるか事前に分からない中で、すべての経路を対象に示す必要があります。1 組ずつの指定では、調べなかった組み合わせの経路を見落とします。", "Network Access Analyzer は条件で範囲を指定するため、送信元と宛先の組み合わせを列挙しなくても、該当する経路をすべて洗い出せます。"],
+    "2": ["VPC フローログでデータベースのサブネットへの通信を記録し、Athena でインターネットからの接続を集計する構成です。", "フローログは、実際に流れた通信の送信元・宛先・許可か拒否かを記録し、調査や異常の検出に使います。", "記録期間に接続がなかったとしても、経路がないことにはなりません。監査で求められているのは「到達できる経路が 1 つもないこと」で、通信の実績ではありません。", "Network Access Analyzer は設定から経路そのものを分析するため、通信の有無に関係なく到達できる経路を示せます。"],
+    "3": ["Amazon Inspector のネットワーク到達可能性の検出結果を使い、データベースのサブネットに関する指摘がないことを示す構成です。", "Inspector のネットワーク到達可能性は、EC2 インスタンスのポートがインターネットなどから到達できるかを知らせるときに使います。", "対象は EC2 インスタンスであり、本問の RDS のデータベースは含まれません。検出結果がないことは、データベースのサブネットへの経路がないことの根拠になりません。", "Network Access Analyzer はサブネットや RDS を含むリソースを宛先に指定でき、経路を設定から直接分析します。"]
+   }
+  }
+ },
+ "SCS-C03-S172": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークセキュリティ", "date": "2026-12-11",
+  "c": "DNS Firewall Advanced で DNS トンネリングをクエリの特徴から遮断",
+  "q": "ある物流企業は、Route 53 Resolver DNS Firewall で既知の悪性ドメインのマネージドドメインリストをブロックしています。インシデント調査で、侵害されたサーバーが DNS クエリのサブドメインにデータを埋め込んで外部へ送る DNS トンネリングを行っていたことが分かりました。使われたドメインは毎回新しく、どのドメインリストにも載っていませんでした。ドメインリストの更新に頼らずに、クエリの特徴からこの通信を検出してブロックする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "DNS Firewall のカスタムドメインリストに調査で見つかったドメインを追加し、ルールグループの先頭に BLOCK のルールとして登録します。",
+   "Route 53 Resolver のクエリログを CloudWatch Logs に送り、サブドメインの長いクエリを担当者が日次で確認して、見つけたら遮断します。",
+   "サーバーのセキュリティグループのアウトバウンドから UDP 53 番ポートを削除し、VPC の DNS サーバーへのクエリを止めて通信を遮断します。",
+   "DNS Firewall Advanced のルールを DNS トンネリングの検出で作成し、信頼度のしきい値を設定して、該当するクエリを BLOCK にします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) ドメインリストの更新に頼らない、(2) クエリの特徴から検出してブロックする、の 2 つです。DNS Firewall Advanced は、クエリの長さや文字の偏りなどの特徴から DNS トンネリングやドメイン生成アルゴリズム(DGA)を検出するルールで、信頼度のしきい値を選んで BLOCK などの動作を指定できます。ドメインリストに載っていない新しいドメインでも検出できるため、(1)(2) を満たします。カスタムドメインリストへの追加は、毎回新しいドメインが使われる本問では後追いになり (1) に反します。クエリログを担当者が確認する方法は手作業で、通信をその場で止められません。VPC の DNS サーバー(Route 53 Resolver)へのクエリはセキュリティグループで制御されないため、ルールを削除しても止まりません。仮に同じドメインが繰り返し使われているなら、カスタムドメインリストでのブロックが正解になります。",
+  "why": {
+   "0": {"why": "毎回新しいドメインが使われるため、見つかったドメインを後から追加しても次の通信を止められません。", "mark": ["調査で見つかったドメインを追加し"]},
+   "1": {"why": "担当者が日次で確認する手作業で、クエリの特徴からその場で検出してブロックできません。", "mark": ["担当者が日次で確認して"]},
+   "2": {"why": "VPC の DNS サーバーへのクエリはセキュリティグループで制御されないため、ルールを削除しても止まりません。", "mark": ["アウトバウンドから UDP 53 番ポートを削除し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/firewall-advanced.html", "https://docs.aws.amazon.com/vpc/latest/userguide/AmazonDNS-concepts.html"],
+  "x": {
+   "axis": "リストに無い新しいドメインのトンネリングを止められるか",
+   "reqs": ["リスト不要", "特徴で検出", "自動で遮断"],
+   "choices": [
+    {"label": "カスタムリスト追加", "cells": ["リストに依存", "ドメイン名で", "登録分は遮断"], "ok": [false, false, true],
+     "nodes": [{"id": "srv", "svc": "ec2", "label": "侵害サーバー"}, {"id": "dfw", "svc": "r53resolver", "label": "DNS Firewall"}, {"id": "lst", "svc": null, "label": "カスタムリスト"}],
+     "edges": [{"from": "srv", "to": "dfw", "label": "新ドメイン", "style": "solid"}, {"from": "dfw", "to": "lst", "label": "照合", "style": "dashed"}],
+     "callouts": [{"at": "lst", "tone": "ng", "text": "新しいドメインは未登録"}], "cross": []},
+    {"label": "クエリログを日次確認", "cells": ["不要", "人が判断", "後から手作業"], "ok": [true, false, false],
+     "nodes": [{"id": "srv", "svc": "ec2", "label": "侵害サーバー"}, {"id": "dfw", "svc": "r53resolver", "label": "Resolver"}, {"id": "cwl", "svc": "cwlogs", "label": "クエリログ"}, {"id": "ops", "svc": "user", "label": "担当者"}],
+     "edges": [{"from": "srv", "to": "dfw", "label": "クエリ", "style": "solid"}, {"from": "dfw", "to": "cwl", "label": "ログ", "style": "solid"}, {"from": "ops", "to": "cwl", "label": "日次確認", "style": "dashed"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "その場で止まらない"}], "cross": []},
+    {"label": "SG から 53 番を削除", "cells": ["不要", "検出しない", "止まらない"], "ok": [true, false, false],
+     "nodes": [{"id": "srv", "svc": "ec2", "label": "侵害サーバー"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "dfw", "svc": "r53resolver", "label": "Resolver"}],
+     "edges": [{"from": "srv", "to": "dfw", "label": "クエリ", "style": "solid"}, {"from": "sg", "to": "srv", "label": "53 番削除", "style": "dashed"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "DNS は SG の対象外"}], "cross": []},
+    {"label": "DNS FW Advanced", "cells": ["不要", "特徴で検出", "BLOCK で遮断"], "ok": [true, true, true],
+     "nodes": [{"id": "srv", "svc": "ec2", "label": "侵害サーバー"}, {"id": "dfw", "svc": "r53resolver", "label": "DNS Firewall"}, {"id": "ext", "svc": "internet", "label": "外部ドメイン"}],
+     "edges": [{"from": "srv", "to": "dfw", "label": "クエリ", "style": "solid"}, {"from": "dfw", "to": "ext", "label": "遮断", "style": "dashed"}],
+     "callouts": [{"at": "dfw", "tone": "ok", "text": "トンネリングを特徴で検出"}], "cross": ["dfw>ext"]}
+   ],
+   "review": ["「どのドメインリストにも載っていません」に、リストへの追加は間に合うでしょうか?", "VPC の DNS サーバーへのクエリは、セキュリティグループで止められるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["調査で見つかったドメインを DNS Firewall のカスタムドメインリストに追加し、BLOCK のルールとして先頭に置く構成です。", "カスタムドメインリストは、社内で把握した悪性ドメインや、業務で使わせないドメインを名前で止めるときに使います。", "本問の攻撃では毎回新しいドメインが使われ、どのリストにも載っていませんでした。見つかったドメインを後から足しても、次に使われるドメインは止まらず「ドメインリストの更新に頼らずに」を満たしません。", "DNS Firewall Advanced はクエリの特徴からトンネリングを判定するため、初めて見るドメインでもブロックできます。"],
+    "1": ["Resolver のクエリログを CloudWatch Logs に送り、サブドメインの長いクエリを担当者が毎日確認して遮断する構成です。", "クエリログは、どのリソースがどのドメインを問い合わせたかを記録し、調査や傾向の把握に使います。", "担当者が確認するまでの間、データは外へ送られ続けます。「検出してブロックする」ことが求められていますが、検出も遮断も人の作業に頼っています。", "DNS Firewall Advanced は問い合わせの時点で判定し、ルールの動作として自動でブロックします。"],
+    "2": ["サーバーのセキュリティグループのアウトバウンドから UDP 53 番ポートを削除し、DNS のクエリを止めようとする構成です。", "セキュリティグループのアウトバウンドの制限は、外部の DNS サーバーなど特定の宛先への送信を止めるときに使います。", "VPC の DNS サーバー(Route 53 Resolver)へのクエリはセキュリティグループで制御されないため、ルールを削除してもトンネリングは止まりません。仮に止まっても正常な名前解決も止まります。", "DNS Firewall Advanced は Resolver を通るクエリを検査し、トンネリングと判定したものだけをブロックします。"]
+   }
+  }
+ },
+ "SCS-C03-S173": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークセキュリティ", "date": "2026-12-11",
+  "c": "PrivateLink のエンドポイントサービスで許可プリンシパルと承認を設定",
+  "q": "ある SaaS 企業は、顧客企業の VPC から自社の API を利用させるため、Network Load Balancer を使った VPC エンドポイントサービスを作成しました。契約している顧客 12 社だけがインターフェイスエンドポイントを作成でき、各接続は営業担当が契約を確認してから有効にする運用にしたいと考えています。顧客の VPC と自社の VPC には CIDR が重複しているものがあります。インターネットを経由させずに、この接続の管理を実現する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "顧客 12 社の VPC と VPC ピアリングを作成し、ルートテーブルに相手の CIDR を追加して、セキュリティグループで API のポートだけを許可します。",
+   "エンドポイントサービスの許可プリンシパルに顧客 12 社のアカウントを登録し、承認を必須にして、契約の確認後に接続要求を承諾します。",
+   "エンドポイントサービスの許可プリンシパルを * にして全アカウントに作成を許し、承認は不要にして、API キーで契約している顧客かを確認します。",
+   "API を Amazon API Gateway のパブリックエンドポイントで公開し、リソースポリシーで顧客 12 社の送信元 IP アドレスだけを許可します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 契約している 12 社だけがエンドポイントを作成できる、(2) 接続ごとに契約を確認してから有効にする、(3) CIDR が重複していても使え、インターネットを経由しない、の 3 つです。エンドポイントサービスの許可プリンシパルにアカウントを登録すると、そのアカウントだけがインターフェイスエンドポイントを作成でき (1) を満たします。承認を必須にすると、接続要求は承諾するまで保留になるため (2) を満たします。PrivateLink は顧客の VPC 内のエンドポイントから NLB へ一方向に届けるので、CIDR が重複していても使え (3) も満たします。VPC ピアリングは CIDR が重複していると作成できません。許可プリンシパルを * にすると誰でもエンドポイントを作成でき、承認もないため (1)(2) に反します。API Gateway のパブリックエンドポイントはインターネットを経由します。仮に CIDR の重複がなく双方向の通信が必要なら、ピアリングや Transit Gateway も候補になります。",
+  "why": {
+   "0": {"why": "CIDR が重複している VPC 同士では VPC ピアリングを作成できず、一部の顧客と接続できません。", "mark": ["顧客 12 社の VPC と VPC ピアリングを作成し"]},
+   "2": {"why": "誰でもエンドポイントを作成でき、承認もないため、契約の確認前に接続が有効になります。", "mark": ["許可プリンシパルを * にして全アカウントに作成を許し", "承認は不要にして"]},
+   "3": {"why": "パブリックエンドポイントはインターネットを経由するため、インターネットを経由させない要件に反します。", "mark": ["パブリックエンドポイントで公開し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html", "https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html"],
+  "x": {
+   "axis": "顧客を限定し接続ごとに承認して閉域で提供できるか",
+   "reqs": ["顧客を限定", "接続を承認", "閉域・重複可"],
+   "choices": [
+    {"label": "VPC ピアリング", "cells": ["相手を選べる", "仕組みなし", "重複は不可"], "ok": [true, false, false],
+     "nodes": [{"id": "cva", "svc": "vpc", "label": "顧客A の VPC"}, {"id": "cvb", "svc": "vpc", "label": "顧客B の VPC"}, {"id": "pr", "svc": "vpcpeer", "label": "ピアリング"}, {"id": "nlb", "svc": "nlb", "label": "API の NLB"}],
+     "edges": [{"from": "cva", "to": "pr", "label": "CIDR 経路", "style": "solid"}, {"from": "cvb", "to": "pr", "label": "CIDR 重複", "style": "dashed"}, {"from": "pr", "to": "nlb", "label": "API", "style": "solid"}],
+     "callouts": [{"at": "cvb", "tone": "ng", "text": "重複 CIDR は接続不可"}], "cross": ["cvb>pr"]},
+    {"label": "許可プリンシパル+承認", "cells": ["12 社のみ", "承諾後に有効", "閉域・重複可"], "ok": [true, true, true],
+     "nodes": [{"id": "cva", "svc": "vpc", "label": "顧客A の VPC"}, {"id": "cvb", "svc": "vpc", "label": "顧客B の VPC"}, {"id": "ep", "svc": "vpce", "label": "エンドポイント"}, {"id": "svc", "svc": "vpce", "label": "サービス"}, {"id": "nlb", "svc": "nlb", "label": "API の NLB"}],
+     "edges": [{"from": "cva", "to": "ep", "label": "作成", "style": "solid"}, {"from": "cvb", "to": "ep", "label": "作成", "style": "solid"}, {"from": "ep", "to": "svc", "label": "接続要求", "style": "solid"}, {"from": "svc", "to": "nlb", "label": "承諾後", "style": "solid"}],
+     "callouts": [{"at": "svc", "tone": "ok", "text": "許可した 12 社を承諾"}], "cross": []},
+    {"label": "全員許可+API キー", "cells": ["誰でも作成", "自動で有効", "閉域・重複可"], "ok": [false, false, true],
+     "nodes": [{"id": "cva", "svc": "vpc", "label": "顧客A の VPC"}, {"id": "oth", "svc": "vpc", "label": "他社の VPC"}, {"id": "svc", "svc": "vpce", "label": "サービス"}, {"id": "nlb", "svc": "nlb", "label": "API の NLB"}],
+     "edges": [{"from": "cva", "to": "svc", "label": "接続", "style": "solid"}, {"from": "oth", "to": "svc", "label": "接続", "style": "solid"}, {"from": "svc", "to": "nlb", "label": "自動承諾", "style": "solid"}],
+     "callouts": [{"at": "svc", "tone": "ng", "text": "契約外も接続できる"}], "cross": []},
+    {"label": "パブリック API", "cells": ["IP で限定", "仕組みなし", "インターネット"], "ok": [true, false, false],
+     "nodes": [{"id": "cva", "svc": "vpc", "label": "顧客A の VPC"}, {"id": "net", "svc": "internet", "label": "インターネット"}, {"id": "apg", "svc": "apigw", "label": "API Gateway"}],
+     "edges": [{"from": "cva", "to": "net", "label": "送信", "style": "solid"}, {"from": "net", "to": "apg", "label": "公開 API", "style": "solid"}],
+     "callouts": [{"at": "net", "tone": "ng", "text": "インターネットを経由"}], "cross": []}
+   ],
+   "review": ["CIDR が重複している VPC 同士で使える接続方法はどれでしょうか?", "「営業担当が契約を確認してから有効にする」には、どの設定が効くでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["顧客 12 社の VPC と自社の VPC を VPC ピアリングでつなぎ、ルートテーブルとセキュリティグループで API だけを通す構成です。", "VPC ピアリングは、CIDR が重ならない VPC 同士を双方向に接続し、互いのリソースへ通信させるときに使います。", "本問では一部の顧客と CIDR が重複しており、その VPC とはピアリングを作成できません。双方向の接続のため、顧客側から自社の他のリソースへの経路も考える必要があります。", "PrivateLink は顧客の VPC 内のエンドポイントから NLB へ一方向に届けるため、CIDR の重複に関係なく API だけを提供できます。"],
+    "2": ["許可プリンシパルを * にしてどのアカウントでもエンドポイントを作成できるようにし、API キーで顧客を確認する構成です。", "許可プリンシパルを広く設定する方法は、誰にでも提供してよい公開型のサービスを PrivateLink で配るときに使います。", "契約していない企業もエンドポイントを作成でき、承認がないため要求はすぐに有効になります。「12 社だけ」「契約を確認してから有効にする」の両方を満たしません。", "許可プリンシパルを 12 社に絞って承認を必須にすれば、作成できる相手と有効にする時点の両方を自社で管理できます。"],
+    "3": ["API を API Gateway のパブリックエンドポイントで公開し、リソースポリシーで顧客の送信元 IP アドレスだけを許可する構成です。", "パブリックな API と送信元 IP アドレスの制限は、利用者がインターネット経由で呼び出してよい API を公開するときに使います。", "通信がインターネットを経由するため「インターネットを経由させずに」を満たしません。接続ごとに契約を確認してから有効にする仕組みもありません。", "PrivateLink のエンドポイントサービスは AWS のネットワーク内で顧客の VPC と接続し、接続要求ごとの承認もできます。"]
+   }
+  }
+ },
+ "SCS-C03-S174": {
+  "tier": "standard", "lv": 2, "d": 3, "t": "ネットワークセキュリティ", "date": "2026-12-11",
+  "c": "Transit Gateway のアプライアンスモードで検査の往復を同じ AZ に",
+  "q": "ある小売企業は、Transit Gateway に 8 つの VPC を接続し、検査用 VPC の AWS Network Firewall で VPC 間の通信を検査しています。ファイアウォールエンドポイントは検査用 VPC の 2 つのアベイラビリティーゾーンに 1 つずつあります。異なるアベイラビリティーゾーンのサーバー同士の通信で往路と復路が別のエンドポイントを通り、ステートフルルールで応答が破棄されています。2 つのアベイラビリティーゾーンの冗長性は保ったまま、往復の通信が同じエンドポイントを通るようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Network Firewall のステートフルルールグループをステートレスに作り替え、往路と復路をそれぞれ許可するルールを追加して検査を続けます。",
+   "検査用 VPC のファイアウォールエンドポイントを 1 つのアベイラビリティーゾーンだけに減らし、すべての通信をそのエンドポイントに集めます。",
+   "検査用 VPC の Transit Gateway アタッチメントでアプライアンスモードを有効にし、フローごとに同じアベイラビリティーゾーンを使わせます。",
+   "接続元の各 VPC の Transit Gateway アタッチメントでアプライアンスモードを有効にし、送信元の VPC ごとに同じエンドポイントを使わせます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 往復の通信が同じファイアウォールエンドポイントを通る、(2) 2 つのアベイラビリティーゾーンの冗長性を保つ、(3) ステートフルな検査を続ける、の 3 つです。Transit Gateway は通常、送信元と同じアベイラビリティーゾーンのアタッチメントへ通信を送るため、異なるゾーンのサーバー同士では往路と復路が別のエンドポイントを通ります。検査用 VPC のアタッチメントでアプライアンスモードを有効にすると、フローのハッシュで 1 つのゾーンを選び、往復とも同じゾーンのエンドポイントを使うため (1)(2)(3) を満たします。ステートレスへの作り替えは接続の状態を見る検査をやめることになり (3) に反します。エンドポイントを 1 つに減らすと (2) を失います。アプライアンスモードは検査アプライアンスのある VPC のアタッチメントで有効にする設定で、接続元の VPC 側では効果がありません。仮に冗長性が不要なら、エンドポイントを 1 つに集める方法でも往復はそろいます。",
+  "why": {
+   "0": {"why": "ステートレスにすると接続の状態を見る検査をやめることになり、ステートフルな検査を続けられません。", "mark": ["ステートレスに作り替え"]},
+   "1": {"why": "往復はそろいますが、1 つのアベイラビリティーゾーンに集めるため、冗長性を保つ要件に反します。", "mark": ["1 つのアベイラビリティーゾーンだけに減らし"]},
+   "3": {"why": "アプライアンスモードは検査アプライアンスのある VPC のアタッチメントで有効にするもので、接続元の VPC 側では効きません。", "mark": ["接続元の各 VPC の Transit Gateway アタッチメントで"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-appliance-scenario.html"],
+  "x": {
+   "axis": "冗長性を保ったまま往復を同じエンドポイントに通せるか",
+   "reqs": ["往復が一致", "2 AZ の冗長", "ステートフル"],
+   "choices": [
+    {"label": "ステートレス化", "cells": ["問われない", "保てる", "検査をやめる"], "ok": [true, true, false],
+     "nodes": [{"id": "tgw", "svc": "tgw", "label": "TGW"}, {"id": "fwa", "svc": "networkfirewall", "label": "エンドポイントA"}, {"id": "fwb", "svc": "networkfirewall", "label": "エンドポイントB"}],
+     "edges": [{"from": "tgw", "to": "fwa", "label": "往路", "style": "solid"}, {"from": "fwb", "to": "tgw", "label": "復路", "style": "solid"}],
+     "callouts": [{"at": "fwa", "tone": "ng", "text": "状態を見る検査を失う"}], "cross": []},
+    {"label": "エンドポイントを 1 つに", "cells": ["一致する", "失う", "続けられる"], "ok": [true, false, true],
+     "nodes": [{"id": "tgw", "svc": "tgw", "label": "TGW"}, {"id": "fwa", "svc": "networkfirewall", "label": "エンドポイントA"}],
+     "edges": [{"from": "tgw", "to": "fwa", "label": "往路", "style": "solid"}, {"from": "fwa", "to": "tgw", "label": "復路", "style": "solid"}],
+     "callouts": [{"at": "fwa", "tone": "ng", "text": "AZ 障害で検査が止まる"}], "cross": []},
+    {"label": "検査 VPC でモード有効", "cells": ["一致する", "保てる", "続けられる"], "ok": [true, true, true],
+     "nodes": [{"id": "vpa", "svc": "vpc", "label": "VPC A"}, {"id": "vpb", "svc": "vpc", "label": "VPC B"}, {"id": "tgw", "svc": "tgw", "label": "TGW"}, {"id": "fwa", "svc": "networkfirewall", "label": "エンドポイントA"}, {"id": "fwb", "svc": "networkfirewall", "label": "エンドポイントB"}],
+     "edges": [{"from": "vpa", "to": "tgw", "label": "往路", "style": "solid"}, {"from": "tgw", "to": "fwa", "label": "同じ AZ", "style": "solid"}, {"from": "vpb", "to": "tgw", "label": "復路", "style": "solid"}, {"from": "tgw", "to": "fwb", "label": "別フロー", "style": "dashed"}],
+     "callouts": [{"at": "tgw", "tone": "ok", "text": "フローごとに AZ を固定"}], "cross": []},
+    {"label": "接続元 VPC でモード有効", "cells": ["一致しない", "保てる", "応答が破棄"], "ok": [false, true, false],
+     "nodes": [{"id": "vpa", "svc": "vpc", "label": "VPC A"}, {"id": "vpb", "svc": "vpc", "label": "VPC B"}, {"id": "tgw", "svc": "tgw", "label": "TGW"}, {"id": "fwa", "svc": "networkfirewall", "label": "エンドポイントA"}, {"id": "fwb", "svc": "networkfirewall", "label": "エンドポイントB"}],
+     "edges": [{"from": "vpa", "to": "tgw", "label": "往路", "style": "solid"}, {"from": "tgw", "to": "fwa", "label": "往路", "style": "solid"}, {"from": "vpb", "to": "tgw", "label": "復路", "style": "solid"}, {"from": "tgw", "to": "fwb", "label": "復路", "style": "solid"}],
+     "callouts": [{"at": "vpa", "tone": "ng", "text": "設定する場所が違う"}], "cross": []}
+   ],
+   "review": ["アプライアンスモードは、どの VPC のアタッチメントで有効にする設定でしょうか?", "「冗長性は保ったまま」に、エンドポイントを減らす方法は応えられるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Network Firewall のステートフルルールをステートレスに作り替え、往路と復路を別々に許可して通す構成です。", "ステートレスルールは、送信元や宛先、ポートだけで素早く判定したい単純な許可や拒否に使います。", "往復が別のエンドポイントを通っても破棄はされなくなりますが、接続の状態やアプリケーションの中身を見る検査をやめることになります。原因である非対称な経路も残ります。", "アプライアンスモードなら経路そのものを対称にするため、ステートフルな検査をそのまま続けられます。"],
+    "1": ["検査用 VPC のファイアウォールエンドポイントを 1 つのアベイラビリティーゾーンに減らし、すべての通信を集める構成です。", "エンドポイントを 1 つにする構成は、検証環境など可用性より費用や単純さを優先する場面で使います。", "往復は同じエンドポイントを通るようになりますが、そのアベイラビリティーゾーンの障害で VPC 間の通信がすべて止まります。「2 つのアベイラビリティーゾーンの冗長性は保ったまま」を満たしません。", "アプライアンスモードは 2 つのエンドポイントを残したまま、フローごとに 1 つのゾーンを選んで往復をそろえます。"],
+    "3": ["接続元の 8 つの VPC 側の Transit Gateway アタッチメントでアプライアンスモードを有効にする構成です。", "アプライアンスモードは、ファイアウォールなどの検査アプライアンスを置いた VPC のアタッチメントで使う設定です。", "Transit Gateway がどのゾーンのエンドポイントへ送るかは、検査用 VPC のアタッチメントの設定で決まります。接続元の VPC 側で有効にしても、往路と復路は別のエンドポイントを通ったままです。", "検査用 VPC のアタッチメントで有効にすれば、フローのハッシュで同じゾーンが選ばれ、往復が同じエンドポイントを通ります。"]
+   }
+  }
+ }
+}

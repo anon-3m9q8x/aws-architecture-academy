@@ -1,0 +1,51 @@
+{
+ "SCS-C03-S202": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認証戦略",
+  "c": "ALB のリスナールールで Cognito ユーザープールの認証を挟む",
+  "q": "ある人材派遣会社は、派遣スタッフの勤怠を確認する社内ウェブアプリを Application Load Balancer の背後の Amazon EC2 インスタンスで運用しています。このアプリには利用者を認証する機能がなく、URL を知っていれば誰でも画面を開けることが分かりました。利用者はすでに Amazon Cognito ユーザープールに登録されています。アプリのコードは外部の委託先が保守しており、変更できません。アプリに届く前に利用者をサインインさせる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Cognito の ID プールを作って ALB のリスナールールの認証アクションに設定し、未認証の利用者を ID プールのサインインへ送ります。",
+   "ALB に AWS WAF のウェブ ACL を関連付け、Cognito が発行したトークンをヘッダーに持たない要求をルールでブロックします。",
+   "アプリの前に API Gateway を置いて Cognito オーソライザーを設定し、利用者がトークンを付けて呼び出すようにして転送します。",
+   "ALB の HTTPS リスナーのルールにユーザープールの認証アクションを設定し、認証した利用者の要求だけをアプリへ転送します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) アプリに届く前に利用者をサインインさせる、(2) アプリのコードは変えない、の 2 つです。ALB の HTTPS リスナーのルールには authenticate-cognito の認証アクションを設定でき、未認証の利用者をユーザープールのサインイン画面へ送り、認証が済んだ要求だけをターゲットへ転送します。認証は ALB が行うため、アプリを変えずに (1) と (2) を満たします。ALB の認証アクションに設定できるのはユーザープールで、ID プールはサインイン画面を持たず AWS の一時的な認証情報を発行するものです。WAF のルールではトークンの署名や有効期限を検証できず、ブラウザがトークンを付ける仕組みもありません。API Gateway の Cognito オーソライザーは、呼び出し側がトークンを付けることが前提で、画面側の変更が必要になります。仮に利用者が社外の IdP の ID でサインインするなら、ALB の OIDC の認証アクションも候補になります。",
+  "why": {
+   "0": {"why": "ALB の認証アクションに設定できるのはユーザープールで、ID プールはサインイン画面を持たない別の仕組みです。", "mark": ["Cognito の ID プールを作って ALB のリスナールールの認証アクションに設定し"]},
+   "1": {"why": "WAF のルールではトークンの署名や期限を検証できず、ブラウザがトークンを付ける仕組みもありません。", "mark": ["Cognito が発行したトークンをヘッダーに持たない要求をルールでブロックします"]},
+   "2": {"why": "Cognito オーソライザーは呼び出し側がトークンを付ける前提で、画面側の変更が必要になります。", "mark": ["利用者がトークンを付けて呼び出すようにして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-authenticate-users.html"],
+  "x": {
+   "axis": "アプリを変えずに手前でサインインを求められるか",
+   "reqs": ["手前で認証", "コード無変更"],
+   "choices": [
+    {"label": "ID プールで認証", "cells": ["設定できない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": "user", "label": "利用者"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "idp", "svc": "cognito", "label": "ID プール"}, {"id": "app", "svc": "ec2", "label": "勤怠アプリ"}],
+     "edges": [{"from": "user", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "idp", "label": "認証", "style": "dashed"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "idp", "tone": "ng", "text": "サインイン画面がない"}], "cross": ["alb>idp"]},
+    {"label": "WAF でトークン確認", "cells": ["検証できない", "変更なし"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": "user", "label": "利用者"}, {"id": "waf", "svc": "waf", "label": "WAF"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "勤怠アプリ"}],
+     "edges": [{"from": "user", "to": "waf", "label": "トークンなし", "style": "solid"}, {"from": "waf", "to": "alb", "label": "通過", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "waf", "tone": "ng", "text": "署名を検証できない"}], "cross": []},
+    {"label": "API Gateway 経由", "cells": ["可能", "画面の変更要"], "ok": [true, false],
+     "nodes": [{"id": "user", "svc": "user", "label": "利用者"}, {"id": "apigw", "svc": "apigw", "label": "API Gateway"}, {"id": "up", "svc": "cognito", "label": "ユーザープール"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "app", "svc": "ec2", "label": "勤怠アプリ"}],
+     "edges": [{"from": "user", "to": "apigw", "label": "トークン付き", "style": "solid"}, {"from": "apigw", "to": "up", "label": "検証", "style": "solid"}, {"from": "apigw", "to": "alb", "label": "転送", "style": "solid"}, {"from": "alb", "to": "app", "label": "転送", "style": "solid"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "トークン付与の改修が要る"}], "cross": []},
+    {"label": "ALB の Cognito 認証", "cells": ["ALB が認証", "変更なし"], "ok": [true, true],
+     "nodes": [{"id": "user", "svc": "user", "label": "利用者"}, {"id": "alb", "svc": "alb", "label": "ALB"}, {"id": "up", "svc": "cognito", "label": "ユーザープール"}, {"id": "app", "svc": "ec2", "label": "勤怠アプリ"}],
+     "edges": [{"from": "user", "to": "alb", "label": "HTTPS", "style": "solid"}, {"from": "alb", "to": "up", "label": "サインイン", "style": "solid"}, {"from": "alb", "to": "app", "label": "認証済みのみ", "style": "solid"}],
+     "callouts": [{"at": "alb", "tone": "ok", "text": "認証してから転送"}], "cross": []}
+   ],
+   "review": ["ALB の認証アクションに設定できる Cognito の仕組みはどちらでしょうか?", "利用者側にトークンを付けさせる方式は、どの制約とぶつかるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Cognito の ID プールを作り、ALB のリスナールールの認証アクションに設定して、未認証の利用者をサインインさせようとする構成です。", "ID プールは、サインインした利用者やゲストに、AWS のサービスを直接呼び出すための一時的な認証情報を発行するときに使います。", "ALB の認証アクションに設定できるのはユーザープールか OIDC の IdP で、ID プールは設定できず、サインイン画面も持ちません。アプリの手前で利用者をサインインさせる要件を満たしません。", "ユーザープールを ALB の認証アクションに設定すれば、ALB がサインイン画面へ送り、認証済みの要求だけを転送します。"],
+    "1": ["ALB に WAF のウェブ ACL を付け、Cognito のトークンをヘッダーに持たない要求をルールでブロックしようとする構成です。", "WAF のルールは、IP アドレスや地域、要求の文字列のパターンなどで、望ましくないアクセスを手前で止めるときに使います。", "WAF ではトークンの署名や有効期限を検証できず、形だけのヘッダーで通過できます。さらにブラウザがトークンを付ける仕組みもないため、正当な利用者も使えなくなります。", "ALB の Cognito 認証アクションなら、サインインの画面への誘導とトークンの検証を ALB がまとめて行います。"],
+    "2": ["アプリの前に API Gateway を置いて Cognito オーソライザーを設定し、トークン付きの要求だけを ALB へ転送する構成です。", "Cognito オーソライザーは、モバイルアプリやフロントエンドがトークンを取得して API を呼び出す構成で、API を保護するときに使います。", "呼び出し側がサインインしてトークンを付けることが前提で、画面側にその処理を加える改修が必要です。委託先が保守するコードを変えられないという制約に反します。", "ALB の Cognito 認証アクションなら、サインインとセッションの管理を ALB が行い、アプリの画面を変えずに済みます。"]
+   }
+  }
+ }
+}

@@ -1,0 +1,354 @@
+{
+ "SCS-C03-S246": {
+  "tier": "standard",
+  "lv": 2,
+  "d": 5,
+  "t": "転送中データの保護",
+  "c": "NLB の TCP リスナーで TLS をパススルーし秘密鍵をインスタンスに限る",
+  "q": "ある決済サービスの企業は、Amazon EC2 インスタンスで動く決済 API をロードバランサーの背後に置くことにしました。カード会員データを扱うため、TLS の秘密鍵はインスタンスの上だけで管理し、ロードバランサーには通信を復号させないことが求められています。サーバー証明書はすでに各インスタンスに設定済みです。クライアントからインスタンスまでを 1 つの TLS セッションでつなぐ方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Network Load Balancer に TCP の 443 番ポートのリスナーを作り、TCP のターゲットグループへ TLS の通信をそのまま転送させます。",
+   "Network Load Balancer に TLS のリスナーを作って ACM の証明書を設定し、TLS のターゲットグループへ暗号化し直して転送させます。",
+   "Application Load Balancer に HTTPS のリスナーを作って ACM の証明書を設定し、HTTPS のターゲットグループへ転送させます。",
+   "Application Load Balancer の HTTPS リスナーで相互 TLS をパススルーモードにし、クライアント証明書をインスタンスへ渡させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) 秘密鍵をインスタンスの上だけで管理する、(2) ロードバランサーで復号させない、(3) クライアントからインスタンスまでを 1 つの TLS セッションでつなぐ、の 3 つです。NLB の TCP リスナーはレイヤー 4 で接続を転送するだけなので、TLS の通信は復号されずにインスタンスへ届き、インスタンスの証明書と秘密鍵で TLS が終端されます。NLB の TLS リスナーや ALB の HTTPS リスナーは、ロードバランサーで TLS を終端して復号するため (2) に反し、ACM の証明書を置くので (1) にも合いません。ALB の相互 TLS のパススルーモードは、クライアント証明書をヘッダーで渡すだけで、TLS は ALB で終端されます。仮にロードバランサーでの復号が許され、証明書の管理を任せたいなら、NLB の TLS リスナーが正解になります。",
+  "why": {
+   "1": {
+    "why": "NLB で TLS を終端して復号するため、ロードバランサーに復号させない要件に反します。",
+    "mark": [
+     "TLS のリスナーを作って ACM の証明書を設定し"
+    ]
+   },
+   "2": {
+    "why": "ALB で TLS を終端して復号するため、ロードバランサーに復号させない要件に反します。",
+    "mark": [
+     "HTTPS のリスナーを作って ACM の証明書を設定し"
+    ]
+   },
+   "3": {
+    "why": "パススルーモードでもクライアントとの TLS は ALB で終端され、通信は ALB で復号されます。",
+    "mark": [
+     "相互 TLS をパススルーモードにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-listeners.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ロードバランサーで TLS を終端せずに転送できるか",
+   "reqs": [
+    "LB で復号しない",
+    "鍵はインスタンス",
+    "1 つのセッション"
+   ],
+   "choices": [
+    {
+     "label": "NLB の TCP 転送",
+     "cells": [
+      "復号しない",
+      "インスタンスのみ",
+      "端から端まで"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "クライアント"
+      },
+      {
+       "id": "lb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "lb",
+       "label": "TLS",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "ec2a",
+       "label": "TLS のまま",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "ec2b",
+       "label": "TLS のまま",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lb",
+       "tone": "ok",
+       "text": "L4 で転送して復号しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "NLB の TLS 終端",
+     "cells": [
+      "NLB で復号",
+      "ACM にも置く",
+      "2 つに分かれる"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "クライアント"
+      },
+      {
+       "id": "lb",
+       "svc": "nlb",
+       "label": "NLB"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "ACM 証明書"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "lb",
+       "label": "TLS",
+       "style": "solid"
+      },
+      {
+       "from": "acm",
+       "to": "lb",
+       "label": "証明書",
+       "style": "dashed"
+      },
+      {
+       "from": "lb",
+       "to": "ec2a",
+       "label": "再暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "ec2b",
+       "label": "再暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lb",
+       "tone": "ng",
+       "text": "NLB で一度復号する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ALB の HTTPS 終端",
+     "cells": [
+      "ALB で復号",
+      "ACM にも置く",
+      "2 つに分かれる"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "クライアント"
+      },
+      {
+       "id": "lb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "acm",
+       "svc": "acm",
+       "label": "ACM 証明書"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "lb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "acm",
+       "to": "lb",
+       "label": "証明書",
+       "style": "dashed"
+      },
+      {
+       "from": "lb",
+       "to": "ec2a",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "ec2b",
+       "label": "HTTPS",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lb",
+       "tone": "ng",
+       "text": "ALB で復号する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ALB の mTLS パススルー",
+     "cells": [
+      "ALB で復号",
+      "ACM にも置く",
+      "2 つに分かれる"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "クライアント"
+      },
+      {
+       "id": "lb",
+       "svc": "alb",
+       "label": "ALB"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "インスタンスA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "インスタンスB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cli",
+       "to": "lb",
+       "label": "mTLS",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "ec2a",
+       "label": "証明書ヘッダ",
+       "style": "solid"
+      },
+      {
+       "from": "lb",
+       "to": "ec2b",
+       "label": "証明書ヘッダ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "lb",
+       "tone": "ng",
+       "text": "TLS は ALB で終端"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "TLS の通信を中身を見ずに転送できるリスナーはどれですか?",
+    "相互 TLS のパススルーモードで、インスタンスへ渡るものは何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "NLB に TLS のリスナーを作って ACM の証明書を置き、NLB で終端してから TLS でターゲットへ暗号化し直す構成です。",
+     "TLS の終端と証明書の更新を NLB と ACM に任せ、インスタンスの TLS の処理を減らしたいときに使います。",
+     "NLB で TLS を終端するため、通信は一度 NLB で復号されます。「ロードバランサーには通信を復号させない」要件に反し、TLS のセッションも 2 つに分かれます。",
+     "TCP のリスナーで転送すれば、TLS はインスタンスで終端され、秘密鍵をインスタンスだけに置けます。"
+    ],
+    "2": [
+     "ALB に HTTPS のリスナーを作って ACM の証明書を置き、HTTPS のターゲットグループへ転送する構成です。",
+     "パスやホスト名による振り分けなど、レイヤー 7 の処理をしながら区間ごとに暗号化したいときに使います。",
+     "ALB はクライアントとの TLS を終端して要求を復号するため、「ロードバランサーには通信を復号させない」要件に反します。ターゲットまでも別の TLS セッションになります。",
+     "NLB の TCP リスナーなら、ロードバランサーは中身を見ずに TLS の通信をそのまま転送します。"
+    ],
+    "3": [
+     "ALB の HTTPS リスナーで相互 TLS をパススルーモードにし、クライアント証明書をヘッダーでインスタンスへ渡す構成です。",
+     "クライアント証明書の検証をアプリケーション側で行いたいときに、ALB に証明書の情報を転送させるために使います。",
+     "パススルーモードでも、クライアントとの TLS は ALB で終端され、通信は ALB で復号されます。「1 つの TLS セッションでつなぐ」方針にも合いません。",
+     "NLB の TCP リスナーで転送すれば、TLS のセッションがクライアントからインスタンスまで 1 つでつながります。"
+    ]
+   }
+  }
+ }
+}

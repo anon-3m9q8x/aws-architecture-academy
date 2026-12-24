@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S302": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "Security Hub CSPM の中央設定で OU ごとの設定ポリシーを適用する",
+  "q": "ある企業は、AWS Organizations で 48 のアカウントを管理し、セキュリティツール用のアカウントを AWS Security Hub CSPM の委任管理者に指定しています。現在は各アカウントの担当者が標準やコントロールを個別に有効にしており、本番 OU のアカウントで AWS 基礎セキュリティのベストプラクティス標準が無効のままになっていました。セキュリティチームは、委任管理者のアカウントから本番 OU と開発 OU に別々の設定を適用し、新しいアカウントにも自動で反映したいと考えています。各アカウントでテンプレートやスクリプトを管理する運用は増やしたくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "標準を有効にする AWS CloudFormation テンプレートを作成し、StackSets の自動デプロイで本番 OU と開発 OU の各アカウントに配布します。",
+   "委任管理者のアカウントで自動有効化を設定し、新しいアカウントで Security Hub CSPM を有効にして、既定の標準を有効にさせます。",
+   "委任管理者のアカウントで中央設定を有効にし、OU ごとの設定ポリシーを作成して、本番 OU と開発 OU にそれぞれ関連付けます。",
+   "委任管理者のアカウントで AWS Config のアグリゲーターを作成し、標準が無効なアカウントを見つけて、担当者に有効化を依頼します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 委任管理者のアカウントから OU ごとに別々の設定を適用する、(2) 新しいアカウントにも自動で反映する、(3) 各アカウントでテンプレートやスクリプトを管理しない、の 3 つです。Security Hub CSPM の中央設定では、委任管理者が有効にする標準やコントロールをまとめた設定ポリシーを作り、ルート、OU、アカウントに関連付けます。OU に関連付けた設定はその OU に追加されたアカウントにも引き継がれるため、(1)〜(3) をすべて満たします。StackSets でも配れますが、テンプレートの管理が増え (3) に反します。自動有効化は新しいアカウントで既定の標準を有効にするだけで、OU ごとに設定を分けられず、既存の本番 OU も直りません。Config のアグリゲーターは状況を見るだけで、設定は担当者任せです。仮に組織を使わない単一アカウントなら、そのアカウントで標準を直接有効にする方法が正解になります。",
+  "why": {
+   "0": {"why": "配布はできますが、各アカウントに配るテンプレートの管理が増え、テンプレートやスクリプトを管理しない条件に反します。", "mark": ["StackSets の自動デプロイで本番 OU と開発 OU の各アカウントに配布します"]},
+   "1": {"why": "自動有効化は新しいアカウントで既定の標準を有効にするだけで、OU ごとに設定を分けられず、既存の本番 OU も直りません。", "mark": ["新しいアカウントで Security Hub CSPM を有効にして"]},
+   "3": {"why": "アグリゲーターは状況を集めて見るだけで、設定の適用は担当者任せのままです。", "mark": ["担当者に有効化を依頼します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html"],
+  "x": {
+   "axis": "委任管理者から OU ごとに設定を当てられるか",
+   "reqs": ["OU別の設定", "新規に反映", "運用増なし"],
+   "choices": [
+    {"label": "StackSets で配布", "cells": ["可能", "自動デプロイ", "テンプレ管理"], "ok": [true, true, false],
+     "nodes": [{"id": "adm", "svc": "cfn", "label": "StackSets"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}],
+     "edges": [{"from": "adm", "to": "prd", "label": "スタック", "style": "solid"}, {"from": "adm", "to": "dev", "label": "スタック", "style": "solid"}],
+     "callouts": [{"at": "adm", "tone": "ng", "text": "テンプレートの管理"}], "cross": []},
+    {"label": "自動有効化", "cells": ["分けられない", "既定の標準のみ", "なし"], "ok": [false, false, true],
+     "nodes": [{"id": "adm", "svc": "securityhub", "label": "委任管理者"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}],
+     "edges": [{"from": "adm", "to": "prd", "label": "既定のみ", "style": "dashed"}, {"from": "adm", "to": "dev", "label": "既定のみ", "style": "dashed"}],
+     "callouts": [{"at": "prd", "tone": "ng", "text": "OU 別に設定できない"}], "cross": []},
+    {"label": "中央設定のポリシー", "cells": ["OU に関連付け", "引き継がれる", "なし"], "ok": [true, true, true],
+     "nodes": [{"id": "adm", "svc": "securityhub", "label": "委任管理者"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}, {"id": "org", "svc": "orgs", "label": "OU"}],
+     "edges": [{"from": "adm", "to": "org", "label": "設定ポリシー", "style": "solid"}, {"from": "org", "to": "prd", "label": "本番用", "style": "solid"}, {"from": "org", "to": "dev", "label": "開発用", "style": "solid"}],
+     "callouts": [{"at": "adm", "tone": "ok", "text": "OU ごとに一括適用"}], "cross": []},
+    {"label": "アグリゲーター", "cells": ["見るだけ", "担当者任せ", "依頼が続く"], "ok": [false, false, false],
+     "nodes": [{"id": "agg", "svc": "config", "label": "アグリゲーター"}, {"id": "prd", "svc": "securityhub", "label": "本番アカウント"}, {"id": "dev", "svc": "securityhub", "label": "開発アカウント"}],
+     "edges": [{"from": "prd", "to": "agg", "label": "状況", "style": "dashed"}, {"from": "dev", "to": "agg", "label": "状況", "style": "dashed"}],
+     "callouts": [{"at": "agg", "tone": "ng", "text": "設定は担当者任せ"}], "cross": []}
+   ],
+   "review": ["OU ごとに違う設定を委任管理者から当てられる仕組みはどれでしょうか?", "「新しいアカウントにも自動で反映」を満たすには、設定を何に関連付けるとよいでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["標準を有効にする CloudFormation テンプレートを作り、StackSets の自動デプロイで本番 OU と開発 OU の各アカウントに配る構成です。", "StackSets は、IAM ロールや通知の設定など、同じリソースを多数のアカウントへそろえて配るときに使います。", "本問では、各アカウントでテンプレートやスクリプトを管理する運用を増やしたくないとされています。標準やコントロールを変えるたびにテンプレートの更新と配布が必要になり、この条件に反します。", "中央設定なら、委任管理者で設定ポリシーを編集するだけで、関連付けた OU のアカウントへ Security Hub CSPM 自身が反映します。"],
+    "1": ["委任管理者のアカウントで自動有効化を設定し、新しく組織に入ったアカウントで Security Hub CSPM と既定の標準を有効にする構成です。", "自動有効化は、組織のすべてのアカウントで同じように Security Hub CSPM を有効にすれば十分な場合に使う、ローカル設定の機能です。", "本問では本番 OU と開発 OU に別々の設定を適用する必要があります。自動有効化は OU ごとに標準を分けられず、すでに標準が無効になっている本番 OU のアカウントも直りません。", "中央設定の設定ポリシーなら、OU ごとに違う標準を指定でき、既存のアカウントにも新しいアカウントにも同じ設定が当たります。"],
+    "3": ["委任管理者のアカウントで AWS Config のアグリゲーターを作り、標準が無効なアカウントを探して担当者に有効化を頼む構成です。", "アグリゲーターは、複数のアカウントやリージョンの Config の評価結果を 1 か所で確かめるときに使います。", "本問では委任管理者のアカウントから設定を適用することが求められています。アグリゲーターは状況を集めるだけで、設定するのは各アカウントの担当者のままなので、今回のような有効化漏れが続きます。", "中央設定は、見つけてから頼むのではなく、委任管理者が設定そのものを OU に当てるため、担当者の作業に頼りません。"]
+   }
+  }
+ },
+ "SCS-C03-S303": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "Inspector の委任管理者と自動有効化で組織全体のスキャンを有効にする",
+  "q": "ある企業は、AWS Organizations で 75 のアカウントを管理し、Amazon EC2 と Amazon ECR を使うワークロードを運用しています。Amazon Inspector は一部のチームが自分のアカウントでだけ有効にしており、脆弱性のあるコンテナイメージが見つからないまま本番で使われていました。セキュリティチームは、セキュリティツール用のアカウントで全アカウントの検出結果を確認し、今後作成されるアカウントでも EC2 と ECR のスキャンを自動で有効にしたいと考えています。管理アカウントでは日常の運用を行わない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "管理アカウントでツール用のアカウントを Inspector の委任管理者に指定し、そこで EC2 と ECR の自動有効化を設定して、既存のアカウントも有効にします。",
+   "管理アカウントで Inspector を有効にし、各メンバーアカウントを招待して受け入れさせ、EC2 と ECR のスキャンを管理アカウントから有効にします。",
+   "ツール用のアカウントを Amazon GuardDuty の委任管理者に指定し、Runtime Monitoring の自動有効化を設定して、イメージの脆弱性を検出します。",
+   "各アカウントで Inspector を有効にする AWS Lambda 関数を作成し、アカウント作成のイベントで呼び出して、検出結果を S3 バケットに集めます。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) ツール用のアカウントで全アカウントの検出結果を確認する、(2) 新しいアカウントでも EC2 と ECR のスキャンを自動で有効にする、(3) 管理アカウントで日常の運用をしない、の 3 つです。Inspector は Organizations と連携し、管理アカウントで委任管理者を指定すると、委任管理者が既存のメンバーのスキャンを有効にし、新しいアカウントへの自動有効化をスキャンの種類ごとに設定できます。検出結果は委任管理者に集まるため、すべての要件を満たします。Inspector は招待によるメンバー管理に対応しておらず、管理アカウントでの運用も (3) に反します。GuardDuty の Runtime Monitoring は実行中の脅威を見るもので、イメージの脆弱性は対象外です。Lambda で有効化する方法はコードの保守が増え、結果を S3 に集めても一元的に確認しにくくなります。仮に単一のアカウントだけなら、そのアカウントで Inspector を有効にするだけで足ります。",
+  "why": {
+   "1": {"why": "Inspector は招待によるメンバー管理に対応しておらず、管理アカウントで運用することも方針に反します。", "mark": ["各メンバーアカウントを招待して受け入れさせ"]},
+   "2": {"why": "Runtime Monitoring は実行中のワークロードの脅威を検出する機能で、コンテナイメージの脆弱性は検出しません。", "mark": ["Runtime Monitoring の自動有効化を設定して"]},
+   "3": {"why": "有効化はできますが関数の保守が必要になり、S3 に集めた結果では検出結果を一元的に確認しにくくなります。", "mark": ["Inspector を有効にする AWS Lambda 関数を作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/inspector/latest/user/managing-multiple-accounts.html"],
+  "x": {
+   "axis": "組織全体のスキャンを委任先から自動で広げられるか",
+   "reqs": ["一元で確認", "新規を自動化", "管理外で運用"],
+   "choices": [
+    {"label": "委任管理者と自動有効化", "cells": ["委任管理者", "種類ごとに自動", "ツール用"], "ok": [true, true, true],
+     "nodes": [{"id": "mgmt", "svc": "orgs", "label": "管理アカウント"}, {"id": "adm", "svc": "inspector", "label": "委任管理者"}, {"id": "ma", "svc": "inspector", "label": "アカウントA"}, {"id": "mb", "svc": "inspector", "label": "アカウントB"}],
+     "edges": [{"from": "mgmt", "to": "adm", "label": "指定のみ", "style": "dashed"}, {"from": "adm", "to": "ma", "label": "自動有効化", "style": "solid"}, {"from": "adm", "to": "mb", "label": "自動有効化", "style": "solid"}],
+     "callouts": [{"at": "adm", "tone": "ok", "text": "結果を一元で確認"}], "cross": []},
+    {"label": "招待で管理", "cells": ["招待は非対応", "手作業", "管理アカウント"], "ok": [false, false, false],
+     "nodes": [{"id": "mgmt", "svc": "inspector", "label": "管理アカウント"}, {"id": "ma", "svc": "inspector", "label": "アカウントA"}, {"id": "mb", "svc": "inspector", "label": "アカウントB"}],
+     "edges": [{"from": "mgmt", "to": "ma", "label": "招待", "style": "dashed"}, {"from": "mgmt", "to": "mb", "label": "招待", "style": "dashed"}],
+     "callouts": [{"at": "mgmt", "tone": "ng", "text": "招待の仕組みがない"}], "cross": ["mgmt>ma", "mgmt>mb"]},
+    {"label": "GuardDuty で代用", "cells": ["脅威のみ", "自動", "ツール用"], "ok": [false, true, true],
+     "nodes": [{"id": "adm", "svc": "guardduty", "label": "委任管理者"}, {"id": "ma", "svc": "guardduty", "label": "アカウントA"}, {"id": "ecr", "svc": "ecr", "label": "イメージ"}],
+     "edges": [{"from": "adm", "to": "ma", "label": "自動有効化", "style": "solid"}, {"from": "ma", "to": "ecr", "label": "見ない", "style": "dashed"}],
+     "callouts": [{"at": "ecr", "tone": "ng", "text": "脆弱性は対象外"}], "cross": ["ma>ecr"]},
+    {"label": "Lambda で有効化", "cells": ["S3 に分散", "コードが必要", "ツール用"], "ok": [false, false, true],
+     "nodes": [{"id": "fn", "svc": "lambda", "label": "有効化関数"}, {"id": "ma", "svc": "inspector", "label": "アカウントA"}, {"id": "mb", "svc": "inspector", "label": "アカウントB"}, {"id": "s3", "svc": "s3", "label": "結果の保存"}],
+     "edges": [{"from": "fn", "to": "ma", "label": "有効化", "style": "solid"}, {"from": "fn", "to": "mb", "label": "有効化", "style": "solid"}, {"from": "ma", "to": "s3", "label": "結果", "style": "dashed"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "関数の保守が増える"}], "cross": []}
+   ],
+   "review": ["管理アカウントで行うのは「指定」だけにできる仕組みはどれでしょうか?", "コンテナイメージの脆弱性を見るサービスと、実行中の脅威を見るサービスの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["管理アカウントで Inspector を有効にし、メンバーアカウントを招待して受け入れさせ、管理アカウントからスキャンを有効にしようとする構成です。", "招待によるメンバー管理は、GuardDuty や Security Hub CSPM の一部で、組織を使わずに複数アカウントをまとめるときに使われてきた方法です。", "Inspector は Organizations による管理だけに対応しており、招待の仕組みはありません。また本問は「管理アカウントでは日常の運用を行わない方針」なので、管理アカウントで検出結果を扱うことにも反します。", "委任管理者を指定すれば、管理アカウントで行うのは指定だけになり、有効化と確認はツール用のアカウントで完結します。"],
+    "2": ["ツール用のアカウントを GuardDuty の委任管理者にして、Runtime Monitoring を自動で有効にする構成です。", "GuardDuty の Runtime Monitoring は、EC2 やコンテナで実行中のプロセスやファイルの動きから脅威を検出するときに使います。", "本問の課題は脆弱性のあるコンテナイメージが見つからないことです。Runtime Monitoring は既知の脆弱性を持つパッケージを洗い出す機能ではないため、ECR のイメージは評価されません。", "Inspector の ECR スキャンなら、イメージに含まれるパッケージの脆弱性を検出でき、委任管理者で全アカウントの結果を確認できます。"],
+    "3": ["アカウント作成のイベントで Lambda 関数を動かして各アカウントの Inspector を有効にし、検出結果を S3 バケットに集める構成です。", "イベントで関数を呼び出す方法は、AWS のサービスに組織向けの仕組みがない設定を、新しいアカウントへ自動で入れたいときに使います。", "Inspector には組織向けの自動有効化があるため、関数とその権限の保守は余計な手間です。また S3 に書き出した結果は、重大度での絞り込みや抑制ルールなど、Inspector の画面での一元的な確認に使えません。", "委任管理者の自動有効化はコードなしで新しいアカウントを対象にし、検出結果も委任管理者の Inspector に集まります。"]
+   }
+  }
+ },
+ "SCS-C03-S304": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "Organizations のリソースベースの委任ポリシーでポリシー管理を委任する",
+  "q": "ある企業は、AWS Organizations で 52 のアカウントを管理しています。SCP の作成や OU へのアタッチは、これまでクラウド基盤チームが管理アカウントにサインインして行ってきました。監査で、管理アカウントにアクセスできる人が多すぎると指摘され、管理アカウントの利用者を最小限にすることになりました。セキュリティチームは、セキュリティ用のメンバーアカウントから SCP の作成、更新、アタッチを行いたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "管理アカウントに SCP を操作できる IAM ロールを作成し、セキュリティチームにそのロールを引き受けさせて、管理アカウントの中で SCP を管理します。",
+   "セキュリティ用のアカウントを AWS Security Hub CSPM の委任管理者に指定し、中央設定で SCP を作成して、対象の OU にアタッチします。",
+   "セキュリティ用のアカウントから AWS CloudFormation StackSets で IAM のポリシーを各アカウントに配布し、SCP の代わりに制限をかけます。",
+   "管理アカウントで Organizations のリソースベースの委任ポリシーを作成し、セキュリティ用のアカウントに SCP の作成とアタッチを許可します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 管理アカウントの利用者を最小限にする、(2) セキュリティ用のメンバーアカウントから SCP の作成、更新、アタッチを行う、の 2 つです。Organizations では、管理アカウントにリソースベースの委任ポリシーを作成し、指定したメンバーアカウントにポリシーの作成やアタッチなどの操作を許可できます。セキュリティチームは自分のアカウントのまま SCP を管理でき、管理アカウントへのサインインは不要になります。管理アカウントのロールを引き受ける方法は、結局は管理アカウントの中で操作するため (1) に反します。Security Hub CSPM の中央設定が扱うのは Security Hub の設定で、SCP は作れません。StackSets で配る IAM ポリシーは各アカウントの管理者が外せるため、SCP の代わりになりません。仮にタグポリシーの管理を委任したい場合も、同じ委任ポリシーで対象の操作を許可する方法が正解になります。",
+  "why": {
+   "0": {"why": "ロールを引き受けても操作は管理アカウントの中で行われ、管理アカウントの利用者を減らすことになりません。", "mark": ["管理アカウントの中で SCP を管理します"]},
+   "1": {"why": "Security Hub CSPM の中央設定が扱うのは Security Hub の標準やコントロールで、SCP は作成できません。", "mark": ["中央設定で SCP を作成して"]},
+   "2": {"why": "各アカウントの IAM ポリシーはそのアカウントの管理者が外せるため、SCP のような組織の制限になりません。", "mark": ["SCP の代わりに制限をかけます"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs-policy-delegate.html"],
+  "x": {
+   "axis": "管理アカウントに入らずに SCP を管理できるか",
+   "reqs": ["管理の利用減", "SCP を操作"],
+   "choices": [
+    {"label": "管理のロールを引受", "cells": ["管理に入る", "可能"], "ok": [false, true],
+     "nodes": [{"id": "sec", "svc": "iam-role", "label": "セキュリティ"}, {"id": "mgmt", "svc": "orgs", "label": "管理アカウント"}, {"id": "ou", "svc": "orgs", "label": "OU"}],
+     "edges": [{"from": "sec", "to": "mgmt", "label": "AssumeRole", "style": "solid"}, {"from": "mgmt", "to": "ou", "label": "SCP", "style": "solid"}],
+     "callouts": [{"at": "mgmt", "tone": "ng", "text": "管理アカウントで操作"}], "cross": []},
+    {"label": "Security Hub 中央設定", "cells": ["入らない", "SCP は不可"], "ok": [true, false],
+     "nodes": [{"id": "sec", "svc": "securityhub", "label": "セキュリティ"}, {"id": "ou", "svc": "orgs", "label": "OU"}],
+     "edges": [{"from": "sec", "to": "ou", "label": "標準の設定", "style": "dashed"}],
+     "callouts": [{"at": "sec", "tone": "ng", "text": "SCP は扱えない"}], "cross": ["sec>ou"]},
+    {"label": "StackSets で IAM", "cells": ["入らない", "SCP ではない"], "ok": [true, false],
+     "nodes": [{"id": "sec", "svc": "cfn", "label": "セキュリティ"}, {"id": "ma", "svc": "iam-policy", "label": "アカウントA"}, {"id": "mb", "svc": "iam-policy", "label": "アカウントB"}],
+     "edges": [{"from": "sec", "to": "ma", "label": "IAM 配布", "style": "solid"}, {"from": "sec", "to": "mb", "label": "IAM 配布", "style": "solid"}],
+     "callouts": [{"at": "ma", "tone": "ng", "text": "管理者が外せる"}], "cross": []},
+    {"label": "委任ポリシー", "cells": ["入らない", "可能"], "ok": [true, true],
+     "nodes": [{"id": "sec", "svc": "iam-role", "label": "セキュリティ"}, {"id": "mgmt", "svc": "orgs", "label": "管理アカウント"}, {"id": "ou", "svc": "orgs", "label": "OU"}],
+     "edges": [{"from": "mgmt", "to": "sec", "label": "委任", "style": "dashed"}, {"from": "sec", "to": "ou", "label": "SCP", "style": "solid"}],
+     "callouts": [{"at": "sec", "tone": "ok", "text": "自分のアカウントで操作"}], "cross": []}
+   ],
+   "review": ["メンバーアカウントに Organizations の操作を許す設定は、どのアカウントに置くでしょうか?", "IAM ポリシーと SCP で、アカウントの管理者が外せるのはどちらでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["管理アカウントに SCP を操作できる IAM ロールを作り、セキュリティチームがそのロールを引き受けて管理アカウントの中で操作する構成です。", "クロスアカウントのロールは、別のアカウントのリソースを、長期の認証情報を渡さずに操作させたいときに使います。", "本問の指摘は「管理アカウントにアクセスできる人が多すぎる」ことです。ロールを引き受けると、セキュリティチームはそのまま管理アカウントのプリンシパルとして操作するため、管理アカウントの利用者は減りません。", "委任ポリシーなら、セキュリティチームは自分のメンバーアカウントのまま Organizations の API を呼べ、管理アカウントに入る人を増やしません。"],
+    "1": ["セキュリティ用のアカウントを Security Hub CSPM の委任管理者にして、中央設定から SCP を作ろうとする構成です。", "Security Hub CSPM の中央設定は、組織のアカウントで有効にする標準やコントロール、そのパラメータを OU ごとにまとめて設定するときに使います。", "中央設定で作れるのは Security Hub の設定ポリシーで、Organizations の SCP を作成したりアタッチしたりする機能はありません。本問の「SCP の作成、更新、アタッチ」は実現できません。", "Organizations の委任ポリシーで許可すれば、セキュリティ用のアカウントから SCP そのものを作成して OU にアタッチできます。"],
+    "2": ["セキュリティ用のアカウントから StackSets で IAM のポリシーを各アカウントに配り、SCP の代わりに権限を絞ろうとする構成です。", "StackSets で配る IAM ポリシーは、各アカウントに共通のロールや権限をそろえて用意したいときに使います。", "IAM ポリシーは各アカウントの中の設定なので、そのアカウントの管理者が外したり別のポリシーを付けたりできます。本問が求める SCP の作成やアタッチにもならず、組織としての制限は保てません。", "SCP はアカウントの管理者にも効く上限で、委任ポリシーを使えばメンバーアカウントからその SCP 自体を管理できます。"]
+   }
+  }
+ },
+ "SCS-C03-S305": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "SCP で Config の停止を拒否し aws:PrincipalArn で特定ロールを除外する",
+  "q": "ある企業は、AWS Organizations で 64 のアカウントを管理し、すべてのアカウントで AWS Config の記録を有効にしています。先月、あるメンバーアカウントの管理者が費用を抑えるために Config の記録を停止しており、2 週間分の設定履歴が残っていないことが分かりました。各アカウントの管理者には今後も AdministratorAccess を付けたままにする必要があります。ただし、セキュリティチームが使う SecurityAdmin ロールだけは記録の設定を変更できるようにしなければなりません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Config の停止と削除を拒否する IAM ポリシーを作成し、各アカウントの管理者の IAM ロールにアタッチして、記録の停止を防ぎます。",
+   "Config の停止と削除を拒否する SCP を作成し、aws:PrincipalArn が SecurityAdmin ロールの場合を条件で除外して、ルートに付けます。",
+   "Config の停止と削除を許可する SCP を作成し、対象に SecurityAdmin ロールだけを指定して、ほかの管理者には付けずにルートに付けます。",
+   "Config の記録の停止を検出する仕組みを作成し、停止したアカウントを見つけて、セキュリティチームが記録を再開する手順を整えます。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) 管理者が AdministratorAccess を持ったままでも Config の記録を止められないようにする、(2) SecurityAdmin ロールだけは変更できる、の 2 つです。SCP はアカウントの中のすべてのプリンシパルに効く上限なので、config:StopConfigurationRecorder や DeleteConfigurationRecorder などを Deny すれば、管理者の権限に関係なく停止を防げます。Condition で aws:PrincipalArn が SecurityAdmin ロールに一致しない場合だけ拒否すれば (2) も満たします。IAM ポリシーは管理者が自分で外せるため (1) を満たしません。SCP は許可を与えるものではなく、特定のロールを対象に付けることもできません。停止を見つけて再開する方法では、停止している間の履歴が失われます。仮にすべてのプリンシパルを例外なく止めたいなら、条件のない Deny の SCP が正解になります。",
+  "why": {
+   "0": {"why": "管理者は AdministratorAccess を持つため、自分のロールに付いた拒否のポリシーを外せます。", "mark": ["各アカウントの管理者の IAM ロールにアタッチして"]},
+   "2": {"why": "SCP は許可を与えるものではなく、IAM ロールを対象に付けることもできません。", "mark": ["対象に SecurityAdmin ロールだけを指定して"]},
+   "3": {"why": "停止を見つけてから再開しても、止まっていた間の設定履歴は残りません。", "mark": ["停止したアカウントを見つけて"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html"],
+  "x": {
+   "axis": "管理者に効き、特定ロールだけを外せる制限はどれか",
+   "reqs": ["管理者も停止不可", "例外ロール"],
+   "choices": [
+    {"label": "IAM ポリシーで拒否", "cells": ["自分で外せる", "可能"], "ok": [false, true],
+     "nodes": [{"id": "adm", "svc": "iam-role", "label": "管理者"}, {"id": "pol", "svc": "iam-policy", "label": "拒否ポリシー"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "pol", "to": "adm", "label": "アタッチ", "style": "dashed"}, {"from": "adm", "to": "cfg", "label": "停止", "style": "solid"}],
+     "callouts": [{"at": "pol", "tone": "ng", "text": "管理者が外せる"}], "cross": []},
+    {"label": "SCP と条件で除外", "cells": ["止められない", "PrincipalArn"], "ok": [true, true],
+     "nodes": [{"id": "scp", "svc": "orgs", "label": "SCP"}, {"id": "adm", "svc": "iam-role", "label": "管理者"}, {"id": "sa", "svc": "iam-role", "label": "SecAdmin"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "scp", "to": "adm", "label": "Deny", "style": "solid"}, {"from": "adm", "to": "cfg", "label": "停止", "style": "solid"}, {"from": "sa", "to": "cfg", "label": "変更可", "style": "solid"}],
+     "callouts": [{"at": "scp", "tone": "ok", "text": "例外はロール ARN"}], "cross": ["adm>cfg"]},
+    {"label": "許可の SCP", "cells": ["止められる", "対象に付かない"], "ok": [false, false],
+     "nodes": [{"id": "scp", "svc": "orgs", "label": "SCP"}, {"id": "sa", "svc": "iam-role", "label": "SecAdmin"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "scp", "to": "sa", "label": "Allow", "style": "dashed"}, {"from": "sa", "to": "cfg", "label": "変更", "style": "solid"}],
+     "callouts": [{"at": "scp", "tone": "ng", "text": "SCP は許可しない"}], "cross": ["scp>sa"]},
+    {"label": "検出して再開", "cells": ["止められる", "不要"], "ok": [false, true],
+     "nodes": [{"id": "adm", "svc": "iam-role", "label": "管理者"}, {"id": "cfg", "svc": "config", "label": "Config"}, {"id": "ev", "svc": "eventbridge", "label": "検出"}],
+     "edges": [{"from": "adm", "to": "cfg", "label": "停止", "style": "solid"}, {"from": "cfg", "to": "ev", "label": "通知", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "停止中の履歴が欠ける"}], "cross": []}
+   ],
+   "review": ["AdministratorAccess を持つ人にも効く制限は、どこに置くものでしょうか?", "SCP で「このロールだけは除く」を表すには、何を条件にするとよいでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Config の停止と削除を拒否する IAM ポリシーを作り、各アカウントの管理者のロールにアタッチする構成です。", "IAM ポリシーは、アカウントの中のユーザーやロールごとに、できる操作を細かく決めたいときに使います。", "本問では各アカウントの管理者に AdministratorAccess を付けたままにする必要があります。この権限があれば、自分のロールからポリシーを外せるため、記録の停止を防げません。", "SCP は管理者がアカウントの中から外せない組織の上限なので、AdministratorAccess を持っていても停止の操作は拒否されます。"],
+    "2": ["Config の停止と削除を許可する SCP を作り、SecurityAdmin ロールだけを対象にして付けようとする構成です。", "許可の SCP は、FullAWSAccess の代わりに使えるサービスを絞る許可リストとして、OU やアカウントに付けるときに使います。", "SCP は権限を与えるものではなく、付け先も組織のルート、OU、アカウントだけで、IAM ロールを対象にできません。管理者は AdministratorAccess で今までどおり記録を止められます。", "拒否の SCP に aws:PrincipalArn の条件を付ければ、SecurityAdmin ロールだけを例外にしたまま、ほかの全員の停止を拒否できます。"],
+    "3": ["Config の記録の停止を検出する仕組みを作り、止まったアカウントを見つけたらセキュリティチームが記録を再開する構成です。", "停止の検出と通知は、防ぐ仕組みに加えて、誰がいつ設定を変えたかを早く知りたいときに使う補助の手段です。", "本問では記録が止まった 2 週間分の設定履歴が残っていないことが問題になっています。見つけてから再開しても、止まっていた間の履歴は記録されないため、同じ欠けが繰り返されます。", "SCP で停止そのものを拒否すれば、記録が途切れることがなく、設定履歴の欠けが生まれません。"]
+   }
+  }
+ },
+ "SCS-C03-S306": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "アカウントの一元管理",
+  "c": "Account Factory のブループリントで作成時に設定を適用する",
+  "q": "ある企業は、AWS Control Tower でランディングゾーンを運用し、Account Factory で毎月 4 つほどのアカウントを作成しています。新しいアカウントには監査用の IAM ロールと Amazon S3 のパブリックアクセスのブロックをそろえて設定する決まりですが、作成後に担当者が手作業で設定しているため、設定漏れのアカウントが 2 つ見つかりました。セキュリティチームは、アカウントの作成と同時にこれらの設定を適用したいと考えています。新しいパイプラインや関数のコードを運用する体制はありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Account Factory for Terraform のパイプラインを構築し、アカウントのカスタマイズを Terraform で書いて、作成時に監査ロールと設定を適用します。",
+   "アカウント作成のイベントで AWS Lambda 関数を呼び出し、関数から監査ロールを作成して、S3 のパブリックアクセスのブロックを有効にします。",
+   "監査ロールとブロックの設定を書いたテンプレートを Service Catalog の製品にし、Account Factory のブループリントに指定して、アカウントを作成します。",
+   "Control Tower で S3 のパブリックアクセスを検出するコントロールを有効にし、作成後に違反したアカウントを見つけて、担当者が設定を直します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) アカウントの作成と同時に監査ロールとパブリックアクセスのブロックを適用する、(2) 新しいパイプラインや関数のコードを運用しない、の 2 つです。Control Tower の Account Factory Customization(AFC)では、CloudFormation テンプレートを AWS Service Catalog の製品にしてブループリントとし、Account Factory でアカウントを作るときに指定します。アカウントが作られるとブループリントが自動でデプロイされるため、(1) と (2) を満たします。Account Factory for Terraform でもできますが、パイプラインの構築と運用が必要で (2) に反します。Lambda 関数は関数のコードの保守が必要です。検出のコントロールは違反を見つけるだけで、作成と同時の適用にはならず、担当者の手作業が残ります。仮に Terraform のパイプラインをすでに運用している体制なら、Account Factory for Terraform が正解になり得ます。",
+  "why": {
+   "0": {"why": "作成時に適用できますが、パイプラインの構築と運用が必要になり、その体制がないという条件に反します。", "mark": ["Account Factory for Terraform のパイプラインを構築し"]},
+   "1": {"why": "設定はできますが、関数のコードを運用することになり、その体制がないという条件に反します。", "mark": ["AWS Lambda 関数を呼び出し"]},
+   "3": {"why": "検出のコントロールは違反を見つけるだけで、作成と同時に設定を適用しません。", "mark": ["担当者が設定を直します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/controltower/latest/userguide/af-customization-page.html"],
+  "x": {
+   "axis": "コードを運用せずに作成と同時に設定できるか",
+   "reqs": ["作成時に適用", "コード運用なし"],
+   "choices": [
+    {"label": "AFT のパイプライン", "cells": ["可能", "パイプライン"], "ok": [true, false],
+     "nodes": [{"id": "ct", "svc": "controltower", "label": "AF"}, {"id": "pipe", "svc": "codepipeline", "label": "AFT"}, {"id": "na", "svc": "aws-account", "label": "新アカウントA"}, {"id": "nb", "svc": "aws-account", "label": "新アカウントB"}],
+     "edges": [{"from": "ct", "to": "pipe", "label": "作成", "style": "solid"}, {"from": "pipe", "to": "na", "label": "Terraform", "style": "solid"}, {"from": "pipe", "to": "nb", "label": "Terraform", "style": "solid"}],
+     "callouts": [{"at": "pipe", "tone": "ng", "text": "パイプラインの運用"}], "cross": []},
+    {"label": "Lambda で設定", "cells": ["可能", "関数の保守"], "ok": [true, false],
+     "nodes": [{"id": "ev", "svc": "eventbridge", "label": "作成イベント"}, {"id": "fn", "svc": "lambda", "label": "設定関数"}, {"id": "na", "svc": "aws-account", "label": "新アカウントA"}],
+     "edges": [{"from": "ev", "to": "fn", "label": "起動", "style": "solid"}, {"from": "fn", "to": "na", "label": "ロール作成", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "コードの保守が残る"}], "cross": []},
+    {"label": "AFC ブループリント", "cells": ["作成と同時", "設定のみ"], "ok": [true, true],
+     "nodes": [{"id": "ct", "svc": "controltower", "label": "AF"}, {"id": "sc", "svc": "servicecatalog", "label": "ブループリント"}, {"id": "na", "svc": "aws-account", "label": "新アカウントA"}, {"id": "nb", "svc": "aws-account", "label": "新アカウントB"}],
+     "edges": [{"from": "sc", "to": "ct", "label": "指定", "style": "dashed"}, {"from": "ct", "to": "na", "label": "作成+適用", "style": "solid"}, {"from": "ct", "to": "nb", "label": "作成+適用", "style": "solid"}],
+     "callouts": [{"at": "sc", "tone": "ok", "text": "作成時に自動で適用"}], "cross": []},
+    {"label": "検出のコントロール", "cells": ["作成後に検出", "不要"], "ok": [false, true],
+     "nodes": [{"id": "ct", "svc": "controltower", "label": "コントロール"}, {"id": "na", "svc": "aws-account", "label": "新アカウントA"}, {"id": "op", "svc": null, "label": "担当者"}],
+     "edges": [{"from": "ct", "to": "na", "label": "違反を検出", "style": "dashed"}, {"from": "op", "to": "na", "label": "手作業", "style": "solid"}],
+     "callouts": [{"at": "op", "tone": "ng", "text": "手作業の漏れが残る"}], "cross": []}
+   ],
+   "review": ["Account Factory に「作るときの中身」を渡す仕組みはどれでしょうか?", "「パイプラインや関数のコードを運用する体制はない」で外れるのはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["Account Factory for Terraform のパイプラインを作り、アカウントのカスタマイズを Terraform で書いて作成時に適用する構成です。", "Account Factory for Terraform は、アカウントの作成と設定を Terraform と Git のワークフローで管理したい組織に向いています。", "本問では新しいパイプラインや関数のコードを運用する体制がないとされています。Account Factory for Terraform は専用のアカウントにパイプラインを構築して保守するため、この条件に反します。", "ブループリントなら、Service Catalog の製品を Account Factory で指定するだけで、追加のパイプラインなしに作成時の設定ができます。"],
+    "1": ["アカウント作成のイベントで Lambda 関数を呼び出し、関数から監査ロールとパブリックアクセスのブロックを設定する構成です。", "イベントと関数の組み合わせは、既製の仕組みで表せない独自の処理を、アカウント作成の直後に走らせたいときに使います。", "本問では関数のコードを運用する体制がありません。新しいアカウントへロールを引き受けて設定する処理や、失敗時の再実行を関数で保守し続けることになり、条件に反します。", "Account Factory のブループリントは CloudFormation テンプレートで設定を宣言するだけで、デプロイは Control Tower が行います。"],
+    "3": ["Control Tower で S3 のパブリックアクセスを検出するコントロールを有効にし、違反が見つかったら担当者が直す構成です。", "検出のコントロールは、Config ルールで OU のアカウントの準拠状況を継続的に確かめたいときに使います。", "本問の要件は、アカウントの作成と同時に設定を適用することです。検出のコントロールは作成後に違反を知らせるだけで、監査ロールも作られず、担当者の手作業による漏れが残ります。", "ブループリントはアカウントの作成と一緒にデプロイされるため、作成直後から監査ロールとブロックの設定がそろいます。"]
+   }
+  }
+ }
+}

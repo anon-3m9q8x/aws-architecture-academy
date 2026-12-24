@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S329": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "Config のマネージドルールでスタックのドリフトを定期的に検出する",
+  "q": "ある保険会社は、AWS CloudFormation の約 40 個のスタックで、本番の VPC、セキュリティグループ、IAM ロールを管理しています。先月、運用担当者がコンソールからセキュリティグループのインバウンドルールを直接変更し、テンプレートとの差が 3 週間気付かれないままになっていました。現在は、担当者が思い出したときに手動でドリフト検出を実行しています。スタックの外で行われた変更を定期的に自動で検出して非準拠として一覧できるようにする必要があり、検出のための Lambda 関数は作りたくありません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "CloudFormation の各スタックで終了保護を有効にし、IAM ポリシーで保護の解除を拒否して、スタックの外で行われるリソースの変更を止めます。",
+   "AWS Config のマネージドルール cloudformation-stack-drift-detection-check を有効にし、検出用の IAM ロールを指定して評価します。",
+   "Amazon EventBridge のスケジュールで Lambda 関数を毎日実行し、関数の中で各スタックのドリフト検出を呼び出して、結果を担当者に通知します。",
+   "CloudFormation の各スタックにスタックポリシーを設定し、セキュリティグループの更新を拒否して、スタックのテンプレートとの差が生じるのを防ぎます。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) スタックの外で行われた変更を定期的に自動で検出する、(2) 非準拠として一覧できる、(3) 検出のための Lambda 関数を作らない、の 3 つです。AWS Config のマネージドルール cloudformation-stack-drift-detection-check は、指定した IAM ロールで CloudFormation のドリフト検出を呼び出し、ドリフトのあるスタックを非準拠として記録します。マネージドルールなのでコードは不要で、構成の変更時と定期的な評価で (1)〜(3) を満たします。終了保護はスタックの削除を止めるだけで、リソースを直接変更する操作は止められず、検出もしません。EventBridge と Lambda でも検出はできますが、関数を作ることになり (3) に反します。スタックポリシーは CloudFormation を通した更新だけに効き、コンソールから直接行う変更には効きません。仮に担当者が個別のスタックの差分をその場で確かめたいだけなら、コンソールからのドリフト検出の実行が正解になります。",
+  "why": {
+   "0": {"why": "終了保護はスタックの削除を止めるだけで、リソースを直接変更する操作は止められず、差分の検出もしません。", "mark": ["CloudFormation の各スタックで終了保護を有効にし"]},
+   "2": {"why": "検出はできますが、Lambda 関数を作って保守することになり、関数を作りたくないという条件に反します。", "mark": ["Lambda 関数を毎日実行し"]},
+   "3": {"why": "スタックポリシーは CloudFormation を通した更新にだけ効き、コンソールから直接行う変更は防げません。", "mark": ["セキュリティグループの更新を拒否して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/config/latest/developerguide/cloudformation-stack-drift-detection-check.html", "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html"],
+  "x": {
+   "axis": "スタックの外の変更をコードなしで定期的に検出できるか",
+   "reqs": ["定期的な検出", "一覧化", "関数不要"],
+   "choices": [
+    {"label": "終了保護", "cells": ["検出しない", "できない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "ops", "svc": null, "label": "運用担当者"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}],
+     "edges": [{"from": "ops", "to": "sg", "label": "直接変更", "style": "solid"}, {"from": "cfn", "to": "sg", "label": "管理", "style": "dashed"}],
+     "callouts": [{"at": "cfn", "tone": "ng", "text": "削除を止めるだけ"}], "cross": []},
+    {"label": "Config ドリフトルール", "cells": ["定期評価", "非準拠で一覧", "マネージド"], "ok": [true, true, true],
+     "nodes": [{"id": "ops", "svc": null, "label": "運用担当者"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}, {"id": "cfg", "svc": "config", "label": "Config"}, {"id": "role", "svc": "iam-role", "label": "検出用ロール"}],
+     "edges": [{"from": "ops", "to": "sg", "label": "直接変更", "style": "solid"}, {"from": "cfg", "to": "role", "label": "引き受け", "style": "solid"}, {"from": "role", "to": "cfn", "label": "ドリフト検出", "style": "solid"}],
+     "callouts": [{"at": "cfg", "tone": "ok", "text": "差分を非準拠で記録"}], "cross": []},
+    {"label": "Lambda で定期実行", "cells": ["毎日実行", "通知のみ", "関数が必要"], "ok": [true, false, false],
+     "nodes": [{"id": "eb", "svc": "eventbridge", "label": "スケジュール"}, {"id": "fn", "svc": "lambda", "label": "検出関数"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}],
+     "edges": [{"from": "eb", "to": "fn", "label": "毎日", "style": "solid"}, {"from": "fn", "to": "cfn", "label": "ドリフト検出", "style": "solid"}],
+     "callouts": [{"at": "fn", "tone": "ng", "text": "関数の作成と保守"}], "cross": []},
+    {"label": "スタックポリシー", "cells": ["検出しない", "できない", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "ops", "svc": null, "label": "運用担当者"}, {"id": "sg", "svc": "security-group", "label": "SG"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}],
+     "edges": [{"from": "ops", "to": "sg", "label": "直接変更", "style": "solid"}, {"from": "cfn", "to": "sg", "label": "更新を拒否", "style": "dashed"}],
+     "callouts": [{"at": "sg", "tone": "ng", "text": "直接の変更には無効"}], "cross": []}
+   ],
+   "review": ["CloudFormation を通さない変更に効く仕組みはどれでしょうか?", "「Lambda 関数は作りたくない」を満たしながら定期的に評価できるのは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["各スタックで終了保護を有効にし、保護の解除を IAM ポリシーで拒否して、スタックを守ろうとする構成です。", "終了保護は、誤ってスタックを削除してしまい、まとめてリソースが消える事故を防ぐときに使います。", "本問で起きたのは、セキュリティグループのルールをコンソールから直接変更したことです。終了保護はこの操作を止めず、テンプレートとの差を「定期的に自動で検出」もしません。", "Config のドリフト検出のルールなら、直接の変更でできた差を定期的に評価し、非準拠として一覧できます。"],
+    "2": ["EventBridge のスケジュールで毎日 Lambda 関数を動かし、関数から各スタックのドリフト検出を呼び出す構成です。", "マネージドルールで足りない独自の判定や、検出後の処理を細かく作り込みたいときに、関数で組み立てる方法です。", "本問では「検出のための Lambda 関数は作りたくありません」とあります。関数のコード、権限、失敗時の再実行を自分たちで保守することになり、この条件に反します。", "マネージドルールを有効にして IAM ロールを指定するだけで、同じ検出をコードなしで定期的に行えます。"],
+    "3": ["各スタックにスタックポリシーを設定し、セキュリティグループの更新を拒否して、テンプレートとの差を防ごうとする構成です。", "スタックポリシーは、スタックの更新で重要なリソースが置き換えや削除の対象になるのを防ぐときに使います。", "スタックポリシーが評価されるのは CloudFormation を通した更新だけです。運用担当者がコンソールから直接ルールを変えた場合は効かず、差の検出もしないため、要件を満たしません。", "Config のマネージドルールは、CloudFormation を通さない変更も含めて実際の状態とテンプレートの差を評価します。"]
+   }
+  }
+ },
+ "SCS-C03-S330": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "ECS の secrets で SecureString をタスク実行ロールで渡す",
+  "q": "ある配送会社は、Amazon ECS on AWS Fargate でアプリケーションを動かしています。外部の決済サービスの API キーをタスク定義の環境変数に平文で書いており、タスク定義を閲覧できる開発者全員がキーを読めることが監査で指摘されました。キーはカスタマー管理キーで暗号化した AWS Systems Manager Parameter Store の SecureString パラメーターに移しました。アプリケーションのコードは変更せず、これまでどおり環境変数としてキーを受け取れるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "コンテナ定義の secrets でパラメーターの ARN を valueFrom に指定し、タスク実行ロールに ssm:GetParameters と kms:Decrypt を許可します。",
+   "コンテナ定義の secrets でパラメーターの ARN を valueFrom に指定し、タスクロールに ssm:GetParameters と kms:Decrypt を許可します。",
+   "コンテナ定義の environment にパラメーターの名前を書き、起動時にアプリケーションが AWS SDK で値を読み出して、環境変数に設定します。",
+   "パラメーターを String 型に変えてタスク定義の environment に値を書き、タスク定義を閲覧できる権限を管理者だけに絞ります。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) タスク定義に API キーを平文で書かない、(2) アプリケーションのコードを変えずに環境変数で受け取る、の 2 つです。コンテナ定義の secrets に Parameter Store の ARN を valueFrom として書くと、ECS がコンテナの起動時に値を取り出して環境変数として渡します。値を取り出すのは ECS エージェントで、使われるのはタスク実行ロールです。カスタマー管理キーで暗号化しているため、ssm:GetParameters に加えて kms:Decrypt も実行ロールに必要です。タスクロールはコンテナ内のアプリケーションが AWS を呼ぶときの権限で、ここに付けても起動時の取り出しは失敗します。SDK で読み出す方法はコードの変更が必要で (2) に反します。String 型で environment に書くと平文のままで (1) に反します。仮にアプリケーションが実行中に新しい値を読み直す必要があるなら、タスクロールに権限を付けて SDK で取得する方法が正解になります。",
+  "why": {
+   "1": {"why": "secrets の値を起動時に取り出すのは ECS エージェントで、使われるのはタスク実行ロールのため、タスクロールの権限では取り出せません。", "mark": ["タスクロールに ssm:GetParameters と kms:Decrypt を許可します"]},
+   "2": {"why": "アプリケーションが SDK で値を読み出す処理を加えることになり、コードを変更しない条件に反します。", "mark": ["起動時にアプリケーションが AWS SDK で値を読み出して"]},
+   "3": {"why": "キーがタスク定義に平文で残るため、閲覧者を絞っても平文で書かないという指摘への対応になりません。", "mark": ["パラメーターを String 型に変えてタスク定義の environment に値を書き"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-ssm-paramstore.html", "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html"],
+  "x": {
+   "axis": "起動時にパラメーターを取り出すのはどの権限か",
+   "reqs": ["平文なし", "コード変更なし", "取り出せる"],
+   "choices": [
+    {"label": "secrets と実行ロール", "cells": ["ARN だけ記載", "不要", "実行ロールで可"], "ok": [true, true, true],
+     "nodes": [{"id": "ecs", "svc": "ecs", "label": "ECS"}, {"id": "exec", "svc": "iam-role", "label": "タスク実行ロール"}, {"id": "ssm", "svc": "ssm", "label": "SecureString"}, {"id": "kms", "svc": "kms", "label": "管理キー"}, {"id": "app", "svc": "fargate", "label": "コンテナ"}],
+     "edges": [{"from": "ecs", "to": "exec", "label": "引き受け", "style": "solid"}, {"from": "exec", "to": "ssm", "label": "取得", "style": "solid"}, {"from": "exec", "to": "kms", "label": "復号", "style": "solid"}, {"from": "ecs", "to": "app", "label": "環境変数", "style": "solid"}],
+     "callouts": [{"at": "exec", "tone": "ok", "text": "起動時に取り出す"}], "cross": []},
+    {"label": "secrets とタスクロール", "cells": ["ARN だけ記載", "不要", "取り出せない"], "ok": [true, true, false],
+     "nodes": [{"id": "ecs", "svc": "ecs", "label": "ECS"}, {"id": "task", "svc": "iam-role", "label": "タスクロール"}, {"id": "ssm", "svc": "ssm", "label": "SecureString"}, {"id": "app", "svc": "fargate", "label": "コンテナ"}],
+     "edges": [{"from": "app", "to": "task", "label": "アプリ用", "style": "solid"}, {"from": "ecs", "to": "ssm", "label": "取得失敗", "style": "dashed"}],
+     "callouts": [{"at": "task", "tone": "ng", "text": "起動時には使われない"}], "cross": ["ecs>ssm"]},
+    {"label": "SDK で読み出し", "cells": ["平文なし", "コード変更", "可能"], "ok": [true, false, true],
+     "nodes": [{"id": "app", "svc": "fargate", "label": "コンテナ"}, {"id": "ssm", "svc": "ssm", "label": "SecureString"}],
+     "edges": [{"from": "app", "to": "ssm", "label": "SDK で取得", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "読み出しの処理を追加"}], "cross": []},
+    {"label": "String 型で直接記載", "cells": ["平文のまま", "不要", "可能"], "ok": [false, true, true],
+     "nodes": [{"id": "td", "svc": "ecs", "label": "タスク定義"}, {"id": "dev", "svc": "user", "label": "管理者"}, {"id": "app", "svc": "fargate", "label": "コンテナ"}],
+     "edges": [{"from": "dev", "to": "td", "label": "閲覧", "style": "solid"}, {"from": "td", "to": "app", "label": "平文の値", "style": "solid"}],
+     "callouts": [{"at": "td", "tone": "ng", "text": "キーが平文で残る"}], "cross": []}
+   ],
+   "review": ["コンテナが起動する前に値を取り出しているのは誰でしょうか?", "タスク実行ロールとタスクロールは、それぞれ何のための権限でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["secrets でパラメーターの ARN を指定する点は同じで、取り出しの権限をタスクロールに付ける構成です。", "タスクロールは、コンテナ内のアプリケーションが S3 や DynamoDB など AWS の API を呼ぶときに使う権限です。", "secrets の値は、コンテナの起動前に ECS エージェントがタスク実行ロールで取り出します。タスクロールに権限を付けても実行ロールには無いため、起動時の取り出しが失敗してタスクが起動しません。", "同じ ssm:GetParameters と kms:Decrypt をタスク実行ロールに付ければ、起動時にキーが環境変数として渡されます。"],
+    "2": ["environment にはパラメーターの名前だけを書き、起動時にアプリケーションが SDK で値を読み出す構成です。", "実行中に値を読み直したいときや、環境変数を使わずに値を扱いたいときに、アプリケーションから直接取得する方法です。", "本問では「アプリケーションのコードは変更せず」とあります。値を読み出して環境変数に設定し直す処理をアプリケーションに加える必要があり、この条件を満たしません。", "secrets を使えば、取り出しは ECS が行うため、アプリケーションはこれまでどおり環境変数を読むだけで済みます。"],
+    "3": ["パラメーターを String 型に変えて値をタスク定義に書き、タスク定義を閲覧できる人を管理者に絞る構成です。", "閲覧権限を絞ることは、機密ではない設定値の変更や参照を一部の人に限るときには役に立ちます。", "監査で指摘されたのは、キーがタスク定義に平文で書かれていることです。値は平文のまま残り、管理者やタスク定義の履歴からは読めるため、指摘への対応になりません。", "secrets で ARN だけを書けば、タスク定義にはキーの値が残らず、暗号化したまま保管できます。"]
+   }
+  }
+ },
+ "SCS-C03-S331": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "SSM のパブリックパラメーターで最新の AMI ID をスタックに渡す",
+  "q": "ある教育サービス企業は、AWS CloudFormation のテンプレートで Amazon EC2 の起動テンプレートと Auto Scaling グループを作成しています。AMI ID をテンプレートに直接書いているため、更新を忘れたまま 8 か月前の AMI からインスタンスが起動し続け、パッチの当たっていない OS が使われていることが検査で見つかりました。AMI ID を担当者が手作業で調べて書き換える運用はやめたいと考えています。スタックを作成または更新するたびに、最新の Amazon Linux 2023 の AMI が使われるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "テンプレートの Mappings にリージョンごとの AMI ID を並べ、担当者が毎月最新の AMI ID を調べて書き換えて、すべてのスタックを順に更新します。",
+   "Amazon Inspector の EC2 スキャンを有効にし、古い AMI から起動したインスタンスを検出して、担当者に通知してから新しいインスタンスに置き換えます。",
+   "パラメーターの型を AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> にし、既定値に AWS が公開する最新 AMI のパラメーター名を指定します。",
+   "パラメーターの型を AWS::EC2::Image::Id にし、既定値に AWS が公開する最新 AMI のパラメーター名を指定して、スタックを更新します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) スタックの作成・更新のたびに最新の Amazon Linux 2023 の AMI を使う、(2) AMI ID を手作業で調べて書き換えない、の 2 つです。AWS は最新の AMI ID を Systems Manager のパブリックパラメーター(/aws/service/ami-amazon-linux-latest/ 以下)で公開しています。テンプレートのパラメーターの型を AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> にすると、CloudFormation が作成・更新の時点でパラメーターの値を取り出して AMI ID として使うため、(1) と (2) を満たします。AWS::EC2::Image::Id 型は AMI ID そのものを受け取る型で、パラメーター名を渡しても解決されません。Mappings を毎月書き換えるのは (2) に反します。Inspector は古い OS の脆弱性を検出するだけで、使う AMI を変えません。仮に検証済みの社内 AMI だけを使う必要があるなら、社内で更新するパラメーターを同じ型で参照する方法が正解になります。",
+  "why": {
+   "0": {"why": "担当者が毎月 AMI ID を調べて書き換える運用が残り、手作業をやめたいという要件に反します。", "mark": ["担当者が毎月最新の AMI ID を調べて書き換えて"]},
+   "1": {"why": "古い AMI から起動したインスタンスの脆弱性を検出するだけで、スタックが使う AMI は最新になりません。", "mark": ["古い AMI から起動したインスタンスを検出して"]},
+   "3": {"why": "AWS::EC2::Image::Id 型は AMI ID そのものを受け取る型で、パラメーター名を渡しても AMI ID に解決されません。", "mark": ["パラメーターの型を AWS::EC2::Image::Id にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-supplied-parameter-types.html", "https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-public-parameters-ami.html"],
+  "x": {
+   "axis": "作成・更新のたびに最新の AMI ID を解決できる型はどれか",
+   "reqs": ["最新の AMI", "手作業なし"],
+   "choices": [
+    {"label": "Mappings を手で更新", "cells": ["更新次第", "毎月調査"], "ok": [true, false],
+     "nodes": [{"id": "ops", "svc": null, "label": "担当者"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}, {"id": "asg", "svc": "asg", "label": "Auto Scaling"}],
+     "edges": [{"from": "ops", "to": "cfn", "label": "ID を書換", "style": "solid"}, {"from": "cfn", "to": "asg", "label": "起動設定", "style": "solid"}],
+     "callouts": [{"at": "ops", "tone": "ng", "text": "手作業の調査が残る"}], "cross": []},
+    {"label": "Inspector で検出", "cells": ["変わらない", "通知のみ"], "ok": [false, false],
+     "nodes": [{"id": "asg", "svc": "asg", "label": "Auto Scaling"}, {"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}, {"id": "insp", "svc": "inspector", "label": "Inspector"}],
+     "edges": [{"from": "asg", "to": "ec2", "label": "古い AMI", "style": "solid"}, {"from": "asg", "to": "ec2b", "label": "古い AMI", "style": "solid"}, {"from": "insp", "to": "ec2", "label": "スキャン", "style": "dashed"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "検出だけで直らない"}], "cross": []},
+    {"label": "SSM パラメーター型", "cells": ["毎回解決", "不要"], "ok": [true, true],
+     "nodes": [{"id": "ssm", "svc": "ssm", "label": "公開パラメーター"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}, {"id": "asg", "svc": "asg", "label": "Auto Scaling"}],
+     "edges": [{"from": "cfn", "to": "ssm", "label": "値を取得", "style": "solid"}, {"from": "cfn", "to": "asg", "label": "最新 AMI", "style": "solid"}],
+     "callouts": [{"at": "cfn", "tone": "ok", "text": "作成・更新時に解決"}], "cross": []},
+    {"label": "Image::Id 型に名前", "cells": ["解決されない", "不要"], "ok": [false, true],
+     "nodes": [{"id": "ssm", "svc": "ssm", "label": "公開パラメーター"}, {"id": "cfn", "svc": "cfn", "label": "スタック"}, {"id": "asg", "svc": "asg", "label": "Auto Scaling"}],
+     "edges": [{"from": "cfn", "to": "ssm", "label": "参照しない", "style": "dashed"}, {"from": "cfn", "to": "asg", "label": "名前のまま", "style": "solid"}],
+     "callouts": [{"at": "cfn", "tone": "ng", "text": "ID ではないので失敗"}], "cross": ["cfn>ssm"]}
+   ],
+   "review": ["AMI ID そのものを受け取る型と、パラメーター名を受け取る型の違いは?", "最新の AMI ID を AWS が公開している場所はどこでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["テンプレートの Mappings にリージョンごとの AMI ID を書き、担当者が毎月最新の ID を調べて書き換える構成です。", "Mappings は、リージョンや環境ごとに変わる固定の値を、テンプレートの中で引き当てたいときに使います。", "本問では「AMI ID を担当者が手作業で調べて書き換える運用はやめたい」とあります。毎月の調査と書き換えが残り、忘れれば同じように古い AMI が使われ続けます。", "SSM パラメーター型を使えば、AWS が公開する最新の AMI ID を CloudFormation が作成・更新のたびに取り出します。"],
+    "1": ["Inspector の EC2 スキャンを有効にし、古い AMI から起動したインスタンスの脆弱性を検出して置き換えを促す構成です。", "Inspector は、実行中のインスタンスにあるソフトウェアの脆弱性を継続的に見つけ、優先度を付けて示すときに使います。", "要件は、スタックの作成・更新のたびに最新の AMI が使われることです。検出は起動した後で、使う AMI はテンプレートのまま変わらず、置き換えも担当者の手作業になります。", "SSM パラメーター型なら、起動する前の段階で最新の AMI ID がテンプレートに渡されます。"],
+    "3": ["パラメーターの型を AWS::EC2::Image::Id にし、既定値に公開パラメーターの名前を書く構成です。", "AWS::EC2::Image::Id 型は、利用者が AMI ID を入力するときに、その AMI が存在するかを CloudFormation に確かめさせたいときに使います。", "この型は AMI ID そのものを受け取るため、パラメーター名は AMI ID として扱われ、Parameter Store から値は取り出されません。存在しない ID としてスタックの作成が失敗します。", "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> 型なら、名前を渡すと CloudFormation が値を解決して AMI ID として使います。"]
+   }
+  }
+ },
+ "SCS-C03-S332": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "パイプラインの CodeBuild で cfn-guard を実行しデプロイ前に止める",
+  "q": "ある不動産会社は、AWS CodePipeline で AWS CloudFormation のテンプレートを本番アカウントへデプロイしています。社内の基準では Amazon S3 のバケットに暗号化とパブリックアクセスのブロックの設定が必要ですが、基準を満たさないテンプレートがそのままデプロイされ、作成後に AWS Config で見つかることが続いています。基準はすでに AWS CloudFormation Guard のルールとして書かれています。違反するテンプレートを、本番にリソースが作られる前にパイプラインの中で止める必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "デプロイ後に AWS Config のマネージドルールで S3 バケットを評価し、非準拠のバケットを自動修復で暗号化して、パブリックアクセスのブロックを有効にします。",
+   "AWS Security Hub CSPM の標準を有効にし、S3 バケットのコントロールで本番の設定を評価して、失敗した検出結果を開発チームに通知します。",
+   "デプロイの前に手動承認のアクションを追加し、セキュリティ担当者がテンプレートを目視で確認して、基準を満たしていれば承認します。",
+   "デプロイの前に AWS CodeBuild のアクションを追加し、cfn-guard validate でテンプレートを照合して、違反時はビルドを失敗させます。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 違反するテンプレートを本番にリソースが作られる前に止める、(2) パイプラインの中で行う、(3) 既存の Guard ルールを使う、の 3 つです。デプロイのステージの前に CodeBuild のアクションを置き、cfn-guard validate でテンプレートをルールと照合すると、違反があればコマンドが失敗してビルドが失敗し、後続のデプロイは実行されません。これで (1)〜(3) を満たします。Config の自動修復と Security Hub CSPM のコントロールは、どちらもリソースが作られた後に評価する検出の仕組みで、(1) に反します。手動承認はパイプラインで止められますが、照合が人の目視になり、既存のルールが使われず見落としも残ります。仮にパイプラインを通さないコンソールからの作成も止めたいなら、CloudFormation の Guard フックが正解になります。",
+  "why": {
+   "0": {"why": "評価と修復はバケットが作られた後に行われるため、作られる前に止めるという要件を満たしません。", "mark": ["デプロイ後に AWS Config のマネージドルールで S3 バケットを評価し"]},
+   "1": {"why": "Security Hub CSPM のコントロールは作られたリソースを評価する検出の仕組みで、デプロイを止めません。", "mark": ["失敗した検出結果を開発チームに通知します"]},
+   "2": {"why": "照合が人の目視になり、既存の Guard ルールが使われず、見落としたテンプレートはそのままデプロイされます。", "mark": ["セキュリティ担当者がテンプレートを目視で確認して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/cfn-guard/latest/ug/what-is-guard.html", "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodeBuild.html"],
+  "x": {
+   "axis": "リソースが作られる前にパイプラインで止められるのはどれか",
+   "reqs": ["作成前に停止", "既存ルール", "自動"],
+   "choices": [
+    {"label": "Config で自動修復", "cells": ["作成後", "使わない", "自動"], "ok": [false, false, true],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}, {"id": "s3", "svc": "s3", "label": "バケット"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "pipe", "to": "cfn", "label": "デプロイ", "style": "solid"}, {"from": "cfn", "to": "s3", "label": "作成", "style": "solid"}, {"from": "cfg", "to": "s3", "label": "評価・修復", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "作られた後に直す"}], "cross": []},
+    {"label": "CSPM で評価", "cells": ["作成後", "使わない", "通知のみ"], "ok": [false, false, false],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "s3", "svc": "s3", "label": "バケット"}, {"id": "sh", "svc": "securityhub", "label": "CSPM"}],
+     "edges": [{"from": "pipe", "to": "s3", "label": "作成", "style": "solid"}, {"from": "sh", "to": "s3", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "sh", "tone": "ng", "text": "検出して通知だけ"}], "cross": []},
+    {"label": "手動承認", "cells": ["止められる", "使わない", "目視"], "ok": [true, false, false],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "sec", "svc": "user", "label": "担当者"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}],
+     "edges": [{"from": "pipe", "to": "sec", "label": "承認待ち", "style": "solid"}, {"from": "pipe", "to": "cfn", "label": "デプロイ", "style": "solid"}],
+     "callouts": [{"at": "sec", "tone": "ng", "text": "目視で見落とす"}], "cross": []},
+    {"label": "CodeBuild で Guard", "cells": ["ビルドで停止", "そのまま使用", "自動"], "ok": [true, true, true],
+     "nodes": [{"id": "pipe", "svc": "codepipeline", "label": "パイプライン"}, {"id": "cb", "svc": "codebuild", "label": "Guard 検査"}, {"id": "cfn", "svc": "cfn", "label": "本番スタック"}],
+     "edges": [{"from": "pipe", "to": "cb", "label": "テンプレート", "style": "solid"}, {"from": "cb", "to": "cfn", "label": "合格時のみ", "style": "solid"}],
+     "callouts": [{"at": "cb", "tone": "ok", "text": "違反でビルド失敗"}], "cross": []}
+   ],
+   "review": ["「作られる前に」止める予防と、作られた後に見つける検出の違いは?", "すでにある Guard のルールをそのまま使えるのはどの仕組みでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["デプロイの後に Config のマネージドルールで S3 バケットを評価し、自動修復で設定を直す構成です。", "Config の自動修復は、作られた後に設定が変えられたリソースも含めて、基準に戻し続けたいときに使います。", "要件は「本番にリソースが作られる前に」止めることです。この構成では基準を満たさないバケットが一度作られ、修復までの間は暗号化やブロックのない状態が残ります。", "CodeBuild で Guard の照合を行えば、違反したテンプレートはデプロイのステージに進まず、バケットは作られません。"],
+    "1": ["Security Hub CSPM の標準を有効にし、S3 バケットのコントロールで本番の設定を評価して通知する構成です。", "Security Hub CSPM は、複数のアカウントのリソースを標準のコントロールで評価し、状態をまとめて見るときに使います。", "コントロールが評価するのは作られた後のリソースで、デプロイは止まりません。社内の基準として書いた Guard のルールも使われず、要件の「作られる前に」を満たしません。", "パイプラインの中で Guard のルールと照合すれば、作られる前の段階で違反を止められます。"],
+    "2": ["デプロイの前に手動承認を置き、セキュリティ担当者がテンプレートを目視で確認して承認する構成です。", "手動承認は、変更の内容や時期を人が判断してから本番へ進めたいときに、パイプラインの中で待つために使います。", "止める場所は正しいものの、照合は人の目視です。基準はすでに Guard のルールとして書かれているのに使われず、確認の漏れや承認の遅れで違反が通る余地が残ります。", "CodeBuild で cfn-guard を実行すれば、同じ場所で既存のルールによる照合を自動で行えます。"]
+   }
+  }
+ },
+ "SCS-C03-S333": {
+  "tier": "standard", "lv": 2, "d": 6, "t": "セキュアで一貫したデプロイ戦略",
+  "c": "Image Builder の STIG コンポーネントで強化した AMI を定期作成",
+  "q": "ある自治体向けシステムの開発企業は、Amazon EC2 のインスタンスを社内で作ったゴールデン AMI から起動しています。AMI は担当者が手作業でインスタンスを構成して作っており、担当者によって OS の強化設定に差があることが監査で指摘されました。今後は、米国国防総省の STIG に沿った強化設定を毎月同じ手順で AMI に適用する必要があります。強化の手順を自分たちで一から書くことは避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "EC2 Image Builder のイメージパイプラインを作成し、AWS が提供する STIG 強化のコンポーネントをレシピに加えて、毎月 AMI を作ります。",
+   "EC2 Image Builder のイメージパイプラインを作成し、強化の手順を記述した独自のコンポーネントをレシピに加えて、毎月 AMI を作ります。",
+   "Amazon Inspector の EC2 スキャンを有効にし、ゴールデン AMI から起動したインスタンスの脆弱性を検出して、担当者が修正します。",
+   "Systems Manager の Patch Manager でパッチベースラインを作成し、起動したインスタンスに毎月パッチを適用して、結果を確認します。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) STIG に沿った強化設定を AMI に適用する、(2) 毎月同じ手順で行う、(3) 強化の手順を一から書かない、の 3 つです。EC2 Image Builder のイメージパイプラインは、レシピに並べたコンポーネントを毎回同じ順序で適用して AMI を作り、スケジュールで定期的に実行できます。AWS は STIG の強化設定を適用するマネージドコンポーネントを提供しているため、レシピに加えるだけで (1)〜(3) を満たします。独自のコンポーネントでも同じ流れにはできますが、強化の手順を自分たちで書くことになり (3) に反します。Inspector は脆弱性を見つけるだけで、強化設定を適用せず、修正も手作業です。Patch Manager はパッチを当てる仕組みで、STIG の強化設定は適用されず、AMI も変わりません。仮に社内独自の追加設定も必要なら、AWS のコンポーネントに独自のコンポーネントを足す構成が正解になります。",
+  "why": {
+   "1": {"why": "同じ手順で AMI は作れますが、強化の手順を自分たちで書くことになり、一から書かないという要件に反します。", "mark": ["強化の手順を記述した独自のコンポーネントをレシピに加えて"]},
+   "2": {"why": "脆弱性を見つけるだけで、STIG の強化設定は適用されず、修正も担当者の手作業のままです。", "mark": ["担当者が修正します"]},
+   "3": {"why": "Patch Manager はパッチを当てる仕組みで、STIG の強化設定は適用されず、AMI 自体も変わりません。", "mark": ["起動したインスタンスに毎月パッチを適用して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/imagebuilder/latest/userguide/ib-stig.html", "https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-image-pipelines.html"],
+  "x": {
+   "axis": "STIG の強化を手順を書かずに毎月 AMI に入れられるか",
+   "reqs": ["STIG 強化", "毎月同じ手順", "手順を書かない"],
+   "choices": [
+    {"label": "STIG コンポーネント", "cells": ["適用される", "パイプライン", "AWS 提供"], "ok": [true, true, true],
+     "nodes": [{"id": "ib", "svc": "imagebuilder", "label": "パイプライン"}, {"id": "comp", "svc": null, "label": "STIG 部品"}, {"id": "ami", "svc": "ec2", "label": "強化 AMI"}],
+     "edges": [{"from": "comp", "to": "ib", "label": "レシピ", "style": "solid"}, {"from": "ib", "to": "ami", "label": "毎月作成", "style": "solid"}],
+     "callouts": [{"at": "comp", "tone": "ok", "text": "AWS が提供する手順"}], "cross": []},
+    {"label": "独自コンポーネント", "cells": ["適用される", "パイプライン", "自作が必要"], "ok": [true, true, false],
+     "nodes": [{"id": "ib", "svc": "imagebuilder", "label": "パイプライン"}, {"id": "comp", "svc": null, "label": "独自部品"}, {"id": "ami", "svc": "ec2", "label": "強化 AMI"}],
+     "edges": [{"from": "comp", "to": "ib", "label": "レシピ", "style": "solid"}, {"from": "ib", "to": "ami", "label": "毎月作成", "style": "solid"}],
+     "callouts": [{"at": "comp", "tone": "ng", "text": "手順を一から書く"}], "cross": []},
+    {"label": "Inspector で検出", "cells": ["適用しない", "手作業", "不要"], "ok": [false, false, true],
+     "nodes": [{"id": "insp", "svc": "inspector", "label": "Inspector"}, {"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "insp", "to": "ec2", "label": "スキャン", "style": "dashed"}, {"from": "insp", "to": "ec2b", "label": "スキャン", "style": "dashed"}],
+     "callouts": [{"at": "insp", "tone": "ng", "text": "検出だけで強化しない"}], "cross": []},
+    {"label": "Patch Manager", "cells": ["適用しない", "毎月パッチ", "不要"], "ok": [false, true, true],
+     "nodes": [{"id": "pm", "svc": "ssm", "label": "パッチ管理"}, {"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "ec2b", "svc": "ec2", "label": "インスタンスB"}],
+     "edges": [{"from": "pm", "to": "ec2", "label": "パッチ", "style": "solid"}, {"from": "pm", "to": "ec2b", "label": "パッチ", "style": "solid"}],
+     "callouts": [{"at": "pm", "tone": "ng", "text": "強化設定は入らない"}], "cross": []}
+   ],
+   "review": ["パッチの適用と OS の強化設定は同じものでしょうか?", "「一から書くことは避けたい」に合うのは誰が用意した手順でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Image Builder のパイプラインで、強化の手順を記述した独自のコンポーネントを使って毎月 AMI を作る構成です。", "独自のコンポーネントは、AWS が提供していない社内固有の設定やソフトウェアの導入を AMI に組み込みたいときに使います。", "毎月同じ手順で作る点は満たしますが、STIG の多数の設定項目を自分たちで書いて保守することになります。「強化の手順を自分たちで一から書くことは避けたい」に反します。", "AWS が提供する STIG のコンポーネントをレシピに加えれば、手順を書かずに同じ強化設定を適用できます。"],
+    "2": ["Inspector の EC2 スキャンで、ゴールデン AMI から起動したインスタンスの脆弱性を検出し、担当者が修正する構成です。", "Inspector は、実行中のインスタンスにあるソフトウェアの既知の脆弱性やネットワークの到達性を見つけるときに使います。", "要件は STIG に沿った強化設定を AMI に適用することです。Inspector は脆弱性を報告するだけで設定を変えず、修正も担当者の手作業のため、担当者による差も解消されません。", "Image Builder のパイプラインなら、強化設定を AMI を作る段階で毎回同じように組み込めます。"],
+    "3": ["Patch Manager のパッチベースラインで、起動したインスタンスに毎月パッチを適用する構成です。", "Patch Manager は、多数のインスタンスに OS やソフトウェアのパッチを決まった基準とスケジュールで当てるときに使います。", "パッチの適用と STIG の強化設定は別のものです。サービスの無効化や権限の設定など STIG の項目は適用されず、元になるゴールデン AMI も手作業で作られたままです。", "Image Builder の STIG コンポーネントは強化設定そのものを AMI に組み込むため、起動するどのインスタンスにも同じ設定が入ります。"]
+   }
+  }
+ }
+}

@@ -1,0 +1,247 @@
+{
+ "SCS-C03-S219": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "アカウントをまたぐ S3 読み取りは呼び出し側の ID ベースのポリシーも要る",
+  "q": "ある企業は、データ提供アカウントの Amazon S3 バケットに市場調査のレポートを保存し、バケットポリシーで分析アカウントの IAM ロール analyst-role に s3:GetObject を許可しています。分析アカウントのエンジニアがこのロールで GetObject を実行すると、AccessDenied になります。バケットは SSE-S3 で暗号化されており、ブロックパブリックアクセスの設定が原因でないことは確認済みです。バケット側の許可を広げずに、このロールで読み取れるようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーのプリンシパルを分析アカウントのルートの ARN に変えて、そのアカウントのすべてのプリンシパルに読み取りを許可します。",
+   "分析アカウントの analyst-role の ID ベースのポリシーに、このバケットのオブジェクトに対する s3:GetObject の許可を追加します。",
+   "バケットのオブジェクト所有者の設定で ACL を有効にし、オブジェクトの ACL で分析アカウントに読み取りを許可して読み取らせます。",
+   "データ提供アカウントに analyst-role と同じ名前の IAM ロールを作成して s3:GetObject の許可を付け、そのロールで読み取ります。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) analyst-role でレポートを読み取れるようにする、(2) バケット側の許可を広げない、の 2 つです。アカウントをまたぐアクセスでは、リソース側のバケットポリシーの許可に加えて、呼び出す側のアカウントでもプリンシパルの ID ベースのポリシーが操作を許可している必要があります。バケットポリシーはすでにロールを許可しているので、analyst-role にこのバケットのオブジェクトへの s3:GetObject を追加すれば (1) と (2) を満たします。プリンシパルをアカウントのルートに変えるのも、ACL で許可するのも、バケット側の許可を広げる変更で、しかもロール側の許可がなければ拒否のままです。別アカウントに同じ名前のロールを作っても、ARN が違う別のプリンシパルで、分析アカウントのエンジニアのロールは変わりません。仮にバケットとロールが同じアカウントにあるなら、バケットポリシーの許可だけで読み取れます。",
+  "why": {
+   "0": {"why": "バケット側の許可を分析アカウント全体に広げる変更で、しかもロールの ID ベースのポリシーに許可がなければ拒否のままです。", "mark": ["そのアカウントのすべてのプリンシパルに読み取りを許可します"]},
+   "2": {"why": "ACL でバケット側の許可を広げる変更で、ロールの ID ベースのポリシーに許可がないという原因は残ります。", "mark": ["オブジェクトの ACL で分析アカウントに読み取りを許可して"]},
+   "3": {"why": "同じ名前でもアカウントが違えば ARN の異なる別のプリンシパルで、分析アカウントの analyst-role の拒否は解消しません。", "mark": ["analyst-role と同じ名前の IAM ロールを作成して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html", "https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-walkthroughs-managing-access-example2.html"],
+  "x": {
+   "axis": "アカウントをまたぐとき、どちら側にも許可が要るか",
+   "reqs": ["読み取れる", "バケット側不変"],
+   "choices": [
+    {"label": "ルートの ARN", "cells": ["拒否のまま", "許可を拡大"], "ok": [false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "analyst-role"}, {"id": "bkt", "svc": "s3", "label": "レポート"}, {"id": "acct", "svc": "aws-account", "label": "分析アカウント"}],
+     "edges": [{"from": "role", "to": "bkt", "label": "GetObject", "style": "solid"}, {"from": "bkt", "to": "acct", "label": "全体に許可", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "ロール側の許可なし"}], "cross": ["role>bkt"]},
+    {"label": "ロールに許可を追加", "cells": ["両側で許可", "変えない"], "ok": [true, true],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "analyst-role"}, {"id": "pol", "svc": "iam-policy", "label": "ID ポリシー"}, {"id": "bkt", "svc": "s3", "label": "レポート"}],
+     "edges": [{"from": "pol", "to": "role", "label": "GetObject", "style": "solid"}, {"from": "role", "to": "bkt", "label": "読み取り", "style": "solid"}],
+     "callouts": [{"at": "role", "tone": "ok", "text": "呼び出し側も許可"}], "cross": []},
+    {"label": "オブジェクト ACL", "cells": ["拒否のまま", "許可を拡大"], "ok": [false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "analyst-role"}, {"id": "bkt", "svc": "s3", "label": "レポート"}, {"id": "acl", "svc": null, "label": "ACL"}],
+     "edges": [{"from": "acl", "to": "bkt", "label": "読み取り許可", "style": "dashed"}, {"from": "role", "to": "bkt", "label": "GetObject", "style": "solid"}],
+     "callouts": [{"at": "acl", "tone": "ng", "text": "バケット側を広げる"}], "cross": ["role>bkt"]},
+    {"label": "同名のロール", "cells": ["別のロール", "変えない"], "ok": [false, true],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "analyst-role"}, {"id": "role2", "svc": "iam-role", "label": "提供側の同名"}, {"id": "bkt", "svc": "s3", "label": "レポート"}],
+     "edges": [{"from": "role2", "to": "bkt", "label": "読み取り", "style": "solid"}, {"from": "role", "to": "bkt", "label": "GetObject", "style": "solid"}],
+     "callouts": [{"at": "role2", "tone": "ng", "text": "ARN が違う別物"}], "cross": ["role>bkt"]}
+   ],
+   "review": ["アカウントをまたぐとき、許可が要るのはリソース側だけでしょうか?", "バケットポリシーがすでにロールを許可しているなら、足りないのはどこでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["バケットポリシーのプリンシパルをロールから分析アカウントのルートの ARN に変え、アカウント全体に読み取りを許す構成です。", "アカウントのルートをプリンシパルにするのは、相手のアカウントの管理者に、誰に使わせるかの判断を任せたいときの書き方です。", "許可の対象がロールからアカウント全体に広がり、「バケット側の許可を広げずに」に反します。しかもロールの ID ベースのポリシーに許可がない原因は残り、AccessDenied も解消しません。", "原因は呼び出し側のロールに許可がないことなので、analyst-role の ID ベースのポリシーに s3:GetObject を足せば読み取れます。"],
+    "2": ["オブジェクト所有者の設定で ACL を有効にし、オブジェクトの ACL で分析アカウントに読み取りを許可する構成です。", "ACL は古い方式の許可で、現在はバケット所有者の強制で無効にし、ポリシーだけで許可を管理することが推奨されています。", "ACL を有効にしてアカウントに読み取りを与えるのはバケット側の許可を広げる変更です。さらに、ロールの ID ベースのポリシーに許可がない限り、アカウントをまたぐ GetObject は拒否されたままです。", "足りないのは呼び出し側の許可なので、analyst-role のポリシーに許可を足せば、バケット側を変えずに読み取れます。"],
+    "3": ["データ提供アカウントに analyst-role と同じ名前のロールを作り、そのロールで読み取ろうとする構成です。", "データ提供アカウントの中でロールを作るのは、同じアカウントのワークロードや人にバケットへの読み取りを与えるときの方法です。", "同じ名前でもアカウントが違えば ARN の異なる別のプリンシパルで、分析アカウントの analyst-role の拒否はそのままです。エンジニアに別アカウントのロールを使わせることにもなり、目的に合いません。", "分析アカウントの analyst-role 自身の ID ベースのポリシーに許可を足すことで、既存のバケットポリシーと合わせて読み取れます。"]
+   }
+  }
+ },
+ "SCS-C03-S220": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "aws:RequestTag で作成時のタグをプリンシパルタグと一致させる",
+  "q": "ある企業は、1 つの AWS アカウントで 6 つの開発チームが Amazon EC2 インスタンスを起動しています。各チームの IAM ロールにはプリンシパルタグ team が付いています。コストの配分に使う team タグを付けずに起動されたインスタンスが毎月 100 台以上見つかり、あとからタグを付け直す作業が発生しています。起動の時点で、自分のチームの値の team タグを付けないインスタンスの作成を拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AWS Config の required-tags ルールを有効にし、team タグのないインスタンスを非準拠として検出して、各チームに通知します。",
+   "各ロールのポリシーで、インスタンスの起動を aws:ResourceTag/team がプリンシパルタグ team と一致する場合だけ許可します。",
+   "タグポリシーで team タグの許可する値を定義してアカウントに適用し、値の異なるタグが付いたインスタンスを一覧で報告します。",
+   "各ロールのポリシーで、インスタンスの起動を aws:RequestTag/team がプリンシパルタグ team と一致する場合だけ許可します。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 起動の時点で拒否する、(2) 自分のチームの値の team タグを付けることを求める、の 2 つです。aws:RequestTag/team は、作成の要求に含まれるタグの値を表す条件キーです。インスタンスに対する RunInstances の許可に、この値が ${aws:PrincipalTag/team} と一致する条件を付ければ、タグがない要求や他のチームの値の要求は拒否され、(1) と (2) を満たします。あわせて起動時のタグ付けのための ec2:CreateTags の許可も必要です。aws:ResourceTag は既存のリソースに付いているタグを見るキーで、作成前のインスタンスにはまだタグがないため、起動の制御に使えません。Config のルールは作成後に検出するだけです。タグポリシーはタグの値の形をそろえるもので、タグのないリソースの作成は止めません。仮に要件が既存のインスタンスの停止をチームの範囲に限ることなら、aws:ResourceTag の一致が正解になります。",
+  "why": {
+   "0": {"why": "Config のルールはインスタンスが作成されたあとに検出する仕組みで、起動の時点で拒否できません。", "mark": ["非準拠として検出して"]},
+   "1": {"why": "aws:ResourceTag は既存のリソースのタグを見るキーで、起動の要求の時点ではインスタンスにタグがなく、作成を制御できません。", "mark": ["aws:ResourceTag/team がプリンシパルタグ team と一致する場合だけ許可します"]},
+   "2": {"why": "タグポリシーはタグの値の形をそろえるもので、team タグを付けないインスタンスの作成は拒否されません。", "mark": ["値の異なるタグが付いたインスタンスを一覧で報告します"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/access_tags.html", "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/supported-iam-actions-tagging.html"],
+  "x": {
+   "axis": "作成の要求に含まれるタグで起動を拒否できるか",
+   "reqs": ["起動時に拒否", "チームの値"],
+   "choices": [
+    {"label": "Config ルール", "cells": ["作成後に検出", "見ない"], "ok": [false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "チームのロール"}, {"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "cfg", "svc": "config", "label": "Config"}],
+     "edges": [{"from": "role", "to": "ec2", "label": "起動", "style": "solid"}, {"from": "cfg", "to": "ec2", "label": "評価", "style": "dashed"}],
+     "callouts": [{"at": "cfg", "tone": "ng", "text": "起動は止まらない"}], "cross": []},
+    {"label": "ResourceTag の一致", "cells": ["効かない", "作成前はなし"], "ok": [false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "チームのロール"}, {"id": "pol", "svc": "iam-policy", "label": "条件"}, {"id": "ec2", "svc": "ec2", "label": "インスタンス"}],
+     "edges": [{"from": "pol", "to": "role", "label": "付与", "style": "solid"}, {"from": "role", "to": "ec2", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "pol", "tone": "ng", "text": "作成前のタグは見えない"}], "cross": []},
+    {"label": "タグポリシー", "cells": ["拒否しない", "値の形のみ"], "ok": [false, false],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "チームのロール"}, {"id": "ec2", "svc": "ec2", "label": "インスタンス"}, {"id": "tp", "svc": "tag", "label": "タグポリシー"}],
+     "edges": [{"from": "role", "to": "ec2", "label": "タグなし起動", "style": "solid"}, {"from": "tp", "to": "ec2", "label": "報告", "style": "dashed"}],
+     "callouts": [{"at": "tp", "tone": "ng", "text": "タグなしは止めない"}], "cross": []},
+    {"label": "RequestTag の一致", "cells": ["要求時に判定", "PrincipalTag"], "ok": [true, true],
+     "nodes": [{"id": "role", "svc": "iam-role", "label": "チームのロール"}, {"id": "pol", "svc": "iam-policy", "label": "条件"}, {"id": "ec2", "svc": "ec2", "label": "インスタンス"}],
+     "edges": [{"from": "pol", "to": "role", "label": "付与", "style": "solid"}, {"from": "role", "to": "ec2", "label": "タグ付き起動", "style": "solid"}],
+     "callouts": [{"at": "pol", "tone": "ok", "text": "要求のタグを照合"}], "cross": []}
+   ],
+   "review": ["作成の要求に含まれるタグと、既存のリソースのタグを表す条件キーの違いは?", "「起動の時点で拒否」に、検出の仕組みは当てはまるでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["AWS Config の required-tags ルールで、team タグのないインスタンスを非準拠として検出し、通知する構成です。", "required-tags ルールは、必要なタグが付いていないリソースを継続的に見つけ、是正のきっかけにするときに使います。", "評価はインスタンスが作成されたあとに行われるため、タグのない起動は防げず、付け直す作業も残ります。「起動の時点で拒否する」という要件を満たしません。", "aws:RequestTag の条件を IAM ポリシーに付ければ、タグのない起動の要求そのものを拒否できます。"],
+    "1": ["インスタンスの起動の許可に、aws:ResourceTag/team とプリンシパルタグの一致を条件として付ける構成です。", "aws:ResourceTag は、すでにタグが付いたリソースへの操作を、同じチームのプリンシパルだけに許す ABAC のときに使います。", "起動の要求の時点では、作られるインスタンスにまだタグが付いていないため、この条件では作成を正しく制御できません。チームの値のタグを起動時に求める要件に合いません。", "作成の要求に含まれるタグを見る aws:RequestTag を使えば、起動の時点でタグの有無と値を判定できます。"],
+    "2": ["タグポリシーで team タグの許可する値を定義して適用し、値の異なるタグが付いたインスタンスを報告する構成です。", "タグポリシーは、AWS Organizations でタグのキーや値の大文字小文字、許可する値をそろえるときに使います。", "タグポリシーはタグを付けるときの値の形をそろえるもので、タグを付けずに作成されるインスタンスは止めません。組織の機能で、1 つのアカウントの本問では適用先もありません。", "IAM ポリシーで aws:RequestTag とプリンシパルタグの一致を求めれば、タグのない起動も他チームの値の起動も拒否できます。"]
+   }
+  }
+ },
+ "SCS-C03-S221": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "IP 制限の Deny から aws:ViaAWSService でサービス経由を除く",
+  "q": "ある企業は、1 つの AWS アカウントで経理システムを運用し、IAM ユーザーの操作を社内ネットワークからだけに限るため、aws:SourceIp が社内の範囲以外なら全操作を Deny するポリシーを付けました。その後、経理担当が社内から AWS CloudFormation でスタックを作成すると、CloudFormation が代わりに行う操作が拒否されて失敗するようになりました。社外からの直接の操作は、引き続き拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Deny のステートメントに aws:ViaAWSService が false の条件を加えて、AWS のサービスが代わりに行う要求を Deny の対象から外します。",
+   "Deny のステートメントの aws:SourceIp を aws:SourceVpc に変えて、社内ネットワークにつながる VPC からの要求だけを許可します。",
+   "Deny のステートメントで許可する範囲に AWS が公開する IP アドレス範囲を加えて、サービスからの要求を送信元 IP で許可します。",
+   "Deny のステートメントを削除して経理担当の IAM ユーザーに MFA を必須にし、社外からの不正な操作をサインインで防ぎます。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) CloudFormation が代わりに行う操作を通す、(2) 社外からの直接の操作は拒否し続ける、の 2 つです。CloudFormation のようにサービスが利用者の認証情報で別のサービスを呼ぶと、その要求の送信元 IP はサービスのものになり、aws:SourceIp の Deny に当たります。このとき要求には aws:ViaAWSService が true で入るため、Deny に「aws:ViaAWSService が false」の条件を足せば、サービス経由の要求だけが外れ、利用者の直接の要求は IP で判定され続け (1) と (2) を満たします。aws:SourceVpc は VPC エンドポイント経由の要求にだけ入るキーで、社内からの要求には使えません。AWS の IP アドレス範囲を加えると、社外の EC2 などからの直接の操作も通ってしまいます。MFA は本人確認を強めるだけで、社外からの操作は拒否されません。仮にスタックの操作をサービスロールで行わせるなら、ロールを Deny の対象外にする方法も使えます。",
+  "why": {
+   "1": {"why": "aws:SourceVpc は VPC エンドポイント経由の要求にだけ入るキーで、社内ネットワークからインターネット経由で行う操作には使えません。", "mark": ["aws:SourceIp を aws:SourceVpc に変えて"]},
+   "2": {"why": "AWS の IP アドレス範囲には他の利用者の EC2 なども含まれ、社外からの直接の操作まで通ってしまいます。", "mark": ["AWS が公開する IP アドレス範囲を加えて"]},
+   "3": {"why": "MFA は本人確認を強めるだけで、社外のネットワークからの操作を拒否する制御がなくなります。", "mark": ["Deny のステートメントを削除して"]}
+  },
+  "src": ["https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_forward_access_sessions.html"],
+  "x": {
+   "axis": "サービスが代わりに行う要求だけを Deny から外せるか",
+   "reqs": ["CFN を通す", "社外は拒否"],
+   "choices": [
+    {"label": "ViaAWSService", "cells": ["サービス経由可", "IP で拒否"], "ok": [true, true],
+     "nodes": [{"id": "user", "svc": "user", "label": "経理担当"}, {"id": "cfn", "svc": "cfn", "label": "CFn"}, {"id": "ec2", "svc": "ec2", "label": "経理サーバー"}, {"id": "ext", "svc": "internet", "label": "社外"}],
+     "edges": [{"from": "user", "to": "cfn", "label": "社内から", "style": "solid"}, {"from": "cfn", "to": "ec2", "label": "代わりに作成", "style": "solid"}, {"from": "ext", "to": "ec2", "label": "直接操作", "style": "dashed"}],
+     "callouts": [{"at": "cfn", "tone": "ok", "text": "サービス経由は対象外"}], "cross": ["ext>ec2"]},
+    {"label": "SourceVpc", "cells": ["社内も拒否", "拒否"], "ok": [false, true],
+     "nodes": [{"id": "user", "svc": "user", "label": "経理担当"}, {"id": "cfn", "svc": "cfn", "label": "CFn"}, {"id": "vpc", "svc": "vpc", "label": "VPC"}],
+     "edges": [{"from": "user", "to": "cfn", "label": "社内から", "style": "solid"}, {"from": "vpc", "to": "cfn", "label": "条件", "style": "dashed"}],
+     "callouts": [{"at": "user", "tone": "ng", "text": "VPC のキーが入らない"}], "cross": ["user>cfn"]},
+    {"label": "AWS の IP 範囲", "cells": ["通る", "社外も通る"], "ok": [true, false],
+     "nodes": [{"id": "cfn", "svc": "cfn", "label": "CFn"}, {"id": "ec2", "svc": "ec2", "label": "経理サーバー"}, {"id": "ext", "svc": "internet", "label": "社外"}],
+     "edges": [{"from": "cfn", "to": "ec2", "label": "代わりに作成", "style": "solid"}, {"from": "ext", "to": "ec2", "label": "直接操作", "style": "solid"}],
+     "callouts": [{"at": "ext", "tone": "ng", "text": "社外の操作も通る"}], "cross": []},
+    {"label": "MFA のみ", "cells": ["通る", "拒否しない"], "ok": [true, false],
+     "nodes": [{"id": "user", "svc": "user", "label": "経理担当"}, {"id": "iam", "svc": "iam", "label": "MFA"}, {"id": "ext", "svc": "internet", "label": "社外"}, {"id": "ec2", "svc": "ec2", "label": "経理サーバー"}],
+     "edges": [{"from": "user", "to": "iam", "label": "サインイン", "style": "solid"}, {"from": "ext", "to": "ec2", "label": "直接操作", "style": "solid"}],
+     "callouts": [{"at": "ext", "tone": "ng", "text": "送信元の制限が消える"}], "cross": []}
+   ],
+   "review": ["CloudFormation が代わりに呼ぶ要求の送信元 IP は、誰のものでしょうか?", "サービス経由の要求と利用者の直接の要求を区別する条件キーは何でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["Deny の条件を aws:SourceIp から aws:SourceVpc に変え、社内につながる VPC からの要求だけを許そうとする構成です。", "aws:SourceVpc は、VPC エンドポイントを通った要求を、特定の VPC から来たものだけに限るときに使います。", "経理担当は社内ネットワークからインターネット経由で操作しており、その要求には aws:SourceVpc が入りません。社内からの直接の操作まで拒否され、CloudFormation も通りません。", "aws:ViaAWSService を条件に足せば、IP による制限はそのままで、サービスが代わりに行う要求だけを Deny から外せます。"],
+    "2": ["許可する送信元の範囲に AWS が公開する IP アドレス範囲を加え、サービスからの要求を IP で通そうとする構成です。", "AWS の IP アドレス範囲は、ファイアウォールで AWS のサービスへの通信を許可するときなどに参照する一覧です。", "この範囲には他の利用者の EC2 インスタンスなども含まれるため、社外から EC2 を踏み台にした直接の操作も Deny の対象外になります。「社外からの直接の操作は引き続き拒否」に反します。", "aws:ViaAWSService は要求がサービス経由かどうかで判定するため、社外からの直接の操作は IP で拒否されたままです。"],
+    "3": ["送信元 IP の Deny を削除し、経理担当の IAM ユーザーに MFA を必須にして不正な操作を防ごうとする構成です。", "MFA は、パスワードが漏れても本人以外がサインインできないように、認証を強めるときに使います。", "MFA は本人確認を強めるだけで、社外のネットワークから行う操作を拒否する制御はなくなります。CloudFormation は通るようになりますが、社外からの直接の操作を拒否する要件を満たしません。", "Deny を残したまま aws:ViaAWSService を足せば、社外からの拒否を保ちつつ CloudFormation の操作を通せます。"]
+   }
+  }
+ },
+ "SCS-C03-S222": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "S3 アクセスポイントへの委任でチームごとの許可を分ける",
+  "q": "ある企業は、1 つの Amazon S3 バケットに保険の請求データを保存し、査定、不正検知、経理など 9 つのチームがそれぞれ別のプレフィックスを読み取っています。チームごとの許可をすべてバケットポリシーに書いているため、ポリシーが長くなり、1 つのチームの変更で他のチームの読み取りを壊す事故が起きました。データを複製せずに、チームごとの許可を互いに影響しない形で分けて管理する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "チームごとに別の S3 バケットを作成して該当するプレフィックスのデータを複製し、各バケットのバケットポリシーで許可します。",
+   "バケットポリシーをチームごとの Sid に分けて書き直し、変更のたびに IAM Access Analyzer のポリシーの検証で文法を確かめます。",
+   "チームごとに S3 アクセスポイントを作成してアクセスポイントポリシーで許可し、バケットポリシーでアクセスポイントに委任します。",
+   "チームごとに S3 のゲートウェイエンドポイントを作成し、エンドポイントポリシーで該当するプレフィックスへの読み取りを許可します。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) データを複製しない、(2) チームごとの許可を互いに影響しない形で分けて管理する、の 2 つです。S3 アクセスポイントは 1 つのバケットに複数作成でき、それぞれに独自のアクセスポイントポリシーを持てます。バケットポリシーで s3:DataAccessPointAccount を条件に自社のアクセスポイントへアクセスの制御を委任すれば、各チームの許可はアクセスポイントポリシーで個別に管理でき、(1) と (2) を満たします。別バケットへの複製は (1) に反します。Sid で分けても 1 つのポリシーのままで、検証は文法や推奨事項を見るだけなので、他のチームの読み取りを壊す変更は防げません。エンドポイントポリシーは通り道の上限を決めるもので、チームの許可を与える場所ではなく、チームごとに VPC を分ける前提もありません。仮にチームごとに別のデータの保持期間が必要なら、バケットを分ける方法が候補になります。",
+  "why": {
+   "0": {"why": "チームごとのバケットへデータを複製することになり、複製しないという条件に反します。", "mark": ["該当するプレフィックスのデータを複製し"]},
+   "1": {"why": "Sid で分けても 1 つのバケットポリシーのままで、検証は文法を確かめるだけなので、他のチームを壊す変更は防げません。", "mark": ["バケットポリシーをチームごとの Sid に分けて書き直し"]},
+   "3": {"why": "エンドポイントポリシーは VPC からの通り道の上限で、チームごとの許可を与える場所ではなく、バケットポリシーの許可も残ります。", "mark": ["チームごとに S3 のゲートウェイエンドポイントを作成し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-points-policies.html"],
+  "x": {
+   "axis": "1 つのバケットで許可をチームごとに分けて持てるか",
+   "reqs": ["複製なし", "許可を分離"],
+   "choices": [
+    {"label": "バケットを分割", "cells": ["複製が必要", "分かれる"], "ok": [false, true],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "請求データ"}, {"id": "bkta", "svc": "s3", "label": "査定用"}, {"id": "bktb", "svc": "s3", "label": "経理用"}],
+     "edges": [{"from": "bkt", "to": "bkta", "label": "複製", "style": "solid"}, {"from": "bkt", "to": "bktb", "label": "複製", "style": "solid"}],
+     "callouts": [{"at": "bkta", "tone": "ng", "text": "データが重複する"}], "cross": []},
+    {"label": "Sid で整理", "cells": ["複製なし", "1 つのまま"], "ok": [true, false],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "請求データ"}, {"id": "bp", "svc": "iam-policy", "label": "バケットポリシー"}, {"id": "aa", "svc": "accessanalyzer", "label": "検証"}],
+     "edges": [{"from": "bp", "to": "bkt", "label": "全チーム", "style": "solid"}, {"from": "aa", "to": "bp", "label": "文法確認", "style": "dashed"}],
+     "callouts": [{"at": "bp", "tone": "ng", "text": "変更の影響が及ぶ"}], "cross": []},
+    {"label": "アクセスポイント", "cells": ["複製なし", "チームごと"], "ok": [true, true],
+     "nodes": [{"id": "bkt", "svc": "s3", "label": "請求データ"}, {"id": "apa", "svc": "s3", "label": "査定の AP"}, {"id": "apb", "svc": "s3", "label": "経理の AP"}, {"id": "bp", "svc": "iam-policy", "label": "バケットポリシー"}],
+     "edges": [{"from": "apa", "to": "bkt", "label": "査定の範囲", "style": "solid"}, {"from": "apb", "to": "bkt", "label": "経理の範囲", "style": "solid"}, {"from": "bp", "to": "bkt", "label": "委任", "style": "dashed"}],
+     "callouts": [{"at": "apa", "tone": "ok", "text": "チームごとのポリシー"}], "cross": []},
+    {"label": "エンドポイント", "cells": ["複製なし", "許可を与えない"], "ok": [true, false],
+     "nodes": [{"id": "vpce", "svc": "vpce", "label": "エンドポイント"}, {"id": "bkt", "svc": "s3", "label": "請求データ"}, {"id": "bp", "svc": "iam-policy", "label": "バケットポリシー"}],
+     "edges": [{"from": "vpce", "to": "bkt", "label": "通り道", "style": "solid"}, {"from": "bp", "to": "bkt", "label": "全チーム", "style": "solid"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "経路の上限だけ"}], "cross": []}
+   ],
+   "review": ["1 つのバケットに、チームごとの入口を複数作る方法はありますか?", "通り道の制限と、許可を与えることの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["チームごとに S3 バケットを作り、該当するプレフィックスのデータを複製して、各バケットのポリシーで許可する構成です。", "バケットを分けるのは、保持期間や暗号化の設定、所有するアカウントなどをデータごとに変えたいときに使う方法です。", "許可は分かれますが、9 つのバケットへデータを複製して同期し続けることになり、「データを複製せずに」に反します。保存の費用と、複製の遅れによる不整合も増えます。", "アクセスポイントなら 1 つのバケットのまま、チームごとの入口とポリシーを分けられます。"],
+    "1": ["バケットポリシーをチームごとの Sid に分けて書き直し、変更のたびにポリシーの検証で文法を確かめる構成です。", "Access Analyzer のポリシーの検証は、ポリシーの文法の誤りやセキュリティ上の注意点を、保存の前に見つけるときに使います。", "Sid で区切っても 1 つのバケットポリシーで、ある変更が他のチームの許可や Deny に影響する事故は防げません。許可を互いに影響しない形で分ける要件を満たしません。", "アクセスポイントごとのポリシーに分ければ、1 つのチームの変更は他のチームのアクセスポイントに影響しません。"],
+    "3": ["チームごとにゲートウェイエンドポイントを作り、エンドポイントポリシーでプレフィックスへの読み取りを許そうとする構成です。", "ゲートウェイエンドポイントのポリシーは、VPC から S3 へ出ていく通り道で、使えるバケットや操作の上限を決めるときに使います。", "エンドポイントポリシーは上限を決めるだけで許可を与えず、チームの許可はバケットポリシーに残ったままです。チームごとに VPC が分かれている前提もなく、許可を分ける要件を満たしません。", "アクセスポイントポリシーは許可そのものを持てるため、バケットポリシーから委任すればチームごとに独立して管理できます。"]
+   }
+  }
+ },
+ "SCS-C03-S223": {
+  "tier": "standard", "lv": 2, "d": 4, "t": "認可戦略",
+  "c": "リージョン制限の SCP で NotAction によりグローバルサービスを除く",
+  "q": "ある企業は、AWS Organizations で 30 のアカウントを管理しています。データの所在に関する社内規定により、ワークロードは東京と大阪のリージョンだけで動かすことになり、ワークロード OU に aws:RequestedRegion がこの 2 つ以外なら全操作を Deny する SCP を適用しました。すると、IAM ロールの作成や AWS Support への問い合わせまで失敗するようになりました。2 つのリージョン以外でのワークロードの操作は、引き続き拒否する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "SCP の条件キーを aws:RequestedRegion から aws:SourceIp に変えて、東京と大阪のリージョンの IP アドレス範囲からの要求だけを許可します。",
+   "SCP の Deny を Action から NotAction に変えて、IAM や AWS Support などのグローバルサービスの操作を拒否の対象から外します。",
+   "SCP の Deny の条件に us-east-1 を加えて、東京、大阪、バージニア北部の 3 つのリージョン以外での操作を拒否するように変えます。",
+   "SCP を外して各アカウントの IAM ポリシーに同じ Deny を付け、IAM の管理者のロールにだけは付けないようにして運用します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) IAM や AWS Support などの操作を通す、(2) 2 つのリージョン以外でのワークロードの操作は拒否し続ける、の 2 つです。IAM や AWS Support などのグローバルサービスの要求は、us-east-1 などの決まったリージョンのエンドポイントで処理されるため、aws:RequestedRegion が東京や大阪になりません。Deny を NotAction にしてグローバルサービスの操作を除外すれば、それらは通り、ほかの操作はリージョンで拒否され (1) と (2) を満たします。aws:SourceIp は要求元の IP でリージョンを表しません。条件に us-east-1 を加えると、バージニア北部でワークロードを動かせてしまい (2) に反します。IAM ポリシーへの移し替えは 30 アカウントでの管理が必要で、管理者のロールは制限を受けなくなります。仮に組織を使わない単独のアカウントなら、IAM ポリシーの Deny で同じ除外を書く方法になります。",
+  "why": {
+   "0": {"why": "aws:SourceIp は要求元のネットワークを表すもので、操作の対象のリージョンを判定できません。", "mark": ["aws:SourceIp に変えて"]},
+   "2": {"why": "us-east-1 を許可に加えると、バージニア北部でもワークロードの操作ができてしまい、データの所在の規定に反します。", "mark": ["Deny の条件に us-east-1 を加えて"]},
+   "3": {"why": "30 アカウントで同じ Deny を個別に管理することになり、管理者のロールはリージョンの制限を受けなくなります。", "mark": ["SCP を外して各アカウントの IAM ポリシーに同じ Deny を付け"]}
+  },
+  "src": ["https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html", "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"],
+  "x": {
+   "axis": "グローバルサービスだけをリージョンの拒否から外せるか",
+   "reqs": ["IAM 等を通す", "他リージョン拒否"],
+   "choices": [
+    {"label": "SourceIp に変更", "cells": ["判定できない", "判定できない"], "ok": [false, false],
+     "nodes": [{"id": "scp", "svc": "orgs", "label": "SCP"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "iam", "svc": "iam", "label": "IAM"}],
+     "edges": [{"from": "scp", "to": "aca", "label": "IP で判定", "style": "dashed"}, {"from": "aca", "to": "iam", "label": "ロール作成", "style": "solid"}],
+     "callouts": [{"at": "scp", "tone": "ng", "text": "IP はリージョンでない"}], "cross": []},
+    {"label": "NotAction で除外", "cells": ["除外して通す", "拒否"], "ok": [true, true],
+     "nodes": [{"id": "scp", "svc": "orgs", "label": "SCP"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "iam", "svc": "iam", "label": "IAM"}, {"id": "ec2", "svc": "ec2", "label": "他リージョン"}],
+     "edges": [{"from": "scp", "to": "aca", "label": "適用", "style": "solid"}, {"from": "aca", "to": "iam", "label": "ロール作成", "style": "solid"}, {"from": "aca", "to": "ec2", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "scp", "tone": "ok", "text": "グローバルは対象外"}], "cross": ["aca>ec2"]},
+    {"label": "us-east-1 を追加", "cells": ["通る", "バージニア可"], "ok": [true, false],
+     "nodes": [{"id": "scp", "svc": "orgs", "label": "SCP"}, {"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "ec2", "svc": "ec2", "label": "バージニア"}],
+     "edges": [{"from": "scp", "to": "aca", "label": "適用", "style": "solid"}, {"from": "aca", "to": "ec2", "label": "起動", "style": "solid"}],
+     "callouts": [{"at": "ec2", "tone": "ng", "text": "規定外で動かせる"}], "cross": []},
+    {"label": "IAM ポリシーへ移行", "cells": ["通る", "管理者は対象外"], "ok": [true, false],
+     "nodes": [{"id": "aca", "svc": "aws-account", "label": "アカウントA"}, {"id": "acb", "svc": "aws-account", "label": "アカウントB"}, {"id": "pol", "svc": "iam-policy", "label": "Deny ポリシー"}],
+     "edges": [{"from": "pol", "to": "aca", "label": "個別に付与", "style": "solid"}, {"from": "pol", "to": "acb", "label": "個別に付与", "style": "solid"}],
+     "callouts": [{"at": "pol", "tone": "ng", "text": "管理者は制限外"}], "cross": []}
+   ],
+   "review": ["IAM ロールの作成は、どのリージョンのエンドポイントで処理されるでしょうか?", "許可するリージョンを増やすことと、特定のサービスを除外することの違いは?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["SCP の条件キーを aws:SourceIp に変え、東京と大阪の IP アドレス範囲からの要求だけを許そうとする構成です。", "aws:SourceIp は、社内ネットワークなど決まった送信元からの要求だけを許すときに使う条件キーです。", "aws:SourceIp は要求を送ったネットワークの IP で、操作の対象がどのリージョンかを表しません。社内からの要求はリージョンの IP 範囲に入らず、ほぼすべての操作が止まります。", "リージョンの判定は aws:RequestedRegion のまま、NotAction でグローバルサービスだけを除外するのが正解です。"],
+    "2": ["SCP の Deny の条件に us-east-1 を加え、東京、大阪、バージニア北部以外を拒否するように変える構成です。", "許可するリージョンを増やすのは、ワークロードを新しいリージョンで動かすことが規定で認められたときに行う変更です。", "IAM などは通るようになりますが、バージニア北部で EC2 などのワークロードを起動できてしまいます。データの所在の規定に基づき 2 つのリージョン以外を拒否する要件に反します。", "NotAction でグローバルサービスの操作だけを除外すれば、バージニア北部でのワークロードの操作は拒否されたままです。"],
+    "3": ["SCP を外して各アカウントの IAM ポリシーに同じ Deny を付け、管理者のロールだけは対象外にする構成です。", "IAM ポリシーの Deny は、組織を使わない単独のアカウントで、特定のユーザーやロールの操作を止めるときに使います。", "30 アカウントの多くのロールに個別に付けて管理することになり、付け漏れも起きます。管理者のロールはどのリージョンでも操作できるため、規定を組織全体で守らせる要件を満たしません。", "SCP の NotAction なら、OU 全体に 1 か所で適用したまま、グローバルサービスだけを除外できます。"]
+   }
+  }
+ }
+}
