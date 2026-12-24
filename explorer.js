@@ -231,15 +231,15 @@ function renderLearning() {
     group.open = st.core && (st.ids.includes(nextId) || (!nextId && i === 0));
     const title = el("summary", "ex-learning-summary");
     const n = st.ids.filter(id=>memo.isDone(id)).length;
-    title.append(el("span", "ex-learning-number", st.core ? `STEP ${i+1}` : "発展"), el("strong", "", st.title), el("small", "", `${n}/${st.ids.length} 学習済み`));
+    title.append(el("span", "ex-learning-number", st.core ? `STEP ${i+1}` : "発展"), el("strong", "", st.title), el("small", n === st.ids.length ? "is-done" : "", `${n === st.ids.length ? "✓ " : ""}${n}/${st.ids.length} 学習済み`));
     group.append(title, el("p", "ex-learning-objective", st.objective));
     const items = el("ol", "ex-learning-items");
     for (const id of st.ids) {
       const svc=byId.get(id);
       const li=el("li");
-      const a=el("a", "ex-learning-item");
+      const a=el("a", `ex-learning-item${memo.isDone(id) ? " is-done" : ""}`);
       a.href="#services/"+id;
-      a.append(el("span", "ex-learning-index", String(LEARNING_POSITION.get(id)+1).padStart(2,"0")), glyph(svc), el("span", "ex-learning-name", svc.name), el("span", "ex-learning-status", memo.isDone(id) ? "✓ 学習済み" : svc.foundation ? "基礎知識" : "未学習"));
+      a.append(el("span", "ex-learning-index", String(LEARNING_POSITION.get(id)+1).padStart(2,"0")), glyph(svc), el("span", "ex-learning-name", svc.name), el("span", "ex-learning-status", memo.isDone(id) ? "学習済み" : svc.foundation ? "基礎知識" : "未学習"));
       li.append(a);items.append(li);
     }
     group.append(items); fragment.append(group);
