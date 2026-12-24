@@ -10,10 +10,10 @@ import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyc
 import { memo } from "./memo.js";
 import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
 import { normalizeScene, serviceScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261224rel";
-import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130k";
+import { ArchPlayer } from "./arch-player.js?v=20261224ver";
+import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261224ver";
 import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
-import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
+import { ARCHITECTURES } from "./data/architectures.js?v=20261224ver";
 import { PRACTICE } from "./data/practice/index.js?v=20261204c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
@@ -608,10 +608,31 @@ function animsFor(s) {
   ARCHITECTURES.filter((a) => a.nodes.some((n) => n.svc === s.id)).forEach((a) => list.push({ key: "arch-" + a.id, label: `通信: ${a.title}`, arch: true, scene: () => prepArch(a, svcDesc) }));
   // 関連データから自動で並べた参考図(実際の通信経路とは限らない)
   // 通信は再生せず、無向の関係線だけを描く(P2-01: 参考図と通信教材の分離)
-  if (rels.length) list.push({ key: "auto", label: `${s.name} の関連(参考図・未検証)`, arch: true, ref: true, scene: (focus) => toReference(sceneToArch(serviceScene(s, rels, metaOf, focus), svcDesc)) });
+  if (rels.length) list.push({ key: "auto", label: `${s.name} の関連図`, arch: true, ref: true, scene: (focus) => toReference(sceneToArch(serviceScene(s, rels, metaOf, focus), svcDesc)) });
   scenes.filter((sc) => sc.nodes.some((n) => n.svc === s.id)).forEach((sc) => list.push({ key: sc.id, label: sc.title, scene: () => sc }));
   // 設計パターンはここに混ぜない(SAP 設計パターンは「設計パターン」の各カードの下、構築問題の模範解答は構築問題のページで再生する)
   return list;
+}
+// 公式資料との照合結果(data/verification.js)。量があるので、使うときに読み込む
+const checks = () => (checks.p ??= import("./data/verification.js"));
+const srcLinks = (urls) => urls.map((u, i) => {
+  const a = el("a", "", `公式資料${urls.length > 1 ? i + 1 : ""} ↗`);
+  a.href = u.replace(/^~/, "https://docs.aws.amazon.com/");
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+});
+// 通信アニメーション・設計パターンの照合結果。id が無いものは何も出さない
+function sceneCheck(id) {
+  const box = el("p", "ap-reviewed");
+  checks().then(({ VERIFIED_SCENES: V, CHECKED_ON }) => {
+    const v = V[id];
+    if (!v) return;
+    box.append(el("b", "", v[0] ? `✓ 公式資料と照合済み(${CHECKED_ON})` : `△ 一部を除き公式資料と照合済み(${CHECKED_ON})`));
+    if (v[2]) box.append(el("span", "", `確かめられなかった点: ${v[2]}`));
+    box.append(...srcLinks(v[1]));
+  }).catch(() => {});
+  return box;
 }
 function trustPanel(s) {
   const t = trustOf(s);
@@ -621,8 +642,9 @@ function trustPanel(s) {
   const dl = el("dl", "trust-dl");
   const row = (k, v) => { const dd = el("dd"); dd.append(v); dl.append(el("dt", "", k), dd); };
   row("教材ID", el("code", "", t.id));
-  row("検証ステータス", el("span", s.verified ? "trust-ok" : "trust-warn", t.status));
-  row("提供範囲", t.scope);
+  const status = el("span", "", "照合結果を読み込み中…"), scope = el("span", "", t.scope);
+  row("検証ステータス", status);
+  row("提供範囲", scope);
   const link = (href, text, cls = "") => {
     const a = el("a", cls, text);
     a.href = href;
@@ -634,6 +656,17 @@ function trustPanel(s) {
   if (t.docUrl) src.append(link(t.docUrl, "公式ドキュメント"), " ");
   src.append(link(t.searchUrl, "公式ドキュメントで確認"), " ", link(t.pricingUrl, "料金ページ"));
   row("公式出典", src);
+  checks().then(({ VERIFIED: V, CHECKED_ON }) => {
+    const v = V[s.id];
+    status.className = v?.[0] ? "trust-ok" : "trust-warn";
+    status.textContent = !v ? t.status : v[0] ? `✓ 主要な事実を公式資料と照合済み(${CHECKED_ON}、AI による照合)` : `△ 一部を除き公式資料と照合済み(${CHECKED_ON}、AI による照合)`;
+    if (!v) return;
+    if (v[1]) scope.textContent = v[1];
+    if (v[3]) row("確かめられなかった点", v[3]);
+    const used = el("span", "trust-links");
+    used.append(...srcLinks(v[2]));
+    row("照合に使った資料", used);
+  }).catch(() => { status.className = "trust-warn"; status.textContent = "照合結果を読み込めませんでした"; });
   box.append(dl);
   const foot = el("div", "trust-foot");
   foot.append(el("p", "trust-note", "本サイトの説明は学習用の要約です。最新仕様は公式ドキュメントを優先してください。"), link(t.reportUrl, "誤りを報告", "trust-report"));
@@ -823,11 +856,12 @@ function openDetail(s) {
       return;
     }
     animNote.textContent = a.ref
-      ? "【未検証の参考図】関連データから自動で並べた図です。線は関連があることだけを表し、通信の向き・経路・順序は表しません。通信の流れは「✓ 仕組み」(公式ドキュメントと照合済み)や「通信:」(簡略モデル・未照合)の教材で確認してください。"
+      ? "連携データから自動で並べた図です。1 つ 1 つの連携は公式資料と照合していますが、線は関連があることだけを表し、通信の向き・経路・順序は表しません。通信の流れは「✓ 仕組み」や「通信:」の教材で確認してください。"
       : a.key === "auto"
       ? "利用者側から奥へ、連携を一連の流れとして再生します。つなぐ前に必要な設定は「＋」のチップで、IAM・KMS・監視などはあとから追加する機能として登場します。ノードをタップするとそのサービスの解説へ移動します。"
-      : a.arch ? "【簡略モデル・公式照合前】実際の通信の順番どおりに、送信元から宛先へパケットが移動します。ステップで 1 つずつ進められ、ノードを押すと役割を確認できます。"
+      : a.arch ? "【簡略モデル】実際の通信の順番どおりに、送信元から宛先へパケットが移動します。ステップで 1 つずつ進められ、ノードを押すと役割を確認できます。"
       : (a.scene().rule || "");
+    if (!a.ref && a.key !== "auto") animNote.append(sceneCheck(a.key.replace(/^arch-/, "")));
   }
   pick.addEventListener("click", (e) => {
     const b = e.target.closest(".ex-anim");
@@ -1066,10 +1100,10 @@ function openDetail(s) {
         c.append(pr);
       }
     }
-    // 自動で並べた連携は未検証のため、通信としては再生せず関連図(参考図)を開く。図にはこの連携先を必ず入れる
-    const play = el("button", "ex-play", "▦ 関連図(参考図)で見る");
+    // 自動で並べた連携は順序を持たないため、通信としては再生せず関連図を開く。図にはこの連携先を必ず入れる
+    const play = el("button", "ex-play", "▦ 関連図で見る");
     play.type = "button";
-    play.setAttribute("aria-label", `${o.name} を関連図(参考図)で見る`);
+    play.setAttribute("aria-label", `${o.name} を関連図で見る`);
     play.addEventListener("click", () => {
       loadAnim("auto", false, r.id);
       secA.style.scrollMarginTop = `${tabLine()}px`;
@@ -1125,7 +1159,7 @@ function openDetail(s) {
     play.setAttribute("aria-expanded", "false");
     patBtns.set(p.id, play);
     play.addEventListener("click", () => togglePattern(p));
-    c.append(top, chain(p), patternFacts(p), play);
+    c.append(top, chain(p), patternFacts(p), sceneCheck(p.id), play);
     dz.append(c);
   });
   if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
@@ -1319,7 +1353,7 @@ function openPattern(p) {
     a.append(el("small", "", lab), el("b", "", `${o.id} ${o.t}`));
     pn.append(a);
   }
-  detail.replaceChildren(back, hero, stage, row, flowBox, patternFacts(p, { full: true }), ...extra, note, pn);
+  detail.replaceChildren(back, hero, stage, sceneCheck(p.id), row, flowBox, patternFacts(p, { full: true }), ...extra, note, pn);
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");

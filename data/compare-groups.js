@@ -8,7 +8,7 @@ export const COMPARE = [
       ebs: ["1 台の EC2 の OS・DB 用ディスク。低遅延", "単一 AZ 型と Multi-AZ 型がある。一般的なファイル共有には向かない"],
       efs: ["多数の Linux から NFS で共有。容量は自動で増減", "Windows の SMB には使えない"],
       fsx: ["Windows(SMB・AD)、HPC(Lustre)、ONTAP、ZFS など特定の要件", "汎用の Linux 共有なら EFS の方が簡単"],
-      s3: ["容量無制限のオブジェクト保存、静的配信、データレイク", "ファイルシステムとしてマウントする用途には向かない"],
+      s3: ["容量無制限のオブジェクト保存、静的配信、データレイク", "バケット単体はファイルシステムではない。ファイルとしてマウントするなら S3 Files を使う"],
       storagegw: ["オンプレミスから NFS / SMB / iSCSI / テープのまま AWS に保存", "AWS 内だけで完結するなら不要"],
     },
     cases: [
@@ -25,7 +25,7 @@ export const COMPARE = [
       rds: ["MySQL・PostgreSQL・Oracle・SQL Server などをそのまま使う", "書き込みの水平拡張は苦手"],
       aurora: ["MySQL / PostgreSQL 互換で高性能・高可用。Global Database、Serverless v2", "Oracle・SQL Server は対象外"],
       dynamodb: ["キーで引く大量のアクセスを 1 桁ミリ秒で。サーバーレス", "複雑な結合や集計のクエリは苦手"],
-      elasticache: ["キャッシュ・セッション・ランキングをマイクロ秒〜ミリ秒で", "主たるデータの保存先には通常使わない(永続性が必要なら MemoryDB)"],
+      elasticache: ["キャッシュ・セッション・ランキングをマイクロ秒〜ミリ秒で", "主たるデータの保存先には通常使わない(永続性が必要なら Valkey の耐久性オプションか MemoryDB)"],
       redshift: ["大量データの集計・分析(DWH)", "1 件ずつの頻繁な更新(OLTP)には向かない"],
       documentdb: ["MongoDB 互換の JSON ドキュメント", "リレーショナルの結合が中心なら RDS"],
       neptune: ["つながり(グラフ)をたどる検索。不正検知、推薦", "表形式の集計には向かない"],
@@ -65,7 +65,7 @@ export const COMPARE = [
     pts: {
       sqs: ["処理の分離とバッファ。受け手のペースで処理(プル)", "複数の受け手へ同じメッセージを配るには SNS と組み合わせる"],
       sns: ["1 回の発行を多数の購読者へ即時配信(プッシュ)", "通常の SNS はキューではない（FIFO トピックにはアーカイブ・リプレイ機能がある）"],
-      eventbridge: ["内容で細かく振り分け、AWS・SaaS・他アカウントへ。スケジュールも", "順序保証はない"],
+      eventbridge: ["内容で細かく振り分け、AWS・SaaS・他アカウントへ。スケジュールも", "従来のバス(default / Classic)に順序保証はない。順序が必要なら新しい Custom Event Bus"],
       kinesis: ["順序付きの大量ストリーム。複数の消費者が読み直せる", "単純なジョブのキューには過剰"],
       msk: ["Apache Kafka 互換が必要", "Kafka の知識と設計が必要"],
       mq: ["既存の ActiveMQ / RabbitMQ(JMS・AMQP など)を移行", "新規開発なら SQS / SNS が簡単"],
@@ -156,7 +156,7 @@ export const COMPARE = [
       cloudhsm: ["専用 HSM でキーを自分だけが管理(FIPS 要件など)", "運用の手間と費用が大きい"],
       secrets: ["DB 認証情報などの保存と自動ローテーション", "大量の一般的な設定値には割高"],
       ssm: ["設定値の保存(Parameter Store)。標準パラメータは無料", "自動ローテーションはない"],
-      acm: ["TLS 証明書の発行と自動更新", "秘密鍵を取り出せない(統合サービスで使う)"],
+      acm: ["TLS 証明書の発行と自動更新", "通常の証明書は秘密鍵を取り出せない。EC2 などに置くならエクスポート可能なパブリック証明書を選ぶ"],
       privateca: ["社内向けのプライベート証明書の発行", "公開サイトの証明書には使わない"],
     },
     cases: [
@@ -187,11 +187,11 @@ export const COMPARE = [
     pts: {
       mgn: ["サーバーを OS ごとそのまま移す(リホスト)", "DB エンジンの変更はできない"],
       dms: ["DB のデータを移し、移行中の変更も反映(CDC)", "スキーマ・コードの変換は SCT / DMS Schema Conversion"],
-      sct: ["異種 DB のスキーマ・ストアドの変換", "データ自体は移さない"],
+      sct: ["異種 DB のスキーマ・ストアドの変換", "業務 DB のデータは移さない(DMS を使う)。DWH には抽出エージェントがある"],
       datasync: ["NFS / SMB などのファイルを差分・検証付きで転送", "サーバーや DB の移行ではない"],
       transfer: ["SFTP / FTPS / AS2 で取引先からファイルを受け取る", "大量の一括移行の手段ではない"],
       storagegw: ["オンプレミスから継続的に AWS ストレージを使う", "一度きりの移行なら DataSync"],
-      ads: ["移行前の現状調査(構成・使用率・依存関係)", "移行そのものはしない"],
+      ads: ["移行前の現状調査(構成・使用率・依存関係)", "移行そのものはしない。新規受付は終了し、2027-03-31 に提供終了。新規は AWS Transform"],
       snowball: ["(既存顧客のみ)物理デバイスでの大量転送", "新規顧客には提供されていない"],
     },
     cases: [
@@ -199,7 +199,7 @@ export const COMPARE = [
       ["Oracle → Aurora PostgreSQL を短い停止で", "dms", "SCT で変換 + DMS で Full Load + CDC"],
       ["NAS の 50 TB を S3 へ", "datasync", "差分と検証"],
       ["取引先の SFTP の受け口をマネージドに", "transfer", "Transfer Family"],
-      ["移行の順番を決めるため依存関係を調べる", "ads", "Discovery Agent"],
+      ["移行の順番を決めるため依存関係を調べる", "ads", "Discovery Agent(既存利用者のみ。新規は AWS Transform)"],
     ] },
   { id: "analytics", title: "分析", ref: DG + "analytics-on-aws-how-to-choose.html",
     intro: "必要なときだけ SQL か、常設の DWH か、大規模な処理基盤か、検索・可視化かで選びます。",
@@ -256,7 +256,7 @@ export const COMPARE = [
       comprehend: ["テキストの感情・エンティティ・分類", "文章の生成は Bedrock"],
       transcribe: ["音声 → テキスト", "テキスト → 音声は Polly"],
       polly: ["テキスト → 音声", "音声の文字起こしは Transcribe"],
-      kendra: ["社内文書のインテリジェント検索", "回答の生成まで含めるなら Bedrock / Q Business"],
+      kendra: ["社内文書のインテリジェント検索(既存利用者のみ)", "新規受付は終了。新規なら Bedrock のナレッジベース"],
     },
     cases: [
       ["社内規程に基づいて答えるチャット", "bedrock", "ナレッジベース(RAG)"],

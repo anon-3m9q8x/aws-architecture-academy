@@ -242,7 +242,7 @@ export const FIGS = {
   "fargate": {
     "ECS on Fargate / EKS on Fargate": [
       { t: "ab", h: "Fargate の呼び出し方が違う", a: ["ECS on Fargate", [["タスク定義"], ["起動タイプ指定", "FARGATE", "key"], ["タスクが動く", "", "ok"]], "タスクごとに独立した環境", "ok"], b: ["EKS on Fargate", [["Pod を作成"], ["プロファイル", "名前空間で判定", "key"], ["Pod が動く", "", "ok"]], "条件に合う Pod だけが Fargate へ", "ok"] },
-      { t: "pick", h: "コンテナの動かし方を選ぶ", rows: [["15 分以内の関数", "イベントで起動", "Lambda", "使った分だけ"], ["長時間・常駐", "Web や長いバッチ", "Fargate", "時間の上限なし", "ok"], ["DaemonSet・GPU", "特権コンテナ", "EC2 ノード", "Fargate は非対応", "self"]] },
+      { t: "pick", h: "コンテナの動かし方を選ぶ", rows: [["30 分以内の関数", "イベントで起動", "Lambda", "使った分だけ"], ["長時間・常駐", "Web や長いバッチ", "Fargate", "時間の上限なし", "ok"], ["DaemonSet・GPU", "特権コンテナ", "EC2 ノード", "Fargate は非対応", "self"]] },
     ],
     "Fargate Spot": [
       { t: "time", h: "止まる前に片付ける時間がある", bars: [["Spot タスク", [[0, 50, "安く実行中", "ok"], [50, 75, "2 分以内", "self"], [75, 100, "停止", "ng"]]], ["通常タスク", [[0, 100, "動き続ける", "ok"]]]], mark: [50, "SIGTERM が届く"] },

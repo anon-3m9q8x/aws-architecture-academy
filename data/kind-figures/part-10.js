@@ -54,8 +54,8 @@ export const FIGS = {
     "自然言語での質問(生成 BI)": [
       { t: "flow", h: "言葉で聞くとグラフで返る", lanes: [["営業の担当者"], ["Quick Sight", "生成 BI", "key"], ["トピック", "項目の呼び名"], ["売上データ"]], steps: [[1, 2, "先月の地域別売上は？", ""], [2, 3, "言葉の意味を調べる", "売上 = sales_amt"], [2, 4, "集計する", "見てよい行だけ"], [2, 1, "グラフと要約", "", "ok"]] },
     ],
-    "Amazon Quick の AI エージェント機能": [
-      { t: "nest", h: "QuickSight は Quick の一部になった", root: ["Amazon Quick", "AI の作業環境", [["Quick Sight", "旧 QuickSight・可視化", [], "key"], ["Quick Research", "調べて報告にまとめる"], ["Flows / Automate", "定型作業 / 複雑な業務"], ["Quick Index", "社内情報をまとめて検索"]], "aws"] },
+    "AWS Quick の AI エージェント機能": [
+      { t: "nest", h: "QuickSight は Quick の一部になった", root: ["AWS Quick", "AI の作業環境", [["Quick Sight", "旧 QuickSight・可視化", [], "key"], ["Quick Research", "調べて報告にまとめる"], ["Flows / Automate", "定型作業 / 複雑な業務"], ["Quick Index", "社内情報をまとめて検索"]], "aws"] },
       { t: "pick", h: "頼みたいことで選ぶ", rows: [["売上をグラフにする", "", "Quick Sight", "試験で問われる BI"], ["市場を調べて報告", "", "Quick Research", "調査をまとめる"], ["毎週の定型作業", "1 人の仕事の流れ", "Quick Flows", "言葉で自動化"], ["部門をまたぐ業務", "", "Quick Automate", "複雑な流れを自動化"]] },
     ],
   },

@@ -346,7 +346,7 @@ export const notebook = {
       "id": "kms",
       "name": "KMS",
       "category": "セキュリティ",
-      "tip": "CMK/キーポリシー、エンベロープ暗号化、リージョン限定(マルチリージョンキー)",
+      "tip": "カスタマーマネージドキー/キーポリシー、エンベロープ暗号化、リージョン限定(マルチリージョンキー)",
       "features": [
         "暗号鍵の作成・管理",
         "エンベロープ暗号化",
@@ -850,10 +850,10 @@ export const notebook = {
       "id": "shield",
       "name": "Shield",
       "category": "セキュリティ",
-      "tip": "DDoS対策。Standardは自動・無料、AdvancedはL7対応・コスト保護・DRTサポート",
+      "tip": "DDoS対策。Standardは自動・無料、AdvancedはL7対応・コスト保護・SRTサポート",
       "features": [
         "DDoS防御(Standardは自動・無料)",
-        "Advancedは追加防御とDRTサポート",
+        "Advancedは追加防御とSRTサポート",
         "コスト保護"
       ],
       "purpose": "DDoS攻撃からシステムを守る",
@@ -925,7 +925,7 @@ export const notebook = {
       "features": [
         "コスト/セキュリティ/耐障害性等の自動チェック",
         "ベストプラクティスの推奨事項",
-        "全チェックはBusiness以上のサポート"
+        "全チェックはBusiness Support+以上"
       ],
       "purpose": "AWS環境を自動チェックし、改善点を提案する",
       "useCases": "コスト削減、セキュリティ・耐障害性の定期点検",
@@ -1076,7 +1076,7 @@ export const notebook = {
       "id": "timestream",
       "name": "Timestream",
       "category": "データベース",
-      "tip": "時系列データ専用のサーバーレスDB",
+      "tip": "時系列データ専用のDB。新規はInfluxDB互換のTimestream for InfluxDB(インスタンス型)",
       "features": [
         "IoT/メトリクスの時系列を保存",
         "自動で階層化",
@@ -1116,7 +1116,7 @@ export const notebook = {
     },
     {
       "id": "quicksight",
-      "name": "Amazon Quick (旧 QuickSight)",
+      "name": "AWS Quick (旧 QuickSight)",
       "category": "分析",
       "tip": "サーバーレスのBI・可視化サービス",
       "features": [
@@ -1204,7 +1204,7 @@ export const notebook = {
       "category": "セキュリティ",
       "tip": "専用ハードウェアで鍵を管理",
       "features": [
-        "FIPS 140-2 Level 3",
+        "FIPS 140-3 Level 3",
         "顧客が鍵を完全管理",
         "KMSのカスタムキーストアに利用"
       ],
@@ -1607,7 +1607,7 @@ export const notebook = {
     {
       "from": "backup",
       "to": "s3",
-      "label": "保管先"
+      "label": "バックアップ対象"
     },
     {
       "from": "rds",
@@ -3119,7 +3119,7 @@ export const notebook = {
     {
       "a": "dynamodb",
       "b": "elasticache",
-      "text": "DynamoDBは永続的なDB。ElastiCacheはデータの一時保持(キャッシュ)"
+      "text": "DynamoDBは永続的なDB。ElastiCacheは主にデータの一時保持(キャッシュ)"
     },
     {
       "a": "dax",

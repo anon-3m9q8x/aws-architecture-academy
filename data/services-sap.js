@@ -15,6 +15,6 @@ export const EXTRA_SAP = {
   migeval: { n: "Migration Evaluator", f: "Migration Evaluator", c: "移行", d: D + "migrationevaluator/latest/userguide/what-is.html",
     s: "オンプレミス環境の利用状況を収集し、AWS へ移行した場合のコスト(TCO)を試算するためのアセスメントサービスです。",
     p: "移行のビジネスケース(TCO)を、実際の利用率から作る", ft: ["エージェントレスの収集(vCenter など)", "CMDB などのインポート", "適正サイズでのコスト試算"], u: "移行の初期段階で、費用対効果を経営に示すとき",
-    t: "「エージェントを入れずに利用率と費用を把握」→ Migration Evaluator。プロセスや TCP の依存関係までは分からない(→ Discovery Agent)",
+    t: "「エージェントを入れずに利用率と費用を把握」→ Migration Evaluator。プロセスや TCP の依存関係までは分からない(→ Discovery Agent。新規は AWS Transform)",
     l: [["onprem", "vCenter / CMDB から利用状況を収集"], ["ads", "依存関係の詳細は Discovery Agent で補う"], ["migrationhub", "移行計画へつなぐ"]] },
 };

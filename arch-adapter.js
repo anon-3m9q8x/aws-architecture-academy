@@ -255,5 +255,5 @@ export function toReference(arch) {
     }
   }
   for (const c of arch.extra_connections || []) { const k = [c.source, c.target].sort().join("|"); if (!seen.has(k)) { seen.add(k); rel.push({ ...c, kind: "関連" }); } }
-  return { ...arch, steps: [], links: [], extra_connections: rel, reference: true, notes: ["未検証の参考図: 関連データから自動で並べた図です。線は「関連がある」ことだけを表し、通信の向き・経路・順序を示すものではありません。", ...(arch.notes || [])] };
+  return { ...arch, steps: [], links: [], extra_connections: rel, reference: true, notes: ["関連図: 関連データから自動で並べた図です。線は「関連がある」ことだけを表し、通信の向き・経路・順序を示すものではありません。", ...(arch.notes || [])] };
 }

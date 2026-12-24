@@ -16,7 +16,7 @@ export const cues = {
   rdsproxy: { words: ["接続数の枯渇", "Lambdaから大量接続", "フェイルオーバー時間の短縮"], not: "読み取り性能の向上が目的 → リードレプリカ / ElastiCache" },
   dynamodb: { words: ["NoSQL", "キー・バリュー", "ミリ秒の応答", "サーバーレス", "パーティションキー"], not: "複雑なJOINや集計 → RDS / Redshift" },
   dax: { words: ["DynamoDBの読み取りをマイクロ秒に", "DynamoDB専用キャッシュ"], not: "RDSのキャッシュ → ElastiCache" },
-  elasticache: { words: ["キャッシュ", "インメモリ", "セッション管理", "同じ読み取りの繰り返し"], not: "データを永続的に保存する主DB にはしない" },
+  elasticache: { words: ["キャッシュ", "インメモリ", "セッション管理", "同じ読み取りの繰り返し"], not: "データを永続的に保存する主DB には通常しない(Valkey の耐久性オプションは例外)" },
   redshift: { words: ["データウェアハウス", "大量データをSQLで分析", "列指向", "BI"], not: "日々の業務処理(OLTP) → RDS" },
   athena: { words: ["S3のデータをそのままSQL", "サーバーレス分析", "スキャン量で課金"], not: "常時の大規模分析基盤 → Redshift" },
   vpc: { words: ["サブネット", "ルートテーブル", "セキュリティグループ", "ネットワークACL"], not: "APIの権限はVPCではなくIAM" },

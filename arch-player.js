@@ -2,7 +2,7 @@
 // data/aws-animation/*.json 形式(拡張あり)を SVG で再生する。依存なしの ES モジュール。
 import { SVC_ICONS } from './data/service-icons.js?v=20261130a';
 import { MOTION } from './data/service-motion.js?v=20261130a';
-import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261130k';
+import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261224ver';
 import { computeInternal, renderInternal } from './components/internal-viewer.js?v=20261130g';
 const NS = 'http://www.w3.org/2000/svg';
 const SPEEDS = [0.5, 1, 1.5, 2];
@@ -283,7 +283,16 @@ export class ArchPlayer {
     this.selected = null;
     // 横幅が十分あるときは流れを横向き(左 → 右)に、狭い画面では縦向き(上 → 下)に並べる
     this.arch = ArchPlayer.vertical(arch || { nodes: [], steps: [] }, this.host.clientWidth < 640);
+    // 関連図の枠は、中にある箱がはみ出さない大きさにする
+    const inZone = this.arch.reference ? (this.arch.zones || []).map((z) => this.arch.nodes.filter((n) => n.x > z.x && n.x < z.x + z.width && n.y > z.y && n.y < z.y + z.height)) : [];
     this._spread();
+    inZone.forEach((ns, i) => {
+      if (!ns.length) return;
+      const z = this.arch.zones[i], pad = 14, bs = ns.map((n) => [n, this._box(n)]);
+      const x = Math.min(z.x, ...bs.map(([n, b]) => n.x - b.w / 2 - pad)), r = Math.max(z.x + z.width, ...bs.map(([n, b]) => n.x + b.w / 2 + pad));
+      const y = Math.min(z.y, ...bs.map(([n, b]) => n.y - b.h / 2 - pad)), d = Math.max(z.y + z.height, ...bs.map(([n, b]) => n.y + b.h / 2 + pad));
+      this.arch.zones[i] = { ...z, x, y, width: r - x, height: d - y };
+    });
     const nodes = this.arch.nodes || [];
     this.nodeMap = new Map(nodes.map((n) => [n.id, n]));
     this.steps = [...(this.arch.steps || [])]
@@ -344,6 +353,17 @@ export class ArchPlayer {
     ns.forEach((n) => { n.x *= kx; n.y *= ky; });
     a.zones = (a.zones || []).map((z) => ({ ...z, x: z.x * kx, y: z.y * ky, width: z.width * kx, height: z.height * ky }));
     a.canvas = { width: (a.canvas?.width || 660) * kx, height: (a.canvas?.height || 450) * ky };
+    // 引き伸ばしても重なる箱(同じ位置に置かれたものなど)は、右へずらす
+    for (let pass = 0, moved = true; moved && pass < 12; pass++) {
+      moved = false;
+      for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+        const [p, q] = ns[i].x <= ns[j].x ? [ns[i], ns[j]] : [ns[j], ns[i]];
+        const bp = this._box(p), bq = this._box(q), needX = (bp.w + bq.w) / 2 + 18;
+        if (q.x - p.x >= needX - 0.5 || Math.abs(p.y - q.y) >= (bp.h + bq.h) / 2) continue;
+        q.x = p.x + needX;
+        moved = true;
+      }
+    }
   }
 
   play() {
@@ -539,8 +559,8 @@ export class ArchPlayer {
       (a.nodes || []).forEach((n) => { const b = n._box || { w: 96, h: 40 }; xs.push(n.x - b.w / 2 - 6, n.x + b.w / 2 + 6); ys.push(n.y - b.h / 2 - 8, n.y + b.h / 2 + 6); });
       if (xs.length) {
         const pad = 6;
-        const x0 = Math.max(0, Math.min(...xs) - pad), y0 = Math.max(0, Math.min(...ys) - pad);
-        const x1 = Math.min(W, Math.max(...xs) + pad), y1 = Math.min(H, Math.max(...ys) + pad);
+        const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad;
+        const x1 = Math.max(...xs) + pad, y1 = Math.max(...ys) + pad;
         if (x1 - x0 > 80 && y1 - y0 > 60) svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
       }
     }
@@ -1124,7 +1144,7 @@ export class ArchPlayer {
     this.cap.style.removeProperty('--ac');
     this.cap.removeAttribute('title');
     if (!n && this.arch?.caption) { [this.capHead.textContent, this.capDesc.textContent] = this.arch.caption; this.cap.classList.remove('ap-cap-idle'); return; }
-    if (!n && this.arch?.reference) { this.capHead.textContent = '参考図(未検証)— 通信は再生しません'; this.capDesc.textContent = '関連データから自動で並べた図です。線は関連があることだけを表し、通信の向きや順序は表しません。ノードを押すと役割を確認できます。'; return; }
+    if (!n && this.arch?.reference) { this.capHead.textContent = '関連図 — 通信は再生しません'; this.capDesc.textContent = '関連データから自動で並べた図です。線は関連があることだけを表し、通信の向きや順序は表しません。ノードを押すと役割を確認できます。'; return; }
     if (!n) { this.capHead.textContent = this.arch?.title || ''; this.capDesc.textContent = 'ステップがありません。'; return; }
     if (this.idx >= n) {
       this.capHead.textContent = `✓ 完了 · 全${n}ステップ`;

@@ -209,6 +209,6 @@ export async function kindFigures(serviceId, name, part) {
   const own = FIGURES[`${serviceId}/${name}`];
   if (own) return own();
   if (!part) return [];
-  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261224figs`);
+  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261224ver`);
   return (FIGS[serviceId]?.[name] || []).map(drawFigure);
 }
