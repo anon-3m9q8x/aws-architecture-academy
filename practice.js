@@ -2012,8 +2012,7 @@ function goTo(i, focus = true) {
   if (!states[i].submitted && !finished && !deferredMock) states[i].order = null;
   render();
   if (sessionReadiness && !finished) savePaused();
-  const top = $("quiz-workspace").getBoundingClientRect().top + scrollY - 8 - dockOffset();
-  if (scrollY > top) scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  scrollToQuiz(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   if (focus) $("quiz-prompt").focus({ preventScroll: true });
 }
 /* ---------- 構成図付きで解くモードの切り替え ---------- */
@@ -2064,7 +2063,8 @@ function beginPractice(candidates, { mode, label, lookup = false, count = null }
   render();
   startTimer();
   $("quiz-prompt").setAttribute("tabindex", "-1");
-  $("quiz-prompt").focus();
+  $("quiz-prompt").focus({ preventScroll: true });
+  scrollToQuiz("instant");
 }
 $("quiz-start").addEventListener("click", async () => {
   if (kind === "pool" && !presetIds && poolCodes().some((c) => !poolLoaded.has(c))) {
@@ -2288,6 +2288,7 @@ function resumePaused() {
   startTimer();
   $("quiz-prompt").setAttribute("tabindex", "-1");
   $("quiz-prompt").focus({ preventScroll: true });
+  scrollToQuiz("instant");
 }
 function renderPaused() {
   const box = $("paused-box");
@@ -2730,9 +2731,15 @@ function dockOffset() {
     if (cs.position !== "sticky" && cs.position !== "fixed") continue;
     const r = n.getBoundingClientRect();
     if (r.width < innerWidth * 0.6 || r.height <= 0) continue;
+    if (r.height > innerHeight * 0.4) continue; // スマホの引き出し式メニュー(画面の高さいっぱい)はヘッダーではない
     bottom = Math.max(bottom, (parseFloat(cs.top) || 0) + r.height);
   }
   return Math.round(bottom);
+}
+/** 演習欄の先頭(問題番号の欄)が画面の上に来るまで戻す。固定した欄に問題文の冒頭が隠れないようにする */
+function scrollToQuiz(behavior) {
+  const top = $("quiz-workspace").getBoundingClientRect().top + scrollY - 8 - dockOffset();
+  if (scrollY > top) scrollTo({ top, behavior });
 }
 function syncDockTop() {
   const root = document.documentElement.style;
@@ -3000,7 +3007,7 @@ function startReadiness(type,setNo,examOperation=false) {
   position=0;maxVisited=-1;sessionId++;results=[];finished=false;lastJump=-1;
   recordExposure(session);
   $("practice-setup").hidden=true;$("quiz-result").hidden=true;$("quiz-workspace").hidden=false;document.body.classList.add("in-quiz");
-  render();savePaused();startTimer();$("quiz-prompt").setAttribute("tabindex","-1");$("quiz-prompt").focus();
+  render();savePaused();startTimer();$("quiz-prompt").setAttribute("tabindex","-1");$("quiz-prompt").focus({preventScroll:true});scrollToQuiz("instant");
 }
 function appendDiagnosis(parent,r){
   const rows=el("ul","rd-domain");
