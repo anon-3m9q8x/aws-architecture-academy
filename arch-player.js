@@ -664,6 +664,13 @@ export class ArchPlayer {
     }
   }
 
+  /** サービス(svc)のノードを選択状態にする */
+  pick(svc) {
+    const n = [...this.nodeMap.values()].find((x) => (x.svc || x.id) === svc);
+    if (n && this.selected !== n.id) this._select(n.id);
+    return !!n;
+  }
+
   _select(id) {
     this.selected = this.selected === id ? null : id;
     for (const [k, g] of this.nodeEls) g.classList.toggle('ap-selected', k === this.selected);
@@ -1116,6 +1123,7 @@ export class ArchPlayer {
     this.cap.classList.toggle('ap-cap-done', n > 0 && this.idx >= n);
     this.cap.style.removeProperty('--ac');
     this.cap.removeAttribute('title');
+    if (!n && this.arch?.caption) { [this.capHead.textContent, this.capDesc.textContent] = this.arch.caption; this.cap.classList.remove('ap-cap-idle'); return; }
     if (!n && this.arch?.reference) { this.capHead.textContent = '参考図(未検証)— 通信は再生しません'; this.capDesc.textContent = '関連データから自動で並べた図です。線は関連があることだけを表し、通信の向きや順序は表しません。ノードを押すと役割を確認できます。'; return; }
     if (!n) { this.capHead.textContent = this.arch?.title || ''; this.capDesc.textContent = 'ステップがありません。'; return; }
     if (this.idx >= n) {

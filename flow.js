@@ -575,11 +575,15 @@ const nm = (id, metaOf) => (id === "user" ? "ユーザー" : metaOf(id)?.name ||
 /** あるサービスを含む連携を、利用者側から奥へ向かう「一連の流れ」として再生する教材を作る。
  *  ・連携先をリクエストの通る順(TIER)に 1 列に並べ、隣どうしに実際の連携があるものだけをつなぐ
  *  ・つなぐ前に必要な設定(連携の詳細の need)があれば、「＋設定」のチップを足すステップを入れる
- *  ・IAM・KMS・監視などは流れに入れず、あとからサービスに「機能を追加」するステップで登場させる */
-export function serviceScene(svc, rels, metaOf) {
+ *  ・IAM・KMS・監視などは流れに入れず、あとからサービスに「機能を追加」するステップで登場させる
+ *  ・focus(連携先の ID)を渡すと、代表に選ばれない連携先でも必ず図に入れる */
+export function serviceScene(svc, rels, metaOf, focus = null) {
   const me = svc.id;
-  if (me === "bluegreen") return blueGreenScene(svc);
-  if (isAddon(me)) return addonScene(svc, rels, metaOf);
+  if (me === "bluegreen") {
+    const bg = blueGreenScene(svc);
+    return !focus || bg.nodes.some((n) => n.svc === focus) ? bg : addonScene(svc, rels, metaOf, focus);
+  }
+  if (isAddon(me)) return addonScene(svc, rels, metaOf, focus);
   const myTier = TIER[me] ?? CAT_TIER[svc.cat] ?? 5;
   const flowCands = rels.filter((r) => !isAddon(r.id) && svcById.has(r.id) && !["internet", "user", "onprem"].includes(r.id));
   const addonCands = rels.filter((r) => isAddon(r.id) && svcById.has(r.id) && r.id !== me);
@@ -625,6 +629,7 @@ export function serviceScene(svc, rels, metaOf) {
     chain = [...chain, ...extra];
   }
   const addons = addonCands.filter((r) => !chain.includes(r.id)).sort((a, b) => (b.detail?.need ? 1 : 0) - (a.detail?.need ? 1 : 0)).slice(0, 3).map((r) => r.id);
+  if (focus && !chain.includes(focus) && !addons.includes(focus)) addons.splice(2, 1, focus); // 3 つまでの枠の最後を入れ替える
   const relOf = (id) => rels.find((r) => r.id === id);
   // 配置: 流れは横一列、追加する機能はサービスの下
   const N = chain.length;
@@ -695,9 +700,11 @@ function blueGreenScene(svc) {
 }
 
 /** IAM・KMS・監視などの「機能として足す」サービス: 使う側のサービスを並べ、順にこのサービスを追加していく */
-function addonScene(svc, rels, metaOf) {
+function addonScene(svc, rels, metaOf, focus = null) {
   const me = svc.id;
   const users = [...rels.filter((r) => r.detail && svcById.has(r.id)), ...rels.filter((r) => !r.detail && svcById.has(r.id))].filter((r) => r.id !== me).slice(0, 4);
+  const want = focus && !users.some((r) => r.id === focus) && rels.find((r) => r.id === focus);
+  if (want) users.splice(3, 1, want);
   const N = users.length;
   const nodes = [{ id: me, label: svc.name, svc: me, x: 50, y: 74 }];
   const edges = [], steps = [];

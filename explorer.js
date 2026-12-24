@@ -9,7 +9,7 @@ import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyc
 import { memo } from "./memo.js";
 import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
 import { normalizeScene, serviceScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261130l";
+import { ArchPlayer } from "./arch-player.js?v=20261224rel";
 import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130k";
 import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
 import { labsFor, labById } from "./engine/index.js?v=20261130h";
@@ -576,7 +576,7 @@ function animsFor(s) {
   ARCHITECTURES.filter((a) => a.nodes.some((n) => n.svc === s.id)).forEach((a) => list.push({ key: "arch-" + a.id, label: `通信: ${a.title}`, arch: true, scene: () => prepArch(a, svcDesc) }));
   // 関連データから自動で並べた参考図(実際の通信経路とは限らない)
   // 通信は再生せず、無向の関係線だけを描く(P2-01: 参考図と通信教材の分離)
-  if (rels.length) list.push({ key: "auto", label: `${s.name} の関連(参考図・未検証)`, arch: true, ref: true, scene: () => toReference(sceneToArch(serviceScene(s, rels, metaOf), svcDesc)) });
+  if (rels.length) list.push({ key: "auto", label: `${s.name} の関連(参考図・未検証)`, arch: true, ref: true, scene: (focus) => toReference(sceneToArch(serviceScene(s, rels, metaOf, focus), svcDesc)) });
   scenes.filter((sc) => sc.nodes.some((n) => n.svc === s.id)).forEach((sc) => list.push({ key: sc.id, label: sc.title, scene: () => sc }));
   // 設計パターンはここに混ぜない(SAP 設計パターンは「設計パターン」の各カードの下、構築問題の模範解答は構築問題のページで再生する)
   return list;
@@ -765,7 +765,7 @@ function openDetail(s) {
   const animNote = el("p", "muted ex-anim-note");
   secA.append(pick, stage, animNote);
   if (!anims.length) stage.append(el("p", "muted", "このサービスの連携アニメーションはまだありません。"));
-  function loadAnim(k, auto) {
+  function loadAnim(k, auto, focus) {
     const a = anims.find((x) => x.key === k);
     if (!a) return;
     curAnim = k;
@@ -773,7 +773,12 @@ function openDetail(s) {
     pick.querySelectorAll(".ex-anim").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === k)));
     animSlide();
     if (!player) player = new ArchPlayer(stage, { autoView: true, kinds: EDGE_KIND, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
-    player.load(a.arch ? a.scene() : toArch(a.scene()), { autoplay: auto });
+    const arch = a.arch ? a.scene(focus) : toArch(a.scene());
+    const fr = focus && relsOf(s.id).find((r) => r.id === focus);
+    // 選んだ連携先は、図の字幕に関連する理由を出し、選択状態で目立たせる
+    if (fr) arch.caption = [`${s.name} と ${byId.get(focus).name}`, linkReason(s.id, focus) || fr.label];
+    player.load(arch, { autoplay: auto });
+    if (fr) player.pick(focus);
     if (a.reviewed) {
       const r = a.reviewed;
       animNote.textContent = "";
@@ -988,7 +993,7 @@ function openDetail(s) {
   const rels = relsOf(s.id);
   const secC = section("links", `他サービスとの連携(${rels.length} 件)`, "CONNECTIONS");
   const rl = el("div", "ex-rels");
-  rels.forEach((r, k) => {
+  rels.forEach((r) => {
     const o = byId.get(r.id);
     const c = el("article", `ex-rel c-${o.color}${r.detail ? " rich" : ""}`);
     const top = el("div", "ex-rel-top");
@@ -1024,17 +1029,16 @@ function openDetail(s) {
         c.append(pr);
       }
     }
-    if (k < 8) {
-      // 自動で並べた連携は未検証のため、通信としては再生せず関連図(参考図)を開く
-      const play = el("button", "ex-play", "▦ 関連図(参考図)で見る");
-      play.type = "button";
-      play.addEventListener("click", () => {
-        loadAnim("auto", false);
-        secA.style.scrollMarginTop = `${tabLine()}px`;
-        secA.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-      c.append(play);
-    }
+    // 自動で並べた連携は未検証のため、通信としては再生せず関連図(参考図)を開く。図にはこの連携先を必ず入れる
+    const play = el("button", "ex-play", "▦ 関連図(参考図)で見る");
+    play.type = "button";
+    play.setAttribute("aria-label", `${o.name} を関連図(参考図)で見る`);
+    play.addEventListener("click", () => {
+      loadAnim("auto", false, r.id);
+      secA.style.scrollMarginTop = `${tabLine()}px`;
+      secA.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    c.append(play);
     rl.append(c);
   });
   secC.append(secA, el("h3", "ex-link-h", "つながるサービスと理由"), rl);
