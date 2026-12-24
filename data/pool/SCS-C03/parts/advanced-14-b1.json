@@ -1,0 +1,1643 @@
+{
+ "SCS-C03-A265": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "バックアップポリシーの前提のボールトとロールを各アカウントへ配る",
+  "q": "ある食品メーカーは、AWS Organizations で 40 のアカウントを管理し、Backup タグが daily の Amazon EBS ボリュームと Amazon RDS の DB インスタンスを毎日バックアップする規程を定めています。現在は各チームが自分のアカウントで AWS Backup のプランを作っており、監査で 9 つのアカウントにプランがないことが分かりました。セキュリティチームは、プランを組織から一括で配り、アカウントの管理者がプランを変更できないようにする必要があります。今後追加されるアカウントにも自動で適用し、アカウントごとの手作業は行いません。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに Organizations のバックアップポリシーを付けてタグで対象を選び、ポリシーが参照するボールトと IAM ロールは管理アカウントにだけ作成します。",
+   "組織のルートに Organizations のバックアップポリシーを付けてタグで対象を選び、ポリシーが参照するボールトと IAM ロールは StackSets で各アカウントに作成します。",
+   "各アカウントの管理者に AWS Backup のプランの作成を依頼し、AWS Config でプランのない EBS ボリュームを検出して、毎週の会議で対応を確認します。",
+   "組織のルートに SCP を付け、Backup タグのないボリュームと DB インスタンスの作成を拒否して、各チームが自分でプランを作るように促します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) プランを組織から一括で配り、アカウントの管理者が変更できない、(2) 今後追加されるアカウントにも自動で適用する、(3) アカウントごとの手作業をしない、の 3 つです。Organizations のバックアップポリシーは、組織のルートや OU に付けると各アカウントにバックアッププランを作り、アカウント側では変更できません。ただし、ポリシーが参照するバックアップボールトと IAM ロールは、各アカウントと各リージョンに存在している必要があります。サービスマネージド型の StackSets の自動デプロイで配れば、新しいアカウントにも用意され (2) と (3) を満たします。ボールトとロールを管理アカウントにだけ作ると、メンバーアカウントのバックアップが失敗します。依頼と検出は手作業が残ります。SCP はタグを強制するだけで、プランは配られません。仮に既存の各アカウントにボールトとロールがそろっているなら、ポリシーだけで足ります。",
+  "why": {
+   "0": {
+    "why": "ボールトと IAM ロールは各アカウントに必要で、管理アカウントにだけ作るとメンバーアカウントのバックアップが失敗します。",
+    "mark": [
+     "ボールトと IAM ロールは管理アカウントにだけ作成します"
+    ]
+   },
+   "2": {
+    "why": "プランの作成を各チームに任せる方式で、一括で配ることも、変更を防ぐこともできません。",
+    "mark": [
+     "各アカウントの管理者に AWS Backup のプランの作成を依頼し"
+    ]
+   },
+   "3": {
+    "why": "SCP はタグの付け忘れを止めるだけで、バックアッププランそのものは作られません。",
+    "mark": [
+     "各チームが自分でプランを作るように促します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_backup.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_backup_prereqs.html"
+  ],
+  "x": {
+   "axis": "ポリシーが参照する前提まで各アカウントにそろうか",
+   "reqs": [
+    "一括で配布",
+    "変更できない",
+    "新規も自動"
+   ],
+   "choices": [
+    {
+     "label": "前提を管理にだけ",
+     "cells": [
+      "配布できる",
+      "変更できない",
+      "前提が欠ける"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "バックアップ"
+      },
+      {
+       "id": "mgmt",
+       "svc": "aws-account",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "プラン",
+       "style": "solid"
+      },
+      {
+       "from": "mgmt",
+       "to": "org",
+       "label": "ボールト",
+       "style": "dashed"
+      },
+      {
+       "from": "acca",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "ボールトがない"
+      }
+     ],
+     "cross": [
+      "acca>ebs"
+     ]
+    },
+    {
+     "label": "ポリシー + StackSets",
+     "cells": [
+      "配布できる",
+      "変更できない",
+      "自動で用意"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "バックアップ"
+      },
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "プラン",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "accb",
+       "label": "プラン",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "acca",
+       "label": "ボールト",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "accb",
+       "label": "ボールト",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ebs",
+       "label": "バックアップ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "アカウントで変更不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "依頼と検出",
+     "cells": [
+      "各チーム任せ",
+      "変更できる",
+      "手作業"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "teama",
+       "svc": "user",
+       "label": "チームA"
+      },
+      {
+       "id": "teamb",
+       "svc": "user",
+       "label": "チームB"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "teama",
+       "label": "検出",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "teamb",
+       "label": "検出",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "作成は人まかせ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP でタグ強制",
+     "cells": [
+      "プランなし",
+      "対象外",
+      "組織で有効"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "タグ必須",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ebs",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "プランは作られない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "組織から配ったプランが動くために、各アカウントに必要なものは何でしょうか?",
+    "新しいアカウントにその前提を自動で用意する仕組みはどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "バックアップポリシーを組織のルートに付け、ポリシーが参照するボールトと IAM ロールを管理アカウントにだけ作る構成です。",
+     "管理アカウントへのボールトの作成は、管理アカウント自身のリソースをバックアップするときに必要になります。",
+     "バックアップポリシーで作られるプランは、各アカウントにある同じ名前のボールトとロールを使います。メンバーアカウントにそれがないとジョブが失敗し、規程の毎日のバックアップが取れません。",
+     "正解は StackSets でボールトとロールを各アカウントに配るため、ポリシーのプランがどのアカウントでも動きます。"
+    ],
+    "2": [
+     "各アカウントの管理者にプランの作成を依頼し、Config でプランのないボリュームを見つけて会議で追う構成です。",
+     "依頼と検出の組み合わせは、統制をかける前に現状を把握したり、移行の期間に状況を追ったりするときに使います。",
+     "本問では「プランを組織から一括で配り、アカウントの管理者がプランを変更できないように」することと、手作業をしないことが求められています。各チームに任せる方式では今回と同じ漏れが残ります。",
+     "正解はバックアップポリシーでプランを配るため、各チームの作業や変更を待ちません。"
+    ],
+    "3": [
+     "SCP で Backup タグのないボリュームと DB インスタンスの作成を拒否し、プランは各チームに任せる構成です。",
+     "タグを必須にする SCP は、コスト配分や後続の自動化に必要なタグの付け忘れを、作成の時点で止めるときに使います。",
+     "タグが付いても、それを対象にするバックアッププランがなければバックアップは取られません。「プランを組織から一括で配り」という要件を満たしません。",
+     "正解はタグで対象を選ぶプランそのものを、バックアップポリシーで各アカウントに作ります。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A266": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "タグポリシーで値を制限し、SCP の Null 条件でタグなしの起動を拒否する",
+  "q": "ある物流企業は、AWS Organizations で 42 のアカウントを管理し、コスト配分のために Amazon EC2 インスタンスへ Project タグを付ける決まりにしています。現在は各アカウントの AWS Config の required-tags ルールで違反を検出し、担当者が後から手作業で直していますが、毎月 100 台近いインスタンスがタグなしか、決められていない値で起動されています。今後は、許可された値以外の Project タグを付けられないようにし、Project タグを付けない起動も止める必要があります。起動後に検出して直す方式はやめ、今後追加されるアカウントにも同じ統制がかかるようにします。これらの要件を満たすソリューションを選択してください。(2 つ選択)",
+  "o": [
+   "組織のルートのタグポリシーで Project キーの許可値を定め、enforced_for に ec2:instance を指定して、許可外の値でのタグ付けを拒否します。",
+   "組織のルートのタグポリシーで Project キーの許可値を定め、enforced_for に ec2:instance を指定して、タグが付いていない起動も拒否します。",
+   "各アカウントの AWS Config の required-tags ルールに自動修復を設定し、Project タグのないインスタンスを停止して、許可外の値も検出します。",
+   "組織のルートに SCP を付け、ec2:RunInstances の instance リソースで aws:RequestTag/Project が Null の要求を拒否して、タグなしの起動を止めます。",
+   "組織のルートに SCP を付け、ec2:CreateTags で aws:TagKeys に Project を含まない要求を拒否して、タグなしの起動を止めます。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "要件は、(1) 許可値以外の Project タグを付けさせない、(2) Project タグなしの起動を止める、(3) 起動後の検出と修正に頼らず、新しいアカウントにも効く、の 3 つです。タグポリシーの enforced_for は、許可外の値でのタグ付けを拒否できますが、タグが付いていない状態のリソースの作成までは止めません。そこで (2) には、SCP で ec2:RunInstances の instance リソースについて aws:RequestTag/Project が Null の要求を拒否します。どちらも組織のルートに付けるため (3) も満たします。タグポリシーでタグなしの起動も拒否する案は、その動きがないため (2) を満たしません。Config の自動修復は起動後の対処で (3) に反します。ec2:CreateTags の条件はタグを付けない起動では評価されず、(2) を満たしません。仮に既存の違反を一覧にするだけなら、タグポリシーのコンプライアンスレポートが候補になります。",
+  "why": {
+   "1": {
+    "why": "タグポリシーは許可外の値のタグ付けを拒否できますが、タグを付けずに作成するリソースは止めません。",
+    "mark": [
+     "タグが付いていない起動も拒否します"
+    ]
+   },
+   "2": {
+    "why": "Config の自動修復は起動後に検出して対処する方式で、各アカウントの設定も必要になり要件に反します。",
+    "mark": [
+     "Project タグのないインスタンスを停止して"
+    ]
+   },
+   "4": {
+    "why": "タグを付けない起動では CreateTags が評価されないため、タグなしの起動は止まりません。",
+    "mark": [
+     "ec2:CreateTags で aws:TagKeys に Project を含まない要求を拒否して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_tagging.html"
+  ],
+  "x": {
+   "axis": "値の制限とタグの有無を、それぞれ何で止めるか",
+   "reqs": [
+    "許可外の値",
+    "タグなし起動",
+    "作成前に統制"
+   ],
+   "choices": [
+    {
+     "label": "タグポリシーで強制",
+     "cells": [
+      "拒否できる",
+      "止まらない",
+      "組織で有効"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "タグポリシー"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "値を制限",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "accb",
+       "label": "値を制限",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "許可外の値を拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タグなしも拒否扱い",
+     "cells": [
+      "拒否できる",
+      "その動きはない",
+      "組織で有効"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "タグポリシー"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "タグなし"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "値を制限",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "起動できる",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ec2",
+       "tone": "ng",
+       "text": "タグなしは通る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config 自動修復",
+     "cells": [
+      "検出のみ",
+      "起動後に停止",
+      "各アカウント"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "ec2",
+       "label": "後で停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "起動後の対処"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "SCP の Null 条件",
+     "cells": [
+      "対象外",
+      "拒否できる",
+      "組織で有効"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "インスタンス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "タグ必須",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "accb",
+       "label": "タグ必須",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "タグなしの起動を拒否"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CreateTags を条件",
+     "cells": [
+      "対象外",
+      "止まらない",
+      "組織で有効"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ec2",
+       "svc": "ec2",
+       "label": "タグなし"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "CreateTags",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ec2",
+       "label": "起動できる",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "タグなしでは評価外"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "タグポリシーが止めるのは「値の誤り」と「タグの欠落」のどちらでしょうか?",
+    "タグを付けずに起動したとき、評価される API はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "タグポリシーの enforced_for に ec2:instance を指定し、Project タグのない起動も拒否されることを期待する構成です。",
+     "タグポリシーの enforced_for は、決められたキーに許可外の値を付ける操作を拒否するときに使います。",
+     "本問では「Project タグを付けない起動も止める」ことが求められています。タグポリシーはタグが付いていないリソースの作成を拒否しないため、タグなしのインスタンスは起動できてしまいます。",
+     "正解の組では、タグなしの起動を SCP の aws:RequestTag の Null 条件で拒否し、値の制限をタグポリシーに任せます。"
+    ],
+    "2": [
+     "各アカウントの Config の required-tags ルールに自動修復を付け、タグのないインスタンスを起動後に停止する構成です。",
+     "required-tags ルールは、タグの付け忘れを継続的に検出し、準拠状況を報告するときに使います。",
+     "本問では「起動後に検出して直す方式はやめ」ることと、今後追加されるアカウントにも同じ統制をかけることが求められています。起動後の停止であり、アカウントごとの設定も必要なため合いません。",
+     "正解の組は組織のルートに付けるポリシーで、起動の要求の時点で拒否します。"
+    ],
+    "4": [
+     "SCP で ec2:CreateTags を対象にし、aws:TagKeys に Project が含まれない要求を拒否する構成です。",
+     "CreateTags への条件は、起動時や後からのタグ付けで、付けるタグのキーの組み合わせを制限するときに使います。",
+     "タグを指定せずに起動すると CreateTags は評価されません。そのため「Project タグを付けない起動も止める」要件を満たせず、タグなしのインスタンスが作られます。",
+     "正解の組は ec2:RunInstances の instance リソースに Null 条件を付けるため、タグなしの起動要求そのものを拒否できます。"
+    ]
+   },
+   "alone": {
+    "0": "タグポリシーだけでは許可外の値を拒否できても、Project タグを付けない起動は止められません。",
+    "3": "SCP の Null 条件だけではタグの有無しか見ないため、決められていない値の Project タグは付けられてしまいます。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "値を制限",
+     "該当なし",
+     "該当なし",
+     "タグを必須化",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A267": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "AFT でアカウントの要求とカスタマイズを Terraform で管理する",
+  "q": "ある証券会社のプラットフォームチームは、AWS Control Tower のランディングゾーンを運用し、毎月 6 つほどの新しいアカウントを作成しています。現在はチケットを受けた担当者が Account Factory のコンソールでアカウントを作成し、その後に監査用の IAM ロールや予算の設定を手元から Terraform で適用しているため、適用漏れが 2 回起きました。チームはすべてのインフラを Terraform で管理しており、新しく AWS CloudFormation のテンプレートを書く予定はありません。アカウントの要求はリポジトリでレビューしてから反映し、作成されたアカウントは Control Tower に登録され、カスタマイズも作成時に自動で適用される必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Account Factory のコンソールでの作成を続け、作成後に担当者が Terraform のカスタマイズを実行し、適用した結果をチケットに記録して漏れを確認します。",
+   "Organizations の CreateAccount を呼ぶ Lambda 関数をパイプラインから実行し、作成されたアカウントに Terraform のカスタマイズを自動で適用します。",
+   "Account Factory for Terraform をデプロイし、アカウントの要求をリポジトリの Terraform で管理して、アカウントのカスタマイズも作成時に自動で適用します。",
+   "サービスマネージド型の StackSets で自動デプロイを有効にし、OU に追加されたアカウントへ監査用ロールと予算のテンプレートを配って適用します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) アカウントの要求をリポジトリでレビューしてから反映する、(2) 作成されたアカウントを Control Tower に登録する、(3) カスタマイズを作成時に自動で適用する、(4) CloudFormation のテンプレートを新しく書かない、の 4 つです。Account Factory for Terraform(AFT)は、アカウントの要求を Terraform のファイルとしてリポジトリに置き、反映されるとパイプラインが Account Factory でアカウントを作って Control Tower に登録し、グローバルとアカウントごとのカスタマイズも Terraform で適用します。コンソールでの作成を続ける案は (1) と (3) を満たしません。CreateAccount を直接呼ぶと Control Tower に登録されず (2) に反します。StackSets は CloudFormation のテンプレートが必要で (4) に反し、要求のレビューもありません。仮に CloudFormation で書いてよいなら、Account Factory のブループリントも候補になります。",
+  "why": {
+   "0": {
+    "why": "コンソールでの作成と手作業の適用が残り、要求のレビューも作成時の自動適用もできません。",
+    "mark": [
+     "作成後に担当者が Terraform のカスタマイズを実行し"
+    ]
+   },
+   "1": {
+    "why": "Organizations で直接作成したアカウントは Control Tower に登録されず、統制の外に置かれます。",
+    "mark": [
+     "Organizations の CreateAccount を呼ぶ Lambda 関数をパイプラインから実行し"
+    ]
+   },
+   "3": {
+    "why": "StackSets は CloudFormation のテンプレートで配る仕組みで、新しくテンプレートを書かない条件に反し、要求のレビューもありません。",
+    "mark": [
+     "監査用ロールと予算のテンプレートを配って適用します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/controltower/latest/userguide/aft-overview.html",
+   "https://docs.aws.amazon.com/controltower/latest/userguide/aft-account-customization-options.html"
+  ],
+  "x": {
+   "axis": "要求のレビューから登録と設定までを Terraform で通せるか",
+   "reqs": [
+    "要求をレビュー",
+    "CT に登録",
+    "作成時に適用",
+    "CFn 不要"
+   ],
+   "choices": [
+    {
+     "label": "コンソール作成",
+     "cells": [
+      "チケットのみ",
+      "登録される",
+      "手作業",
+      "不要"
+     ],
+     "ok": [
+      false,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "担当者"
+      },
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "AF"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ops",
+       "to": "ct",
+       "label": "コンソール",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "acca",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "ops",
+       "to": "acca",
+       "label": "手で適用",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ops",
+       "tone": "ng",
+       "text": "手作業で漏れが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "CreateAccount 直接",
+     "cells": [
+      "パイプライン",
+      "登録されない",
+      "自動",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "パイプライン"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "作成関数"
+      },
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pipe",
+       "to": "fn",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "org",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "作成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "Control Tower 外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "AFT",
+     "cells": [
+      "リポジトリ",
+      "登録される",
+      "自動",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "repo",
+       "svc": "codeconnections",
+       "label": "要求リポジトリ"
+      },
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "AFT"
+      },
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "AF"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "repo",
+       "to": "pipe",
+       "label": "レビュー後",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "ct",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "acca",
+       "label": "作成と登録",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "acca",
+       "label": "カスタマイズ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pipe",
+       "tone": "ok",
+       "text": "Terraform で一貫"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "StackSets 配布",
+     "cells": [
+      "なし",
+      "対象外",
+      "自動",
+      "テンプレ必要"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "acca",
+       "label": "自動配布",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "accb",
+       "label": "自動配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "CFn を書く必要"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アカウントの作成そのものを、レビュー付きのコードから始められる仕組みはどれでしょうか?",
+    "Organizations で直接作ったアカウントは、Control Tower の統制に入るでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "今の運用を続け、作成後に担当者が Terraform を実行して、適用結果をチケットに記録して確認する構成です。",
+     "コンソールでの作成は、作成の頻度が低く、手順書で十分に管理できるときに使います。",
+     "本問では「アカウントの要求はリポジトリでレビューしてから反映」し、カスタマイズは「作成時に自動で適用」することが求められています。記録を増やしても手作業のままで、適用漏れの原因が残ります。",
+     "AFT なら要求をリポジトリで管理し、作成と同時にカスタマイズをパイプラインが適用します。"
+    ],
+    "1": [
+     "パイプラインから Lambda 関数で Organizations の CreateAccount を呼び、作ったアカウントに Terraform を適用する構成です。",
+     "CreateAccount の直接呼び出しは、Control Tower を使わない組織でアカウントの作成を自動化するときに使います。",
+     "本問では「作成されたアカウントは Control Tower に登録され」ることが求められています。Organizations で直接作ったアカウントは登録されず、コントロールやベースラインがかかりません。",
+     "AFT は Account Factory を通してアカウントを作るため、作成と同時に Control Tower に登録されます。"
+    ],
+    "3": [
+     "サービスマネージド型の StackSets の自動デプロイで、OU に入ったアカウントへ監査用ロールと予算をテンプレートで配る構成です。",
+     "StackSets の自動デプロイは、CloudFormation のテンプレートを OU 内の既存と新規のアカウントへそろえて配るときに使います。",
+     "本問では「新しく AWS CloudFormation のテンプレートを書く予定はありません」とされ、要求のレビューも必要です。StackSets ではテンプレートが要り、アカウントの作成と要求の管理も扱えません。",
+     "AFT はアカウントの要求から作成、カスタマイズまでを Terraform のまま一続きで扱えます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A268": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "Control Tower のガバナンス対象リージョンを追加して OU を再登録する",
+  "q": "ある教育サービス企業は、AWS Control Tower で 26 のアカウントを管理し、東京とバージニア北部をガバナンス対象のリージョンにしています。今期からシンガポールリージョンでサービスを始めましたが、シンガポールでは AWS Config が記録しておらず、Control Tower の検出のコントロールも評価されていないことが分かりました。登録済みのすべての OU のアカウントで、シンガポールにも東京と同じベースラインとコントロールをかける必要があります。アカウントは作り直さず、Control Tower の外で作った仕組みは増やさない方針です。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "ランディングゾーンの設定でシンガポールをガバナンス対象のリージョンに加えて更新し、そのままにして、既存のアカウントに自動でベースラインが広がるのを待ちます。",
+   "サービスマネージド型の StackSets で、各アカウントのシンガポールに AWS Config のレコーダーと検出のルールを配布し、東京と同じ評価を行います。",
+   "Control Tower のリージョン拒否のコントロールでシンガポールを許可リストに加え、各アカウントでシンガポールの操作ができるようにして利用を始めます。",
+   "ランディングゾーンの設定でシンガポールをガバナンス対象のリージョンに加えて更新し、登録済みの各 OU を再登録して、既存のアカウントにベースラインを広げます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) シンガポールにも同じベースラインとコントロールをかける、(2) 既存のアカウントを作り直さない、(3) Control Tower の外で作った仕組みを増やさない、の 3 つです。ガバナンス対象のリージョンはランディングゾーンの設定で追加し、ランディングゾーンを更新します。そのうえで登録済みの OU を再登録すると、OU 内のアカウントが更新され、追加したリージョンにも Config などのベースラインが入り、コントロールが評価されます。ランディングゾーンの更新だけでは既存のアカウントは更新されず、シンガポールの記録は始まりません。StackSets で配る案は Control Tower の外の仕組みで (3) に反します。リージョン拒否の許可は操作を通すだけで、ベースラインは入りません。仮に新しく作るアカウントだけが対象なら、ランディングゾーンの更新後に Account Factory で作るだけで足ります。",
+  "why": {
+   "0": {
+    "why": "ランディングゾーンの更新だけでは既存のアカウントは更新されず、シンガポールにベースラインが入りません。",
+    "mark": [
+     "そのままにして、既存のアカウントに自動でベースラインが広がるのを待ちます"
+    ]
+   },
+   "1": {
+    "why": "StackSets で配る Config は Control Tower の外の仕組みで、コントロールとしても管理されず方針に反します。",
+    "mark": [
+     "サービスマネージド型の StackSets で、各アカウントのシンガポールに AWS Config のレコーダーと検出のルールを配布し"
+    ]
+   },
+   "2": {
+    "why": "リージョン拒否で許可しても操作ができるようになるだけで、ガバナンス対象にはならずベースラインは入りません。",
+    "mark": [
+     "リージョン拒否のコントロールでシンガポールを許可リストに加え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/controltower/latest/userguide/region-how.html",
+   "https://docs.aws.amazon.com/controltower/latest/userguide/configuration-updates.html"
+  ],
+  "x": {
+   "axis": "追加したリージョンが既存のアカウントにも広がるか",
+   "reqs": [
+    "同じ統制",
+    "作り直さない",
+    "CT で管理"
+   ],
+   "choices": [
+    {
+     "label": "更新して待つ",
+     "cells": [
+      "広がらない",
+      "不要",
+      "CT で管理"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "ランディングZ"
+      },
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "登録済み OU"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ou",
+       "label": "リージョン追加",
+       "style": "solid"
+      },
+      {
+       "from": "ou",
+       "to": "acca",
+       "label": "未更新",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acca",
+       "tone": "ng",
+       "text": "ベースラインが届かない"
+      }
+     ],
+     "cross": [
+      "ou>acca"
+     ]
+    },
+    {
+     "label": "StackSets で配布",
+     "cells": [
+      "評価できる",
+      "不要",
+      "外の仕組み"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "cfga",
+       "svc": "config",
+       "label": "Config A"
+      },
+      {
+       "id": "cfgb",
+       "svc": "config",
+       "label": "Config B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "cfga",
+       "label": "配布",
+       "style": "solid"
+      },
+      {
+       "from": "cfn",
+       "to": "cfgb",
+       "label": "配布",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfn",
+       "tone": "ng",
+       "text": "CT の外で管理"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リージョン拒否で許可",
+     "cells": [
+      "統制なし",
+      "不要",
+      "CT で管理"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "リージョン拒否"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "acca",
+       "label": "操作を許可",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "accb",
+       "label": "操作を許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "記録も評価もない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "更新して再登録",
+     "cells": [
+      "広がる",
+      "不要",
+      "CT で管理"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "ランディングZ"
+      },
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "登録済み OU"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ou",
+       "label": "再登録",
+       "style": "solid"
+      },
+      {
+       "from": "ou",
+       "to": "acca",
+       "label": "ベースライン",
+       "style": "solid"
+      },
+      {
+       "from": "ou",
+       "to": "accb",
+       "label": "ベースライン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ou",
+       "tone": "ok",
+       "text": "既存アカウントを更新"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ランディングゾーンの更新は、既存のアカウントまで自動で更新するでしょうか?",
+    "操作を許可することと、ガバナンスの対象にすることは同じでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ランディングゾーンの設定でシンガポールを加えて更新し、既存のアカウントにはそれ以上の操作をしない構成です。",
+     "ランディングゾーンの更新は、ガバナンス対象のリージョンやログの設定など、ランディングゾーン全体の設定を変えるときに使います。",
+     "ランディングゾーンを更新しても、登録済みのアカウントは自動では更新されません。「登録済みのすべての OU のアカウントで」シンガポールにベースラインをかける要件を満たしません。",
+     "正解は更新のあとに各 OU を再登録するため、OU 内の既存のアカウントにもシンガポールのベースラインが入ります。"
+    ],
+    "1": [
+     "StackSets で各アカウントのシンガポールに Config のレコーダーと検出のルールを配り、評価を行う構成です。",
+     "StackSets での配布は、Control Tower を使っていない組織で、同じ設定を多くのアカウントにそろえるときに使います。",
+     "本問では「Control Tower の外で作った仕組みは増やさない方針」です。StackSets で作った Config は Control Tower のコントロールとして管理されず、ランディングゾーンの設定とも二重になります。",
+     "正解は Control Tower のリージョンの設定と再登録で、ベースラインとコントロールを Control Tower の管理のまま広げます。"
+    ],
+    "2": [
+     "リージョン拒否のコントロールでシンガポールを許可し、各アカウントがシンガポールで操作できるようにする構成です。",
+     "リージョン拒否のコントロールは、ガバナンス対象外のリージョンでの操作を止め、使うリージョンを限るときに使います。",
+     "操作を許可しても、シンガポールはガバナンス対象のリージョンになりません。Config の記録も検出のコントロールの評価も始まらず、要件の「同じベースラインとコントロール」を満たしません。",
+     "正解はシンガポールをガバナンス対象に加えたうえで OU を再登録し、ベースラインを入れます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A269": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "管理 SCP のドリフトは OU の再登録で戻し追加制限は別の SCP にする",
+  "q": "ある不動産会社は、AWS Control Tower で 22 のアカウントを管理しています。先週、クラウド担当者が Workloads OU に付いている Control Tower 管理の SCP を Organizations のコンソールで直接編集し、VPC フローログの削除を拒否する記述を加えたところ、Control Tower のダッシュボードにドリフトが表示されました。アカウントは本番で使っているため作り直さず、Control Tower が管理するリソースは今後も直接変更しない方針です。フローログの削除を拒否する制限は引き続き Workloads OU にかける必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "Control Tower で Workloads OU を再登録して管理 SCP を元に戻し、フローログの削除を拒否する記述は別に作成した SCP として OU にアタッチします。",
+   "Control Tower で Workloads OU を再登録して管理 SCP を元に戻し、フローログの削除を拒否する記述は再登録後の管理 SCP に改めて追加します。",
+   "Workloads OU を Control Tower から登録解除し、同じ名前の OU を作り直してアカウントを移したうえで、フローログの削除を拒否する SCP をアタッチします。",
+   "編集した管理 SCP をそのまま残し、Control Tower のダッシュボードで Workloads OU のドリフトの通知を止めて、フローログの削除を拒否し続けます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "要件は、(1) アカウントを作り直さずにドリフトを解消する、(2) Control Tower が管理するリソースを直接変更しない、(3) フローログの削除を拒否する制限を Workloads OU にかけ続ける、の 3 つです。Control Tower 管理の SCP を外から変更するとドリフトになり、OU を再登録すると管理 SCP が Control Tower の定義に戻ります。追加の制限は自分で作った SCP として OU にアタッチすれば、管理 SCP に触れずに (3) を満たせます。再登録後に管理 SCP へ記述を足すと、(2) に反して再びドリフトになります。OU を作り直す案はアカウントの移動を伴い、作り直さない方針と運用の手間に合いません。ドリフトの通知だけを止める設定はなく、管理 SCP の変更も残ります。仮に追加の制限が不要なら、再登録だけで足ります。",
+  "why": {
+   "1": {
+    "why": "再登録後の管理 SCP に記述を足すと、Control Tower の管理リソースを直接変えることになり、再びドリフトになります。",
+    "mark": [
+     "再登録後の管理 SCP に改めて追加します"
+    ]
+   },
+   "2": {
+    "why": "OU の登録解除と作り直しはアカウントの移動を伴い、本番を作り直さない方針に合わず、手間も大きくなります。",
+    "mark": [
+     "同じ名前の OU を作り直してアカウントを移したうえで"
+    ]
+   },
+   "3": {
+    "why": "ドリフトの通知だけを止める設定はなく、管理 SCP を変えたままでは方針にも反します。",
+    "mark": [
+     "ドリフトの通知を止めて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/controltower/latest/userguide/drift.html",
+   "https://docs.aws.amazon.com/controltower/latest/userguide/governance-drift.html"
+  ],
+  "x": {
+   "axis": "管理 SCP に触れずにドリフトを戻し、制限も残せるか",
+   "reqs": [
+    "作り直さない",
+    "管理を変えない",
+    "制限を維持"
+   ],
+   "choices": [
+    {
+     "label": "再登録 + 別 SCP",
+     "cells": [
+      "再登録のみ",
+      "触れない",
+      "別 SCP で維持"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "CT"
+      },
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "管理 SCP"
+      },
+      {
+       "id": "own",
+       "svc": "iam-policy",
+       "label": "追加 SCP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ou",
+       "label": "再登録",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ou",
+       "label": "元に戻る",
+       "style": "solid"
+      },
+      {
+       "from": "own",
+       "to": "ou",
+       "label": "アタッチ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "own",
+       "tone": "ok",
+       "text": "管理 SCP と分ける"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理 SCP に追記",
+     "cells": [
+      "再登録のみ",
+      "直接変更",
+      "維持できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "CT"
+      },
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "管理 SCP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ct",
+       "to": "ou",
+       "label": "再登録",
+       "style": "solid"
+      },
+      {
+       "from": "scp",
+       "to": "ou",
+       "label": "追記",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "再びドリフト"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "OU を作り直す",
+     "cells": [
+      "移動が必要",
+      "触れない",
+      "維持できる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "旧 OU"
+      },
+      {
+       "id": "ou2",
+       "svc": "orgs",
+       "label": "新 OU"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "本番A"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "本番B"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "ou2",
+       "label": "移動",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "ou2",
+       "label": "移動",
+       "style": "solid"
+      },
+      {
+       "from": "ou",
+       "to": "ou2",
+       "label": "置き換え",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ou2",
+       "tone": "ng",
+       "text": "本番を移す手間"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "通知だけ止める",
+     "cells": [
+      "不要",
+      "変更が残る",
+      "維持できる"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "controltower",
+       "label": "CT"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "管理 SCP"
+      },
+      {
+       "id": "ou",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "ou",
+       "label": "編集のまま",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "ou",
+       "label": "通知停止",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "その設定はない"
+      }
+     ],
+     "cross": [
+      "ct>ou"
+     ]
+    }
+   ],
+   "review": [
+    "Control Tower が作った SCP と、自分で作る SCP は、それぞれ誰が管理するものでしょうか?",
+    "OU の単位でドリフトを戻す操作は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "OU を再登録して管理 SCP を戻したあと、フローログの削除を拒否する記述をその管理 SCP に書き足す構成です。",
+     "再登録は、Control Tower 管理のリソースが外から変更されたときに、OU を Control Tower の定義へ戻すために使います。",
+     "本問では「Control Tower が管理するリソースは今後も直接変更しない方針」です。管理 SCP に書き足すと方針に反し、ダッシュボードには再びドリフトが表示されます。",
+     "正解は追加の制限を自分で作った SCP に分けるため、管理 SCP は Control Tower の定義のまま保たれます。"
+    ],
+    "2": [
+     "Workloads OU を Control Tower から登録解除し、新しい OU を作ってアカウントを移し、そこに制限をかける構成です。",
+     "OU の作り直しは、OU の構成そのものを見直して、アカウントの置き場所を組み替えたいときに使います。",
+     "本問の Workloads OU のアカウントは本番で使っており、作り直さない前提です。すべてのアカウントの移動と再登録が必要になり、ドリフトの解消に比べて影響と手間が大きくなります。",
+     "正解は OU とアカウントをそのままにし、再登録だけで管理 SCP を戻します。"
+    ],
+    "3": [
+     "編集した管理 SCP をそのまま使い、ダッシュボードでドリフトの通知だけを止めようとする構成です。",
+     "ドリフトの表示は、Control Tower の外で行われた変更に気づき、元の状態へ戻すきっかけとして使います。",
+     "ドリフトの通知だけを止める設定は Control Tower にありません。管理 SCP を変更したままでは「Control Tower が管理するリソースは今後も直接変更しない方針」とも合いません。",
+     "正解は管理 SCP を戻したうえで、同じ制限を別の SCP として OU に付けます。"
+    ]
+   }
+  }
+ }
+}

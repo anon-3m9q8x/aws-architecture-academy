@@ -1,0 +1,212 @@
+{
+ "SCS-C03-A213": {
+  "d": 5, "t": "転送中データの保護", "lv": 3, "tier": "advanced",
+  "c": "SDK の設定で FIPS エンドポイントに切り替える",
+  "q": "ある企業は、米国の政府機関向けの文書管理システムを us-east-1 の Amazon EC2 で運用しています。アプリケーションは AWS SDK で Amazon S3 と Amazon SQS の API を呼び出しています。契約の更新で、AWS の API への通信は FIPS 140 の検証を受けた暗号モジュールで終端される TLS を使うことが求められました。アプリケーションのコードは別の会社が保守しており、今回の対応では変更できません。インスタンスの設定は AWS Systems Manager で一括して配れます。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "S3 と SQS のインターフェース VPC エンドポイントを作成し、プライベート DNS を有効にして、API への通信を VPC の中に閉じたまま各サービスへ送ります。",
+   "SDK の共有設定で TLS の最小バージョンを 1.2 に固定し、その設定を Systems Manager で配って、古い暗号方式での接続を避けます。",
+   "送信するメッセージとオブジェクトを KMS のカスタマーマネージドキーで暗号化し、受信側で復号して、API への通信の中身を守ります。",
+   "SDK の共有設定で use_fips_endpoint を true にし、その設定を Systems Manager で配って、接続先を FIPS エンドポイントにします。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) AWS の API への TLS を FIPS 140 の検証を受けたモジュールで終端させる、(2) アプリケーションのコードを変更しない、(3) 設定を一括して配る、の 3 つです。AWS は一部のリージョンで FIPS エンドポイントを提供しており、SDK の共有設定の use_fips_endpoint や環境変数 AWS_USE_FIPS_ENDPOINT を true にすると、SDK がコードの変更なしに FIPS エンドポイントへ接続します。設定ファイルは Systems Manager で配れるため (3) も満たします。インターフェースエンドポイントは経路を閉じるだけで、FIPS エンドポイントへの切り替えにはなりません。TLS の最小バージョンを固定しても、終端するモジュールが FIPS の検証を受けたものになるわけではありません。KMS による暗号化は中身の保護で、TLS の要件には答えていません。仮にコードを変更できるなら、クライアントごとに FIPS エンドポイントを指定する方法も取れます。",
+  "why": {
+   "0": {"why": "インターフェースエンドポイントは通信の経路を VPC の中に閉じるだけで、接続先を FIPS エンドポイントに切り替えません。", "mark": ["S3 と SQS のインターフェース VPC エンドポイントを作成し"]},
+   "1": {"why": "TLS のバージョンを固定しても、通信を終端するモジュールが FIPS 140 の検証を受けたものになるわけではありません。", "mark": ["TLS の最小バージョンを 1.2 に固定し"]},
+   "2": {"why": "データの中身を暗号化しても、API への TLS を FIPS 検証済みのモジュールで終端させる要件には答えていません。", "mark": ["KMS のカスタマーマネージドキーで暗号化し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/sdkref/latest/guide/feature-endpoints.html", "https://aws.amazon.com/compliance/fips/"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "コードを変えずに FIPS の TLS 終端へ切り替えられるか",
+   "reqs": ["FIPS で終端", "コード不変", "一括配布"],
+   "choices": [
+    {"label": "インターフェース EP", "cells": ["切り替わらない", "変えない", "できる"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "アプリ"}, {"id": "vpce", "svc": "vpce", "label": "エンドポイント"}, {"id": "sqs", "svc": "sqs", "label": "SQS"}],
+     "edges": [{"from": "ec2", "to": "vpce", "label": "標準の TLS", "style": "solid"}, {"from": "vpce", "to": "sqs", "label": "非 FIPS", "style": "dashed"}],
+     "callouts": [{"at": "vpce", "tone": "ng", "text": "経路を閉じるだけ"}], "cross": []},
+    {"label": "TLS 1.2 固定", "cells": ["切り替わらない", "変えない", "できる"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "アプリ"}, {"id": "s3", "svc": "s3", "label": "S3"}, {"id": "sqs", "svc": "sqs", "label": "SQS"}],
+     "edges": [{"from": "ec2", "to": "s3", "label": "TLS 1.2", "style": "solid"}, {"from": "ec2", "to": "sqs", "label": "TLS 1.2", "style": "solid"}],
+     "callouts": [{"at": "ec2", "tone": "ng", "text": "終端先は標準のまま"}], "cross": []},
+    {"label": "KMS で暗号化", "cells": ["切り替わらない", "変更が必要", "一部のみ"], "ok": [false, false, false],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "アプリ"}, {"id": "kms", "svc": "kms", "label": "KMS"}, {"id": "sqs", "svc": "sqs", "label": "SQS"}],
+     "edges": [{"from": "ec2", "to": "kms", "label": "暗号化", "style": "solid"}, {"from": "ec2", "to": "sqs", "label": "標準の TLS", "style": "dashed"}],
+     "callouts": [{"at": "kms", "tone": "ng", "text": "中身の保護だけ"}], "cross": []},
+    {"label": "FIPS エンドポイント", "cells": ["FIPS で終端", "変えない", "できる"], "ok": [true, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "アプリ"}, {"id": "ssm", "svc": "ssm", "label": "SSM"}, {"id": "s3", "svc": "s3", "label": "S3"}, {"id": "sqs", "svc": "sqs", "label": "SQS"}],
+     "edges": [{"from": "ssm", "to": "ec2", "label": "設定を配布", "style": "dashed"}, {"from": "ec2", "to": "s3", "label": "FIPS EP", "style": "solid"}, {"from": "ec2", "to": "sqs", "label": "FIPS EP", "style": "solid"}],
+     "callouts": [{"at": "ec2", "tone": "ok", "text": "設定だけで切り替え"}], "cross": []}
+   ],
+   "review": ["TLS のバージョンと、TLS を終端する暗号モジュールの検証は同じ話でしょうか?", "コードを変えずに SDK の接続先を変えるには、どこに設定を置けばよいでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["S3 と SQS のインターフェースエンドポイントを作り、プライベート DNS で API への通信を VPC の中に閉じる構成です。", "インターフェースエンドポイントは、インターネットを通らずに AWS のサービスへ到達させたいときや、エンドポイントポリシーで操作を絞りたいときに使います。", "本問では AWS の API への TLS を FIPS 140 の検証を受けたモジュールで終端させることが求められています。経路を閉じても接続先は標準のエンドポイントのままで、この要件を満たしません。", "正解は SDK の共有設定で FIPS エンドポイントを使うよう指定し、接続先そのものを切り替えます。"],
+    "1": ["SDK の共有設定で TLS の最小バージョンを 1.2 に固定し、古い暗号方式を使わないようにする構成です。", "TLS の最小バージョンの固定は、古いプロトコルや弱い暗号方式での接続を避けたいときに使います。", "本問で求められているのは、TLS を FIPS 140 の検証を受けた暗号モジュールで終端させることです。バージョンを固定しても終端するエンドポイントは標準のままで、この要件には答えていません。", "use_fips_endpoint を true にすれば、SDK が FIPS エンドポイントへ接続し、検証済みのモジュールで TLS が終端されます。"],
+    "2": ["送信するメッセージやオブジェクトを KMS のキーで暗号化し、受信側で復号して中身を守る構成です。", "クライアント側の暗号化は、サービスの側でも中身を読めないようにしたいときや、保管中のデータを自社のキーで守りたいときに使います。", "本問で求められているのは API への TLS の終端を FIPS 検証済みにすることです。中身を暗号化しても TLS の要件は満たさず、暗号化と復号の処理を加えるためにコードの変更も必要になります。", "FIPS エンドポイントの設定なら、コードを変えずに TLS の終端先を要件に合うものにできます。"]
+   }
+  }
+ },
+ "SCS-C03-A214": {
+  "d": 5, "t": "転送中データの保護", "lv": 3, "tier": "advanced",
+  "c": "Aurora MySQL の TLS 強制とサーバー証明書の検証",
+  "q": "ある旅行予約企業は、予約データを Amazon Aurora MySQL に保存し、複数のアプリケーションとバッチから接続しています。監査で、一部のバッチが TLS を使わずに接続していること、また TLS を使うアプリケーションもサーバーの証明書を確かめていないことが指摘されました。データベースのユーザーは開発チームが随時追加しており、ユーザーごとの設定に頼ると漏れが出ます。TLS 以外の接続をデータベース側で拒否し、クライアントがなりすましたサーバーに接続しないようにする必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "各データベースユーザーに REQUIRE SSL を付け、クライアントに RDS の CA バンドルを配置して、接続の ssl-mode を REQUIRED にします。",
+   "DB クラスターパラメータグループで require_secure_transport を ON にし、RDS の CA バンドルを配置して、ssl-mode を VERIFY_IDENTITY にします。",
+   "DB クラスターパラメータグループで require_secure_transport を ON にし、RDS の CA バンドルを配置して、ssl-mode を REQUIRED にします。",
+   "セキュリティグループでアプリケーションのサブネットからの 3306 番だけを許可し、バッチのサーバーも同じサブネットへ移して、データベースへの接続元を限定します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) TLS 以外の接続をデータベース側で拒否する、(2) ユーザーごとの設定に頼らない、(3) クライアントがサーバーの証明書を確かめてなりすましを防ぐ、の 3 つです。Aurora MySQL では DB クラスターパラメータグループの require_secure_transport を ON にすると、すべてのユーザーの暗号化されていない接続が拒否されるため (1) と (2) を満たします。クライアントは RDS の CA 証明書バンドルを信頼し、ssl-mode を VERIFY_IDENTITY にすると、証明書の発行元とホスト名の両方を確かめるため (3) を満たします。REQUIRE SSL はユーザーごとの設定で (2) に反します。REQUIRED は暗号化だけで証明書を確かめないため (3) を満たしません。セキュリティグループは接続元を絞るだけで暗号化を求めません。仮になりすましの指摘がなければ、ssl-mode が REQUIRED の構成でも要件を満たします。",
+  "why": {
+   "0": {"why": "REQUIRE SSL はユーザーごとの設定で、随時追加されるユーザーで漏れが出ます。REQUIRED はサーバーの証明書も確かめません。", "mark": ["各データベースユーザーに REQUIRE SSL を付け"]},
+   "2": {"why": "ssl-mode の REQUIRED は暗号化だけを求め、サーバーの証明書とホスト名を確かめないため、なりすましを防げません。", "mark": ["ssl-mode を REQUIRED にします"]},
+   "3": {"why": "セキュリティグループは接続元を限定するだけで、TLS を使わない接続を拒否しません。", "mark": ["セキュリティグループでアプリケーションのサブネットからの 3306 番だけを許可し"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Security.html", "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/UsingWithRDS.SSL.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "平文の拒否とサーバー証明書の確認を両方満たすのはどれか",
+   "reqs": ["平文を拒否", "ユーザー共通", "なりすまし防止"],
+   "choices": [
+    {"label": "ユーザーに REQUIRE SSL", "cells": ["拒否する", "漏れが出る", "防げない"], "ok": [true, false, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリ"}, {"id": "bat", "svc": "ec2", "label": "バッチ"}, {"id": "db", "svc": "aurora", "label": "Aurora MySQL"}],
+     "edges": [{"from": "app", "to": "db", "label": "REQUIRED", "style": "solid"}, {"from": "bat", "to": "db", "label": "新ユーザー", "style": "dashed"}],
+     "callouts": [{"at": "db", "tone": "ng", "text": "ユーザーごとに設定"}], "cross": []},
+    {"label": "パラメータと検証", "cells": ["拒否する", "共通", "防げる"], "ok": [true, true, true],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリ"}, {"id": "bat", "svc": "ec2", "label": "バッチ"}, {"id": "db", "svc": "aurora", "label": "Aurora MySQL"}],
+     "edges": [{"from": "app", "to": "db", "label": "VERIFY_ID", "style": "solid"}, {"from": "bat", "to": "db", "label": "VERIFY_ID", "style": "solid"}],
+     "callouts": [{"at": "db", "tone": "ok", "text": "平文を一律に拒否"}], "cross": []},
+    {"label": "パラメータと REQUIRED", "cells": ["拒否する", "共通", "防げない"], "ok": [true, true, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリ"}, {"id": "bat", "svc": "ec2", "label": "バッチ"}, {"id": "db", "svc": "aurora", "label": "Aurora MySQL"}],
+     "edges": [{"from": "app", "to": "db", "label": "REQUIRED", "style": "solid"}, {"from": "bat", "to": "db", "label": "REQUIRED", "style": "solid"}],
+     "callouts": [{"at": "app", "tone": "ng", "text": "証明書を確かめない"}], "cross": []},
+    {"label": "接続元を限定", "cells": ["拒否しない", "共通", "防げない"], "ok": [false, true, false],
+     "nodes": [{"id": "app", "svc": "ec2", "label": "アプリ"}, {"id": "bat", "svc": "ec2", "label": "バッチ"}, {"id": "db", "svc": "aurora", "label": "Aurora MySQL"}],
+     "edges": [{"from": "app", "to": "db", "label": "3306", "style": "solid"}, {"from": "bat", "to": "db", "label": "平文", "style": "dashed"}],
+     "callouts": [{"at": "db", "tone": "ng", "text": "暗号化を求めない"}], "cross": []}
+   ],
+   "review": ["暗号化されていることと、接続先のサーバーが本物であることは同じでしょうか?", "随時増えるユーザーに漏れなく効く設定は、どの単位に置けばよいでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["データベースユーザーごとに REQUIRE SSL を付け、クライアントは暗号化だけを求める ssl-mode で接続する構成です。", "ユーザー単位の REQUIRE SSL は、特定のユーザーにだけ TLS を求め、ほかのユーザーは従来どおりにしたいときに使います。", "本問ではユーザーを随時追加しており、ユーザーごとの設定に頼ると漏れが出ると述べられています。さらに REQUIRED はサーバーの証明書を確かめないため、なりすましの防止にもなりません。", "require_secure_transport を ON にすれば、ユーザーを問わず平文の接続をデータベース側で拒否できます。"],
+    "2": ["パラメータグループで平文の接続を拒否し、クライアントは暗号化だけを求める ssl-mode で接続する構成です。", "接続の暗号化だけが求められ、サーバーのなりすましを考えなくてよい閉じた環境で使われる設定です。", "本問ではクライアントがなりすましたサーバーに接続しないことが求められています。REQUIRED は暗号化はしますが、証明書の発行元やホスト名を確かめないため、この要件を満たしません。", "正解は同じパラメータの設定に加え、VERIFY_IDENTITY でサーバーの証明書とホスト名を確かめます。"],
+    "3": ["セキュリティグループで 3306 番の接続元をアプリケーションのサブネットに絞り、バッチのサーバーを移して接続元を限定する構成です。", "セキュリティグループは、データベースに届く通信の送信元をネットワークの単位で制限したいときに使います。", "本問では TLS 以外の接続をデータベース側で拒否し、サーバーの証明書を確かめることが求められています。接続元を絞っても平文の接続は受け付けられ、なりすましも防げません。", "require_secure_transport と VERIFY_IDENTITY の組み合わせなら、暗号化の強制とサーバーの確認を両方満たします。"]
+   }
+  }
+ },
+ "SCS-C03-A215": {
+  "d": 5, "t": "転送中データの保護", "lv": 3, "tier": "advanced",
+  "c": "S2S VPN の認証を証明書に切り替える",
+  "q": "ある建設会社は、全国 40 か所の現場事務所と AWS の VPC を AWS Site-to-Site VPN で接続しています。トンネルの認証には事前共有キーを使っており、機器の設定を担当する外部業者にメールで共有していました。内部監査で、共有された秘密の値で認証する方式をやめるよう指摘されました。同社は AWS Private CA で社内の CA 階層を運用しており、機器の認証もそこで発行した証明書にそろえたいと考えています。トンネルの暗号化は続けたまま認証の方式を変える必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "事前共有キーを 64 文字のランダムな値に変更し、AWS Secrets Manager に保存して、外部業者にはシークレットの読み取りだけを許可します。",
+   "AWS Client VPN のエンドポイントを作成し、Private CA の証明書で相互認証を設定して、各現場事務所の機器からクライアントとして接続します。",
+   "Private CA の下位 CA から ACM でプライベート証明書を発行し、その証明書を指定したカスタマーゲートウェイを作成して、VPN 接続に関連付けます。",
+   "トンネルのオプションで IKEv2 だけを許可し、フェーズ 1 の暗号方式を AES256 に絞って、事前共有キーはそのまま使い続けます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) 共有された秘密の値で認証する方式をやめる、(2) 機器の認証を社内の Private CA が発行した証明書にそろえる、(3) トンネルの暗号化は続ける、の 3 つです。Site-to-Site VPN は、事前共有キーの代わりに証明書による認証を使えます。Private CA の下位 CA から ACM でプライベート証明書を発行し、その証明書を指定したカスタマーゲートウェイを VPN 接続に関連付ければ、IPsec のトンネルはそのままで認証だけが証明書に変わります。事前共有キーを強くして Secrets Manager に置いても、共有された秘密の値で認証する方式は残ります。Client VPN は人が使う端末の接続向けで、拠点間の接続の置き換えには向きません。暗号方式を絞っても認証は事前共有キーのままです。仮に指摘が弱い暗号方式であれば、トンネルのオプションで方式を絞る対応が正解になります。",
+  "why": {
+   "0": {"why": "値を強くして保管場所を変えても、事前共有キーという共有された秘密で認証する方式は変わりません。", "mark": ["事前共有キーを 64 文字のランダムな値に変更し"]},
+   "1": {"why": "Client VPN は利用者の端末を接続するサービスで、拠点のネットワーク同士をつなぐ Site-to-Site VPN の認証の置き換えにはなりません。", "mark": ["AWS Client VPN のエンドポイントを作成し"]},
+   "3": {"why": "暗号方式を絞っても認証には事前共有キーを使い続けるため、監査の指摘が残ります。", "mark": ["事前共有キーはそのまま使い続けます"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-tunnel-authentication-options.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "トンネルを保ったまま認証を証明書に変えられるか",
+   "reqs": ["共有秘密なし", "社内 CA の証明書", "拠点間の暗号化"],
+   "choices": [
+    {"label": "強いキーを保管", "cells": ["共有秘密のまま", "使わない", "続く"], "ok": [false, false, true],
+     "nodes": [{"id": "cgw", "svc": "onprem", "label": "現場事務所A"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}, {"id": "sec", "svc": "secrets", "label": "事前共有キー"}],
+     "edges": [{"from": "cgw", "to": "vpn", "label": "PSK で認証", "style": "solid"}, {"from": "sec", "to": "cgw", "label": "業者が参照", "style": "dashed"}],
+     "callouts": [{"at": "sec", "tone": "ng", "text": "共有の秘密が残る"}], "cross": []},
+    {"label": "Client VPN", "cells": ["なくなる", "使う", "拠点間でない"], "ok": [true, true, false],
+     "nodes": [{"id": "cgw", "svc": "onprem", "label": "現場事務所A"}, {"id": "cvpn", "svc": "clientvpn", "label": "Client VPN"}, {"id": "pca", "svc": "privateca", "label": "Private CA"}],
+     "edges": [{"from": "cgw", "to": "cvpn", "label": "クライアント接続", "style": "dashed"}, {"from": "pca", "to": "cvpn", "label": "相互認証", "style": "dashed"}],
+     "callouts": [{"at": "cvpn", "tone": "ng", "text": "端末向けのサービス"}], "cross": []},
+    {"label": "証明書で認証", "cells": ["なくなる", "使う", "続く"], "ok": [true, true, true],
+     "nodes": [{"id": "cgw", "svc": "onprem", "label": "現場事務所A"}, {"id": "cgw2", "svc": "onprem", "label": "現場事務所B"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}, {"id": "pca", "svc": "privateca", "label": "Private CA"}],
+     "edges": [{"from": "cgw", "to": "vpn", "label": "証明書で認証", "style": "solid"}, {"from": "cgw2", "to": "vpn", "label": "証明書で認証", "style": "solid"}, {"from": "pca", "to": "cgw", "label": "発行", "style": "dashed"}],
+     "callouts": [{"at": "vpn", "tone": "ok", "text": "トンネルはそのまま"}], "cross": []},
+    {"label": "暗号方式を絞る", "cells": ["共有秘密のまま", "使わない", "続く"], "ok": [false, false, true],
+     "nodes": [{"id": "cgw", "svc": "onprem", "label": "現場事務所A"}, {"id": "vpn", "svc": "vpn", "label": "S2S VPN"}],
+     "edges": [{"from": "cgw", "to": "vpn", "label": "IKEv2+PSK", "style": "solid"}],
+     "callouts": [{"at": "vpn", "tone": "ng", "text": "認証方式は変わらない"}], "cross": []}
+   ],
+   "review": ["暗号方式を強くすることと、認証の方式を変えることは同じでしょうか?", "拠点のネットワーク同士をつなぐサービスと、利用者の端末をつなぐサービスはどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["事前共有キーを長いランダムな値に変え、Secrets Manager に保存して外部業者に読み取りだけを許す構成です。", "事前共有キーを使い続ける前提で、値の推測を難しくし、メールのような扱いにくい共有の経路をなくしたいときの改善策です。", "本問では共有された秘密の値で認証する方式そのものをやめ、機器の認証を社内の CA の証明書にそろえることが求められています。キーを強くしても方式は変わらず、この要件を満たしません。", "正解は Private CA の証明書を指定したカスタマーゲートウェイを使い、認証を証明書に切り替えます。"],
+    "1": ["Client VPN のエンドポイントを作り、Private CA の証明書で相互認証して、現場事務所の機器をクライアントとして接続する構成です。", "Client VPN は、在宅勤務の社員のノート PC など、利用者の端末から VPC へ接続させたいときに使います。", "本問は 40 か所の現場事務所のネットワークと VPC をつなぐ拠点間の接続です。Client VPN は端末単位の接続のため、事務所のネットワーク全体を Site-to-Site VPN の代わりにつなぐ用途には合いません。", "Site-to-Site VPN のまま、カスタマーゲートウェイを証明書による認証に変えれば、拠点間の構成を保てます。"],
+    "3": ["トンネルのオプションで IKEv2 とフェーズ 1 の AES256 だけを許可し、認証には事前共有キーを使い続ける構成です。", "トンネルのオプションで方式を絞るのは、弱いプロトコルや暗号方式での接続を避けたいときに使います。", "本問の指摘は、共有された秘密の値で認証していることです。暗号方式を絞っても認証は事前共有キーのままで、社内の CA の証明書で認証する要件を満たしません。", "証明書を指定したカスタマーゲートウェイなら、暗号化のトンネルを保ったまま認証の方式だけを変えられます。"]
+   }
+  }
+ },
+ "SCS-C03-A216": {
+  "d": 5, "t": "転送中データの保護", "lv": 3, "tier": "advanced",
+  "c": "CloudFront の証明書は米国東部の ACM で発行",
+  "q": "ある家具販売企業は、東京リージョンの Application Load Balancer(ALB)で EC サイトを公開しており、ALB には東京リージョンの ACM で発行した shop.example.com の証明書を付けています。表示を速くするため前段に Amazon CloudFront を置くことにしましたが、ディストリビューションの設定画面で東京リージョンの証明書を選べませんでした。閲覧者には shop.example.com のまま HTTPS で提供し、証明書の更新は手作業にしない必要があります。また、毎月の固定費が大きく増える構成は避けたいと考えています。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "東京リージョンの ACM で shop.example.com の証明書をもう 1 つリクエストし、DNS 検証のレコードを作成して、ディストリビューションに関連付けます。",
+   "米国東部(バージニア北部)リージョンの ACM で shop.example.com の証明書をリクエストし、DNS 検証のレコードを作成して、自動更新を有効にします。",
+   "証明書と秘密鍵を IAM のサーバー証明書としてアップロードし、パスに /cloudfront/ を指定して、期限前に新しい証明書を手作業で登録します。",
+   "ディストリビューションで専用 IP アドレスによるカスタム SSL を選び、すべての閲覧者に専用の IP で応答して、古いブラウザーにも対応します。",
+   "ディストリビューションの代替ドメイン名に shop.example.com を追加し、米国東部の証明書を選んで、SNI でカスタム SSL 証明書を提供します。"
+  ],
+  "a": [1, 4],
+  "e": "要件は、(1) 閲覧者に shop.example.com のまま HTTPS で提供する、(2) 証明書の更新を手作業にしない、(3) 毎月の固定費を大きく増やさない、の 3 つです。CloudFront で使う ACM の証明書は米国東部(バージニア北部)リージョンで発行する必要があり、DNS 検証にしておけば ACM が自動で更新するため (2) を満たします。そのうえでディストリビューションの代替ドメイン名に shop.example.com を追加し、その証明書を SNI で提供すれば (1) と (3) を満たします。東京リージョンでもう 1 つ発行しても CloudFront からは選べません。IAM のサーバー証明書は更新が手作業になり (2) に反します。専用 IP によるカスタム SSL は月額の固定料金がかかり (3) に反します。仮に SNI に対応しない古いクライアントを必ず支える要件があれば、専用 IP の構成が検討されます。",
+  "why": {
+   "0": {"why": "CloudFront が使える ACM の証明書は米国東部(バージニア北部)のものだけで、東京リージョンで発行しても選べません。", "mark": ["東京リージョンの ACM で shop.example.com の証明書をもう 1 つリクエストし"]},
+   "2": {"why": "IAM のサーバー証明書は自動で更新されず、期限前の登録が手作業になります。", "mark": ["期限前に新しい証明書を手作業で登録します"]},
+   "3": {"why": "専用 IP アドレスによるカスタム SSL には月額の固定料金がかかり、固定費を大きく増やさない条件に反します。", "mark": ["専用 IP アドレスによるカスタム SSL を選び"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html", "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-https-dedicated-ip-or-sni.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "CloudFront で自動更新の証明書を安く使う組はどれか",
+   "reqs": ["独自ドメイン", "自動更新", "固定費"],
+   "choices": [
+    {"label": "東京で再発行", "cells": ["選べない", "自動", "増えない"], "ok": [false, true, true],
+     "nodes": [{"id": "acm", "svc": "acm", "label": "東京の ACM"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "acm", "to": "cf", "label": "関連付け", "style": "dashed"}, {"from": "cf", "to": "alb", "label": "HTTPS", "style": "solid"}],
+     "callouts": [{"at": "acm", "tone": "ng", "text": "リージョンが違う"}], "cross": ["acm>cf"]},
+    {"label": "米国東部で発行", "cells": ["単独では不可", "自動", "増えない"], "ok": [false, true, true],
+     "nodes": [{"id": "acmus", "svc": "acm", "label": "米国東部の ACM"}, {"id": "r53", "svc": "route53", "label": "DNS 検証"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}],
+     "edges": [{"from": "r53", "to": "acmus", "label": "検証", "style": "solid"}, {"from": "acmus", "to": "cf", "label": "選択可能", "style": "solid"}],
+     "callouts": [{"at": "acmus", "tone": "ok", "text": "自動で更新される"}], "cross": []},
+    {"label": "IAM に登録", "cells": ["使える", "手作業", "増えない"], "ok": [true, false, true],
+     "nodes": [{"id": "iam", "svc": "iam", "label": "サーバー証明書"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}],
+     "edges": [{"from": "iam", "to": "cf", "label": "関連付け", "style": "solid"}],
+     "callouts": [{"at": "iam", "tone": "ng", "text": "更新が手作業"}], "cross": []},
+    {"label": "専用 IP の SSL", "cells": ["使える", "自動", "月額が増える"], "ok": [true, true, false],
+     "nodes": [{"id": "user", "svc": null, "label": "閲覧者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}],
+     "edges": [{"from": "user", "to": "cf", "label": "専用 IP", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ng", "text": "月額の固定料金"}], "cross": []},
+    {"label": "代替ドメインと SNI", "cells": ["提供できる", "単独では不可", "増えない"], "ok": [true, false, true],
+     "nodes": [{"id": "user", "svc": null, "label": "閲覧者"}, {"id": "cf", "svc": "cloudfront", "label": "CloudFront"}, {"id": "acmus", "svc": "acm", "label": "米国東部の ACM"}, {"id": "alb", "svc": "alb", "label": "ALB"}],
+     "edges": [{"from": "user", "to": "cf", "label": "SNI", "style": "solid"}, {"from": "acmus", "to": "cf", "label": "証明書", "style": "solid"}, {"from": "cf", "to": "alb", "label": "HTTPS", "style": "solid"}],
+     "callouts": [{"at": "cf", "tone": "ok", "text": "独自ドメインで提供"}], "cross": []}
+   ],
+   "review": ["CloudFront に関連付けられる ACM の証明書は、どのリージョンのものでしょうか?", "SNI と専用 IP では、料金の面でどこが違うでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["東京リージョンの ACM で同じドメインの証明書をもう 1 つ発行し、ディストリビューションに関連付けようとする構成です。", "東京リージョンの ACM の証明書は、同じリージョンの ALB や API Gateway のリージョンのカスタムドメインに使うときに発行します。", "CloudFront はグローバルなサービスで、ACM の証明書は米国東部(バージニア北部)のものしか選べません。東京で何枚発行しても、閲覧者に shop.example.com で HTTPS を提供する要件は満たせません。", "正解は米国東部で証明書を発行し、その証明書を代替ドメイン名とともにディストリビューションに設定します。"],
+    "2": ["証明書と秘密鍵を IAM のサーバー証明書として /cloudfront/ のパスに登録し、期限前に手作業で入れ替える構成です。", "IAM のサーバー証明書は、ACM を使えないリージョンや、ACM に対応しない形式の証明書を使う必要があるときの手段です。", "本問では証明書の更新を手作業にしないことが求められています。IAM に登録した証明書は自動で更新されず、期限前の入れ替えを担当者が行うことになり、この条件に反します。", "ACM で DNS 検証の証明書を発行すれば、更新は ACM が自動で行います。"],
+    "3": ["ディストリビューションで専用 IP アドレスによるカスタム SSL を選び、SNI に対応しない古いクライアントにも応答する構成です。", "専用 IP によるカスタム SSL は、SNI に対応しない古いブラウザーや機器を必ず支える必要があるときに使います。", "本問では毎月の固定費が大きく増える構成を避けることが求められています。専用 IP によるカスタム SSL には月額の固定料金がかかり、この条件に反します。", "SNI でカスタム SSL 証明書を提供すれば、追加の固定料金なしで独自ドメインの HTTPS を提供できます。"]
+   },
+   "alone": {
+    "1": "米国東部で証明書を発行しただけでは、ディストリビューションに代替ドメイン名と証明書が設定されず、閲覧者は shop.example.com で接続できません。",
+    "4": "代替ドメイン名を追加しても、米国東部に証明書がなければ選べる証明書がなく、ディストリビューションの設定を保存できません。"
+   },
+   "role": {"head": "役割", "cells": ["該当なし", "証明書の発行", "該当なし", "該当なし", "独自ドメイン設定"]}
+  }
+ }
+}

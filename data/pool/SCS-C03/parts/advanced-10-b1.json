@@ -1,0 +1,1574 @@
+{
+"SCS-C03-A189": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "Cedar の forbid ポリシーで permit に優先して拒否する",
+"date": "2026-12-11",
+"q": "ある企業は、医療機関向けの予約管理 SaaS で、Amazon Verified Permissions のポリシーストアに Cedar のポリシーを約 40 件置き、施設の管理者やスタッフが予約を閲覧・変更できるかを判定しています。契約の解除手続きに入った施設では、どの permit ポリシーに当てはまる利用者でも予約を変更できないようにする必要が出てきました。permit ポリシーは各施設の担当者が今後も追加するため、既存と将来の permit を一つずつ書き換える運用は避けたいと考えています。また、判定のたびにアプリのコードで施設の状態を確かめる処理も増やしたくありません。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"既存のすべての permit ポリシーに、施設の契約状態が解除手続き中でない場合の when 条件を加え、今後追加する permit にも同じ条件を書くよう手順書に定めます。",
+"解除手続き中の施設を表すポリシーテンプレートを作成し、該当する施設ごとにテンプレートにリンクした permit ポリシーを作って、閲覧の操作だけを許可します。",
+"施設のエンティティに契約状態の属性を持たせ、状態が解除手続き中のときに予約の変更を拒否する forbid ポリシーを 1 件追加して、どの permit よりも優先させます。",
+"アプリが IsAuthorized を呼ぶ前に施設の契約状態をデータベースで調べ、解除手続き中なら判定を呼ばずに変更の要求をエラーとして返すように実装します。"
+],
+"a": [
+2
+],
+"e": "要件は、(1) どの permit に当てはまっても解除手続き中の施設では変更を止める、(2) 既存と将来の permit を書き換えない、(3) アプリのコードに判定を足さない、の 3 つです。Cedar では forbid ポリシーに当てはまる要求は、permit がいくつ当てはまっても拒否されます。施設の属性を条件にした forbid を 1 件置けば (1)〜(3) を満たします。permit に条件を足す方法は (2) に反し、将来の permit で漏れが出ます。テンプレートにリンクした permit は許可を足すだけで、他の permit による変更の許可を打ち消せません。アプリで状態を調べる方法は (3) に反します。仮に特定の利用者だけを例外にしたいなら、forbid に unless 条件を足すのが答えになります。",
+"why": {
+"0": {
+"why": "既存と将来のすべての permit を書き換える運用になり、追加時の書き忘れで変更が通ってしまいます。",
+"mark": [
+"既存のすべての permit ポリシーに、施設の契約状態が解除手続き中でない場合の when 条件を加え"
+]
+},
+"1": {
+"why": "permit は許可を足すだけで、ほかの permit が与える変更の許可を打ち消せません。",
+"mark": [
+"テンプレートにリンクした permit ポリシーを作って"
+]
+},
+"3": {
+"why": "判定をアプリのコードに足すことになり、コードを増やしたくないという条件に反します。",
+"mark": [
+"アプリが IsAuthorized を呼ぶ前に施設の契約状態をデータベースで調べ"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/policies.html",
+"https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/terminology.html"
+],
+"x": {
+"axis": "どの permit にも優先して変更を止めるのは?",
+"reqs": [
+"permit に優先",
+"書き換え不要",
+"コード追加なし"
+],
+"choices": [
+{
+"label": "permit に条件追加",
+"cells": [
+"漏れが出る",
+"全件書き換え",
+"不要"
+],
+"ok": [
+false,
+false,
+true
+],
+"nodes": [
+{
+"id": "api",
+"svc": "lambda",
+"label": "予約 API"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+},
+{
+"id": "pol",
+"svc": null,
+"label": "permit 40 件"
+}
+],
+"edges": [
+{
+"from": "api",
+"to": "avp",
+"label": "判定を要求",
+"style": "solid"
+},
+{
+"from": "pol",
+"to": "avp",
+"label": "条件を追記",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "pol",
+"tone": "ng",
+"text": "将来の permit で漏れる"
+}
+],
+"cross": []
+},
+{
+"label": "テンプレートの permit",
+"cells": [
+"拒否できない",
+"不要",
+"不要"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "api",
+"svc": "lambda",
+"label": "予約 API"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+},
+{
+"id": "tpl",
+"svc": null,
+"label": "テンプレート"
+}
+],
+"edges": [
+{
+"from": "api",
+"to": "avp",
+"label": "判定を要求",
+"style": "solid"
+},
+{
+"from": "tpl",
+"to": "avp",
+"label": "permit を追加",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "tpl",
+"tone": "ng",
+"text": "許可を足すだけ"
+}
+],
+"cross": []
+},
+{
+"label": "forbid を 1 件",
+"cells": [
+"優先して拒否",
+"不要",
+"不要"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "api",
+"svc": "lambda",
+"label": "予約 API"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+},
+{
+"id": "fb",
+"svc": null,
+"label": "forbid 1 件"
+}
+],
+"edges": [
+{
+"from": "api",
+"to": "avp",
+"label": "判定を要求",
+"style": "solid"
+},
+{
+"from": "fb",
+"to": "avp",
+"label": "解除中を拒否",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "fb",
+"tone": "ok",
+"text": "forbid が優先"
+}
+],
+"cross": []
+},
+{
+"label": "アプリで事前確認",
+"cells": [
+"止められる",
+"不要",
+"コードが増える"
+],
+"ok": [
+true,
+true,
+false
+],
+"nodes": [
+{
+"id": "api",
+"svc": "lambda",
+"label": "予約 API"
+},
+{
+"id": "db",
+"svc": null,
+"label": "施設 DB"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+}
+],
+"edges": [
+{
+"from": "api",
+"to": "db",
+"label": "状態を照会",
+"style": "solid"
+},
+{
+"from": "api",
+"to": "avp",
+"label": "判定を要求",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "api",
+"tone": "ng",
+"text": "判定がコードに散る"
+}
+],
+"cross": []
+}
+],
+"review": [
+"Cedar で permit と forbid の両方が当てはまったとき、結果はどうなるでしょうか?",
+"将来追加されるポリシーにも効く制御は、どこに置けばよいでしょうか?"
+]
+},
+"w": {
+"wrong": {
+"0": [
+"既存の permit すべてに、施設が解除手続き中でない場合だけ許可する when 条件を足し、将来の permit にも手順書で同じ条件を求める構成です。",
+"permit の when 条件は、特定の属性を持つ利用者や資源に許可の範囲を絞りたいときに使います。",
+"permit は各施設の担当者が今後も追加するため、「既存と将来の permit を一つずつ書き換える運用は避けたい」という条件に反し、書き忘れた permit から変更が通ります。",
+"forbid を 1 件置けば、permit の数や書き方に関係なく、解除手続き中の施設での変更を拒否できます。"
+],
+"1": [
+"解除手続き中の施設用のテンプレートを作り、施設ごとにリンクした permit で閲覧だけを許可する構成です。",
+"ポリシーテンプレートは、同じ形の許可を多数のプリンシパルやリソースに当てはめたいときに使います。",
+"permit をいくら足しても許可が増えるだけで、ほかの permit が与えている変更の許可は残り、「どの permit に当てはまる利用者でも予約を変更できない」状態になりません。",
+"forbid は当てはまったときに permit より優先されるため、変更の許可を打ち消せます。"
+],
+"3": [
+"アプリが判定を呼ぶ前に施設の状態をデータベースで調べ、解除手続き中ならアプリ側で要求を拒否する構成です。",
+"ポリシーストアに持たせにくい外部の状態を、アプリが前段で確かめる場面で使われます。",
+"状態の確認をアプリのコードに足すことになり、「判定のたびにアプリのコードで施設の状態を確かめる処理も増やしたくありません」という条件に反します。",
+"施設の属性を条件にした forbid なら、判定をポリシーストアの中で完結させられます。"
+]
+}
+}
+},
+"SCS-C03-A190": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "S3 Access Grants でディレクトリのグループをプレフィックスに対応付ける",
+"date": "2026-12-11",
+"q": "ある出版社は、編集部や外部の校正者など約 3,000 人の利用者を AWS IAM Identity Center で Microsoft Entra ID と同期し、1 つの Amazon S3 バケットに原稿を置いています。現在はグループごとにプレフィックスへのアクセスをバケットポリシーで許可していますが、グループが 200 を超えてポリシーのサイズ上限に近づいています。グループは毎月 10 以上増えるため、グループごとに IAM ロールを作る方法も避けたいと考えています。ディレクトリのグループと S3 のプレフィックスを対応付ける形で、利用者に一時的な認証情報を渡す必要があります。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"S3 Access Grants を Identity Center に関連付けてグループごとにグラントを作り、アプリは GetDataAccess で一時的な認証情報を得ます。",
+"グループごとに IAM ロールを作成して権限セットに割り当て、各ロールのアイデンティティベースのポリシーで、そのグループのプレフィックスだけを許可します。",
+"グループごとに S3 アクセスポイントを作成してアクセスポイントポリシーでプレフィックスを許可し、バケットポリシーではアクセスポイントへの委任を書きます。",
+"バケットポリシーのステートメントを統合してプレフィックスをワイルドカードでまとめ、グループの判定は aws:userid の条件でポリシーの中に並べて書きます。"
+],
+"a": [
+0
+],
+"e": "要件は、(1) バケットポリシーのサイズ上限に縛られない、(2) グループごとの IAM ロールを作らない、(3) ディレクトリのグループとプレフィックスを対応付けて一時的な認証情報を渡す、の 3 つです。S3 Access Grants は Identity Center のユーザーやグループを直接グラントの対象にでき、GetDataAccess でプレフィックスに絞った一時的な認証情報を返すため、すべてを満たします。グループごとのロールは (2) に反します。アクセスポイントはポリシーの上限は避けられますが、ディレクトリのグループを直接扱えず、グループごとのロールが別に要ります。バケットポリシーの統合は判定の記述がポリシー内に残り、(1) を解消しません。仮に利用者が IAM ロール単位で数個しかないなら、バケットポリシーのままでも足ります。",
+"why": {
+"1": {
+"why": "グループごとに IAM ロールを作ることになり、毎月増えるグループのたびにロールを足す運用を避けるという条件に反します。",
+"mark": [
+"グループごとに IAM ロールを作成して権限セットに割り当て"
+]
+},
+"2": {
+"why": "アクセスポイントポリシーはディレクトリのグループを直接プリンシパルにできず、グループと結び付けるロールが別に必要です。",
+"mark": [
+"グループごとに S3 アクセスポイントを作成して"
+]
+},
+"3": {
+"why": "グループの判定をバケットポリシーに並べ続けるため、グループが増えるとサイズ上限の問題が残ります。",
+"mark": [
+"グループの判定は aws:userid の条件でポリシーの中に並べて書きます"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-grants.html",
+"https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-grants-directory-ids.html"
+],
+"x": {
+"axis": "ディレクトリのグループをプレフィックスに直接結べるか",
+"reqs": [
+"上限なし",
+"ロール不要",
+"グループ対応"
+],
+"choices": [
+{
+"label": "S3 Access Grants",
+"cells": [
+"グラントで管理",
+"不要",
+"直接対応"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "idc",
+"svc": "sso",
+"label": "IdC"
+},
+{
+"id": "ag",
+"svc": null,
+"label": "Grants"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "原稿バケット"
+}
+],
+"edges": [
+{
+"from": "idc",
+"to": "ag",
+"label": "グループ",
+"style": "solid"
+},
+{
+"from": "ag",
+"to": "s3",
+"label": "一時認証情報",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "ag",
+"tone": "ok",
+"text": "グループ単位のグラント"
+}
+],
+"cross": []
+},
+{
+"label": "グループごとのロール",
+"cells": [
+"避けられる",
+"ロールが増える",
+"ロール経由"
+],
+"ok": [
+true,
+false,
+true
+],
+"nodes": [
+{
+"id": "idc",
+"svc": "sso",
+"label": "IdC"
+},
+{
+"id": "role1",
+"svc": "iam-role",
+"label": "ロール A"
+},
+{
+"id": "role2",
+"svc": "iam-role",
+"label": "ロール B"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "原稿バケット"
+}
+],
+"edges": [
+{
+"from": "idc",
+"to": "role1",
+"label": "権限セット",
+"style": "solid"
+},
+{
+"from": "idc",
+"to": "role2",
+"label": "権限セット",
+"style": "solid"
+},
+{
+"from": "role1",
+"to": "s3",
+"label": "プレフィックス",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "role2",
+"tone": "ng",
+"text": "毎月ロールが増える"
+}
+],
+"cross": []
+},
+{
+"label": "アクセスポイント",
+"cells": [
+"避けられる",
+"別に必要",
+"直接は不可"
+],
+"ok": [
+true,
+false,
+false
+],
+"nodes": [
+{
+"id": "idc",
+"svc": "sso",
+"label": "IdC"
+},
+{
+"id": "ap",
+"svc": null,
+"label": "アクセスポイント"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "原稿バケット"
+}
+],
+"edges": [
+{
+"from": "idc",
+"to": "ap",
+"label": "グループ",
+"style": "dashed"
+},
+{
+"from": "ap",
+"to": "s3",
+"label": "委任",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "ap",
+"tone": "ng",
+"text": "グループを直接扱えない"
+}
+],
+"cross": [
+"idc>ap"
+]
+},
+{
+"label": "ポリシーを統合",
+"cells": [
+"上限が残る",
+"不要",
+"記述が増える"
+],
+"ok": [
+false,
+true,
+false
+],
+"nodes": [
+{
+"id": "idc",
+"svc": "sso",
+"label": "IdC"
+},
+{
+"id": "bp",
+"svc": "iam-policy",
+"label": "バケットポリシー"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "原稿バケット"
+}
+],
+"edges": [
+{
+"from": "bp",
+"to": "s3",
+"label": "判定を列挙",
+"style": "solid"
+},
+{
+"from": "idc",
+"to": "s3",
+"label": "アクセス",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "bp",
+"tone": "ng",
+"text": "サイズ上限に近づく"
+}
+],
+"cross": []
+}
+],
+"review": [
+"バケットポリシーにグループを足し続けると、どんな上限に当たるでしょうか?",
+"ディレクトリのグループを、IAM ロールを介さずに S3 の権限へ結び付ける仕組みは何でしょうか?"
+]
+},
+"w": {
+"wrong": {
+"1": [
+"Entra ID のグループごとに IAM ロールを作って権限セットで割り当て、ロールのポリシーでプレフィックスを許可する構成です。",
+"グループの数が少なく変化も少ない組織で、ロールごとに権限を分けたいときに使います。",
+"グループは毎月 10 以上増えるため、「グループごとに IAM ロールを作る方法も避けたい」という条件に反し、ロールと権限セットの管理が増え続けます。",
+"S3 Access Grants ならロールを足さず、ディレクトリのグループに直接グラントを作れます。"
+],
+"2": [
+"グループごとにアクセスポイントを作り、アクセスポイントポリシーでプレフィックスを許可して、バケットポリシーは委任だけにする構成です。",
+"アクセスポイントは、用途やチームごとにポリシーを分けて 1 つのバケットを共有したいときに使います。",
+"アクセスポイントポリシーのプリンシパルは IAM のプリンシパルで、Identity Center のグループを直接書けないため、「ディレクトリのグループと S3 のプレフィックスを対応付ける」にはグループごとのロールが別に必要です。",
+"Access Grants はディレクトリのグループを対象にしたグラントを持てるため、ロールもアクセスポイントも増やさずに済みます。"
+],
+"3": [
+"バケットポリシーのステートメントをまとめてプレフィックスをワイルドカードにし、グループの判定を条件として並べる構成です。",
+"ステートメントが少しだけ上限を超えそうなときに、記述を整理して収めるために使います。",
+"グループの判定をポリシー内に並べ続ける点は変わらず、毎月 10 以上増えると「ポリシーのサイズ上限に近づいています」という問題が再び起きます。",
+"Access Grants はグラントを 1 件ずつ別に持つため、バケットポリシーの大きさに縛られません。"
+]
+}
+}
+},
+"SCS-C03-A191": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "check-no-new-access で権限の拡大だけを検出する",
+"date": "2026-12-11",
+"q": "ある物流企業は、約 60 個の IAM ロールのポリシーを AWS CloudFormation のテンプレートで管理し、AWS CodePipeline でデプロイしています。最近、既存の権限を少し広げる変更が、軽微な修正として確認されないまま本番に反映されていました。権限を狭める変更や表記だけの変更は自動で通し、現在のポリシーより広いアクセスを与える変更だけをセキュリティチームの承認に回す必要があります。広がる操作の種類は事前に予測できないため、禁止する操作の一覧を保守する方法は避けたいと考えています。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"AWS CodeBuild の段階で Access Analyzer の validate-policy を実行し、文法の誤りやセキュリティの警告が出た変更だけを承認の段階に回します。",
+"AWS CodeBuild の段階で Access Analyzer の check-access-not-granted を実行し、禁止する操作の一覧を与えて、FAIL の変更だけを承認に回します。",
+"AWS CodeBuild の段階で Access Analyzer の check-no-public-access を実行し、公開アクセスを与える変更だけを承認の段階に回すようにします。",
+"AWS CodeBuild の段階で Access Analyzer の check-no-new-access を実行し、現在のポリシーを参照として比べて、FAIL の変更だけを承認に回します。"
+],
+"a": [
+3
+],
+"e": "要件は、(1) 現在より広いアクセスを与える変更だけを承認に回す、(2) 狭める変更や表記だけの変更は自動で通す、(3) 禁止する操作の一覧を保守しない、の 3 つです。check-no-new-access は新しいポリシーを参照のポリシーと比べ、新たなアクセスを許可すると FAIL を返すため、現在のポリシーを参照にすれば (1)〜(3) を満たします。validate-policy は文法やベストプラクティスの検査で、広がったかどうかは判定しません。check-access-not-granted は指定した操作の一覧に当てはまるかを見るため (3) に反し、一覧にない操作の拡大を見逃します。check-no-public-access は公開アクセスだけを対象にします。仮に特定の危険な操作だけを止めたいなら、check-access-not-granted が答えになります。",
+"why": {
+"0": {
+"why": "文法やベストプラクティスの検査で、現在のポリシーより広がったかどうかは判定しません。",
+"mark": [
+"Access Analyzer の validate-policy を実行し"
+]
+},
+"1": {
+"why": "禁止する操作の一覧を保守することになり、一覧にない操作が広がった変更は見逃されます。",
+"mark": [
+"禁止する操作の一覧を与えて"
+]
+},
+"2": {
+"why": "公開アクセスだけを判定するため、組織内での権限の拡大は承認に回りません。",
+"mark": [
+"Access Analyzer の check-no-public-access を実行し"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html",
+"https://docs.aws.amazon.com/access-analyzer/latest/APIReference/API_CheckNoNewAccess.html"
+],
+"x": {
+"axis": "現在より広がった変更だけを見分けるのは?",
+"reqs": [
+"拡大を検出",
+"狭める変更",
+"一覧不要"
+],
+"choices": [
+{
+"label": "validate-policy",
+"cells": [
+"判定しない",
+"通る",
+"不要"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "cp",
+"svc": "codepipeline",
+"label": "パイプライン"
+},
+{
+"id": "cb",
+"svc": "codebuild",
+"label": "検査の段階"
+},
+{
+"id": "aa",
+"svc": "accessanalyzer",
+"label": "アナライザー"
+}
+],
+"edges": [
+{
+"from": "cp",
+"to": "cb",
+"label": "テンプレート",
+"style": "solid"
+},
+{
+"from": "cb",
+"to": "aa",
+"label": "validate",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "aa",
+"tone": "ng",
+"text": "広がりは見ない"
+}
+],
+"cross": []
+},
+{
+"label": "not-granted",
+"cells": [
+"一覧内だけ",
+"通る",
+"一覧が要る"
+],
+"ok": [
+false,
+true,
+false
+],
+"nodes": [
+{
+"id": "cp",
+"svc": "codepipeline",
+"label": "パイプライン"
+},
+{
+"id": "cb",
+"svc": "codebuild",
+"label": "検査の段階"
+},
+{
+"id": "aa",
+"svc": "accessanalyzer",
+"label": "アナライザー"
+},
+{
+"id": "list",
+"svc": null,
+"label": "禁止操作の一覧"
+}
+],
+"edges": [
+{
+"from": "cb",
+"to": "aa",
+"label": "操作を照合",
+"style": "solid"
+},
+{
+"from": "list",
+"to": "cb",
+"label": "保守",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "list",
+"tone": "ng",
+"text": "一覧外は見逃す"
+}
+],
+"cross": []
+},
+{
+"label": "no-public-access",
+"cells": [
+"公開だけ",
+"通る",
+"不要"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "cp",
+"svc": "codepipeline",
+"label": "パイプライン"
+},
+{
+"id": "cb",
+"svc": "codebuild",
+"label": "検査の段階"
+},
+{
+"id": "aa",
+"svc": "accessanalyzer",
+"label": "アナライザー"
+}
+],
+"edges": [
+{
+"from": "cp",
+"to": "cb",
+"label": "テンプレート",
+"style": "solid"
+},
+{
+"from": "cb",
+"to": "aa",
+"label": "公開を確認",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "aa",
+"tone": "ng",
+"text": "組織内の拡大は対象外"
+}
+],
+"cross": []
+},
+{
+"label": "no-new-access",
+"cells": [
+"FAIL で検出",
+"PASS で通る",
+"不要"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "cp",
+"svc": "codepipeline",
+"label": "パイプライン"
+},
+{
+"id": "cb",
+"svc": "codebuild",
+"label": "検査の段階"
+},
+{
+"id": "aa",
+"svc": "accessanalyzer",
+"label": "アナライザー"
+},
+{
+"id": "ref",
+"svc": "iam-policy",
+"label": "現在のポリシー"
+}
+],
+"edges": [
+{
+"from": "cb",
+"to": "aa",
+"label": "新旧を比較",
+"style": "solid"
+},
+{
+"from": "ref",
+"to": "aa",
+"label": "参照",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "aa",
+"tone": "ok",
+"text": "広がった変更だけ FAIL"
+}
+],
+"cross": []
+}
+],
+"review": [
+"参照のポリシーと比べる検査と、操作の一覧と比べる検査の違いは何でしょうか?",
+"文法の検査で分かることと分からないことは何でしょうか?"
+]
+},
+"w": {
+"wrong": {
+"0": [
+"パイプラインの検査で validate-policy を実行し、文法の誤りや警告が出た変更を承認に回す構成です。",
+"validate-policy は、ポリシーの文法の誤りやベストプラクティスに反する書き方を早めに見つけたいときに使います。",
+"正しく書かれた拡大は警告なしで通るため、「現在のポリシーより広いアクセスを与える変更だけをセキュリティチームの承認に回す」ことができません。",
+"check-no-new-access は現在のポリシーとの比較で、広がった変更だけを FAIL にします。"
+],
+"1": [
+"check-access-not-granted に禁止する操作の一覧を渡し、その操作を許可する変更だけを承認に回す構成です。",
+"特定の危険な操作、たとえば権限の昇格につながる操作を絶対に許したくない場面で使います。",
+"「禁止する操作の一覧を保守する方法は避けたい」という条件に反し、一覧にない操作が広がった変更はそのまま本番に反映されます。",
+"参照のポリシーと比べる検査なら、一覧を持たずにどの操作の拡大でも検出できます。"
+],
+"2": [
+"check-no-public-access で、変更後のリソースポリシーが公開アクセスを与えるかだけを確かめる構成です。",
+"S3 バケットなどのリソースポリシーが、誤って公開されることをデプロイ前に防ぎたいときに使います。",
+"IAM ロールの権限が社内で少し広がる変更は公開アクセスではないため、「現在のポリシーより広いアクセスを与える変更」を承認に回せません。",
+"check-no-new-access は公開かどうかに関係なく、現在より広がった変更を見分けます。"
+]
+}
+}
+},
+"SCS-C03-A192": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "ロールの連鎖で推移的なセッションタグを引き継ぐ",
+"date": "2026-12-11",
+"q": "ある旅行会社は、Okta から SAML でフェデレーションし、社員は分析用アカウントのロール A にサインインします。Okta は SAML アサーションで team のセッションタグを渡しており、社員はロール A からデータ用アカウントのロール B を引き受けて、Amazon S3 のチームのプレフィックスを読みます。ロール B のポリシーは aws:PrincipalTag/team とプレフィックスを照合する ABAC ですが、ロール B のセッションには team のタグが無く、すべて拒否されています。ロール B のポリシーは変えず、社員がタグを自分で付け替えられない形にする必要があります。これらの要件を満たすソリューションを選択してください。(2 つ選択)",
+"o": [
+"ロール B の権限ポリシーの条件を aws:PrincipalTag/team から aws:RequestTag/team に変え、引き受けの要求に含まれたタグでプレフィックスを判定します。",
+"Okta の SAML アサーションで team を TransitiveTagKeys の属性にも指定し、ロール A のセッションからロール B を引き受けるときにタグを引き継ぎます。",
+"ロール A そのものに team の IAM タグを付け、ロール B を引き受けたセッションでも、引き受け元のロールのタグがプリンシパルタグとして使われるようにします。",
+"ロール B の最大セッション時間を 12 時間に延ばし、ロール A のセッションのタグが切れる前に引き受けを終えるようにして、タグが失われるのを防ぎます。",
+"ロール B の信頼ポリシーで、ロール A を Principal にした許可文に sts:AssumeRole とあわせて sts:TagSession を加え、タグ付きの引き受けを受け付けます。"
+],
+"a": [
+1,
+4
+],
+"e": "要件は、(1) ロール B のセッションに team のタグを届ける、(2) ロール B のポリシーは変えない、(3) 社員がタグを付け替えられない、の 3 つです。セッションタグはロールの連鎖で既定では引き継がれず、推移的として指定したタグだけが次のセッションへ渡ります。SAML では TransitiveTagKeys の属性で指定でき、推移的なタグは連鎖の途中で上書きできないため (3) も満たします。タグ付きの引き受けには、ロール B の信頼ポリシーで sts:TagSession の許可も要ります。RequestTag への変更は (2) に反し、社員が任意のタグを渡せて (3) にも反します。引き受け元のロールの IAM タグは次のセッションに引き継がれません。セッション時間はタグの引き継ぎと無関係です。仮に連鎖せずロール A だけで読むなら、推移的の指定は不要です。",
+"why": {
+"0": {
+"why": "ロール B のポリシーを変えることになり、社員が引き受けの要求に任意のタグを付けられるため付け替えも防げません。",
+"mark": [
+"aws:PrincipalTag/team から aws:RequestTag/team に変え"
+]
+},
+"2": {
+"why": "引き受け元のロールの IAM タグは、連鎖した先のセッションのプリンシパルタグにはなりません。",
+"mark": [
+"引き受け元のロールのタグがプリンシパルタグとして使われるようにします"
+]
+},
+"3": {
+"why": "セッション時間はタグが引き継がれるかどうかとは関係がなく、連鎖で失われる問題は残ります。",
+"mark": [
+"ロール B の最大セッション時間を 12 時間に延ばし"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html",
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_saml_assertions.html"
+],
+"x": {
+"axis": "連鎖した先のセッションにタグを届けるには?",
+"reqs": [
+"タグを届ける",
+"ポリシー不変",
+"付け替え不可"
+],
+"choices": [
+{
+"label": "RequestTag に変更",
+"cells": [
+"自己申告",
+"変わる",
+"付け替え可"
+],
+"ok": [
+false,
+false,
+false
+],
+"nodes": [
+{
+"id": "okta",
+"svc": null,
+"label": "Okta"
+},
+{
+"id": "ra",
+"svc": "iam-role",
+"label": "ロール A"
+},
+{
+"id": "rb",
+"svc": "iam-role",
+"label": "ロール B"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "データバケット"
+}
+],
+"edges": [
+{
+"from": "okta",
+"to": "ra",
+"label": "SAML",
+"style": "solid"
+},
+{
+"from": "ra",
+"to": "rb",
+"label": "任意のタグ",
+"style": "dashed"
+},
+{
+"from": "rb",
+"to": "s3",
+"label": "読み取り",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "rb",
+"tone": "ng",
+"text": "社員がタグを選べる"
+}
+],
+"cross": []
+},
+{
+"label": "TransitiveTagKeys",
+"cells": [
+"引き継ぐ",
+"変えない",
+"上書き不可"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "okta",
+"svc": null,
+"label": "Okta"
+},
+{
+"id": "ra",
+"svc": "iam-role",
+"label": "ロール A"
+},
+{
+"id": "rb",
+"svc": "iam-role",
+"label": "ロール B"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "データバケット"
+}
+],
+"edges": [
+{
+"from": "okta",
+"to": "ra",
+"label": "推移的なタグ",
+"style": "solid"
+},
+{
+"from": "ra",
+"to": "rb",
+"label": "team を引き継ぐ",
+"style": "solid"
+},
+{
+"from": "rb",
+"to": "s3",
+"label": "読み取り",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "ra",
+"tone": "ok",
+"text": "team を推移的に指定"
+}
+],
+"cross": []
+},
+{
+"label": "ロール A に IAM タグ",
+"cells": [
+"届かない",
+"変えない",
+"不要"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "ra",
+"svc": "iam-role",
+"label": "ロール A"
+},
+{
+"id": "rb",
+"svc": "iam-role",
+"label": "ロール B"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "データバケット"
+}
+],
+"edges": [
+{
+"from": "ra",
+"to": "rb",
+"label": "引き受け",
+"style": "solid"
+},
+{
+"from": "rb",
+"to": "s3",
+"label": "拒否",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "rb",
+"tone": "ng",
+"text": "元のロールのタグは無い"
+}
+],
+"cross": [
+"rb>s3"
+]
+},
+{
+"label": "セッションを延長",
+"cells": [
+"届かない",
+"変えない",
+"不要"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "ra",
+"svc": "iam-role",
+"label": "ロール A"
+},
+{
+"id": "rb",
+"svc": "iam-role",
+"label": "ロール B"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "データバケット"
+}
+],
+"edges": [
+{
+"from": "ra",
+"to": "rb",
+"label": "引き受け",
+"style": "solid"
+},
+{
+"from": "rb",
+"to": "s3",
+"label": "拒否",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "rb",
+"tone": "ng",
+"text": "時間は無関係"
+}
+],
+"cross": [
+"rb>s3"
+]
+},
+{
+"label": "sts:TagSession",
+"cells": [
+"受け付ける",
+"変えない",
+"不要"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "ra",
+"svc": "iam-role",
+"label": "ロール A"
+},
+{
+"id": "rb",
+"svc": "iam-role",
+"label": "ロール B"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "データバケット"
+}
+],
+"edges": [
+{
+"from": "ra",
+"to": "rb",
+"label": "タグ付き引き受け",
+"style": "solid"
+},
+{
+"from": "rb",
+"to": "s3",
+"label": "読み取り",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "rb",
+"tone": "ok",
+"text": "信頼ポリシーで許可"
+}
+],
+"cross": []
+}
+],
+"review": [
+"セッションタグは、ロールの連鎖で既定ではどう扱われるでしょうか?",
+"タグ付きの引き受けを受け入れる側には、どの操作の許可が要るでしょうか?"
+]
+},
+"w": {
+"wrong": {
+"0": [
+"ロール B のポリシーの条件を、引き受けの要求に含まれる aws:RequestTag/team に変える構成です。",
+"aws:RequestTag は、リソースの作成やタグ付けの要求に含まれるタグの値を制御したいときに使います。",
+"「ロール B のポリシーは変えず」という条件に反し、社員がロール B を引き受けるときに任意の team を渡せるため、「タグを自分で付け替えられない」状態にもなりません。",
+"推移的なタグなら Okta が渡した値がそのまま届き、連鎖の途中で上書きもできません。"
+],
+"2": [
+"ロール A に team の IAM タグを付け、ロール B のセッションでもその値を使わせようとする構成です。",
+"ロールの IAM タグは、そのロールを直接引き受けたセッションのプリンシパルタグとして使うときに役立ちます。",
+"引き受け元のロールの IAM タグは次のセッションに渡らないため、「ロール B のセッションには team のタグが無く」という状態は変わりません。",
+"推移的なセッションタグと sts:TagSession の許可を組み合わせれば、ロール B に team が届きます。"
+],
+"3": [
+"ロール B の最大セッション時間を延ばし、タグが失われる前に引き受けを終えようとする構成です。",
+"最大セッション時間は、長いバッチ処理などで再認証の回数を減らしたいときに延ばします。",
+"タグが無いのは時間切れではなく連鎖で引き継がれないためで、時間を延ばしても「すべて拒否されています」という状態は解消しません。",
+"連鎖でタグを渡すには、タグを推移的に指定し、受け手で sts:TagSession を許可します。"
+]
+},
+"alone": {
+"1": "タグは推移的として渡されますが、ロール B の信頼ポリシーが sts:TagSession を許可していないと、タグ付きの引き受けが拒否されます。",
+"4": "タグ付きの引き受けは受け付けますが、team が推移的として指定されていないと、連鎖の時点でタグが落ちます。"
+},
+"role": {
+"head": "役割",
+"cells": [
+"該当なし",
+"タグを渡す",
+"該当なし",
+"該当なし",
+"受け手で許可"
+]
+}
+}
+},
+"SCS-C03-A193": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "SCP の許可リスト戦略で OU の FullAWSAccess を外す",
+"date": "2026-12-11",
+"q": "ある大学は、AWS Organizations で研究室ごとのアカウントを管理し、学生向けの Sandbox OU には利用できるサービスを Amazon EC2、Amazon S3、AWS Lambda に限る許可リスト型の SCP を付けました。ところが、Sandbox OU のアカウントでは Amazon SageMaker など一覧にないサービスも引き続き使えています。ルートと OU には既定の FullAWSAccess が付いたままです。ほかの OU には影響を与えず、新しいサービスが出るたびに SCP を書き換えない方法が求められています。アカウントは毎週追加されるため、アカウント単位の作業は避ける必要があります。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"許可リスト型の SCP を組織のルートにも付け、ルートと Sandbox OU の両方でサービスを限ることで、組織全体の共通部分を 3 つのサービスに絞ります。",
+"Sandbox OU から FullAWSAccess を外して許可リスト型の SCP だけを残し、その OU の階層で許可されるサービスを 3 つのサービスに絞ります。",
+"Sandbox OU の SCP に、一覧にないサービスを明示的に拒否する Deny 文を加え、SageMaker などのサービスを一つずつ拒否の対象として書き足します。",
+"Sandbox OU の各アカウントから FullAWSAccess を外して許可リスト型の SCP を付け直し、アカウントの階層で利用できるサービスを絞ります。"
+],
+"a": [
+1
+],
+"e": "要件は、(1) Sandbox OU のアカウントを 3 つのサービスに限る、(2) ほかの OU に影響を与えない、(3) 新サービスのたびに書き換えない、(4) アカウント単位の作業を避ける、の 4 つです。SCP は同じ階層に付いたものの和で許可が決まり、階層をまたぐと共通部分になります。OU に FullAWSAccess が残ると、その階層ではすべてが許可されるため絞れません。OU から FullAWSAccess を外せば、OU の階層は 3 つだけになり、配下のアカウントすべてに効きます。ルートに付ける方法は (2) に反します。Deny を足す方法は (3) に反します。アカウントごとの付け替えは (4) に反し、追加のたびに作業が要ります。仮に特定のサービスだけを止めたい拒否リスト型なら、Deny 文を足すのが答えになります。",
+"why": {
+"0": {
+"why": "ルートに付けると組織のすべての OU とアカウントが 3 つのサービスに絞られ、ほかの OU に影響します。",
+"mark": [
+"許可リスト型の SCP を組織のルートにも付け"
+]
+},
+"2": {
+"why": "拒否するサービスを一つずつ書き足す運用になり、新しいサービスが出るたびに SCP の書き換えが要ります。",
+"mark": [
+"SageMaker などのサービスを一つずつ拒否の対象として書き足します"
+]
+},
+"3": {
+"why": "アカウントごとに付け替える作業になり、毎週追加されるアカウントのたびに同じ作業が要ります。",
+"mark": [
+"Sandbox OU の各アカウントから FullAWSAccess を外して"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_evaluation.html",
+"https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_strategies.html"
+],
+"x": {
+"axis": "許可リスト型の SCP が効かない原因はどこにあるか",
+"reqs": [
+"3 つに限る",
+"他の OU",
+"書き換え",
+"アカウント作業"
+],
+"choices": [
+{
+"label": "ルートにも付ける",
+"cells": [
+"限られる",
+"影響する",
+"不要",
+"不要"
+],
+"ok": [
+true,
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "root",
+"svc": "orgs",
+"label": "ルート"
+},
+{
+"id": "ou",
+"svc": "orgs",
+"label": "Sandbox OU"
+},
+{
+"id": "ou2",
+"svc": "orgs",
+"label": "ほかの OU"
+}
+],
+"edges": [
+{
+"from": "root",
+"to": "ou",
+"label": "許可リスト",
+"style": "solid"
+},
+{
+"from": "root",
+"to": "ou2",
+"label": "許可リスト",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "ou2",
+"tone": "ng",
+"text": "ほかの OU も絞られる"
+}
+],
+"cross": []
+},
+{
+"label": "OU の全許可を外す",
+"cells": [
+"限られる",
+"影響なし",
+"不要",
+"不要"
+],
+"ok": [
+true,
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "root",
+"svc": "orgs",
+"label": "ルート"
+},
+{
+"id": "ou",
+"svc": "orgs",
+"label": "Sandbox OU"
+},
+{
+"id": "acct1",
+"svc": null,
+"label": "アカウント A"
+},
+{
+"id": "acct2",
+"svc": null,
+"label": "アカウント B"
+}
+],
+"edges": [
+{
+"from": "root",
+"to": "ou",
+"label": "全許可",
+"style": "solid"
+},
+{
+"from": "ou",
+"to": "acct1",
+"label": "3 サービス",
+"style": "solid"
+},
+{
+"from": "ou",
+"to": "acct2",
+"label": "3 サービス",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "ou",
+"tone": "ok",
+"text": "許可リストだけ残す"
+}
+],
+"cross": []
+},
+{
+"label": "Deny を書き足す",
+"cells": [
+"限られる",
+"影響なし",
+"毎回必要",
+"不要"
+],
+"ok": [
+true,
+true,
+false,
+true
+],
+"nodes": [
+{
+"id": "root",
+"svc": "orgs",
+"label": "ルート"
+},
+{
+"id": "ou",
+"svc": "orgs",
+"label": "Sandbox OU"
+},
+{
+"id": "deny",
+"svc": "iam-policy",
+"label": "拒否の一覧"
+}
+],
+"edges": [
+{
+"from": "root",
+"to": "ou",
+"label": "全許可",
+"style": "solid"
+},
+{
+"from": "deny",
+"to": "ou",
+"label": "書き足し",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "deny",
+"tone": "ng",
+"text": "新サービスで漏れる"
+}
+],
+"cross": []
+},
+{
+"label": "アカウントで付け替え",
+"cells": [
+"限られる",
+"影響なし",
+"不要",
+"毎週必要"
+],
+"ok": [
+true,
+true,
+true,
+false
+],
+"nodes": [
+{
+"id": "ou",
+"svc": "orgs",
+"label": "Sandbox OU"
+},
+{
+"id": "acct1",
+"svc": null,
+"label": "アカウント A"
+},
+{
+"id": "acct2",
+"svc": null,
+"label": "アカウント B"
+}
+],
+"edges": [
+{
+"from": "ou",
+"to": "acct1",
+"label": "付け替え",
+"style": "solid"
+},
+{
+"from": "ou",
+"to": "acct2",
+"label": "付け替え",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "acct2",
+"tone": "ng",
+"text": "追加のたびに作業"
+}
+],
+"cross": []
+}
+],
+"review": [
+"同じ階層に複数の SCP が付いているとき、許可はどう決まるでしょうか?",
+"許可リスト型の SCP を効かせるには、どの階層で何を外す必要があるでしょうか?"
+]
+},
+"w": {
+"wrong": {
+"0": [
+"許可リスト型の SCP を組織のルートにも付け、ルートと Sandbox OU の両方で 3 つのサービスに絞る構成です。",
+"組織のすべてのアカウントで、使えるサービスを同じ一覧に統一したいときに使います。",
+"ルートの SCP は配下のすべての OU に効くため、「ほかの OU には影響を与えず」という条件に反し、研究室のアカウントでも 3 つ以外のサービスが使えなくなります。",
+"Sandbox OU だけで FullAWSAccess を外せば、その OU の配下だけを絞れます。"
+],
+"2": [
+"Sandbox OU の SCP に Deny 文を足し、一覧にないサービスを一つずつ拒否していく構成です。",
+"拒否リスト型は、多くのサービスを許したうえで特定のサービスだけを止めたいときに使います。",
+"AWS のサービスは増え続けるため、「新しいサービスが出るたびに SCP を書き換えない」という条件に反し、書き足すまでの間は新サービスが使えます。",
+"許可リストを効かせる形にすれば、一覧にないサービスはすべて自動で拒否されます。"
+],
+"3": [
+"Sandbox OU の各アカウントで FullAWSAccess を外し、許可リスト型の SCP を付け直す構成です。",
+"特定のアカウントだけをほかのアカウントと違う範囲に絞りたいときに使います。",
+"アカウントは毎週追加されるため、「アカウント単位の作業は避ける必要があります」という条件に反し、付け替えを忘れたアカウントはすべてのサービスを使えます。",
+"OU の階層で FullAWSAccess を外せば、新しいアカウントも配置した時点で絞られます。"
+]
+}
+}
+}
+}

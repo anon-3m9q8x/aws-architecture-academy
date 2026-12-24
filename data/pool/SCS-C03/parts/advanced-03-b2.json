@@ -1,0 +1,262 @@
+{
+ "SCS-C03-A056": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "オンプレミスのエージェントに common-config.toml で認証情報ファイルを指定",
+  "q": "ある地方銀行のシステム部門は、データセンターの Linux サーバー 40 台に CloudWatch エージェントを導入し、認証ログを Amazon CloudWatch Logs に送ろうとしています。エージェントは root で動くサービスとして起動していますが、エージェントのログには認証情報が見つからないというエラーが出ています。IAM ユーザーのアクセスキーは運用担当者のホームにある /home/opsadmin/.aws/credentials の AmazonCloudWatchAgent プロファイルに保存されています。キーの入れ替えを 1 か所で行うため、認証情報ファイルは複製しない必要があり、エージェントは root のまま動かします。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "運用担当者の .bashrc に AWS_PROFILE と AWS_SHARED_CREDENTIALS_FILE の環境変数を書き、ログインし直してからエージェントを再起動します。",
+   "エージェントの common-config.toml で shared_credential_file にこのファイルを、shared_credential_profile に同じプロファイルを指定して再起動します。",
+   "エージェントの設定ファイルの credentials に role_arn として送信用の IAM ロールを指定し、エージェントがロールを引き受けて送るようにします。",
+   "認証情報ファイルを /root/.aws/credentials にコピーして AmazonCloudWatchAgent プロファイルを残し、root の既定の場所から読ませて再起動します。"
+  ],
+  "a": [1],
+  "e": "要件は、(1) root で動くエージェントに認証情報を渡す、(2) 認証情報ファイルを複製しない、(3) エージェントを root のまま動かす、の 3 つです。オンプレミスのサーバーでは、エージェントは共有の認証情報ファイルのプロファイルを使い、その場所とプロファイル名は common-config.toml の shared_credential_file と shared_credential_profile で指定できます。既存のファイルを指せば、複製せずに root のまま読み込めます。.bashrc の環境変数は担当者のログインシェルにだけ効き、サービスとして起動するエージェントには渡りません。role_arn はロールを引き受けるための設定で、引き受けるための元の認証情報が見つからない問題は残ります。/root/.aws へのコピーは動きますが、キーが 2 か所になり (2) に反します。仮に複製してよいなら、root の既定の場所に置くだけでも読み込めます。",
+  "why": {
+   "0": {"why": "環境変数は担当者のログインシェルにだけ設定され、サービスとして起動するエージェントのプロセスには渡りません。", "mark": ["運用担当者の .bashrc に AWS_PROFILE と AWS_SHARED_CREDENTIALS_FILE の環境変数を書き"]},
+   "2": {"why": "ロールを引き受けるにも元の認証情報が必要で、それが見つからないというエラーは解消しません。", "mark": ["credentials に role_arn として送信用の IAM ロールを指定し"]},
+   "3": {"why": "読み込めるようにはなりますが、アクセスキーが 2 か所に置かれ、認証情報ファイルを複製しない条件に反します。", "mark": ["認証情報ファイルを /root/.aws/credentials にコピーして"]}
+  },
+  "src": ["https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-commandline-fleet.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "サービスとして動くエージェントに認証情報の場所を伝える方法は",
+   "reqs": ["読み込める", "複製しない", "root のまま"],
+   "choices": [
+    {"label": "シェルの環境変数", "cells": ["渡らない", "しない", "root のまま"], "ok": [false, true, true],
+     "nodes": [{"id": "srv", "svc": null, "label": "サーバーA"}, {"id": "agent", "svc": null, "label": "エージェント"}, {"id": "cred", "svc": null, "label": "認証情報"}, {"id": "lg", "svc": "cwlogs", "label": "ロググループ"}],
+     "edges": [{"from": "srv", "to": "agent", "label": "サービス起動", "style": "solid"}, {"from": "agent", "to": "cred", "label": "場所不明", "style": "dashed"}, {"from": "agent", "to": "lg", "label": "送信失敗", "style": "dashed"}],
+     "callouts": [{"at": "agent", "tone": "ng", "text": "変数が渡らない"}], "cross": ["agent>lg"]},
+    {"label": "共通設定で指定", "cells": ["読める", "しない", "root のまま"], "ok": [true, true, true],
+     "nodes": [{"id": "srv", "svc": null, "label": "サーバーA"}, {"id": "agent", "svc": null, "label": "エージェント"}, {"id": "cred", "svc": null, "label": "認証情報"}, {"id": "lg", "svc": "cwlogs", "label": "ロググループ"}],
+     "edges": [{"from": "srv", "to": "agent", "label": "サービス起動", "style": "solid"}, {"from": "agent", "to": "cred", "label": "パスを指定", "style": "solid"}, {"from": "agent", "to": "lg", "label": "認証ログ", "style": "solid"}],
+     "callouts": [{"at": "agent", "tone": "ok", "text": "既存ファイルを参照"}], "cross": []},
+    {"label": "role_arn を指定", "cells": ["元がない", "しない", "root のまま"], "ok": [false, true, true],
+     "nodes": [{"id": "agent", "svc": null, "label": "エージェント"}, {"id": "role", "svc": "iam-role", "label": "送信用ロール"}, {"id": "lg", "svc": "cwlogs", "label": "ロググループ"}],
+     "edges": [{"from": "agent", "to": "role", "label": "引き受け失敗", "style": "dashed"}, {"from": "agent", "to": "lg", "label": "送信失敗", "style": "dashed"}],
+     "callouts": [{"at": "role", "tone": "ng", "text": "元の認証情報が必要"}], "cross": ["agent>role"]},
+    {"label": "root へ複製", "cells": ["読める", "2 か所になる", "root のまま"], "ok": [true, false, true],
+     "nodes": [{"id": "agent", "svc": null, "label": "エージェント"}, {"id": "cred", "svc": null, "label": "認証情報"}, {"id": "cred2", "svc": null, "label": "複製した情報"}, {"id": "lg", "svc": "cwlogs", "label": "ロググループ"}],
+     "edges": [{"from": "cred", "to": "cred2", "label": "コピー", "style": "solid"}, {"from": "agent", "to": "cred2", "label": "既定の場所", "style": "solid"}, {"from": "agent", "to": "lg", "label": "認証ログ", "style": "solid"}],
+     "callouts": [{"at": "cred2", "tone": "ng", "text": "キーが 2 か所に"}], "cross": []}
+   ],
+   "review": ["サービスとして起動したプロセスは、誰のログインシェルの設定を引き継ぎますか?", "「1 か所で入れ替える」ために、ファイルの場所をどこで伝えるべきでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["運用担当者の .bashrc にプロファイル名と認証情報ファイルの場所を環境変数として書き、エージェントを再起動する構成です。", "環境変数による指定は、担当者が自分のシェルから AWS CLI や SDK のプログラムを実行するときに使う方法です。", "エージェントは root のサービスとして起動し、担当者のログインシェルの設定は読み込みません。そのため「認証情報が見つからないというエラー」は再起動後も続きます。", "正解はエージェント自身の共通設定ファイルに場所とプロファイルを書くため、サービスとして起動しても読み込めます。"],
+    "2": ["エージェントの設定ファイルの credentials に role_arn を書き、送信用の IAM ロールを引き受けさせる構成です。", "role_arn は、手元の認証情報とは別の権限やアカウントで送りたいときに、エージェントにロールを引き受けさせるための設定です。", "ロールを引き受けるには元になる認証情報が必要で、今の問題はその元の認証情報が見つからないことです。role_arn を足しても「認証情報が見つからない」ことは変わりません。", "正解は既存の認証情報ファイルの場所をエージェントに伝えるため、元の認証情報そのものが読めるようになります。"],
+    "3": ["認証情報ファイルを root のホームにある既定の場所へコピーし、エージェントにそこから読ませる構成です。", "既定の場所に置く方法は、サーバーごとに専用の認証情報を用意し、そのサーバーの root だけが使う場合に手軽です。", "エージェントは読めるようになりますが、同じアクセスキーが 2 つのファイルに置かれます。「キーの入れ替えを 1 か所で行うため、認証情報ファイルは複製しない」という条件に反します。", "正解は元のファイルをそのまま指すため、入れ替えは運用担当者のファイル 1 か所で済みます。"]
+   }
+  }
+ },
+ "SCS-C03-A057": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "認可エラーの急増を CloudTrail Insights のエラー率のタイプで検出する",
+  "q": "ある物流企業のセキュリティチームは、既存の証跡で CloudTrail Insights を有効にしていますが、漏えいしたアクセスキーで権限を探る AccessDenied の呼び出しが急に増えた日にも Insights イベントが記録されませんでした。証跡の Insights の設定を確認すると、API コールレートのタイプだけが選ばれていました。新しい証跡は作らず、通常のエラーの量を自分でしきい値として決めずに、普段より多いエラーを検出する必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "証跡を送っているロググループに errorCode が AccessDenied のメトリクスフィルターを作り、1 時間に 50 件を超えたら通知するアラームを設定します。",
+   "API コールレートのタイプだけを選んだ 2 つ目の証跡を作成し、読み取りの管理イベントも記録して、AccessDenied の呼び出しを数えさせます。",
+   "既存の証跡で S3 と Lambda のデータイベントの記録を有効にし、API コールレートのタイプが分析する呼び出しの範囲を広げます。",
+   "既存の証跡の Insights で API エラーレートのタイプも選び、管理イベントのエラーの件数が普段の基準から外れたときに記録させます。"
+  ],
+  "a": [3],
+  "e": "要件は、(1) 普段より多いエラーを検出する、(2) 新しい証跡を作らない、(3) しきい値を自分で決めない、の 3 つです。CloudTrail Insights には、管理 API の呼び出し量を見る API コールレートと、エラーになった呼び出しの量を見る API エラーレートの 2 つのタイプがあり、どちらも普段の量から基準を作って外れた時に Insights イベントを記録します。既存の証跡で API エラーレートを選べば、(1)〜(3) を満たします。メトリクスフィルターとアラームは検出できますが、50 件というしきい値を自分で決めることになり (3) に反します。2 つ目の証跡は (2) に反し、コールレートは呼び出しの総量を見るためエラーの増加を捉えにくいままです。データイベントは Insights の分析対象ではありません。仮に決まった件数で通知したいなら、メトリクスフィルターとアラームが正解になります。",
+  "why": {
+   "0": {"why": "検出はできますが、通知の基準となる件数を自分で決めることになり、しきい値を決めない条件に反します。", "mark": ["1 時間に 50 件を超えたら通知するアラームを設定します"]},
+   "1": {"why": "新しい証跡を作る条件違反に加え、コールレートは呼び出しの総量を見るため、エラーの増加を直接は捉えません。", "mark": ["2 つ目の証跡を作成し"]},
+   "2": {"why": "Insights が分析するのは管理イベントで、データイベントを記録しても検出の対象にはなりません。", "mark": ["S3 と Lambda のデータイベントの記録を有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "エラーの急増を基準から自動で検出できるのはどれか",
+   "reqs": ["エラー急増", "証跡を増やさない", "基準は自動"],
+   "choices": [
+    {"label": "メトリクスフィルター", "cells": ["検出できる", "増やさない", "自分で決める"], "ok": [true, true, false],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "既存の証跡"}, {"id": "lg", "svc": "cwlogs", "label": "ロググループ"}, {"id": "al", "svc": "cloudwatch", "label": "アラーム"}],
+     "edges": [{"from": "ct", "to": "lg", "label": "イベント", "style": "solid"}, {"from": "lg", "to": "al", "label": "50 件超", "style": "solid"}],
+     "callouts": [{"at": "al", "tone": "ng", "text": "しきい値を手で決める"}], "cross": []},
+    {"label": "2 つ目の証跡", "cells": ["捉えにくい", "増える", "自動"], "ok": [false, false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "既存の証跡"}, {"id": "ct2", "svc": "cloudtrail", "label": "新しい証跡"}, {"id": "ins", "svc": null, "label": "Insights"}],
+     "edges": [{"from": "ct2", "to": "ins", "label": "コールレート", "style": "solid"}],
+     "callouts": [{"at": "ct2", "tone": "ng", "text": "証跡を増やす"}], "cross": []},
+    {"label": "データイベント", "cells": ["対象外", "増やさない", "自動"], "ok": [false, true, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "既存の証跡"}, {"id": "ins", "svc": null, "label": "Insights"}, {"id": "de", "svc": "s3", "label": "データイベント"}],
+     "edges": [{"from": "de", "to": "ct", "label": "記録", "style": "solid"}, {"from": "ct", "to": "ins", "label": "分析対象外", "style": "dashed"}],
+     "callouts": [{"at": "ins", "tone": "ng", "text": "管理イベントのみ分析"}], "cross": ["ct>ins"]},
+    {"label": "エラーレート追加", "cells": ["検出できる", "増やさない", "自動"], "ok": [true, true, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "既存の証跡"}, {"id": "ins", "svc": null, "label": "Insights"}, {"id": "s3", "svc": "s3", "label": "ログバケット"}],
+     "edges": [{"from": "ct", "to": "ins", "label": "エラーレート", "style": "solid"}, {"from": "ins", "to": "s3", "label": "記録", "style": "solid"}],
+     "callouts": [{"at": "ins", "tone": "ok", "text": "エラーの量を基準と比較"}], "cross": []}
+   ],
+   "review": ["Insights の 2 つのタイプは、それぞれ何の量を見ていますか?", "「しきい値として決めずに」に当てはまらない方法はどれでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["証跡のロググループに AccessDenied を数えるメトリクスフィルターを作り、1 時間に 50 件を超えたらアラームで通知する構成です。", "メトリクスフィルターとアラームは、何件を超えたら知らせるかがはっきり決まっている監視を、手早く作りたいときに使います。", "AccessDenied の増加は検出できますが、50 件という基準を自分で決める必要があり、「通常のエラーの量を自分でしきい値として決めずに」の要件に反します。普段の量が変わるたびに見直しも必要です。", "正解は Insights が普段のエラーの量から基準を作るため、しきい値を決めずに外れた増加を記録できます。"],
+    "1": ["API コールレートのタイプを選んだ 2 つ目の証跡を作り、読み取りの管理イベントも含めて呼び出しを数えさせる構成です。", "2 つ目の証跡は、別のバケットへ送りたいときや、記録するイベントの範囲を分けたいときに作ります。", "「新しい証跡は作らず」に反し、記録の費用も増えます。また、コールレートは呼び出しの総量を見るタイプで、AccessDenied のようなエラーが増えたことを直接の対象にはしていません。", "正解は既存の証跡でエラーレートのタイプを追加するため、証跡を増やさずにエラーの増加を捉えられます。"],
+    "2": ["既存の証跡で S3 と Lambda のデータイベントを記録し、Insights の分析の範囲を広げようとする構成です。", "データイベントは、オブジェクトの読み書きや関数の呼び出しなど、リソースの中の操作を記録したいときに有効にします。", "CloudTrail Insights が分析するのは管理イベントで、データイベントを記録しても Insights の対象にはなりません。「普段より多いエラー」を検出する仕組みは何も増えず、費用だけが増えます。", "正解は Insights の設定でエラーレートのタイプを選ぶため、管理イベントのエラーの急増が記録されます。"]
+   }
+  }
+ },
+ "SCS-C03-A058": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "SSE-KMS の CMK にしたバケットへフローログを送るキーポリシー",
+  "q": "ある医療機器メーカーは、VPC フローログを Amazon S3 のバケットへ直接配信し、通信の監査に使っています。監査の指摘を受けて、バケットの既定の暗号化を SSE-S3 から AWS KMS のカスタマーマネージドキーによる SSE-KMS に変えたところ、新しいフローログのファイルが作られなくなりました。バケットポリシーは変更しておらず、フローログの状態にも配信のエラーが出ています。カスタマーマネージドキーによる暗号化は保ち、キーを使えるプリンシパルは必要なものに限る必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "バケットポリシーで delivery.logs.amazonaws.com に kms:GenerateDataKey* と kms:Decrypt を許可し、送信元のアカウントに限定します。",
+   "キーポリシーで vpc-flow-logs.amazonaws.com に kms:GenerateDataKey* と kms:Decrypt を許可し、送信元のアカウントに限定します。",
+   "キーポリシーで delivery.logs.amazonaws.com に kms:GenerateDataKey* と kms:Decrypt を許可し、送信元のアカウントに限定します。",
+   "バケットの既定の暗号化を AWS 管理キーの aws/s3 による SSE-KMS に変え、キーポリシーを管理せずに配信を続けさせます。"
+  ],
+  "a": [2],
+  "e": "要件は、(1) フローログの配信を復旧する、(2) カスタマーマネージドキーによる暗号化を保つ、(3) キーを使えるプリンシパルを必要なものに限る、の 3 つです。S3 へ直接配信するフローログは、ログ配信のサービスプリンシパル delivery.logs.amazonaws.com がオブジェクトを書き込みます。カスタマーマネージドキーで暗号化されたバケットでは、そのプリンシパルがデータキーを作れるよう、キーポリシーで kms:GenerateDataKey* などを許可する必要があり、aws:SourceAccount などで送信元を絞れば (3) も満たします。KMS の操作はバケットポリシーでは許可できません。vpc-flow-logs.amazonaws.com は CloudWatch Logs へ送るときに IAM ロールを引き受けるプリンシパルで、S3 への配信では使われません。aws/s3 にすると (2) に反します。仮に送信先が CloudWatch Logs なら、配信用ロールの信頼ポリシーに vpc-flow-logs.amazonaws.com を書くことになります。",
+  "why": {
+   "0": {"why": "KMS キーの操作はキーポリシーや IAM で許可するもので、バケットポリシーに書いても効きません。", "mark": ["バケットポリシーで delivery.logs.amazonaws.com に kms:GenerateDataKey* と kms:Decrypt を許可し"]},
+   "1": {"why": "vpc-flow-logs.amazonaws.com は CloudWatch Logs への配信でロールを引き受けるプリンシパルで、S3 への書き込みには使われません。", "mark": ["キーポリシーで vpc-flow-logs.amazonaws.com に"]},
+   "3": {"why": "AWS 管理キーに替えるとカスタマーマネージドキーによる暗号化を保つ条件に反します。", "mark": ["AWS 管理キーの aws/s3 による SSE-KMS に変え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-s3-permissions.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "S3 へのフローログ配信でキーを使うのは誰か",
+   "reqs": ["配信の復旧", "CMK を保つ", "最小の主体"],
+   "choices": [
+    {"label": "バケットポリシー", "cells": ["効かない", "保つ", "限定"], "ok": [false, true, true],
+     "nodes": [{"id": "vpc", "svc": "vpc", "label": "VPC"}, {"id": "dl", "svc": null, "label": "ログ配信"}, {"id": "s3", "svc": "s3", "label": "監査バケット"}, {"id": "key", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "vpc", "to": "dl", "label": "フローログ", "style": "solid"}, {"from": "dl", "to": "s3", "label": "書き込み", "style": "dashed"}, {"from": "s3", "to": "key", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "KMS 操作は書けない"}], "cross": ["dl>s3"]},
+    {"label": "別のプリンシパル", "cells": ["届かない", "保つ", "限定"], "ok": [false, true, true],
+     "nodes": [{"id": "vpc", "svc": "vpc", "label": "VPC"}, {"id": "dl", "svc": null, "label": "ログ配信"}, {"id": "s3", "svc": "s3", "label": "監査バケット"}, {"id": "key", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "vpc", "to": "dl", "label": "フローログ", "style": "solid"}, {"from": "dl", "to": "s3", "label": "書き込み", "style": "dashed"}, {"from": "dl", "to": "key", "label": "許可なし", "style": "dashed"}],
+     "callouts": [{"at": "key", "tone": "ng", "text": "使う主体が違う"}], "cross": ["dl>key"]},
+    {"label": "配信サービスを許可", "cells": ["届く", "保つ", "送信元で限定"], "ok": [true, true, true],
+     "nodes": [{"id": "vpc", "svc": "vpc", "label": "VPC"}, {"id": "dl", "svc": null, "label": "ログ配信"}, {"id": "s3", "svc": "s3", "label": "監査バケット"}, {"id": "key", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "vpc", "to": "dl", "label": "フローログ", "style": "solid"}, {"from": "dl", "to": "s3", "label": "書き込み", "style": "solid"}, {"from": "dl", "to": "key", "label": "データキー", "style": "solid"}],
+     "callouts": [{"at": "key", "tone": "ok", "text": "キーポリシーで許可"}], "cross": []},
+    {"label": "aws/s3 に変更", "cells": ["届く", "CMK でない", "管理しない"], "ok": [true, false, true],
+     "nodes": [{"id": "vpc", "svc": "vpc", "label": "VPC"}, {"id": "dl", "svc": null, "label": "ログ配信"}, {"id": "s3", "svc": "s3", "label": "監査バケット"}, {"id": "key", "svc": "kms", "label": "aws/s3"}],
+     "edges": [{"from": "vpc", "to": "dl", "label": "フローログ", "style": "solid"}, {"from": "dl", "to": "s3", "label": "書き込み", "style": "solid"}, {"from": "s3", "to": "key", "label": "暗号化", "style": "solid"}],
+     "callouts": [{"at": "key", "tone": "ng", "text": "監査の指摘に反する"}], "cross": []}
+   ],
+   "review": ["S3 へ直接配信するとき、オブジェクトを書き込むのはどのプリンシパルでしょうか?", "KMS キーを使う許可は、どのポリシーに書くものでしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "0": ["バケットポリシーにログ配信のサービスプリンシパルへの KMS の操作を書き、キーを使わせようとする構成です。", "バケットポリシーは、どのプリンシパルがバケットに s3:PutObject などの S3 の操作をしてよいかを決めるときに使います。", "KMS キーを使う許可はキーポリシーや IAM ポリシーで評価され、バケットポリシーに kms の操作を書いても効きません。「新しいフローログのファイルが作られなくなりました」状態は続きます。", "正解は同じ許可をキーポリシーに書くため、ログ配信のサービスがデータキーを作って書き込めます。"],
+    "1": ["キーポリシーで vpc-flow-logs.amazonaws.com にキーの利用を許可し、送信元のアカウントに限定する構成です。", "vpc-flow-logs.amazonaws.com は、フローログを CloudWatch Logs へ送るときに、配信用の IAM ロールを引き受けるプリンシパルです。", "S3 へ直接配信するときにオブジェクトを書き込むのは delivery.logs.amazonaws.com で、別のプリンシパルを許可してもキーは使えません。許可が意味を持たないまま残るため、「必要なものに限る」にも沿いません。", "正解は実際に書き込む delivery.logs.amazonaws.com を許可するため、配信が復旧します。"],
+    "3": ["バケットの既定の暗号化を AWS 管理キーの aws/s3 に替え、キーポリシーを管理せずに配信させる構成です。", "aws/s3 は、キーの管理やローテーションの方針を自分で持つ必要がないバケットを、手軽に SSE-KMS で暗号化したいときに使います。", "監査の指摘はカスタマーマネージドキーで暗号化することで、AWS 管理キーに戻すと「カスタマーマネージドキーによる暗号化は保ち」に反します。キーポリシーで使う主体を絞ることもできません。", "正解はカスタマーマネージドキーのまま、キーポリシーにログ配信のサービスだけを足して復旧します。"]
+   }
+  }
+ },
+ "SCS-C03-A059": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "フローログに出ない Amazon DNS への問い合わせを Resolver クエリログで記録",
+  "q": "ある教育サービス企業のセキュリティチームは、マルウェアに感染した疑いのある Amazon EC2 インスタンスが、どのドメイン名を名前解決したかを調べようとしています。VPC フローログはすべての通信を記録する設定ですが、VPC の Amazon 提供の DNS サーバーへの問い合わせは 1 件も見つかりませんでした。インスタンスには新しいエージェントを導入できず、名前解決は今後も Amazon 提供の DNS を使います。今後の問い合わせのドメイン名と問い合わせ元を記録する必要があります。これらの要件を満たす手順を選択してください。(2 つ選択)",
+  "o": [
+   "Route 53 Resolver のクエリログ記録の設定を作成し、送信先に Amazon CloudWatch Logs のロググループを指定して問い合わせを記録させます。",
+   "フローログをカスタム形式で作り直し、pkt-dst-aws-service などのフィールドを加えて、DNS サーバーへの問い合わせを記録させます。",
+   "フローログで記録するトラフィックの種類を ACCEPT から ALL に変え、拒否された DNS サーバーへの問い合わせも記録させます。",
+   "作成したクエリログ記録の設定を調査対象の VPC に関連付け、その VPC のインスタンスからの問い合わせを記録させます。",
+   "VPC の DNS ホスト名の属性を有効にし、インスタンスにパブリック DNS 名を割り当てて、問い合わせ元を特定できるようにします。"
+  ],
+  "a": [0, 3],
+  "e": "要件は、(1) 問い合わせたドメイン名と問い合わせ元を記録する、(2) エージェントを導入しない、(3) Amazon 提供の DNS を使い続ける、の 3 つです。VPC フローログは、インスタンスが Amazon 提供の DNS サーバーと行う通信を記録しない仕様で、記録できたとしてもドメイン名はパケットのヘッダーに含まれません。Route 53 Resolver のクエリログは、VPC 内から Resolver に届いた問い合わせのドメイン名、レコードタイプ、問い合わせ元のインスタンスなどを記録します。送信先を指定した設定を作り、それを VPC に関連付ける 2 つの手順で記録が始まります。カスタム形式の項目や記録するトラフィックの種類を変えても、DNS への通信は記録されません。DNS ホスト名の属性は名前の割り当てで、ログは出ません。仮に独自の DNS サーバーを使っているなら、そのサーバー自身のログを確認することになります。",
+  "why": {
+   "1": {"why": "Amazon 提供の DNS サーバーとの通信はフローログの記録対象外で、項目を加えても問い合わせは記録されません。", "mark": ["フローログをカスタム形式で作り直し"]},
+   "2": {"why": "DNS サーバーへの通信は許可・拒否にかかわらずフローログに記録されないため、種類を変えても出ません。", "mark": ["記録するトラフィックの種類を ACCEPT から ALL に変え"]},
+   "4": {"why": "DNS ホスト名の属性はインスタンスに名前を割り当てるだけで、問い合わせの記録は作られません。", "mark": ["VPC の DNS ホスト名の属性を有効にし"]}
+  },
+  "src": ["https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-query-logs.html", "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "Amazon 提供の DNS への問い合わせを記録できるのはどれか",
+   "reqs": ["ドメイン名", "エージェント不要", "DNS 継続"],
+   "choices": [
+    {"label": "クエリログ設定", "cells": ["記録先を用意", "不要", "継続"], "ok": [true, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "r53", "svc": "r53resolver", "label": "Resolver"}, {"id": "qlc", "svc": null, "label": "クエリログ設定"}, {"id": "lg", "svc": "cwlogs", "label": "ロググループ"}],
+     "edges": [{"from": "ec2", "to": "r53", "label": "名前解決", "style": "solid"}, {"from": "qlc", "to": "lg", "label": "送信先", "style": "solid"}],
+     "callouts": [{"at": "qlc", "tone": "ok", "text": "記録先を決める"}], "cross": []},
+    {"label": "カスタム形式", "cells": ["記録されない", "不要", "継続"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "r53", "svc": "r53resolver", "label": "Resolver"}, {"id": "fl", "svc": "vpc", "label": "フローログ"}],
+     "edges": [{"from": "ec2", "to": "r53", "label": "名前解決", "style": "solid"}, {"from": "fl", "to": "r53", "label": "対象外", "style": "dashed"}],
+     "callouts": [{"at": "fl", "tone": "ng", "text": "DNS への通信は記録外"}], "cross": ["fl>r53"]},
+    {"label": "ALL に変更", "cells": ["記録されない", "不要", "継続"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "r53", "svc": "r53resolver", "label": "Resolver"}, {"id": "fl", "svc": "vpc", "label": "フローログ"}],
+     "edges": [{"from": "ec2", "to": "r53", "label": "名前解決", "style": "solid"}, {"from": "fl", "to": "r53", "label": "対象外", "style": "dashed"}],
+     "callouts": [{"at": "fl", "tone": "ng", "text": "種類の問題ではない"}], "cross": ["fl>r53"]},
+    {"label": "VPC に関連付け", "cells": ["記録が始まる", "不要", "継続"], "ok": [true, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "r53", "svc": "r53resolver", "label": "Resolver"}, {"id": "qlc", "svc": null, "label": "クエリログ設定"}, {"id": "vpc", "svc": "vpc", "label": "調査対象 VPC"}],
+     "edges": [{"from": "ec2", "to": "r53", "label": "名前解決", "style": "solid"}, {"from": "qlc", "to": "vpc", "label": "関連付け", "style": "solid"}],
+     "callouts": [{"at": "vpc", "tone": "ok", "text": "この VPC を記録"}], "cross": []},
+    {"label": "DNS ホスト名", "cells": ["記録されない", "不要", "継続"], "ok": [false, true, true],
+     "nodes": [{"id": "ec2", "svc": "ec2", "label": "インスタンスA"}, {"id": "r53", "svc": "r53resolver", "label": "Resolver"}, {"id": "vpc", "svc": "vpc", "label": "調査対象 VPC"}],
+     "edges": [{"from": "ec2", "to": "r53", "label": "名前解決", "style": "solid"}, {"from": "vpc", "to": "ec2", "label": "名前を付与", "style": "dashed"}],
+     "callouts": [{"at": "vpc", "tone": "ng", "text": "ログは作られない"}], "cross": []}
+   ],
+   "review": ["フローログが記録しない通信には、どのようなものがありますか?", "クエリログの記録を始めるには、設定を作る以外に何が必要でしょうか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["フローログをカスタム形式で作り直し、AWS のサービスを示すフィールドなどを加えて DNS の問い合わせを記録しようとする構成です。", "カスタム形式は、NAT の内側の元の送信元や通信先の AWS サービスなど、既定の形式にない項目を通信の記録に加えたいときに使います。", "インスタンスと Amazon 提供の DNS サーバーとの通信は、フローログの記録対象外です。項目を加えても「Amazon 提供の DNS サーバーへの問い合わせ」は記録されず、ドメイン名も含まれません。", "正解の 2 つは Resolver 側で問い合わせを記録するため、ドメイン名と問い合わせ元が残ります。"],
+    "2": ["フローログで記録するトラフィックの種類を ACCEPT から ALL に変え、拒否された通信も記録しようとする構成です。", "記録の種類を ALL にするのは、セキュリティグループやネットワーク ACL で拒否された通信も合わせて調べたいときです。", "DNS サーバーへの通信は許可・拒否にかかわらず記録されません。今回すでに「すべての通信を記録する設定」で見つからなかったように、種類を変えても状況は同じです。", "正解は Resolver のクエリログを作って VPC に関連付けるため、問い合わせそのものが記録されます。"],
+    "4": ["VPC の DNS ホスト名の属性を有効にし、インスタンスにパブリック DNS 名を割り当てる構成です。", "DNS ホスト名の属性は、パブリック IP を持つインスタンスに名前を付け、外部からその名前で接続させたいときに有効にします。", "名前の割り当てが変わるだけで、インスタンスが問い合わせたドメイン名を記録する仕組みは作られません。「今後の問い合わせのドメイン名と問い合わせ元を記録する」要件を満たせません。", "正解はクエリログの設定と関連付けで、Resolver に届いた問い合わせを問い合わせ元のインスタンスとともに記録します。"]
+   },
+   "alone": {
+    "0": "設定を作って送信先を指定しただけでは、どの VPC の問い合わせを記録するかが決まっておらず、記録は始まりません。",
+    "3": "関連付けるには先にクエリログ記録の設定と送信先が必要で、関連付けだけでは記録を作れません。"
+   },
+   "role": {"head": "役割", "cells": ["記録先の設定", "該当なし", "該当なし", "VPC の指定", "該当なし"]}
+  }
+ },
+ "SCS-C03-A060": {
+  "tier": "advanced", "lv": 3, "d": 1, "t": "モニタリングとロギングのトラブルシューティング",
+  "c": "SSE-KMS の証跡ログを読む調査ロールに kms:Decrypt を付ける",
+  "q": "あるゲーム開発企業は、AWS CloudTrail の証跡のログファイルを AWS KMS のカスタマーマネージドキーで暗号化して Amazon S3 に保存しています。インシデントの調査担当者のロールには、このバケットの s3:GetObject と s3:ListBucket を許可していますが、ログファイルをダウンロードすると KMS のアクセス拒否のエラーになります。キーポリシーはアカウントの IAM ポリシーでの許可を有効にする既定の内容です。暗号化の方式は変えず、調査担当者には読み取りに必要な権限だけを与える必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "調査担当者のロールの IAM ポリシーに、このキーの ARN に限定した kms:Decrypt を追加し、ログファイルの復号を許可して読ませます。",
+   "調査担当者のロールの IAM ポリシーに、このキーの ARN に限定した kms:GenerateDataKey* を追加し、ログファイルを読ませます。",
+   "バケットポリシーで調査担当者のロールに s3:GetObject を明示的に許可し、ログファイルのプレフィックスに限定して読ませます。",
+   "証跡のログファイルの暗号化を SSE-S3 に変え、KMS の権限がなくても調査担当者がログファイルを読めるようにします。"
+  ],
+  "a": [0],
+  "e": "要件は、(1) 調査担当者がログファイルを読めるようにする、(2) 暗号化の方式を変えない、(3) 読み取りに必要な権限だけを与える、の 3 つです。SSE-KMS で暗号化されたオブジェクトを取得すると、S3 が呼び出し元の権限で KMS にデータキーの復号を依頼するため、呼び出し元には kms:Decrypt が必要です。キーポリシーが IAM ポリシーでの許可を有効にしているので、ロールの IAM ポリシーにこのキーの ARN に限定した kms:Decrypt を足せば (1)〜(3) を満たします。kms:GenerateDataKey* は暗号化して書き込むときの権限で、読み取りには使われません。s3:GetObject はすでに許可されており、エラーは KMS 側で起きています。SSE-S3 への変更は (2) に反します。仮にキーポリシーが IAM での許可を有効にしていなければ、キーポリシーにもロールを書く必要があります。",
+  "why": {
+   "1": {"why": "kms:GenerateDataKey* は暗号化して書き込むときの権限で、暗号化されたログファイルの読み取りには使われません。", "mark": ["kms:GenerateDataKey* を追加し"]},
+   "2": {"why": "s3:GetObject はすでに許可されており、エラーは KMS のアクセス拒否なので、S3 の許可を足しても解消しません。", "mark": ["バケットポリシーで調査担当者のロールに s3:GetObject を明示的に許可し"]},
+   "3": {"why": "暗号化を SSE-S3 に替えると、カスタマーマネージドキーによる暗号化を変えない条件に反します。", "mark": ["証跡のログファイルの暗号化を SSE-S3 に変え"]}
+  },
+  "src": ["https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-kms-key-policy-for-cloudtrail-decrypt.html"],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "暗号化されたログファイルを読むのに足りない権限はどれか",
+   "reqs": ["読める", "方式を保つ", "必要最小"],
+   "choices": [
+    {"label": "Decrypt を付与", "cells": ["読める", "保つ", "キーを限定"], "ok": [true, true, true],
+     "nodes": [{"id": "inv", "svc": "iam-role", "label": "調査ロール"}, {"id": "s3", "svc": "s3", "label": "証跡バケット"}, {"id": "key", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "inv", "to": "s3", "label": "GetObject", "style": "solid"}, {"from": "inv", "to": "key", "label": "Decrypt", "style": "solid"}],
+     "callouts": [{"at": "key", "tone": "ok", "text": "復号の権限を追加"}], "cross": []},
+    {"label": "データキー生成", "cells": ["読めない", "保つ", "不要な権限"], "ok": [false, true, false],
+     "nodes": [{"id": "inv", "svc": "iam-role", "label": "調査ロール"}, {"id": "s3", "svc": "s3", "label": "証跡バケット"}, {"id": "key", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "inv", "to": "s3", "label": "GetObject", "style": "solid"}, {"from": "inv", "to": "key", "label": "復号できない", "style": "dashed"}],
+     "callouts": [{"at": "key", "tone": "ng", "text": "書き込み用の権限"}], "cross": ["inv>key"]},
+    {"label": "S3 の許可を追加", "cells": ["読めない", "保つ", "重複"], "ok": [false, true, true],
+     "nodes": [{"id": "inv", "svc": "iam-role", "label": "調査ロール"}, {"id": "s3", "svc": "s3", "label": "証跡バケット"}, {"id": "key", "svc": "kms", "label": "CMK"}],
+     "edges": [{"from": "inv", "to": "s3", "label": "GetObject", "style": "solid"}, {"from": "s3", "to": "key", "label": "復号拒否", "style": "dashed"}],
+     "callouts": [{"at": "s3", "tone": "ng", "text": "拒否は KMS 側"}], "cross": ["s3>key"]},
+    {"label": "SSE-S3 に変更", "cells": ["読める", "変わる", "KMS 不要"], "ok": [true, false, true],
+     "nodes": [{"id": "ct", "svc": "cloudtrail", "label": "証跡"}, {"id": "inv", "svc": "iam-role", "label": "調査ロール"}, {"id": "s3", "svc": "s3", "label": "証跡バケット"}],
+     "edges": [{"from": "ct", "to": "s3", "label": "SSE-S3", "style": "solid"}, {"from": "inv", "to": "s3", "label": "GetObject", "style": "solid"}],
+     "callouts": [{"at": "ct", "tone": "ng", "text": "暗号化の方式が変わる"}], "cross": []}
+   ],
+   "review": ["SSE-KMS のオブジェクトを取得するとき、呼び出し元に必要な KMS の操作は何でしょうか?", "エラーが S3 と KMS のどちらで起きているかは、どこから分かりますか?"]
+  },
+  "w": {
+   "wrong": {
+    "1": ["調査担当者のロールに、このキーに限定した kms:GenerateDataKey* を追加して読ませようとする構成です。", "kms:GenerateDataKey* は、SSE-KMS のバケットへオブジェクトを書き込むときに、暗号化用のデータキーを作るために必要な権限です。", "ログファイルを読むときに必要なのは、暗号化されたデータキーを戻す kms:Decrypt です。GenerateDataKey* を付けても「KMS のアクセス拒否のエラー」は続き、読み取りに不要な権限が増えます。", "正解は読み取りに必要な kms:Decrypt だけをこのキーに限定して足すため、ダウンロードが成功します。"],
+    "2": ["バケットポリシーで調査担当者のロールに s3:GetObject を明示的に許可し、ログファイルのプレフィックスに限定する構成です。", "バケットポリシーでの許可は、別のアカウントのプリンシパルにバケットを読ませるときや、IAM ポリシーと合わせてアクセスを絞るときに使います。", "ロールにはすでに s3:GetObject が許可されており、エラーは KMS のアクセス拒否です。S3 側の許可を重ねても、キーの復号の権限がない状態は変わりません。", "正解は不足している KMS の復号の権限をロールに足すため、S3 と KMS の両方の確認を通ります。"],
+    "3": ["証跡のログファイルの暗号化をカスタマーマネージドキーから SSE-S3 に替え、KMS の権限なしで読ませる構成です。", "SSE-S3 は、キーの利用者を個別に絞る必要がなく、S3 の権限だけで読み書きを管理したいバケットに向いています。", "読めるようにはなりますが、「暗号化の方式は変えず」に反します。キーポリシーで読める人を絞るという、カスタマーマネージドキーを使っていた目的も失われます。", "正解は暗号化の方式をそのままにして、調査担当者のロールにだけ復号の権限を足します。"]
+   }
+  }
+ }
+}

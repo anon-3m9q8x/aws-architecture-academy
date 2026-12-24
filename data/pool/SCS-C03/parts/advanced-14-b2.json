@@ -1,0 +1,1344 @@
+{
+ "SCS-C03-A270": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "宣言型ポリシーで VPC のブロックパブリックアクセスを受信のみ遮断にする",
+  "q": "ある小売企業は、AWS Organizations で 50 のアカウントを管理し、各チームが自分で VPC を作成しています。監査で、3 つの VPC のデータベースがインターネットゲートウェイ経由で外部から接続できる状態だったことが分かりました。各 VPC のサーバーは NAT ゲートウェイ経由で外部のパッケージ配布元からの更新を取得しており、この外向きの通信は止められません。セキュリティチームは、組織のすべての VPC でインターネットからの受信を遮断し、アカウントの管理者が設定を変更できず、今後追加されるアカウントにも同じ設定がかかる必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに EC2 の宣言型ポリシーを付け、VPC のブロックパブリックアクセスを双方向の遮断にして、インターネットゲートウェイ経由の通信を止めます。",
+   "組織のルートに SCP を付け、ec2:AttachInternetGateway を拒否して、インターネットゲートウェイを VPC に新しく関連付けられないようにします。",
+   "組織のルートに EC2 の宣言型ポリシーを付け、VPC のブロックパブリックアクセスを受信のみの遮断にして、インターネットからの受信を止めます。",
+   "各アカウントの AWS Config で公開されたセキュリティグループを検出するルールを有効にし、自動修復で 0.0.0.0/0 の受信ルールを削除します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "要件は、(1) すべての VPC でインターネットからの受信を遮断する、(2) NAT ゲートウェイ経由の外向きの通信は止めない、(3) アカウントの管理者が変更できず、新しいアカウントにも効く、の 3 つです。EC2 の宣言型ポリシーで VPC のブロックパブリックアクセスを受信のみの遮断にすると、インターネットゲートウェイからの受信は止まり、NAT ゲートウェイと Egress-only インターネットゲートウェイ経由で始めた通信は通ります。宣言型ポリシーはアカウント側で設定を変えられず、組織のルートに付ければ新しいアカウントにも効きます。双方向の遮断は NAT ゲートウェイ経由の通信まで止め (2) に反します。AttachInternetGateway の拒否は既存の関連付けを残し (1) を満たさず、NAT ゲートウェイの外向き通信も妨げます。Config の自動修復は事後の対処で、各アカウントの設定も必要です。仮に外向きの通信も不要なら、双方向の遮断が正解になります。",
+  "why": {
+   "0": {
+    "why": "双方向の遮断は NAT ゲートウェイ経由の外向きの通信も止めるため、更新の取得ができなくなります。",
+    "mark": [
+     "VPC のブロックパブリックアクセスを双方向の遮断にして"
+    ]
+   },
+   "1": {
+    "why": "すでに関連付けられたインターネットゲートウェイは残り、受信の遮断になりません。NAT ゲートウェイの外向き通信にも必要です。",
+    "mark": [
+     "ec2:AttachInternetGateway を拒否して"
+    ]
+   },
+   "3": {
+    "why": "Config の自動修復は事後の対処で、アカウントごとの設定も必要なため、変更できない統制と新しいアカウントへの適用を満たしません。",
+    "mark": [
+     "各アカウントの AWS Config で公開されたセキュリティグループを検出するルールを有効にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_declarative.html",
+   "https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html"
+  ],
+  "x": {
+   "axis": "受信だけを止め、外向きの更新を残せるか",
+   "reqs": [
+    "受信を遮断",
+    "外向きは維持",
+    "変更できない"
+   ],
+   "choices": [
+    {
+     "label": "双方向の遮断",
+     "cells": [
+      "遮断できる",
+      "止まる",
+      "組織で強制"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "宣言型ポリシー"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "net",
+       "svc": "internet",
+       "label": "配布元"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "vpca",
+       "label": "双方向",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "net",
+       "label": "更新取得",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nat",
+       "tone": "ng",
+       "text": "外向きも止まる"
+      }
+     ],
+     "cross": [
+      "nat>net"
+     ]
+    },
+    {
+     "label": "IGW 関連付け拒否",
+     "cells": [
+      "既存は残る",
+      "妨げる",
+      "組織で強制"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "igw",
+       "svc": "igw",
+       "label": "既存の IGW"
+      },
+      {
+       "id": "net",
+       "svc": "internet",
+       "label": "外部"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "vpca",
+       "label": "新規を拒否",
+       "style": "solid"
+      },
+      {
+       "from": "net",
+       "to": "igw",
+       "label": "受信",
+       "style": "solid"
+      },
+      {
+       "from": "igw",
+       "to": "vpca",
+       "label": "受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "igw",
+       "tone": "ng",
+       "text": "既存の経路が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "受信のみの遮断",
+     "cells": [
+      "遮断できる",
+      "通る",
+      "組織で強制"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "宣言型ポリシー"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      },
+      {
+       "id": "vpcb",
+       "svc": "vpc",
+       "label": "VPC B"
+      },
+      {
+       "id": "nat",
+       "svc": "natgw",
+       "label": "NAT GW"
+      },
+      {
+       "id": "net",
+       "svc": "internet",
+       "label": "配布元"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "vpca",
+       "label": "受信を遮断",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "vpcb",
+       "label": "受信を遮断",
+       "style": "solid"
+      },
+      {
+       "from": "nat",
+       "to": "net",
+       "label": "更新取得",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "アカウントで変更不可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config 自動修復",
+     "cells": [
+      "事後に削除",
+      "通る",
+      "各アカウント"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "SG"
+      },
+      {
+       "id": "vpca",
+       "svc": "vpc",
+       "label": "VPC A"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfg",
+       "to": "sg",
+       "label": "後で削除",
+       "style": "dashed"
+      },
+      {
+       "from": "sg",
+       "to": "vpca",
+       "label": "保護",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "事後の対処"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "NAT ゲートウェイ経由の通信を残せる遮断のモードはどちらでしょうか?",
+    "アカウントの管理者が設定を戻せない形で組織にかける方法は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "宣言型ポリシーで VPC のブロックパブリックアクセスを双方向の遮断にし、インターネットゲートウェイ経由の通信をすべて止める構成です。",
+     "双方向の遮断は、VPC からインターネットへ出る通信も含めて、外部との通信を一切持たせたくないときに使います。",
+     "本問では「NAT ゲートウェイ経由で外部のパッケージ配布元からの更新を取得しており、この外向きの通信は止められません」とされています。双方向の遮断ではこの通信も止まります。",
+     "受信のみの遮断なら、外から始まる通信だけを止め、NAT ゲートウェイ経由で始めた外向きの通信は通せます。"
+    ],
+    "1": [
+     "SCP で ec2:AttachInternetGateway を拒否し、新しくインターネットゲートウェイを VPC に関連付けられないようにする構成です。",
+     "関連付けの拒否は、インターネットに出る経路を新たに作らせたくない OU で、予防の統制として使います。",
+     "すでに関連付けられたインターネットゲートウェイは残るため、問題の VPC への受信は続きます。また NAT ゲートウェイの外向き通信にもインターネットゲートウェイが必要です。",
+     "正解は既存の VPC も含めて受信を遮断しつつ、NAT ゲートウェイ経由の外向き通信を残します。"
+    ],
+    "3": [
+     "各アカウントの Config で公開されたセキュリティグループを検出し、自動修復で 0.0.0.0/0 の受信ルールを削除する構成です。",
+     "Config の自動修復は、設定の違反を継続的に見つけて、決まった手順で元に戻すときに使います。",
+     "本問では「アカウントの管理者が設定を変更できず、今後追加されるアカウントにも同じ設定がかかる」ことが求められています。事後の削除であり、アカウントごとの設定も必要なため合いません。",
+     "宣言型ポリシーは組織のルートからかけるため、アカウント側で変えられず、新しいアカウントにも自動で効きます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A271": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "許可リストの SCP では親 OU にも許可が必要になる",
+  "q": "ある製造企業は、AWS Organizations の Workloads OU から FullAWSAccess を外し、使ってよいサービスだけを許可する SCP を付けています。Workloads OU の下には AI、業務、検証の 3 つの子 OU があり、それぞれに独自の許可リストの SCP が付いています。AI OU の SCP に bedrock:* を追加しましたが、AI OU のアカウントで管理者権限を持つ開発者が Amazon Bedrock を呼び出すと、アクセス拒否になります。許可リストの方針は保ったまま、AI OU のアカウントだけで Bedrock を使えるようにし、業務と検証の子 OU には許可しない必要があります。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "AI OU の SCP はそのまま残し、AI OU の各アカウントに FullAWSAccess を直接アタッチして、アカウントの単位で Bedrock の利用を許可します。",
+   "Workloads OU の許可リストの SCP に bedrock:* を追加し、AI OU の SCP の許可はそのまま残して、業務と検証の子 OU の許可リストは変えずに保ちます。",
+   "Workloads OU の SCP はそのまま残し、AI OU のアカウントの開発者の IAM ロールに bedrock:* を許可するポリシーを付けて、利用を許可します。",
+   "Workloads OU に FullAWSAccess を再びアタッチし、業務と検証の子 OU に Bedrock を拒否する SCP を付けて、AI OU だけで利用を許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "要件は、(1) AI OU のアカウントで Bedrock を使えるようにする、(2) 業務と検証の子 OU には許可しない、(3) 許可リストの方針を保つ、の 3 つです。SCP の許可は、ルートから OU、アカウントまでのすべての階層で許可されている必要があります。AI OU で許可しても、親の Workloads OU の許可リストに Bedrock がなければ拒否されます。親の許可リストに bedrock:* を足すと、AI OU では両方の階層で許可がそろい (1) を満たし、業務と検証は自分の許可リストに Bedrock がないため (2) も保たれます。アカウントに FullAWSAccess を付けても親 OU で許可がないため効きません。IAM ポリシーは SCP の上限を超えられません。FullAWSAccess を戻して拒否する案は (3) の方針に反します。仮に拒否リストの方針に切り替えてよいなら、FullAWSAccess と拒否の SCP の組が候補になります。",
+  "why": {
+   "0": {
+    "why": "アカウントに許可を足しても、親の Workloads OU の許可リストに Bedrock がないため拒否されたままです。",
+    "mark": [
+     "AI OU の各アカウントに FullAWSAccess を直接アタッチして"
+    ]
+   },
+   "2": {
+    "why": "IAM ポリシーで許可しても、SCP が決める上限を超えられないため Bedrock は使えません。",
+    "mark": [
+     "開発者の IAM ロールに bedrock:* を許可するポリシーを付けて"
+    ]
+   },
+   "3": {
+    "why": "FullAWSAccess を戻すと許可リストの方針から拒否リストの方針に変わり、方針を保つ要件に反します。",
+    "mark": [
+     "Workloads OU に FullAWSAccess を再びアタッチし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_evaluation.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_strategies.html"
+  ],
+  "x": {
+   "axis": "許可がすべての階層でそろっているか",
+   "reqs": [
+    "AI で利用可",
+    "他は許可しない",
+    "許可リスト維持"
+   ],
+   "choices": [
+    {
+     "label": "アカウントに付与",
+     "cells": [
+      "親で拒否",
+      "変わらない",
+      "保てる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wl",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      },
+      {
+       "id": "ai",
+       "svc": "orgs",
+       "label": "AI OU"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "AIアカウントA"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wl",
+       "to": "ai",
+       "label": "許可なし",
+       "style": "solid"
+      },
+      {
+       "from": "ai",
+       "to": "acca",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wl",
+       "tone": "ng",
+       "text": "親に許可がない"
+      }
+     ],
+     "cross": [
+      "acca>br"
+     ]
+    },
+    {
+     "label": "親の許可リストに追加",
+     "cells": [
+      "そろう",
+      "子で止まる",
+      "保てる"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wl",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      },
+      {
+       "id": "ai",
+       "svc": "orgs",
+       "label": "AI OU"
+      },
+      {
+       "id": "biz",
+       "svc": "orgs",
+       "label": "業務 OU"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "AIアカウントA"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wl",
+       "to": "ai",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "wl",
+       "to": "biz",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "ai",
+       "to": "acca",
+       "label": "許可",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wl",
+       "tone": "ok",
+       "text": "全階層で許可がそろう"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM で許可",
+     "cells": [
+      "SCP で拒否",
+      "変わらない",
+      "保てる"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "wl",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "開発者ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wl",
+       "to": "role",
+       "label": "上限",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "上限を超えられない"
+      }
+     ],
+     "cross": [
+      "role>br"
+     ]
+    },
+    {
+     "label": "FullAWSAccess に戻す",
+     "cells": [
+      "使える",
+      "拒否で止める",
+      "方針が変わる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "wl",
+       "svc": "orgs",
+       "label": "Workloads OU"
+      },
+      {
+       "id": "biz",
+       "svc": "orgs",
+       "label": "業務 OU"
+      },
+      {
+       "id": "dev",
+       "svc": "orgs",
+       "label": "検証 OU"
+      }
+     ],
+     "edges": [
+      {
+       "from": "wl",
+       "to": "biz",
+       "label": "拒否を付与",
+       "style": "solid"
+      },
+      {
+       "from": "wl",
+       "to": "dev",
+       "label": "拒否を付与",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wl",
+       "tone": "ng",
+       "text": "許可リストを捨てる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SCP の許可は、どの階層にそろっている必要があるでしょうか?",
+    "IAM ポリシーの許可は、SCP の上限とどう関係するでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AI OU の SCP は変えず、AI OU のアカウントに FullAWSAccess を直接付けて Bedrock を使えるようにしようとする構成です。",
+     "アカウントへの SCP のアタッチは、同じ OU の中で特定のアカウントだけに上限を変えたいときに使います。",
+     "許可リストの SCP は、ルートからアカウントまでのすべての階層で許可されている必要があります。親の Workloads OU に Bedrock の許可がないため、アカウントに足しても「AI OU のアカウントで Bedrock を使えるように」なりません。",
+     "正解は親の Workloads OU の許可リストに Bedrock を足し、欠けていた階層の許可を補います。"
+    ],
+    "2": [
+     "SCP はそのままにし、開発者の IAM ロールに bedrock:* を許可するポリシーを付けて呼び出せるようにする構成です。",
+     "IAM ポリシーでの許可は、SCP が上限として許している範囲の中で、誰に何をさせるかを決めるときに使います。",
+     "開発者はすでに管理者権限を持っており、拒否の原因は SCP の上限です。IAM ポリシーは SCP の上限を超えられないため、「Bedrock を使えるように」する要件を満たしません。",
+     "正解は SCP の階層のうち許可が欠けている Workloads OU に許可を足すため、上限そのものが広がります。"
+    ],
+    "3": [
+     "Workloads OU に FullAWSAccess を戻し、業務と検証の子 OU には Bedrock を拒否する SCP を付ける構成です。",
+     "FullAWSAccess と拒否の SCP の組は、拒否リストの方針で、止めたいサービスだけを列挙するときに使います。",
+     "本問では「許可リストの方針は保ったまま」とされています。FullAWSAccess を戻すと Workloads OU 全体が拒否リストの方針に変わり、要件に反します。",
+     "正解は FullAWSAccess を戻さず、親の許可リストに Bedrock を足すだけで AI OU に許可を届けます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A272": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "AI サービスのオプトアウトポリシーを default で組織のルートに付ける",
+  "q": "ある法務文書の SaaS 企業は、AWS Organizations で 30 のアカウントを管理し、Amazon Transcribe と Amazon Comprehend で顧客の音声と文書を処理しています。顧客との契約により、顧客のコンテンツを AWS のサービス改善に使わせない設定を、すべてのアカウントで行う必要があります。来期には別の AI サービスも使い始める予定で、新しいアカウントも毎月追加されます。セキュリティチームは、サービスやアカウントごとの申請や設定を行わず、組織から一括で設定を管理したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "組織のルートに SCP を付け、Transcribe と Comprehend のデータを保存する API を拒否して、顧客のコンテンツがサービス改善に使われないようにします。",
+   "組織のルートに AI サービスのオプトアウトポリシーを付け、Transcribe と Comprehend をサービスごとに optOut にして、組織全体に適用します。",
+   "各アカウントの管理者から AWS サポートにオプトアウトを申請し、AWS Config で申請の完了をアカウントごとに記録して、未申請を検出します。",
+   "組織のルートに AI サービスのオプトアウトポリシーを付け、default を optOut にして、今後使い始めるサービスも含めて組織全体に適用します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "要件は、(1) すべてのアカウントで顧客のコンテンツをサービス改善に使わせない、(2) 今後使い始める AI サービスと新しいアカウントも対象にする、(3) サービスやアカウントごとの申請や設定をしない、の 3 つです。AI サービスのオプトアウトポリシーは Organizations の管理ポリシーで、組織のルートに付けると配下のすべてのアカウントに効き、新しいアカウントにも自動で適用されます。default を optOut にすると、対応するすべての AI サービスが対象になり (2) も満たします。サービスごとの指定は今後使うサービスが漏れます。SCP は API を止めるだけで、オプトアウトの設定にはならず、処理そのものも止めてしまいます。サポートへの申請はアカウントごとの作業で (3) に反します。仮に使うサービスが今後も増えないなら、サービスごとの指定でも足ります。",
+  "why": {
+   "0": {
+    "why": "SCP は API の呼び出しを止めるだけで、コンテンツを改善に使わせない設定にはならず、処理そのものも止まります。",
+    "mark": [
+     "Transcribe と Comprehend のデータを保存する API を拒否して"
+    ]
+   },
+   "1": {
+    "why": "サービスごとの指定では、来期に使い始める別の AI サービスが対象から漏れます。",
+    "mark": [
+     "Transcribe と Comprehend をサービスごとに optOut にして"
+    ]
+   },
+   "2": {
+    "why": "サポートへの申請はアカウントごとの作業で、新しいアカウントのたびに必要になり、一括の管理になりません。",
+    "mark": [
+     "各アカウントの管理者から AWS サポートにオプトアウトを申請し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ai-opt-out.html",
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ai-opt-out_syntax.html"
+  ],
+  "x": {
+   "axis": "今後のサービスとアカウントまで一括で外せるか",
+   "reqs": [
+    "改善に使わせない",
+    "将来も対象",
+    "個別作業なし"
+   ],
+   "choices": [
+    {
+     "label": "SCP で API 拒否",
+     "cells": [
+      "設定にならない",
+      "対象外",
+      "不要"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "scp",
+       "svc": "orgs",
+       "label": "SCP"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "ai",
+       "svc": null,
+       "label": "Transcribe"
+      }
+     ],
+     "edges": [
+      {
+       "from": "scp",
+       "to": "acca",
+       "label": "API 拒否",
+       "style": "solid"
+      },
+      {
+       "from": "acca",
+       "to": "ai",
+       "label": "処理",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ng",
+       "text": "処理まで止まる"
+      }
+     ],
+     "cross": [
+      "acca>ai"
+     ]
+    },
+    {
+     "label": "サービスごと指定",
+     "cells": [
+      "外せる",
+      "新サービス漏れ",
+      "不要"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "オプトアウト"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "2 サービス",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "accb",
+       "label": "2 サービス",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ng",
+       "text": "来期のサービスが漏れる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サポートに申請",
+     "cells": [
+      "外せる",
+      "毎回申請",
+      "アカウントごと"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "sup",
+       "svc": null,
+       "label": "サポート"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acca",
+       "to": "sup",
+       "label": "申請",
+       "style": "solid"
+      },
+      {
+       "from": "accb",
+       "to": "sup",
+       "label": "申請",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "acca",
+       "label": "記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sup",
+       "tone": "ng",
+       "text": "アカウントごとの申請"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "default を optOut",
+     "cells": [
+      "外せる",
+      "対象になる",
+      "不要"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "オプトアウト"
+      },
+      {
+       "id": "acca",
+       "svc": "aws-account",
+       "label": "アカウントA"
+      },
+      {
+       "id": "accb",
+       "svc": "aws-account",
+       "label": "アカウントB"
+      },
+      {
+       "id": "accc",
+       "svc": "aws-account",
+       "label": "新アカウント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "acca",
+       "label": "全サービス",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "accb",
+       "label": "全サービス",
+       "style": "solid"
+      },
+      {
+       "from": "org",
+       "to": "accc",
+       "label": "自動で適用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "org",
+       "tone": "ok",
+       "text": "将来のサービスも対象"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "コンテンツの扱いを決める設定と、API を止める制限はどう違うでしょうか?",
+    "来期に使うサービスまで含めるには、どの指定が向いているでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SCP で Transcribe と Comprehend のデータを保存する API を拒否し、コンテンツを AWS に渡さないようにしようとする構成です。",
+     "SCP は、アカウントで使ってよい API の上限を決め、使わせたくない操作を組織から止めるときに使います。",
+     "本問では顧客の音声と文書をこれらのサービスで処理し続ける前提です。SCP は改善への利用を止める設定ではなく、API を止めると処理そのものができなくなり、要件に合いません。",
+     "オプトアウトポリシーはサービスを使い続けたまま、コンテンツを改善に使わせない設定を組織から行えます。"
+    ],
+    "1": [
+     "オプトアウトポリシーを組織のルートに付け、Transcribe と Comprehend だけをサービスごとに optOut にする構成です。",
+     "サービスごとの指定は、一部の AI サービスだけを外し、ほかは既定のままにしたいときに使います。",
+     "本問では「来期には別の AI サービスも使い始める予定」です。いま使う 2 つのサービスだけを指定すると、新しいサービスが対象から漏れ、追加のたびに見直しが必要になります。",
+     "default を optOut にすれば、対応するすべての AI サービスがまとめて対象になります。"
+    ],
+    "2": [
+     "各アカウントの管理者が AWS サポートにオプトアウトを申請し、申請の完了を Config で記録して確認する構成です。",
+     "サポートへの申請は、Organizations を使っていない単独のアカウントで設定を求めるときの方法です。",
+     "本問では「サービスやアカウントごとの申請や設定を行わず、組織から一括で」管理することが求められています。アカウントごとの申請は、毎月追加されるアカウントのたびに必要です。",
+     "オプトアウトポリシーは組織のルートに 1 つ付けるだけで、新しいアカウントにも自動で効きます。"
+    ]
+   }
+  }
+ },
+ "SCS-C03-A273": {
+  "tier": "advanced",
+  "lv": 3,
+  "d": 6,
+  "t": "アカウントの一元管理",
+  "c": "Firewall Manager の WAF ポリシーと Config の前提で組織に適用する",
+  "q": "ある EC サイト運営企業は、AWS Organizations で 48 のアカウントを管理し、各チームが Application Load Balancer を作成しています。AWS WAF のウェブ ACL は各チームが個別に関連付けており、監査では 11 個の ALB にウェブ ACL がないことが分かりました。セキュリティチームは、セキュリティ用アカウントから共通のマネージドルールグループを組織のすべての ALB に適用し、今後作られる ALB や新しいアカウントにも自動で適用する必要があります。各チームが自分のルールを追加する余地は残し、管理アカウントでの日常の作業は行いません。これらの要件を満たすソリューションを選択してください。(2 つ選択)",
+  "o": [
+   "サービスマネージド型の StackSets で各アカウントにウェブ ACL を作成し、既存の ALB への関連付けもテンプレートに含めて、組織全体に配布します。",
+   "管理アカウントからセキュリティ用アカウントを Firewall Manager の管理者に指定し、WAF ポリシーで共通のルールグループを自動修復ありで ALB に適用します。",
+   "Security Hub CSPM の委任管理者で ALB に WAF がないことを検出するコントロールを有効にし、検出結果を各チームに通知して関連付けを依頼します。",
+   "管理アカウントからセキュリティ用アカウントを Firewall Manager の管理者に指定し、WAF ポリシーを自動修復なしで作成して、関連付けのない ALB を一覧にします。",
+   "組織のすべてのアカウントと対象のリージョンで AWS Config を有効にし、ALB などのリソースを記録して、Firewall Manager がリソースを評価できるようにします。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "要件は、(1) セキュリティ用アカウントから共通のルールグループをすべての ALB に適用する、(2) 今後の ALB と新しいアカウントにも自動で適用する、(3) 各チームのルールの追加を妨げない、(4) 管理アカウントで日常の作業をしない、の 4 つです。Firewall Manager は管理者アカウントを指定すると、WAF ポリシーで組織の対象リソースにウェブ ACL を適用でき、自動修復を有効にすれば新しい ALB やアカウントにも自動で関連付けます。ポリシーのルールグループは最初と最後に置かれ、その間に各チームのルールを足せます。Firewall Manager はリソースの把握に AWS Config を使うため、各アカウントと各リージョンで Config の記録が前提です。StackSets はテンプレート作成時点の ALB しか扱えず (2) を満たしません。Security Hub の検出は人の対応に頼ります。自動修復なしでは一覧になるだけです。仮に検出だけでよいなら、自動修復なしのポリシーも候補になります。",
+  "why": {
+   "0": {
+    "why": "テンプレートに含めた既存の ALB にしか関連付けられず、今後各チームが作る ALB には自動で適用されません。",
+    "mark": [
+     "既存の ALB への関連付けもテンプレートに含めて"
+    ]
+   },
+   "2": {
+    "why": "コントロールは検出するだけで、関連付けは各チームの対応に頼るため、自動で適用する要件を満たしません。",
+    "mark": [
+     "検出結果を各チームに通知して関連付けを依頼します"
+    ]
+   },
+   "3": {
+    "why": "自動修復なしのポリシーは非準拠の ALB を示すだけで、ウェブ ACL は自動で関連付けられません。",
+    "mark": [
+     "WAF ポリシーを自動修復なしで作成して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html",
+   "https://docs.aws.amazon.com/waf/latest/developerguide/waf-policies.html"
+  ],
+  "x": {
+   "axis": "新しい ALB にも自動でかかる、組織の WAF 適用か",
+   "reqs": [
+    "共通ルール",
+    "新規にも自動",
+    "追加の余地",
+    "管理外で運用"
+   ],
+   "choices": [
+    {
+     "label": "StackSets で配布",
+     "cells": [
+      "配布できる",
+      "既存のみ",
+      "残る",
+      "委任で可"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfn",
+       "svc": "cfn",
+       "label": "StackSets"
+      },
+      {
+       "id": "acla",
+       "svc": "waf",
+       "label": "ACL A"
+      },
+      {
+       "id": "albnew",
+       "svc": "alb",
+       "label": "新しい ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfn",
+       "to": "acla",
+       "label": "作成",
+       "style": "solid"
+      },
+      {
+       "from": "acla",
+       "to": "albnew",
+       "label": "関連付け",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "albnew",
+       "tone": "ng",
+       "text": "後から作る ALB は外"
+      }
+     ],
+     "cross": [
+      "acla>albnew"
+     ]
+    },
+    {
+     "label": "FM 管理者 + 自動修復",
+     "cells": [
+      "適用できる",
+      "自動",
+      "残る",
+      "委任先で運用"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "aws-account",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "Firewall Mgr"
+      },
+      {
+       "id": "albl",
+       "svc": "alb",
+       "label": "ALB A"
+      },
+      {
+       "id": "albnew",
+       "svc": "alb",
+       "label": "新しい ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "fms",
+       "label": "ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "albl",
+       "label": "ACL 適用",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "albnew",
+       "label": "自動で適用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fms",
+       "tone": "ok",
+       "text": "新しい ALB にも適用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Security Hub 検出",
+     "cells": [
+      "適用しない",
+      "人が対応",
+      "残る",
+      "委任で可"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sh",
+       "svc": "securityhub",
+       "label": "Security Hub"
+      },
+      {
+       "id": "albl",
+       "svc": "alb",
+       "label": "ALB A"
+      },
+      {
+       "id": "teama",
+       "svc": "user",
+       "label": "チームA"
+      },
+      {
+       "id": "teamb",
+       "svc": "user",
+       "label": "チームB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sh",
+       "to": "albl",
+       "label": "検出",
+       "style": "solid"
+      },
+      {
+       "from": "sh",
+       "to": "teama",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "sh",
+       "to": "teamb",
+       "label": "依頼",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "teama",
+       "tone": "ng",
+       "text": "関連付けは人まかせ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "FM 自動修復なし",
+     "cells": [
+      "一覧のみ",
+      "適用されない",
+      "残る",
+      "委任先で運用"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sec",
+       "svc": "aws-account",
+       "label": "セキュリティ"
+      },
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "Firewall Mgr"
+      },
+      {
+       "id": "albnew",
+       "svc": "alb",
+       "label": "新しい ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sec",
+       "to": "fms",
+       "label": "ポリシー",
+       "style": "solid"
+      },
+      {
+       "from": "fms",
+       "to": "albnew",
+       "label": "非準拠表示",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fms",
+       "tone": "ng",
+       "text": "関連付けはしない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config を有効化",
+     "cells": [
+      "前提を満たす",
+      "評価に必要",
+      "残る",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cfga",
+       "svc": "config",
+       "label": "Config A"
+      },
+      {
+       "id": "cfgb",
+       "svc": "config",
+       "label": "Config B"
+      },
+      {
+       "id": "fms",
+       "svc": null,
+       "label": "Firewall Mgr"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cfga",
+       "to": "fms",
+       "label": "リソース記録",
+       "style": "solid"
+      },
+      {
+       "from": "cfgb",
+       "to": "fms",
+       "label": "リソース記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fms",
+       "tone": "ok",
+       "text": "ALB を把握できる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "後から作られる ALB にも関連付けを広げるには、ポリシーのどの設定が要るでしょうか?",
+    "Firewall Manager が各アカウントのリソースを知るための前提は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "StackSets で各アカウントにウェブ ACL を作り、既存の ALB への関連付けもテンプレートに書いて組織に配る構成です。",
+     "StackSets は、決まった構成のリソースを多くのアカウントへ同じ内容で作るときに使います。",
+     "本問では「今後作られる ALB や新しいアカウントにも自動で適用する」ことが求められています。テンプレートに書けるのは作成時点で分かっている ALB だけで、後から作られる ALB には関連付けられません。",
+     "Firewall Manager の WAF ポリシーは、自動修復で新しく作られた ALB も見つけてウェブ ACL を関連付けます。"
+    ],
+    "2": [
+     "Security Hub CSPM のコントロールで WAF のない ALB を検出し、各チームに関連付けを依頼する構成です。",
+     "Security Hub CSPM のコントロールは、組織の設定の違反を検出結果として集め、状況を把握するときに使います。",
+     "本問では共通のルールグループを「自動で適用する」ことが求められています。検出と依頼では関連付けが各チームの対応に頼り、今回の 11 個の漏れと同じことが起こり得ます。",
+     "正解の組では Firewall Manager が関連付けまで自動で行うため、人の対応を待ちません。"
+    ],
+    "3": [
+     "Firewall Manager の管理者を指定し、WAF ポリシーを自動修復なしで作って、関連付けのない ALB を一覧にする構成です。",
+     "自動修復なしのポリシーは、適用の影響を先に確かめたいときや、検出だけで足りるときに使います。",
+     "本問では「今後作られる ALB や新しいアカウントにも自動で適用する」ことが求められています。自動修復なしでは非準拠の ALB が示されるだけで、ウェブ ACL は関連付けられません。",
+     "自動修復を有効にしたポリシーなら、対象の ALB にウェブ ACL を自動で関連付けます。"
+    ]
+   },
+   "alone": {
+    "1": "管理者とポリシーを用意しても、各アカウントで Config の記録がなければ Firewall Manager は ALB を把握できません。",
+    "4": "Config を有効にしただけでは、ウェブ ACL を ALB に適用する仕組みがなく、共通のルールは配られません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "該当なし",
+     "ポリシー適用",
+     "該当なし",
+     "不足",
+     "前提の記録"
+    ]
+   }
+  }
+ }
+}

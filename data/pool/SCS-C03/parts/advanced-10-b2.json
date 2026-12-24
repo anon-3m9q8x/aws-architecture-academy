@@ -1,0 +1,1233 @@
+{
+"SCS-C03-A194": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "Deny の例外を aws:PrincipalArn の ArnNotLike で書く",
+"date": "2026-12-11",
+"q": "ある保険会社は、監査証跡を保存する Amazon S3 バケットに、オブジェクトの削除とバケットポリシーの変更を拒否する Deny 文を置いています。例外として、障害時に使う緊急用の IAM ロール BreakGlass だけはこれらの操作を行える必要があります。最初に NotPrincipal でロールの ARN を除外しましたが、緊急用ロールで引き受けたセッションからの操作も拒否されました。例外の指定はロールの名前で行い、セッション名が毎回変わっても効くようにしたいと考えています。また、Deny 文を Allow 文に置き換えることはできません。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"NotPrincipal の値に、緊急用ロールの ARN に加えてアカウントのルートの ARN も書き足し、ロールを含むアカウント全体を Deny 文から除外するようにします。",
+"Deny 文を外して、緊急用ロール以外のプリンシパルに削除と変更を許可しない Allow 文だけを残し、緊急用ロールには明示的な Allow 文を付与します。",
+"NotPrincipal の値を、緊急用ロールで引き受けたセッションの ARN に置き換え、障害対応のたびに新しいセッション名を Deny 文の除外に書き加えます。",
+"Deny 文の Principal を \"*\" とし、aws:PrincipalArn が緊急用ロールの ARN と ArnNotLike の場合だけ拒否して、ロールのセッションを除外します。"
+],
+"a": [
+3
+],
+"e": "要件は、(1) 緊急用ロールのセッションだけを Deny から外す、(2) セッション名が変わっても効く、(3) Deny 文を Allow 文に置き換えない、の 3 つです。ロールのセッションの ARN は引き受けたロールの ARN ではないため、NotPrincipal にロールの ARN だけを書いても除外されません。aws:PrincipalArn はセッションからの要求でもロールの ARN を返すので、ArnNotLike の条件で緊急用ロールを除けば (1)〜(3) を満たします。ルートの ARN を足すとアカウント全体が除外され、ほかのプリンシパルも削除できてしまいます。Allow 文への置き換えは (3) に反します。セッションの ARN を書き足す方法は (2) に反します。仮に除外したいのが IAM ユーザーなら、ユーザーの ARN をそのまま使えます。",
+"why": {
+"0": {
+"why": "ルートの ARN を除外するとアカウントのすべてのプリンシパルが Deny から外れ、ほかのロールも削除できてしまいます。",
+"mark": [
+"アカウントのルートの ARN も書き足し"
+]
+},
+"1": {
+"why": "Deny 文を Allow 文に置き換えることになり、条件に反します。ほかのポリシーの許可を上書きして止めることもできません。",
+"mark": [
+"Deny 文を外して"
+]
+},
+"2": {
+"why": "セッション名は毎回変わるため、障害対応のたびにポリシーの書き換えが必要になります。",
+"mark": [
+"障害対応のたびに新しいセッション名を Deny 文の除外に書き加えます"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_notprincipal.html",
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalarn"
+],
+"x": {
+"axis": "ロールのセッションだけを Deny から外す書き方は?",
+"reqs": [
+"ロールを除外",
+"名前が変化",
+"Deny のまま"
+],
+"choices": [
+{
+"label": "ルートも除外",
+"cells": [
+"広すぎる",
+"効く",
+"Deny のまま"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "bg",
+"svc": "iam-role",
+"label": "BreakGlass"
+},
+{
+"id": "other",
+"svc": "iam-role",
+"label": "ほかのロール"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "監査バケット"
+}
+],
+"edges": [
+{
+"from": "bg",
+"to": "s3",
+"label": "削除",
+"style": "solid"
+},
+{
+"from": "other",
+"to": "s3",
+"label": "削除",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "other",
+"tone": "ng",
+"text": "ほかも削除できる"
+}
+],
+"cross": []
+},
+{
+"label": "Allow に置換",
+"cells": [
+"上書き不可",
+"効く",
+"置き換える"
+],
+"ok": [
+false,
+true,
+false
+],
+"nodes": [
+{
+"id": "bg",
+"svc": "iam-role",
+"label": "BreakGlass"
+},
+{
+"id": "pol",
+"svc": "iam-policy",
+"label": "Allow 文"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "監査バケット"
+}
+],
+"edges": [
+{
+"from": "pol",
+"to": "s3",
+"label": "許可のみ",
+"style": "dashed"
+},
+{
+"from": "bg",
+"to": "s3",
+"label": "削除",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "pol",
+"tone": "ng",
+"text": "Deny をやめてしまう"
+}
+],
+"cross": []
+},
+{
+"label": "セッションを列挙",
+"cells": [
+"その回だけ",
+"毎回書き換え",
+"Deny のまま"
+],
+"ok": [
+false,
+false,
+true
+],
+"nodes": [
+{
+"id": "bg",
+"svc": "iam-role",
+"label": "BreakGlass"
+},
+{
+"id": "sess",
+"svc": "sts",
+"label": "新しいセッション"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "監査バケット"
+}
+],
+"edges": [
+{
+"from": "bg",
+"to": "sess",
+"label": "引き受け",
+"style": "solid"
+},
+{
+"from": "sess",
+"to": "s3",
+"label": "拒否",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "sess",
+"tone": "ng",
+"text": "名前が変わると拒否"
+}
+],
+"cross": [
+"sess>s3"
+]
+},
+{
+"label": "PrincipalArn 条件",
+"cells": [
+"除外できる",
+"効く",
+"Deny のまま"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "bg",
+"svc": "iam-role",
+"label": "BreakGlass"
+},
+{
+"id": "sess",
+"svc": "sts",
+"label": "新しいセッション"
+},
+{
+"id": "s3",
+"svc": "s3",
+"label": "監査バケット"
+}
+],
+"edges": [
+{
+"from": "bg",
+"to": "sess",
+"label": "引き受け",
+"style": "solid"
+},
+{
+"from": "sess",
+"to": "s3",
+"label": "削除",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "s3",
+"tone": "ok",
+"text": "ロールの ARN で照合"
+}
+],
+"cross": []
+}
+],
+"review": [
+"ロールを引き受けたセッションのプリンシパルの ARN は、どんな形になるでしょうか?",
+"aws:PrincipalArn はセッションからの要求で何を返すでしょうか?"
+]
+},
+"w": {
+"wrong": {
+"0": [
+"NotPrincipal にロールの ARN とアカウントのルートの ARN を書き、アカウントごと Deny から外す構成です。",
+"NotPrincipal は、特定の IAM ユーザーなど ARN が固定のプリンシパルを Deny から外したいときに使われてきた書き方です。",
+"ルートの ARN を除外するとアカウントのすべてのプリンシパルが外れ、緊急用ロール以外も監査証跡を削除できるため、「緊急用の IAM ロール BreakGlass だけ」という要件に反します。",
+"aws:PrincipalArn の条件なら、緊急用ロールのセッションだけを Deny から外せます。"
+],
+"1": [
+"Deny 文をやめ、緊急用ロールだけに削除と変更を許可する Allow 文で制御しようとする構成です。",
+"ほかのポリシーに広い許可がない環境で、許可する相手を最小限に書くときに使います。",
+"「Deny 文を Allow 文に置き換えることはできません」という条件に反し、管理者などの広い許可を持つプリンシパルの削除も止まりません。",
+"Deny のまま条件で除外すれば、ほかの許可より優先して削除を止め続けられます。"
+],
+"2": [
+"NotPrincipal の値をロールのセッションの ARN にし、障害対応のたびにセッション名を書き足す構成です。",
+"セッションの ARN は、特定の 1 回のセッションを監査ログで追うときなどに使います。",
+"セッション名は引き受けのたびに変わるため、「セッション名が毎回変わっても効くようにしたい」という条件に反し、障害の最中にポリシーを書き換える必要があります。",
+"aws:PrincipalArn はセッションからでもロールの ARN を返すため、名前の変化に左右されません。"
+]
+}
+}
+},
+"SCS-C03-A195": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "iam:PassRole を対象ロールと iam:PassedToService で絞る",
+"date": "2026-12-11",
+"q": "あるゲーム会社は、開発者が Amazon EC2 インスタンスを起動するときに、インスタンスプロファイルで IAM ロールを渡しています。開発者のポリシーでは iam:PassRole を Resource \"*\" で許可しているため、管理者用のロールを EC2 に渡して権限を広げられることが分かりました。開発者が渡せるのは、パス /app-ec2/ の下にあるアプリ用のロールだけにする必要があります。また、それらのロールは EC2 以外のサービス、たとえば AWS Lambda には渡せないようにする必要があります。これらの要件を満たすソリューションを選択してください。(2 つ選択)",
+"o": [
+"開発者のポリシーで iam:PassRole の Resource を、パス /app-ec2/ の下のロールの ARN に限って、それ以外のロールを渡せないようにします。",
+"開発者のポリシーで iam:PassRole の条件に aws:CalledVia を加え、値を ec2.amazonaws.com にして、EC2 を経由した要求だけを許可します。",
+"開発者のポリシーで iam:PassRole の条件に iam:PassedToService を加え、値を ec2.amazonaws.com にして、EC2 以外への受け渡しを止めます。",
+"アプリ用のロールの信頼ポリシーで Principal を開発者のロールに変え、開発者だけがそのロールを引き受けて EC2 に渡せるようにします。",
+"開発者のポリシーで iam:PassRole を拒否し、代わりに sts:AssumeRole をアプリ用のロールに許可して、引き受けたロールで起動させます。"
+],
+"a": [
+0,
+2
+],
+"e": "要件は、(1) 渡せるロールを /app-ec2/ の下に限る、(2) 渡す先のサービスを EC2 に限る、の 2 つです。iam:PassRole の Resource をパスで限れば (1) を、iam:PassedToService を ec2.amazonaws.com にすれば (2) を満たします。aws:CalledVia は AWS サービスが本人に代わって別のサービスを呼ぶ場合の条件で、PassRole の渡し先は表しません。信頼ポリシーの Principal を開発者に変えると EC2 がロールを引き受けられなくなります。sts:AssumeRole に置き換えても、起動にはロールを渡す許可がまだ要り、権限の広がりも防げません。仮に渡し先のサービスを問わないなら、Resource を限るだけで足ります。",
+"why": {
+"1": {
+"why": "aws:CalledVia はサービスが本人に代わって別のサービスを呼んだかを表す条件で、ロールの渡し先のサービスは判定しません。",
+"mark": [
+"iam:PassRole の条件に aws:CalledVia を加え"
+]
+},
+"3": {
+"why": "信頼ポリシーから ec2.amazonaws.com が外れると、インスタンスがロールを引き受けられなくなります。",
+"mark": [
+"信頼ポリシーで Principal を開発者のロールに変え"
+]
+},
+"4": {
+"why": "インスタンスにロールを付けるには引き続き PassRole が要り、引き受けの許可では渡せるロールを絞れません。",
+"mark": [
+"開発者のポリシーで iam:PassRole を拒否し"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html",
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html#ck_PassedToService"
+],
+"x": {
+"axis": "渡せるロールと渡す先をどう絞るか",
+"reqs": [
+"ロールを限る",
+"渡し先を限る"
+],
+"choices": [
+{
+"label": "Resource をパスで",
+"cells": [
+"限られる",
+"限らない"
+],
+"ok": [
+true,
+false
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "app",
+"svc": "iam-role",
+"label": "/app-ec2/"
+},
+{
+"id": "adm",
+"svc": "iam-role",
+"label": "管理者ロール"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "app",
+"label": "PassRole",
+"style": "solid"
+},
+{
+"from": "dev",
+"to": "adm",
+"label": "PassRole",
+"style": "dashed"
+},
+{
+"from": "app",
+"to": "ec2",
+"label": "付与",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "adm",
+"tone": "ok",
+"text": "パス外は渡せない"
+}
+],
+"cross": [
+"dev>adm"
+]
+},
+{
+"label": "aws:CalledVia",
+"cells": [
+"限らない",
+"判定しない"
+],
+"ok": [
+false,
+false
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "app",
+"svc": "iam-role",
+"label": "/app-ec2/"
+},
+{
+"id": "fn",
+"svc": "lambda",
+"label": "関数"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "app",
+"label": "PassRole",
+"style": "solid"
+},
+{
+"from": "app",
+"to": "fn",
+"label": "付与",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "fn",
+"tone": "ng",
+"text": "渡し先を表さない"
+}
+],
+"cross": []
+},
+{
+"label": "PassedToService",
+"cells": [
+"限らない",
+"EC2 だけ"
+],
+"ok": [
+false,
+true
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "app",
+"svc": "iam-role",
+"label": "/app-ec2/"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+},
+{
+"id": "fn",
+"svc": "lambda",
+"label": "関数"
+}
+],
+"edges": [
+{
+"from": "app",
+"to": "ec2",
+"label": "付与",
+"style": "solid"
+},
+{
+"from": "app",
+"to": "fn",
+"label": "付与",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "fn",
+"tone": "ok",
+"text": "EC2 以外は拒否"
+}
+],
+"cross": [
+"app>fn"
+]
+},
+{
+"label": "信頼を開発者に",
+"cells": [
+"起動できない",
+"起動できない"
+],
+"ok": [
+false,
+false
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "app",
+"svc": "iam-role",
+"label": "/app-ec2/"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "app",
+"label": "引き受け",
+"style": "solid"
+},
+{
+"from": "ec2",
+"to": "app",
+"label": "引き受け",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "ec2",
+"tone": "ng",
+"text": "EC2 が引き受けられない"
+}
+],
+"cross": [
+"ec2>app"
+]
+},
+{
+"label": "AssumeRole に置換",
+"cells": [
+"絞れない",
+"起動できない"
+],
+"ok": [
+false,
+false
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "app",
+"svc": "iam-role",
+"label": "/app-ec2/"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "app",
+"label": "引き受け",
+"style": "solid"
+},
+{
+"from": "app",
+"to": "ec2",
+"label": "付与",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "ec2",
+"tone": "ng",
+"text": "付与には PassRole"
+}
+],
+"cross": [
+"app>ec2"
+]
+}
+],
+"review": [
+"インスタンスにロールを付けるとき、起動する人に要る許可は何でしょうか?",
+"ロールの渡し先のサービスを表す条件キーはどれでしょうか?"
+]
+},
+"w": {
+"wrong": {
+"1": [
+"iam:PassRole の条件に aws:CalledVia を加え、EC2 を経由した要求だけを許可しようとする構成です。",
+"aws:CalledVia は、Athena や CloudFormation などのサービスが本人に代わって別のサービスを呼んだ要求だけを許可したいときに使います。",
+"PassRole は開発者が直接行う起動の要求の中で評価されるため CalledVia には EC2 が入らず、「EC2 以外のサービス」に渡すことも区別できません。",
+"iam:PassedToService は、ロールを受け取るサービスそのものを条件にできます。"
+],
+"3": [
+"アプリ用のロールの信頼ポリシーで Principal を開発者のロールに変え、開発者だけが引き受けられるようにする構成です。",
+"人がロールを切り替えて作業する場面で、引き受けられる相手を限るときに使います。",
+"信頼ポリシーから ec2.amazonaws.com が外れるとインスタンスがロールを引き受けられず、アプリが動かなくなります。渡せるロールや渡し先も絞れません。",
+"PassRole の Resource と PassedToService で絞れば、信頼ポリシーは EC2 のまま保てます。"
+],
+"4": [
+"PassRole を拒否し、開発者がアプリ用のロールを引き受けて、そのロールでインスタンスを起動させる構成です。",
+"sts:AssumeRole は、人や処理が別のロールの権限に切り替えて作業するときに使います。",
+"インスタンスにロールを付けるには引き受けたセッションでも PassRole が要り、拒否すると起動できません。「/app-ec2/ の下にあるアプリ用のロールだけ」という絞り込みにもなりません。",
+"PassRole の Resource をパスで限れば、渡せるロールそのものを絞れます。"
+]
+},
+"alone": {
+"0": "渡せるロールは /app-ec2/ の下に限られますが、そのロールを Lambda など EC2 以外のサービスに渡すことは止まりません。",
+"2": "渡し先は EC2 に限られますが、管理者用のロールを EC2 に渡して権限を広げることは止まりません。"
+},
+"role": {
+"head": "役割",
+"cells": [
+"ロールを限る",
+"該当なし",
+"渡し先を限る",
+"該当なし",
+"該当なし"
+]
+}
+}
+},
+"SCS-C03-A196": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "ForAllValues と Null 条件で作成時のタグを必須かつ限定にする",
+"date": "2026-12-11",
+"q": "ある通信会社は、開発者が Amazon EC2 インスタンスを起動するときのタグを、コスト配分のために統制しようとしています。起動の要求には cost-center のタグを必ず含め、タグのキーは cost-center、owner、env の 3 つだけにする必要があります。最初に ForAllValues:StringEquals で aws:TagKeys を 3 つのキーに限る条件だけを書いたところ、タグを 1 つも付けない起動が許可されていました。SCP ではなく開発者のロールのポリシーで制御し、許可するキーは今後も 3 つから増やさない予定です。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"条件の演算子を ForAnyValue:StringEquals に変えて aws:TagKeys を 3 つのキーに限り、いずれかのキーを含む起動の要求だけを許可するようにします。",
+"aws:TagKeys の条件を外し、aws:ResourceTag/cost-center が存在する場合だけ起動を許可する条件に変えて、起動後のインスタンスのタグで判定します。",
+"aws:TagKeys を 3 つのキーに限る ForAllValues の条件を残し、aws:RequestTag/cost-center の Null 条件を false にして、タグのない起動を止めます。",
+"aws:TagKeys を 3 つのキーに限る ForAllValues の条件を残し、ec2:CreateAction の条件を RunInstances にして、起動時のタグ付けだけを許可します。"
+],
+"a": [
+2
+],
+"e": "要件は、(1) cost-center のタグを必須にする、(2) キーを 3 つに限る、(3) ロールのポリシーで制御する、の 3 つです。ForAllValues は要求のキーの集合が空でも真になるため、タグなしの起動が通ります。キーを限る条件を残したまま aws:RequestTag/cost-center の Null 条件を false にすれば、cost-center のない要求が拒否され (1)〜(3) を満たします。ForAnyValue はいずれかのキーがあれば真で、ほかのキーも許してしまい (2) に反します。aws:ResourceTag は既存のリソースのタグで、起動の要求のタグを判定しません。ec2:CreateAction は作成時のタグ付けに限る条件で、タグなしの起動は止めません。仮に必須のキーがなくキーの制限だけなら、ForAllValues の条件だけで足ります。",
+"why": {
+"0": {
+"why": "いずれかのキーが含まれていれば真になるため、3 つ以外のキーを一緒に付ける起動も許可されます。",
+"mark": [
+"条件の演算子を ForAnyValue:StringEquals に変えて"
+]
+},
+"1": {
+"why": "aws:ResourceTag は既存のリソースのタグを表し、起動の要求に含まれるタグの必須やキーの制限は判定できません。",
+"mark": [
+"aws:ResourceTag/cost-center が存在する場合だけ起動を許可する"
+]
+},
+"3": {
+"why": "ec2:CreateAction はタグ付けを作成時に限る条件で、タグを 1 つも付けない起動は止められません。",
+"mark": [
+"ec2:CreateAction の条件を RunInstances にして"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-single-vs-multi-valued-context-keys.html",
+"https://docs.aws.amazon.com/IAM/latest/UserGuide/access_tags.html"
+],
+"x": {
+"axis": "タグなしの起動が通る理由と止め方は?",
+"reqs": [
+"必須にする",
+"キーを限る",
+"ロールで"
+],
+"choices": [
+{
+"label": "ForAnyValue",
+"cells": [
+"止めない",
+"他のキーも可",
+"ロールで"
+],
+"ok": [
+false,
+false,
+true
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "pol",
+"svc": "iam-policy",
+"label": "起動の条件"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "ec2",
+"label": "起動",
+"style": "solid"
+},
+{
+"from": "pol",
+"to": "ec2",
+"label": "いずれか",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "pol",
+"tone": "ng",
+"text": "余分なキーが通る"
+}
+],
+"cross": []
+},
+{
+"label": "ResourceTag",
+"cells": [
+"判定しない",
+"判定しない",
+"ロールで"
+],
+"ok": [
+false,
+false,
+true
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "pol",
+"svc": "iam-policy",
+"label": "起動の条件"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "ec2",
+"label": "起動",
+"style": "solid"
+},
+{
+"from": "pol",
+"to": "ec2",
+"label": "既存のタグ",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "pol",
+"tone": "ng",
+"text": "要求のタグを見ない"
+}
+],
+"cross": []
+},
+{
+"label": "Null 条件を追加",
+"cells": [
+"必須になる",
+"3 つに限る",
+"ロールで"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "pol",
+"svc": "iam-policy",
+"label": "起動の条件"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "ec2",
+"label": "起動",
+"style": "solid"
+},
+{
+"from": "pol",
+"to": "ec2",
+"label": "必須と限定",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "pol",
+"tone": "ok",
+"text": "空の集合も拒否"
+}
+],
+"cross": []
+},
+{
+"label": "CreateAction",
+"cells": [
+"止めない",
+"3 つに限る",
+"ロールで"
+],
+"ok": [
+false,
+true,
+true
+],
+"nodes": [
+{
+"id": "dev",
+"svc": "iam-role",
+"label": "開発者"
+},
+{
+"id": "pol",
+"svc": "iam-policy",
+"label": "起動の条件"
+},
+{
+"id": "ec2",
+"svc": "ec2",
+"label": "インスタンス"
+}
+],
+"edges": [
+{
+"from": "dev",
+"to": "ec2",
+"label": "タグなし起動",
+"style": "solid"
+},
+{
+"from": "pol",
+"to": "ec2",
+"label": "作成時のみ",
+"style": "dashed"
+}
+],
+"callouts": [
+{
+"at": "ec2",
+"tone": "ng",
+"text": "タグなしが通る"
+}
+],
+"cross": []
+}
+],
+"review": [
+"ForAllValues は、要求にキーが 1 つもないときにどう評価されるでしょうか?",
+"要求にタグが含まれているかを確かめる条件演算子は何でしょうか?"
+]
+},
+"w": {
+"wrong": {
+"0": [
+"演算子を ForAnyValue:StringEquals に変え、3 つのキーのいずれかを含む起動を許可する構成です。",
+"ForAnyValue は、要求の値のどれか 1 つが一覧に当てはまれば許可したいときに使います。",
+"3 つ以外のキーを一緒に付けても条件が真になるため、「タグのキーは cost-center、owner、env の 3 つだけにする」という要件に反し、cost-center の必須にもなりません。",
+"キーの制限を ForAllValues で残し、Null 条件で cost-center を必須にするのが確実です。"
+],
+"1": [
+"キーの条件をやめ、aws:ResourceTag/cost-center があるときだけ起動を許可する構成です。",
+"aws:ResourceTag は、既存のリソースに付いたタグで停止や削除などの操作を許可したいときに使います。",
+"起動の時点では判定するタグはまだリソースに付いていないため、「起動の要求には cost-center のタグを必ず含め」ることも、キーを 3 つに限ることもできません。",
+"要求に含まれるタグは aws:RequestTag と aws:TagKeys で判定します。"
+],
+"3": [
+"キーの条件を残し、ec2:CreateAction を RunInstances にして、起動時のタグ付けだけを許可する構成です。",
+"ec2:CreateAction は、作成後のタグの付け替えを禁じ、作成の要求の中でだけタグを付けさせたいときに使います。",
+"タグを 1 つも付けない起動はタグ付けの操作自体がないため、「タグを 1 つも付けない起動が許可されていました」という状態は変わりません。",
+"aws:RequestTag/cost-center の Null 条件を false にすれば、タグなしの起動を拒否できます。"
+]
+}
+}
+},
+"SCS-C03-A197": {
+"tier": "advanced",
+"lv": 3,
+"d": 4,
+"t": "認可戦略",
+"c": "Verified Permissions に Cognito のトークンを渡して判定する",
+"date": "2026-12-11",
+"q": "ある不動産会社は、物件管理の Web アプリの利用者を Amazon Cognito のユーザープールで管理し、仲介担当や管理者のグループに分けています。認可は Amazon Verified Permissions で行っていますが、現在はアプリのコードが ID トークンを自前で解析し、グループを読み取ってエンティティを組み立てて渡しています。セキュリティレビューで、署名や有効期限の検証が漏れる箇所があると指摘されました。トークンの検証とグループの対応付けをアプリのコードから外し、Cedar のポリシーではグループを使って判定を続ける必要があります。これらの要件を満たすソリューションを選択してください。",
+"o": [
+"ポリシーストアにユーザープールをアイデンティティソースとして登録し、アプリは IsAuthorizedWithToken にトークンを渡して、検証とグループの対応付けを任せます。",
+"ポリシーストアのスキーマにグループのエンティティを追加し、アプリはトークンを解析したうえで、グループを親に持つ利用者のエンティティを組み立てて渡します。",
+"Amazon API Gateway に Cognito のオーソライザーを設定してトークンを検証し、アプリはその後も自前でグループを読み取り、IsAuthorized にエンティティを渡します。",
+"ユーザープールのグループごとに IAM ロールを対応付け、Cedar のポリシーをやめて、各ロールのアイデンティティベースのポリシーで物件の操作を許可します。"
+],
+"a": [
+0
+],
+"e": "要件は、(1) トークンの署名や有効期限の検証をアプリから外す、(2) グループの対応付けもアプリから外す、(3) Cedar のポリシーでグループを使い続ける、の 3 つです。ユーザープールをアイデンティティソースに登録すると、IsAuthorizedWithToken に渡したトークンを Verified Permissions が検証し、cognito:groups の値を利用者の親のグループに対応付けるため、すべてを満たします。スキーマの追加だけでは解析がアプリに残り (1)(2) に反します。API Gateway のオーソライザーは (1) を満たしますが、グループの対応付けはアプリに残ります。IAM ロールへの置き換えは (3) に反します。仮にトークンを使わない社内のバッチからの判定なら、IsAuthorized にエンティティを渡す形が答えになります。",
+"why": {
+"1": {
+"why": "トークンの解析と検証はアプリのコードに残るため、指摘された検証の漏れを解消できません。",
+"mark": [
+"アプリはトークンを解析したうえで"
+]
+},
+"2": {
+"why": "トークンの検証は外せますが、グループの読み取りと対応付けはアプリのコードに残ります。",
+"mark": [
+"アプリはその後も自前でグループを読み取り"
+]
+},
+"3": {
+"why": "Cedar のポリシーをやめることになり、グループを使った判定を Verified Permissions で続けるという要件に反します。",
+"mark": [
+"Cedar のポリシーをやめて"
+]
+}
+},
+"src": [
+"https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/identity-sources.html",
+"https://docs.aws.amazon.com/verifiedpermissions/latest/apireference/API_IsAuthorizedWithToken.html"
+],
+"x": {
+"axis": "トークンの検証とグループの対応をどこに任せるか",
+"reqs": [
+"検証を外す",
+"対応を外す",
+"Cedar 継続"
+],
+"choices": [
+{
+"label": "アイデンティティソース",
+"cells": [
+"任せられる",
+"任せられる",
+"続けられる"
+],
+"ok": [
+true,
+true,
+true
+],
+"nodes": [
+{
+"id": "app",
+"svc": "lambda",
+"label": "物件アプリ"
+},
+{
+"id": "pool",
+"svc": "cognito",
+"label": "ユーザープール"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+}
+],
+"edges": [
+{
+"from": "pool",
+"to": "app",
+"label": "トークン",
+"style": "solid"
+},
+{
+"from": "app",
+"to": "avp",
+"label": "トークンを渡す",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "avp",
+"tone": "ok",
+"text": "検証とグループ対応"
+}
+],
+"cross": []
+},
+{
+"label": "スキーマに追加",
+"cells": [
+"アプリに残る",
+"アプリに残る",
+"続けられる"
+],
+"ok": [
+false,
+false,
+true
+],
+"nodes": [
+{
+"id": "app",
+"svc": "lambda",
+"label": "物件アプリ"
+},
+{
+"id": "pool",
+"svc": "cognito",
+"label": "ユーザープール"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+}
+],
+"edges": [
+{
+"from": "pool",
+"to": "app",
+"label": "トークン",
+"style": "solid"
+},
+{
+"from": "app",
+"to": "avp",
+"label": "エンティティ",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "app",
+"tone": "ng",
+"text": "解析がアプリに残る"
+}
+],
+"cross": []
+},
+{
+"label": "API GW で検証",
+"cells": [
+"外せる",
+"アプリに残る",
+"続けられる"
+],
+"ok": [
+true,
+false,
+true
+],
+"nodes": [
+{
+"id": "gw",
+"svc": "apigw",
+"label": "API"
+},
+{
+"id": "app",
+"svc": "lambda",
+"label": "物件アプリ"
+},
+{
+"id": "avp",
+"svc": "verifiedpermissions",
+"label": "ポリシーストア"
+}
+],
+"edges": [
+{
+"from": "gw",
+"to": "app",
+"label": "検証済み",
+"style": "solid"
+},
+{
+"from": "app",
+"to": "avp",
+"label": "エンティティ",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "app",
+"tone": "ng",
+"text": "グループ対応が残る"
+}
+],
+"cross": []
+},
+{
+"label": "IAM ロールに置換",
+"cells": [
+"外せる",
+"ロールで対応",
+"やめてしまう"
+],
+"ok": [
+true,
+true,
+false
+],
+"nodes": [
+{
+"id": "pool",
+"svc": "cognito",
+"label": "ユーザープール"
+},
+{
+"id": "role1",
+"svc": "iam-role",
+"label": "仲介ロール"
+},
+{
+"id": "role2",
+"svc": "iam-role",
+"label": "管理者ロール"
+}
+],
+"edges": [
+{
+"from": "pool",
+"to": "role1",
+"label": "グループ",
+"style": "solid"
+},
+{
+"from": "pool",
+"to": "role2",
+"label": "グループ",
+"style": "solid"
+}
+],
+"callouts": [
+{
+"at": "role2",
+"tone": "ng",
+"text": "Cedar の判定をやめる"
+}
+],
+"cross": []
+}
+],
+"review": [
+"Verified Permissions にトークンをそのまま渡すと、何を任せられるでしょうか?",
+"トークンのグループは、Cedar のどんなエンティティの関係として表されるでしょうか?"
+]
+},
+"w": {
+"wrong": {
+"1": [
+"スキーマにグループのエンティティを足し、アプリがトークンを解析して、グループを親に持つ利用者のエンティティを組み立てる構成です。",
+"トークンを使わない利用者の属性やグループを、アプリが別のデータから集めて判定に渡す場面で使います。",
+"解析と検証はアプリのコードに残るため、「トークンの検証とグループの対応付けをアプリのコードから外し」という要件を満たさず、指摘された漏れも残ります。",
+"アイデンティティソースを登録すれば、検証と対応付けを Verified Permissions に任せられます。"
+],
+"2": [
+"API Gateway の Cognito オーソライザーでトークンを検証し、グループの読み取りと判定の呼び出しはアプリに残す構成です。",
+"Cognito のオーソライザーは、API の手前でサインイン済みの利用者だけを通したいときに使います。",
+"署名や有効期限の検証は外せますが、グループを読み取ってエンティティを組み立てる処理はアプリに残り、「グループの対応付けをアプリのコードから外し」ていません。",
+"IsAuthorizedWithToken なら、グループの対応付けまで Verified Permissions の側で行えます。"
+],
+"3": [
+"ユーザープールのグループに IAM ロールを対応付け、Cedar をやめてロールのポリシーで物件の操作を許可する構成です。",
+"利用者が AWS のリソースへ直接アクセスする場合に、グループごとに IAM の権限を分けるときに使います。",
+"「Cedar のポリシーではグループを使って判定を続ける」という要件に反し、物件ごとのアプリの操作を IAM のポリシーで表す作り直しも必要になります。",
+"アイデンティティソースを使えば、Cedar のポリシーを変えずにグループで判定を続けられます。"
+]
+}
+}
+}
+}
