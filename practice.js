@@ -805,14 +805,17 @@ function renderSvcFocus() {
   if (box.hidden) return;
   const save = svcFilter;
   svcFilter = null;
-  const base = presetIds || (!svcReady && !save) ? [] : pool();
+  const waiting = !presetIds && !svcReady && !save;
+  const all = presetIds ? [] : pool();
+  const base = waiting ? [] : all;
   svcFilter = save;
   const code = $("quiz-cert").value;
   const scope = code === "all" ? "すべての資格" : code === "goal" ? "目標の資格" : code;
   const count = new Map(), miss = new Map();
   const last = latest(), wc = wrongCounts();
+  const isWrong = (q) => (wc.get(q.id) || 0) > 0 && !(last.get(q.id)?.correct && okSinceMiss(q.id) >= CLEAR_AFTER);
   for (const q of base) {
-    const wrong = (wc.get(q.id) || 0) > 0 && !(last.get(q.id)?.correct && okSinceMiss(q.id) >= CLEAR_AFTER);
+    const wrong = isWrong(q);
     for (const id of svcIdsOf(q)) {
       count.set(id, (count.get(id) || 0) + 1);
       if (wrong) miss.set(id, (miss.get(id) || 0) + 1);
@@ -856,6 +859,12 @@ function renderSvcFocus() {
       b.addEventListener("click", () => setSvcFilter(svcFilter?.id === id ? null : { id, text: svcName(id) }));
       weak.append(b);
     });
+    // 高さは固定(CSS)。入りきらない行のサービスは出さない
+    const limit = weak.getBoundingClientRect().bottom;
+    if (weak.offsetHeight) [...weak.children].forEach((x) => { if (x.getBoundingClientRect().bottom > limit + 1) x.hidden = true; });
+  } else if (waiting && all.some(isWrong)) {
+    // 照合が済むまでの間も同じ高さを取っておき、あとから下のタブを押し下げない
+    weak.append(el("span", "svc-focus-weak-title", "間違えた問題に多いサービスを集計中…"));
   }
 }
 /** 解説のサービスから: その資格の範囲で、そのサービスの関連問題の演習を準備する */
@@ -918,16 +927,30 @@ function renderMoreState() {
       const panel = $(x.getAttribute("aria-controls"));
       if (panel) panel.hidden = !on;
     });
-    if (focus) t.focus();
+    if (focus) t.focus({ preventScroll: true });
     try { localStorage.setItem("academy.recTab", t.id); } catch {}
   };
+  // 中身の短いタブに替えるとページが縮んでタブの位置が動くため、縮んだ分の高さを足して同じ位置に留める
+  const rec = tabs[0]?.closest(".setup-records");
+  const pickInPlace = (t, focus) => {
+    const top = t.getBoundingClientRect().top;
+    rec.style.minHeight = "";
+    pick(t, focus);
+    // ページの下の余白で一部が吸収されることがあるため、位置が戻るまで足す
+    for (let i = 0; i < 4; i++) {
+      const d = Math.ceil(t.getBoundingClientRect().top - top);
+      if (d <= 0) return;
+      rec.style.minHeight = rec.offsetHeight + d + "px";
+      scrollBy({ top: d, behavior: "instant" });
+    }
+  };
   tabs.forEach((t, i) => {
-    t.addEventListener("click", () => pick(t));
+    t.addEventListener("click", () => pickInPlace(t));
     t.addEventListener("keydown", (e) => {
       const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (!d) return;
       e.preventDefault();
-      pick(tabs[(i + d + tabs.length) % tabs.length], true);
+      pickInPlace(tabs[(i + d + tabs.length) % tabs.length], true);
     });
   });
   let saved = null;

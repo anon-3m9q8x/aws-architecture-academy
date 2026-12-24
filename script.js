@@ -87,7 +87,7 @@ function loadPractice() {
     l.href = href;
     document.head.append(l);
   }
-  practiceLoad = import("./practice.js?v=20261224dock")
+  practiceLoad = import("./practice.js?v=20261224tabs")
     .then(() => {
       sec?.classList.remove("is-loading");
       sec?.removeAttribute("aria-busy");
