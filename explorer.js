@@ -30,6 +30,12 @@ let scenes = [];
   if (bar) new ResizeObserver(setH).observe(bar);
 }
 let player = null;
+let patPlayer = null; // 詳細ページの「設計パターン」専用(連携アニメーションとは別に再生する)
+function dropPlayers() {
+  player?.destroy();
+  patPlayer?.destroy();
+  player = patPlayer = null;
+}
 let mode = "list"; // list | learning | patterns | compare | scenes | terms
 let cat = "all";
 let query = "";
@@ -519,8 +525,7 @@ function renderCompareGrid() {
 }
 renderCompareGrid();
 function openCompare(g) {
-  player?.destroy();
-  player = null;
+  dropPlayers();
   view.hidden = true;
   detail.hidden = false;
   detail._spy?.disconnect();
@@ -570,7 +575,7 @@ function animsFor(s) {
   // 通信は再生せず、無向の関係線だけを描く(P2-01: 参考図と通信教材の分離)
   if (rels.length) list.push({ key: "auto", label: `${s.name} の関連(参考図・未検証)`, arch: true, ref: true, scene: () => toReference(sceneToArch(serviceScene(s, rels, metaOf), svcDesc)) });
   scenes.filter((sc) => sc.nodes.some((n) => n.svc === s.id)).forEach((sc) => list.push({ key: sc.id, label: sc.title, scene: () => sc }));
-  patternsOf(s.id).forEach((p) => list.push({ key: "pt-" + p.id, label: `${p.id} ${p.t}`, scene: () => patternScene(p, metaOf), pattern: p }));
+  // SAP 設計パターンはここに混ぜず、「設計パターン」の各カードの下で再生する
   BUILD.filter((pb) => Object.keys(pb.layout).includes(s.id)).forEach((pb) => list.push({ key: pb.id, label: `構築: ${pb.title}`, scene: () => problemScene(pb, metaOf), pb }));
   return list;
 }
@@ -653,8 +658,7 @@ function openDetail(s) {
     store.set("aaa.ex.viewed", [...seen, s.id]);
     window.dispatchEvent(new Event("learning-update"));
   }
-  player?.destroy();
-  player = null;
+  dropPlayers();
   view.hidden = true;
   detail.hidden = false;
   const idx = LEARNING_POSITION.get(s.id);
@@ -704,7 +708,7 @@ function openDetail(s) {
   const exts = extOf(s.id);
   const labSet = labsFor(s.id);
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["anim", "アニメーション"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["anim", "連携アニメーション"], ["design", "設計パターン"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -740,7 +744,7 @@ function openDetail(s) {
   });
 
   // 1. アニメーション
-  const secA = section("anim", "連携アニメーション", "IN MOTION");
+  const secA = section("anim", "他サービスとの連携アニメーション", "IN MOTION");
   const anims = animsFor(s);
   const pick = el("div", "ex-anims");
   pick.setAttribute("role", "tablist");
@@ -760,6 +764,7 @@ function openDetail(s) {
     const a = anims.find((x) => x.key === k);
     if (!a) return;
     curAnim = k;
+    if (auto) patPlayer?.pause();
     pick.querySelectorAll(".ex-anim").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === k)));
     animSlide();
     if (!player) player = new ArchPlayer(stage, { autoView: true, kinds: EDGE_KIND, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
@@ -785,7 +790,7 @@ function openDetail(s) {
       ? "利用者側から奥へ、連携を一連の流れとして再生します。つなぐ前に必要な設定は「＋」のチップで、IAM・KMS・監視などはあとから追加する機能として登場します。ノードをタップするとそのサービスの解説へ移動します。"
       : a.arch ? "【簡略モデル・公式照合前】実際の通信の順番どおりに、送信元から宛先へパケットが移動します。ステップで 1 つずつ進められ、ノードを押すと役割を確認できます。"
       : a.pb ? `構築問題「${a.pb.title}」の模範解答の動きです。`
-      : a.pattern ? `SAP 設計パターン ${a.pattern.id}: ${a.pattern.why}` : (a.scene().rule || "");
+      : (a.scene().rule || "");
   }
   pick.addEventListener("click", (e) => {
     const b = e.target.closest(".ex-anim");
@@ -1036,6 +1041,23 @@ function openDetail(s) {
   // 4. 設計パターン(SAP 正解構成図から整理した既習パターン)と、このサービスを使う構築問題
   const secD = section("design", `SAP 設計パターン(${pats.length} 件)`, "DESIGN PATTERNS");
   const dz = el("div", "pt-list");
+  // アニメーションは選んだパターンのカードの中(説明の下)に出す。再生枠は 1 つを使い回す
+  const patStage = el("div", "ex-player");
+  const patBtns = new Map();
+  function loadPattern(p, auto) {
+    const btn = patBtns.get(p.id);
+    const before = btn.getBoundingClientRect().top;
+    btn.closest(".pt-item").append(patStage);
+    patBtns.forEach((b, id) => { b.textContent = id === p.id ? "▶ 最初から再生" : "▶ この流れを再生"; });
+    if (!patPlayer) patPlayer = new ArchPlayer(patStage, { autoView: true, kinds: EDGE_KIND, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
+    if (auto) player?.pause();
+    patPlayer.load(toArch(patternScene(p, metaOf)), { autoplay: auto });
+    if (!auto) return;
+    // 上のカードから枠が移っても、押したボタンの位置を画面内で動かさない
+    window.scrollBy({ top: btn.getBoundingClientRect().top - before, behavior: "instant" });
+    patStage.style.scrollMarginTop = `${tabLine()}px`; // 固定タブの下に隠さない
+    patStage.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  }
   pats.forEach((p) => {
     const c = el("article", "panel pt-item");
     const top = el("div", "pt-card-top");
@@ -1045,10 +1067,8 @@ function openDetail(s) {
     top.append(ttl, el("span", "muted", p.f));
     const play = el("button", "ex-play", "▶ この流れを再生");
     play.type = "button";
-    play.addEventListener("click", () => {
-      loadAnim("pt-" + p.id, true);
-      secA.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    patBtns.set(p.id, play);
+    play.addEventListener("click", () => loadPattern(p, true));
     c.append(top, chain(p), patternFacts(p), play);
     dz.append(c);
   });
@@ -1144,17 +1164,18 @@ function openDetail(s) {
     a.append(el("small", "", t === "←" ? "推奨順：前の項目" : "推奨順：次の項目"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...(s.foundation ? [back, hero, tabs, secB, secM, trust, pn] : [back, hero, tabs, secB, secA, secL, secK, secS, secC, secD, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, hero, tabs, secB, secM, trust, pn] : [back, hero, tabs, secB, secA, secD, secL, secK, secS, secC, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
   if (anims.length) loadAnim(anims[0].key, false);
+  if (pats.length && !s.foundation) loadPattern(pats[0], false);
   requestAnimationFrame(() => tabSlide(true));
   // スクロールに合わせてタブの選択を移動。
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = (s.foundation ? [secB, secM] : [secB, secA, secL, secK, secS, secC, secD, secM]).filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secA, secD, secL, secK, secS, secC, secM]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
@@ -1213,8 +1234,7 @@ function openDetail(s) {
 }
 
 function openScene(sc) {
-  player?.destroy();
-  player = null;
+  dropPlayers();
   view.hidden = true;
   detail.hidden = false;
   const back = el("a", "ex-back", "← 連携シナリオの一覧へ");
@@ -1247,8 +1267,7 @@ function openScene(sc) {
 }
 
 function openPattern(p) {
-  player?.destroy();
-  player = null;
+  dropPlayers();
   view.hidden = true;
   detail.hidden = false;
   detail._spy?.disconnect();
@@ -1314,8 +1333,7 @@ function openPattern(p) {
 
 function route(id) {
   if (!id) {
-    player?.destroy();
-    player = null;
+    dropPlayers();
     detail._spy?.disconnect();
     detail.hidden = true;
     view.hidden = false;
@@ -1360,6 +1378,7 @@ window.addEventListener("route-change", (e) => {
   const { page, id } = e.detail;
   if (page !== "services") {
     player?.pause();
+    patPlayer?.pause();
     lastId = NONE;
     autoSidebar(false);
     return;
