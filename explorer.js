@@ -13,8 +13,6 @@ import { normalizeScene, serviceScene } from "./flow.js";
 import { ArchPlayer } from "./arch-player.js?v=20261224rel";
 import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261130k";
 import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
-import { labsFor, labById } from "./engine/index.js?v=20261130h";
-import { mountLab, mountFault } from "./components/lab-panel.js?v=20261130h";
 import { ARCHITECTURES } from "./data/architectures.js?v=20261127c";
 import { PRACTICE } from "./data/practice/index.js?v=20261204c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
@@ -733,11 +731,9 @@ function openDetail(s) {
   const groups = groupsOf(s.id);
   const comps = compsOf(s.id);
   const exts = extOf(s.id);
-  const labSet = labsFor(s.id);
-  const hasLab = labSet.labs.length + labSet.faults.length > 0;
   const pbs = BUILD.filter((pb) => pb.palette.includes(s.id) && pb.slots.some((x) => x.any.includes(s.id)));
   const labs = LAB_QUESTIONS.filter((q) => q.services.includes(s.id));
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ...(hasLab || pbs.length || labs.length ? [["practice", "問題演習"]] : []), ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ...(pbs.length || labs.length ? [["practice", "問題演習"]] : []), ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -1127,7 +1123,7 @@ function openDetail(s) {
   if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
   secD.append(dz);
 
-  // このサービスを使う構築問題と、コマンド・ポリシー演習、操作ラボ(メモの直前に置く)
+  // このサービスを使う構築問題と、コマンド・ポリシー演習(メモの直前に置く)
   const practice = el("div", "pt-list");
   if (pbs.length) {
     const b = el("div", "ex-box wide");
@@ -1154,37 +1150,6 @@ function openDetail(s) {
     });
     b.append(ul);
     practice.append(b);
-  }
-  // 操作型ラボ(設定を変えて結果を確かめる)と障害対応(調査 → 修復 → 再テスト → 採点)
-  if (hasLab) {
-    const wrap = el("div", "ex-box wide ex-labs");
-    wrap.append(el("h3", "", "操作ラボ・障害対応"));
-    wrap.append(el("p", "muted", "設定を変えて実行すると、仮想時刻のシミュレーションで経路・状態・数値・ログが変わります。障害対応では、調査して設定を直し、再テストで採点します。いずれも実際の AWS には接続しない教育用の模擬モデルです。"));
-    const list = el("div", "ex-lab-list");
-    const panel = el("div", "ex-lab-panel");
-    let cur = null;
-    const open = (btn, fn) => {
-      cur?.destroy();
-      list.querySelectorAll(".ex-lab-btn").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
-      cur = fn();
-    };
-    const opts = { meta: apMeta, desc: svcDesc, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) };
-    labSet.labs.forEach((lab) => {
-      const b = el("button", "ex-lab-btn");
-      b.type = "button";
-      b.append(`▶ ${lab.title}`, el("small", "", lab.summary || ""));
-      b.addEventListener("click", () => open(b, () => mountLab(panel, lab, opts)));
-      list.append(b);
-    });
-    labSet.faults.forEach((cs) => {
-      const b = el("button", "ex-lab-btn fault");
-      b.type = "button";
-      b.append(`🛠 ${cs.id} ${cs.title}`, el("small", "", `障害対応 · ${cs.level || ""}`));
-      b.addEventListener("click", () => open(b, () => mountFault(panel, cs, labById.get(cs.lab), opts)));
-      list.append(b);
-    });
-    wrap.append(list, panel);
-    practice.prepend(wrap); // 手を動かすものを先に見せる
   }
   let secP = null;
   if (practice.childElementCount) {
