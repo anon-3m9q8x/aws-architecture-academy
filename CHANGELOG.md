@@ -3,6 +3,9 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-24 問題演習: スマホで「学習の記録」が画面の右へはみ出す不具合を修正
+- 記録欄とタブが中身の幅で広がらないようにし、復習・日ごとの記録・お気に入り・合格判定・受験準備診断を画面幅に収める。
+
 ## 2026-12-24 サービス図鑑: 前回確かめられなかった 20 件を追加で照合
 - 根拠が見つからない記述(ROSA のコミットメント契約、DX の「数週間以上」、Migration Evaluator の RVTools、Continuum と Security Hub・Inspector の連携)を直すか消す。
 - RabbitMQ の対応プロトコル、Incident Detection and Response の対象プラン、Well-Architected optimization のプレビュー表記、QuickSight のデータ準備を公式資料に合わせる。
