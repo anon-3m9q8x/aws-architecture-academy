@@ -39098,6 +39098,2422 @@
    }
   }
  },
+ "AIP-C01-X122": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "ソース ID を必須にしてロールの連鎖後も呼び出した社員を CloudTrail で追う",
+  "q": "ある保険グループは、Organizations 配下の 40 の業務アカウントから、共有の AI アカウントにある IAM ロールを引き受けて Amazon Bedrock を呼び出す構成にしています。業務アカウント側では、社員が IAM Identity Center でサインインした後、アプリケーション用のロールを経由してから共有のロールを引き受けるため、ロールの引き受けが 2 段階に連なります。監査部門は、共有の AI アカウントの CloudTrail だけを見て、どの社員の操作で InvokeModel が呼ばれたかを 1 件ずつ特定できることを求めています。また、組織の外のアカウントからは共有のロールを引き受けられないようにし、社員が記録される名前を途中で書き換えられないようにする必要があります。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "共有のロールの信頼ポリシーで aws:PrincipalOrgID を組織の ID に限り、引き受け時のセッション名に社員の名前を入れるよう各アカウントの開発者に依頼して、CloudTrail のセッション名で呼び出し元を特定します。",
+   "共有のロールの信頼ポリシーで aws:PrincipalAccount に 40 のアカウント ID を列挙し、各業務アカウントの CloudTrail を共有の AI アカウントに集めて、2 つの証跡を時刻で突き合わせて社員を特定します。",
+   "共有のロールの信頼ポリシーで aws:PrincipalOrgID を組織の ID に限り、sts:SetSourceIdentity を許可してソース ID の指定を必須にし、最初の引き受けで社員の名前を設定して CloudTrail に記録します。",
+   "共有のロールに社員ごとのセッションタグを渡すよう信頼ポリシーで sts:TagSession を許可し、タグを推移させない設定にして、共有の AI アカウントの CloudTrail のタグの値で社員を特定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "ソース ID は、最初にロールを引き受けるときに設定すると、その後のロールの連鎖にも引き継がれ、途中で別の値に変えることはできません。値は引き受けた先のアカウントの CloudTrail に記録されるため、2 段階の引き受けを経ても共有の AI アカウントの記録だけで社員を特定できます。信頼ポリシーで aws:PrincipalOrgID を組織に限れば、組織の外からの引き受けも防げます。セッション名は連鎖ごとに自由に付け直せ、時刻の突き合わせは 1 件ずつの特定に向かず、推移させないタグは連鎖の先に残りません。",
+  "why": {
+   "0": {
+    "why": "セッション名は引き受けのたびに自由に付けられ、書き換えを防げません。",
+    "mark": [
+     "セッション名に社員の名前を入れるよう"
+    ]
+   },
+   "1": {
+    "why": "時刻の突き合わせでは 1 件ずつの特定ができず、共有アカウントの記録だけで完結しません。",
+    "mark": [
+     "2 つの証跡を時刻で突き合わせて"
+    ]
+   },
+   "3": {
+    "why": "推移させないセッションタグは連鎖の次の引き受けで失われます。",
+    "mark": [
+     "タグを推移させない設定にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_monitor.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "連鎖後も変えられない呼び出し元の印を残せるか",
+   "reqs": [
+    "社員を特定",
+    "改ざん不可",
+    "組織内のみ"
+   ],
+   "choices": [
+    {
+     "label": "セッション名",
+     "cells": [
+      "名前は残る",
+      "付け直せる",
+      "組織に限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "名前を任意に",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "名前を書き換え可能"
+      }
+     ],
+     "cross": [
+      "app>role"
+     ]
+    },
+    {
+     "label": "時刻の突き合わせ",
+     "cells": [
+      "推測になる",
+      "元の記録に依存",
+      "40 件を列挙"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ct",
+       "label": "時刻で照合",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "1 件ずつ特定不可"
+      }
+     ],
+     "cross": [
+      "app>ct"
+     ]
+    },
+    {
+     "label": "ソース ID",
+     "cells": [
+      "社員名を記録",
+      "連鎖で不変",
+      "組織に限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "ソース ID 設定",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き継ぎ",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "ソース ID を記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ok",
+       "text": "社員名が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "推移しないタグ",
+     "cells": [
+      "連鎖で消える",
+      "付け直せる",
+      "組織外も可"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "タグ付与",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "タグが消える",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "タグなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "連鎖でタグが消える"
+      }
+     ],
+     "cross": [
+      "app>role"
+     ]
+    }
+   ],
+   "review": [
+    "ロールを 2 段階で引き受けたとき、最初に付けた値は先まで残る?",
+    "セッション名とソース ID では、途中で付け直せるかがどう違う?",
+    "組織の外からの引き受けを防ぐ条件キーはどれ?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "信頼ポリシーで組織に限ったうえで、引き受けのたびに付けるセッション名に社員の名前を入れてもらう構成です。",
+     "セッション名は、1 段階の引き受けで呼び出し元のアプリケーションや担当を見分けやすくしたいときに使います。",
+     "セッション名は引き受けるたびに呼び出し側が自由に決められるため、連鎖の途中で別の名前に付け直せます。開発者への依頼に頼る運用では、記録される名前を書き換えられないという条件を満たせません。",
+     "正解のソース ID は最初の引き受けで設定すると連鎖の先でも変えられず、共有アカウントの記録に残ります。"
+    ],
+    "1": [
+     "信頼ポリシーに 40 のアカウント ID を並べ、業務アカウントと共有アカウントの証跡を時刻で照らし合わせる構成です。",
+     "少数の決まったアカウントだけに引き受けを許し、別々の記録を後から調べる場合に使われます。",
+     "時刻だけの照合では、同じ時間帯に複数の社員が呼び出すと 1 件ずつ特定できません。共有アカウントの CloudTrail だけで社員を特定するという条件にも反し、アカウントの増減のたびにポリシーの修正も必要です。",
+     "正解は組織の ID で引き受け元を限り、社員の名前を共有アカウントの記録に直接残します。"
+    ],
+    "3": [
+     "信頼ポリシーで sts:TagSession を許可し、推移させないセッションタグで社員の情報を渡す構成です。",
+     "セッションタグは、ABAC で引き受けた先の権限をタグの値に応じて切り替えたいときに使います。",
+     "推移させないタグは次のロールの引き受けで引き継がれないため、2 段階目の共有ロールには社員の値が残りません。組織の外からの引き受けを防ぐ条件もなく、2 つの要件を満たせません。",
+     "正解のソース ID は連鎖の先まで引き継がれ、組織の ID の条件と組み合わせて両方の要件を満たします。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X123": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "推論プロファイルのタグとプリンシパルタグを照合して部門ごとの呼び出しとコストを分ける",
+  "q": "ある電機メーカーは、12 の部門が 1 つの AWS アカウントの Amazon Bedrock を共用しており、部門ごとに月次のモデル利用料を配分する必要があります。各部門の社員は IAM Identity Center から、dept という属性をセッションタグとして持つロールでサインインします。今後 1 年で部門が 5 つほど増える見込みですが、部門が増えるたびに IAM ポリシーを書き換える運用は避けたいと考えています。また、ある部門の社員が他の部門のための呼び出し口を使って利用料を付け替えることを防ぐ必要があります。配分は AWS の請求のデータだけで行い、呼び出しログを毎月集計する作業は増やしたくありません。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "部門ごとにアプリケーション推論プロファイルを作って dept タグを付け、IAM ポリシーで aws:ResourceTag/dept と aws:PrincipalTag/dept が一致するときだけ呼び出しを許可し、dept をコスト配分タグにします。",
+   "部門ごとにアプリケーション推論プロファイルを作って dept タグを付け、IAM ポリシーで部門ごとにプロファイルの ARN を列挙した許可を作り、新しい部門のたびにポリシーを追加して dept をコスト配分タグにします。",
+   "部門ごとに呼び出し用の IAM ロールを作って dept タグを付け、基盤モデルを直接呼び出させて、呼び出しログの identity の ARN を毎月集計し、部門ごとの利用料を按分して配分します。",
+   "InvokeModel の requestMetadata に dept の値を入れて呼び出すようアプリケーションに組み込み、呼び出しログを部門ごとに集計して、どの部門の社員もすべての基盤モデルを呼び出せるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "アプリケーション推論プロファイルにはタグを付けられ、そのタグはコスト配分タグとして部門ごとの利用料の配分に使えます。IAM ポリシーで aws:ResourceTag/dept と aws:PrincipalTag/dept の一致を条件にする ABAC にすれば、部門が 5 つ増えてもプロファイルにタグを付けるだけで済み、ポリシーの書き換えが要りません。他部門のプロファイルはタグが一致しないため呼び出せず、利用料の付け替えも防げます。ARN の列挙は部門の追加ごとに修正が要り、ログの集計や requestMetadata は自己申告で付け替えを防げません。",
+  "why": {
+   "1": {
+    "why": "部門の追加のたびにポリシーを書き換える運用になります。",
+    "mark": [
+     "新しい部門のたびにポリシーを追加して"
+    ]
+   },
+   "2": {
+    "why": "ログの按分は手作業の集計で、他部門の呼び出し口の利用も防げません。",
+    "mark": [
+     "部門ごとの利用料を按分して配分します"
+    ]
+   },
+   "3": {
+    "why": "requestMetadata はアプリケーションが自由に入れる値で、付け替えを防げません。",
+    "mark": [
+     "すべての基盤モデルを呼び出せるようにします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-create.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction_attribute-based-access-control.html"
+  ],
+  "x": {
+   "axis": "部門の追加に強く付け替えを防げる許可の形か",
+   "reqs": [
+    "部門別の配分",
+    "ポリシー不変",
+    "付け替え防止"
+   ],
+   "choices": [
+    {
+     "label": "タグの照合",
+     "cells": [
+      "タグで配分",
+      "タグを付けるだけ",
+      "タグが一致のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "prof2",
+       "svc": "bedrock",
+       "label": "他部門の分"
+      },
+      {
+       "id": "ce",
+       "svc": "ce",
+       "label": "コスト配分"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "dept タグ付き",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "一致して許可",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof2",
+       "label": "不一致で拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "ce",
+       "label": "タグで配分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "部門の追加でも不変"
+      }
+     ],
+     "cross": [
+      "app>prof2"
+     ]
+    },
+    {
+     "label": "ARN の列挙",
+     "cells": [
+      "タグで配分",
+      "部門ごとに追加",
+      "ARN で限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "prof2",
+       "svc": "bedrock",
+       "label": "他部門の分"
+      },
+      {
+       "id": "ce",
+       "svc": "ce",
+       "label": "コスト配分"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "列挙して許可",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "prof2",
+       "label": "追加が必要",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "ce",
+       "label": "タグで配分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "部門ごとに書き換え"
+      }
+     ],
+     "cross": [
+      "pol>prof2"
+     ]
+    },
+    {
+     "label": "ログの按分",
+     "cells": [
+      "手作業の集計",
+      "ロールを追加",
+      "制限がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "呼び出しログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "直接呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "log",
+       "label": "ARN を集計",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "log",
+       "tone": "ng",
+       "text": "按分は手作業"
+      }
+     ],
+     "cross": [
+      "fm>log"
+     ]
+    },
+    {
+     "label": "メタデータ申告",
+     "cells": [
+      "自己申告",
+      "変更は不要",
+      "誰でも呼べる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "呼び出しログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "値を任意に付与",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "log",
+       "label": "部門で集計",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "値を偽れる"
+      }
+     ],
+     "cross": [
+      "user>app"
+     ]
+    }
+   ],
+   "review": [
+    "部門が増えたとき、ポリシーとリソースのどちらに手を入れれば済む?",
+    "利用者のタグとリソースのタグを照合すると、他部門の呼び出し口はどう扱われる?",
+    "アプリケーションが自由に入れる値で、利用料の付け替えは防げる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "部門ごとの推論プロファイルにタグを付け、許可はプロファイルの ARN を部門ごとに並べて作る構成です。",
+     "部門の数が少なく、増減がほとんどない環境で、許可の対象を明示したい場合に向いています。",
+     "部門が 5 つ増えるたびに、新しい ARN を並べた許可をポリシーに追加する必要があります。ポリシーを書き換える運用を避けたいという条件に反し、追加漏れや誤りの余地も残ります。",
+     "正解のタグの照合は、新しいプロファイルに dept タグを付けるだけで許可が決まり、ポリシーは変わりません。"
+    ],
+    "2": [
+     "部門ごとのロールで基盤モデルを直接呼び出させ、呼び出しログのロールの ARN を毎月集めて利用料を割り振る構成です。",
+     "タグを付けられない呼び出しの利用状況を、後から大まかに調べたいときに使われます。",
+     "利用料の配分が毎月の手作業の集計に頼り、部門が増えるとロールの追加も必要になります。ロールを選べばどの部門の口でも呼べるため、他部門の呼び出し口の利用も防げません。",
+     "正解は推論プロファイルのタグをそのままコスト配分に使い、呼び出しの許可もタグで決めます。"
+    ],
+    "3": [
+     "アプリケーションが呼び出しに dept の値を添えて送り、ログをその値で集計する構成です。",
+     "呼び出しログの検索や分析で、アプリケーション側の情報を手がかりに使いたい場合に向いています。",
+     "添える値はアプリケーションが自由に決められるため、他部門の値を入れれば利用料を付け替えられます。すべての基盤モデルを誰でも呼べる設定で、付け替えを防ぐという条件を満たせません。",
+     "正解はサインイン時のセッションタグとリソースのタグを照合するため、社員が値を偽れません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X124": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "WAF のレートベースルールと使用量プランで生成 AI の API の乱用を抑える",
+  "q": "ある旅行会社は、契約したパートナー 30 社に、Amazon Bedrock を使った旅程の提案を API で提供しています。最近、特定の IP アドレスから 5 分間に数千回の要求が届き、モデルの利用料が急増しました。セキュリティ担当は、1 つの IP アドレスから 5 分間に 300 回を超える要求を遮断し、悪評のある IP アドレスからの要求も入口で止めたいと考えています。あわせて、契約に従ってパートナーごとに 1 秒あたり 10 件までに要求を抑える必要があります。API はこれから構築し、アプリケーションのコードには乱用対策を書かない方針で、正規のパートナーの要求は影響を受けないようにします。これらの要件を満たす組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "API を API Gateway の HTTP API で作り、AWS WAF のウェブ ACL を関連付けて、IP アドレスごとに 5 分間 300 回のレートベースルールと IP 評価のマネージドルールを追加します。",
+   "API を API Gateway の REST API で作り、AWS WAF のウェブ ACL を関連付けて、IP アドレスごとに 5 分間 300 回のレートベースルールと IP 評価のマネージドルールを追加します。",
+   "チャットを処理する Lambda 関数に予約済み同時実行を 10 に設定し、パートナーをまとめて 1 秒あたりの処理を抑えて、上限を超えた要求はスロットリングで拒否させます。",
+   "Bedrock のガードレールに乱用を示す話題の拒否トピックを追加し、同じ内容を繰り返す大量の要求をパートナーの入力から見つけて、モデルの呼び出しを止めるようにします。",
+   "REST API の使用量プランをパートナーごとに作って API キーを割り当て、スロットリングのレートを 1 秒あたり 10 件に設定して、API キーのない要求は受け付けないようにします。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "AWS WAF のウェブ ACL は API Gateway の REST API に関連付けられ、レートベースルールで IP アドレスごとに 5 分間の要求数を数えて 300 回を超えた分を遮断できます。IP 評価のマネージドルールを加えれば悪評のある IP アドレスも入口で止められます。一方、パートナーごとの 1 秒 10 件の上限は、REST API の使用量プランと API キーのスロットリングで設定します。どちらもアプリケーションのコードを変えずに済みます。HTTP API には WAF を関連付けられず、予約済み同時実行やガードレールでは IP やパートナーの単位で数を抑えられません。",
+  "why": {
+   "0": {
+    "why": "AWS WAF は API Gateway の HTTP API には関連付けられません。",
+    "mark": [
+     "HTTP API で作り"
+    ]
+   },
+   "2": {
+    "why": "同時実行の上限は関数全体の値で、パートナーや IP ごとに抑えられません。",
+    "mark": [
+     "パートナーをまとめて 1 秒あたりの処理を抑えて"
+    ]
+   },
+   "3": {
+    "why": "ガードレールは内容を評価する機能で、要求数を数えて止める仕組みではありません。",
+    "mark": [
+     "乱用を示す話題の拒否トピックを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-control-access-aws-waf.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html"
+  ],
+  "x": {
+   "axis": "IP 単位とパートナー単位の上限をどこで掛けるか",
+   "reqs": [
+    "IP で遮断",
+    "悪評 IP 遮断",
+    "社ごと上限"
+   ],
+   "choices": [
+    {
+     "label": "HTTP API + WAF",
+     "cells": [
+      "関連付け不可",
+      "関連付け不可",
+      "設定がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "WAF"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "waf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "関連付け不可",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "HTTP API に付かない"
+      }
+     ],
+     "cross": [
+      "waf>api"
+     ]
+    },
+    {
+     "label": "REST API + WAF",
+     "cells": [
+      "5 分 300 回",
+      "マネージドルール",
+      "不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "WAF"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "waf",
+       "label": "遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "許可分を転送",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ok",
+       "text": "IP ごとに遮断"
+      }
+     ],
+     "cross": [
+      "bad>waf"
+     ]
+    },
+    {
+     "label": "予約済み同時実行",
+     "cells": [
+      "IP を見ない",
+      "止められない",
+      "全体で一律"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "api",
+       "label": "大量の要求",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "全体で 10",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "社ごとに分けられない"
+      }
+     ],
+     "cross": [
+      "api>fn"
+     ]
+    },
+    {
+     "label": "拒否トピック",
+     "cells": [
+      "数を数えない",
+      "止められない",
+      "数を数えない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "api",
+       "label": "大量の要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gr",
+       "label": "内容を評価",
+       "style": "dashed"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "要求数は数えない"
+      }
+     ],
+     "cross": [
+      "fn>gr"
+     ]
+    },
+    {
+     "label": "使用量プラン",
+     "cells": [
+      "不足",
+      "不足",
+      "1 秒 10 件"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "key",
+       "svc": "apigw",
+       "label": "使用量プラン"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "key",
+       "label": "API キー",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "api",
+       "label": "10 件まで",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "社ごとに上限"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "WAF のウェブ ACL を関連付けられる API Gateway の種類はどれ?",
+    "IP ごとの上限とパートナーごとの上限は、それぞれ何を単位に数える?",
+    "Lambda の同時実行の上限は、誰ごとに分けて掛けられる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "HTTP API で API を作り、AWS WAF のウェブ ACL にレートベースルールと IP 評価のルールを入れて関連付ける構成です。",
+     "HTTP API は、使用量プランや WAF が要らない、低いコストで簡素な API を作りたい場合に向いています。",
+     "AWS WAF のウェブ ACL は HTTP API に関連付けられないため、IP ごとの遮断も悪評のある IP の遮断も入口で行えません。パートナーごとの上限を掛ける使用量プランも HTTP API にはありません。",
+     "正解の REST API なら WAF を関連付けられ、使用量プランでパートナーごとの上限も設定できます。"
+    ],
+    "2": [
+     "チャットを処理する Lambda 関数の同時に動く数を 10 に抑え、超えた分を拒否させる構成です。",
+     "下流のデータベースなどを守るために、関数全体で同時に動く数を抑えたいときに使います。",
+     "同時実行の上限は関数全体に掛かる値で、パートナーや IP アドレスごとに分けられません。1 つの IP からの大量の要求が上限を使い切ると、他のパートナーの要求まで拒否されます。",
+     "正解は IP ごとの数を WAF で、パートナーごとの数を使用量プランで、それぞれ別に数えます。"
+    ],
+    "3": [
+     "ガードレールの拒否トピックで乱用らしい内容を見つけ、モデルの呼び出しを止める構成です。",
+     "拒否トピックは、業務と関係のない話題や扱わない相談に答えないようにしたいときに使います。",
+     "ガードレールは要求の内容を評価する機能で、IP やパートナーごとの要求数は数えません。評価のたびに処理が走るため、大量の要求を入口で止めて利用料を抑える目的にも合いません。",
+     "正解の 2 つは要求がアプリケーションに届く前に、API Gateway と WAF で数を数えて止めます。"
+    ]
+   },
+   "alone": {
+    "1": "単独では IP ごとの遮断と悪評のある IP の遮断はできるものの、パートナーごとの 1 秒 10 件の上限が無く、使用量プランが補います。",
+    "4": "単独ではパートナーごとの上限は掛けられるものの、IP ごとの遮断と悪評のある IP の遮断が無く、WAF のウェブ ACL が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "不足",
+     "IP の遮断",
+     "不足",
+     "不足",
+     "社ごとの上限"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X125": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "ApplyGuardrail で Bedrock の外のモデルにも同じ PII の伏せ字を掛ける",
+  "q": "ある通信会社のコールセンターは、要約には Amazon Bedrock の基盤モデルを、料金プランの案内にはオンプレミスで動く自社の LLM を使っています。どちらの経路でも、氏名や電話番号など 18 種類の PII と、社員番号の正規表現 1 つを、モデルに送る前の入力とモデルからの応答の両方で伏せ字にする必要があります。PII の定義は 1 か所で管理してバージョンを固定し、変更は検証してから 2 つの経路に同時に反映したいと考えています。会話は 1 件ごとに即座に処理し、保存した後でまとめて調べる方式は認められていません。自社 LLM は Bedrock とは別の社内の API で提供されており、呼び出し方は変えられません。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "ガードレールを 1 つ作って機微情報フィルターに PII と正規表現を設定し、バージョンを固定して Converse の呼び出しに指定し、自社 LLM への要求も Bedrock 経由で送るよう案内します。",
+   "Bedrock の経路にはガードレールを指定し、自社 LLM の経路では Lambda 関数から Comprehend の DetectPiiEntities を呼び、社員番号は関数のコードの正規表現で別に伏せ字にします。",
+   "2 つのモデルとの会話をすべて S3 に保存し、Macie の機密データ検出ジョブを毎日実行して、PII と社員番号のカスタム識別子に当たった会話を見つけて伏せ字に置き換えます。",
+   "ガードレールを 1 つ作って機微情報フィルターに PII と正規表現を設定し、バージョンを固定して、Bedrock の呼び出しに指定し、自社 LLM の前後では ApplyGuardrail を入力と出力の別で呼びます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "ApplyGuardrail API は、基盤モデルを呼び出さずにテキストをガードレールで評価でき、source に INPUT か OUTPUT を指定して入力と応答のどちらにも使えます。1 つのガードレールの機微情報フィルターに 18 種類の PII と社員番号の正規表現を設定してバージョンを固定すれば、Bedrock の呼び出しと自社 LLM の前後で同じ定義が 1 件ごとに即座に適用されます。自社 LLM は Bedrock 経由では呼べず、Comprehend と自前の正規表現は定義が 2 か所に分かれ、Macie は保存後にまとめて調べる方式です。",
+  "why": {
+   "0": {
+    "why": "オンプレミスの自社 LLM は Bedrock の呼び出しの宛先に指定できません。",
+    "mark": [
+     "自社 LLM への要求も Bedrock 経由で送るよう案内します"
+    ]
+   },
+   "1": {
+    "why": "PII の定義がガードレールと Comprehend とコードの 3 か所に分かれます。",
+    "mark": [
+     "関数のコードの正規表現で別に伏せ字にします"
+    ]
+   },
+   "2": {
+    "why": "保存した後に毎日まとめて調べる方式で、即座の処理になりません。",
+    "mark": [
+     "機密データ検出ジョブを毎日実行して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-sensitive-filters.html"
+  ],
+  "x": {
+   "axis": "Bedrock の外のモデルにも同じ定義を即座に掛けられるか",
+   "reqs": [
+    "両経路に適用",
+    "定義を一元化",
+    "即座に処理"
+   ],
+   "choices": [
+    {
+     "label": "呼び出しに指定",
+     "cells": [
+      "自社 LLM は対象外",
+      "1 つの定義",
+      "即座に評価"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "伏せ字後",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "op",
+       "label": "評価なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "自社 LLM は素通り"
+      }
+     ],
+     "cross": [
+      "app>op"
+     ]
+    },
+    {
+     "label": "Comprehend 併用",
+     "cells": [
+      "両方に適用",
+      "3 か所に分散",
+      "即座に評価"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      },
+      {
+       "id": "cp",
+       "svc": "comprehend",
+       "label": "Comprehend"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "伏せ字後",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "cp",
+       "label": "別の定義",
+       "style": "dashed"
+      },
+      {
+       "from": "cp",
+       "to": "op",
+       "label": "伏せ字後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "定義が二重になる"
+      }
+     ],
+     "cross": [
+      "app>cp"
+     ]
+    },
+    {
+     "label": "Macie の日次検出",
+     "cells": [
+      "後から検出",
+      "識別子を別管理",
+      "毎日まとめて"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "会話の保存"
+      },
+      {
+       "id": "mc",
+       "svc": "macie",
+       "label": "Macie"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "素通り",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "op",
+       "label": "素通り",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "mc",
+       "to": "s3",
+       "label": "毎日検出",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mc",
+       "tone": "ng",
+       "text": "送信後にしか分からない"
+      }
+     ],
+     "cross": [
+      "mc>s3"
+     ]
+    },
+    {
+     "label": "ApplyGuardrail",
+     "cells": [
+      "両経路に適用",
+      "1 つの定義",
+      "即座に評価"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "入力と出力を評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "伏せ字後",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "op",
+       "label": "伏せ字後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ok",
+       "text": "同じ版を両経路に"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "基盤モデルを呼ばずにテキストだけをガードレールで評価する API はどれ?",
+    "入力と応答の両方を評価するとき、何で向きを指定する?",
+    "定義が 2 か所に分かれると、変更の反映で何が起きる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "1 つのガードレールを Converse の呼び出しに指定し、すべての要求を Bedrock に通す前提にする構成です。",
+     "Bedrock の基盤モデルだけを使う場合に、呼び出しのたびに同じ定義を入力と応答へ掛けたいときに使います。",
+     "オンプレミスの自社 LLM は Bedrock の呼び出しの宛先にできないため、料金プランの案内の経路にはガードレールが掛かりません。2 つの経路の両方で伏せ字にするという条件を満たせません。",
+     "正解は自社 LLM の前後で ApplyGuardrail を呼ぶため、同じ定義を Bedrock の外にも掛けられます。"
+    ],
+    "1": [
+     "Bedrock の経路はガードレールで、自社 LLM の経路は Comprehend とコードの正規表現で別々に伏せ字にする構成です。",
+     "Comprehend の DetectPiiEntities は、ガードレールを使わないアプリケーションで PII の位置と種類を調べたいときに使います。",
+     "PII の定義がガードレール、Comprehend、関数のコードの 3 か所に分かれ、1 か所で管理してバージョンを固定する条件に反します。変更を 2 つの経路に同時に反映することも難しくなります。",
+     "正解は 1 つのガードレールのバージョンを両方の経路で使うため、定義の変更が同時に反映されます。"
+    ],
+    "2": [
+     "会話を S3 にためておき、Macie のジョブで毎日 PII と社員番号を探して置き換える構成です。",
+     "Macie は、S3 にたまったデータの中から機密データの所在を見つけて棚卸ししたいときに使います。",
+     "会話はモデルに送られて応答が返った後に調べられるため、送る前の入力や応答を伏せ字にできません。保存後にまとめて調べる方式は認められていないという条件にも反します。",
+     "正解のガードレールは 1 件ごとにモデルへの送信前と応答後に即座に評価します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X126": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "証跡のメトリクスフィルターで Bedrock のアクセス拒否の回数をしきい値で通知する",
+  "q": "ある製薬会社は、東京、大阪、バージニア北部の 3 つのリージョンで Amazon Bedrock を使っています。漏れた認証情報で権限の無い操作が試されたときに早く気付けるよう、Bedrock へのアクセス拒否のイベントが 3 つのリージョンを合わせて 5 分間に 10 回以上起きたら、セキュリティチームにメールで通知したいと考えています。通知は発生から 15 分ほどで届く必要があり、しきい値の 10 回は監査部門と合意した固定の値です。また、リージョンごとに監視の仕組みを作って保守する手間は避けたいと考えています。証跡はすでに組織の管理用アカウントで全リージョンを対象に作成済みで、これを活用する方針です。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "全リージョンの証跡で CloudTrail Insights のエラー率の検出を有効にし、Bedrock の操作で通常と異なる失敗の増加が見つかったら EventBridge のルールで SNS のトピックに送って通知します。",
+   "全リージョンの証跡を 1 つの CloudWatch Logs のロググループに送り、Bedrock のアクセス拒否に当たるメトリクスフィルターを作って、5 分間に 10 回以上でアラームから SNS に通知します。",
+   "各リージョンで AWS Config のルールを作り、Bedrock の IAM ポリシーの変更を評価して、非準拠のリソースが見つかったら EventBridge のルールで SNS のトピックに送って通知します。",
+   "Lambda 関数を 1 時間ごとに起動して 3 つのリージョンのイベント履歴を LookupEvents で検索し、アクセス拒否の件数が 10 回以上の 5 分間があれば SNS のトピックに送って通知します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "複数のリージョンを対象にした証跡は、すべてのリージョンのイベントを 1 つの CloudWatch Logs のロググループに送れます。メトリクスフィルターでイベントソースが Bedrock でエラーコードがアクセス拒否のイベントを数え、期間 5 分、しきい値 10 以上のアラームを SNS に結べば、合意した固定の値で 15 分ほどのうちに通知でき、リージョンごとの仕組みも要りません。Insights は普段の傾向との差で検出し固定の値を指定できず、Config は API の失敗を数えず、1 時間ごとの検索では 15 分以内に届きません。",
+  "why": {
+   "0": {
+    "why": "Insights は普段の傾向との差で検出し、合意した固定のしきい値を指定できません。",
+    "mark": [
+     "通常と異なる失敗の増加が見つかったら"
+    ]
+   },
+   "2": {
+    "why": "Config はリソースの設定を評価し、API 呼び出しの拒否の回数を数えません。",
+    "mark": [
+     "Bedrock の IAM ポリシーの変更を評価して"
+    ]
+   },
+   "3": {
+    "why": "1 時間ごとの検索では 15 分ほどで通知できず、関数の保守も必要です。",
+    "mark": [
+     "1 時間ごとに起動して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/send-cloudtrail-events-to-cloudwatch-logs.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html"
+  ],
+  "x": {
+   "axis": "固定のしきい値で全リージョンの拒否を早く数えられるか",
+   "reqs": [
+    "固定の 10 回",
+    "15 分で通知",
+    "一元の仕組み"
+   ],
+   "choices": [
+    {
+     "label": "Insights",
+     "cells": [
+      "傾向との差",
+      "通知は遅め",
+      "証跡で一元"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "全リージョンの証跡"
+      },
+      {
+       "id": "ins",
+       "svc": "cloudtrail",
+       "label": "Insights"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "ins",
+       "label": "傾向を学習",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "eb",
+       "label": "外れを検出",
+       "style": "dashed"
+      },
+      {
+       "from": "eb",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ins",
+       "tone": "ng",
+       "text": "固定の値を指定不可"
+      }
+     ],
+     "cross": [
+      "ins>eb"
+     ]
+    },
+    {
+     "label": "メトリクスフィルター",
+     "cells": [
+      "10 回以上で発報",
+      "5 分ごとに評価",
+      "1 つの集約先"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "全リージョンの証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "全リージョン分",
+       "style": "solid"
+      },
+      {
+       "from": "lg",
+       "to": "cw",
+       "label": "拒否を数える",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sn",
+       "label": "10 回以上で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "合意した値で発報"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config ルール",
+     "cells": [
+      "拒否を数えない",
+      "変更時に評価",
+      "リージョンごと"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "cfg",
+       "label": "設定の変更",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "API の失敗は対象外"
+      }
+     ],
+     "cross": [
+      "br>cfg"
+     ]
+    },
+    {
+     "label": "定期の検索",
+     "cells": [
+      "件数は数える",
+      "1 時間ごと",
+      "関数を保守"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "全リージョンの証跡"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ct",
+       "label": "1 時間ごとに検索",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "15 分で届かない"
+      }
+     ],
+     "cross": [
+      "fn>ct"
+     ]
+    }
+   ],
+   "review": [
+    "複数リージョンの証跡は、イベントをいくつのロググループに送れる?",
+    "普段の傾向との差で検出する方式で、合意した固定の値は使える?",
+    "検索の間隔が 1 時間だと、通知までの時間はどうなる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "全リージョンの証跡で Insights のエラー率の検出を使い、普段と違う失敗の増え方を EventBridge 経由で通知する構成です。",
+     "Insights は、決まったしきい値が無いまま、API の呼び出しや失敗の急な変化に気付きたいときに向いています。",
+     "Insights は普段の傾向を学んで外れを検出するため、監査部門と合意した 5 分間に 10 回という固定の値を指定できません。検出のイベントが届くまでに時間がかかる場合もあり、15 分ほどの条件にも合いません。",
+     "正解のメトリクスフィルターとアラームは、合意した固定の値でそのまま発報します。"
+    ],
+    "2": [
+     "リージョンごとに Config のルールを置き、Bedrock に関わる IAM ポリシーの変更を評価して非準拠を通知する構成です。",
+     "Config のルールは、リソースの設定が社内の基準から外れていないかを継続して確かめたいときに使います。",
+     "Config はリソースの設定の状態を評価する仕組みで、API 呼び出しがアクセス拒否になった回数は数えません。リージョンごとにルールを作るため、監視の仕組みを一元にする条件にも反します。",
+     "正解は全リージョンの証跡を 1 つのロググループに集めて、拒否のイベントそのものを数えます。"
+    ],
+    "3": [
+     "Lambda 関数を 1 時間ごとに動かし、3 つのリージョンのイベント履歴を検索して拒否の件数を数える構成です。",
+     "イベント履歴の検索は、直近の操作を調査のときに手早く確かめたい場合に使います。",
+     "1 時間ごとの検索では、拒否が起きてから通知までに最大で 1 時間ほどかかり、15 分ほどで届ける条件を満たせません。検索と集計の関数を自分で保守する手間も残ります。",
+     "正解は証跡がロググループに送るイベントを継続して数え、5 分ごとにアラームが評価します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X127": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "キーポリシーで削除予約の待機期間の下限と予約できるロールを決め EventBridge で通知する",
+  "q": "ある金融系の企業は、Amazon Bedrock のカスタムモデルとナレッジベースのベクトルストアを、1 つのカスタマー管理キーで暗号化しています。このキーが削除されるとモデルとデータを復号できなくなるため、削除の予約はセキュリティ管理者のロールだけに許し、予約の待機期間は最長の 30 日より短くできないようにしたいと考えています。さらに、予約が行われたら 1 時間以内にセキュリティチームへ通知し、待機期間中に取り消せるようにする必要があります。開発者は日常の運用でキーを使った暗号化と復号を続けられる必要があり、キー自体を作り直したり別のキーに移したりする大がかりな作業は避けたいと考えています。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "キーの自動ローテーションを有効にして期間を 90 日にし、古いキーマテリアルを残してカスタムモデルを復号できるようにして、削除予約は CloudTrail の証跡に記録して月次で確認します。",
+   "キーのエイリアスを固定してアプリケーションからはエイリアスで参照させ、キーが削除されたら同じエイリアスで新しいキーを作って付け替え、開発者とアプリケーションは新しいキーで暗号化を続けます。",
+   "キーポリシーで削除の予約を管理者のロールだけに許し、kms:ScheduleKeyDeletionPendingWindowInDays が 30 未満なら拒否して、EventBridge で予約を捉えて通知します。",
+   "開発者の IAM ポリシーで kms:ScheduleKeyDeletion を拒否し、AWS Config のマネージドルールで削除予約中のキーを 24 時間ごとに評価して、非準拠になったら SNS で通知します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "キーの削除の予約は、キーポリシーで kms:ScheduleKeyDeletion を許すプリンシパルを限ることで、セキュリティ管理者のロールだけに絞れます。条件キー kms:ScheduleKeyDeletionPendingWindowInDays を使えば、30 日未満の待機期間での予約を拒否できます。予約の API 呼び出しは CloudTrail を通じて EventBridge のルールで捉えられるため、1 時間以内に SNS で通知し、待機期間中に CancelKeyDeletion で取り消せます。ローテーションやエイリアスの付け替えは削除を防がず、24 時間ごとの評価では通知が間に合いません。",
+  "why": {
+   "0": {
+    "why": "ローテーションは削除の予約を防がず、月次の確認では 1 時間以内に気付けません。",
+    "mark": [
+     "削除予約は CloudTrail の証跡に記録して月次で確認します"
+    ]
+   },
+   "1": {
+    "why": "新しいキーでは、削除されたキーで暗号化したモデルやデータを復号できません。",
+    "mark": [
+     "同じエイリアスで新しいキーを作って付け替え"
+    ]
+   },
+   "3": {
+    "why": "待機期間の下限を決めておらず、24 時間ごとの評価では 1 時間以内に通知できません。",
+    "mark": [
+     "24 時間ごとに評価して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html"
+  ],
+  "x": {
+   "axis": "予約できる人と待機期間を決め早く気付けるか",
+   "reqs": [
+    "管理者だけ",
+    "30 日以上",
+    "1 時間で通知"
+   ],
+   "choices": [
+    {
+     "label": "自動ローテーション",
+     "cells": [
+      "制限しない",
+      "期間を決めない",
+      "月次で確認"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "暗号化と復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "予約も可能",
+       "style": "dashed"
+      },
+      {
+       "from": "key",
+       "to": "ct",
+       "label": "月次で確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "削除は防げない"
+      }
+     ],
+     "cross": [
+      "dev>key"
+     ]
+    },
+    {
+     "label": "エイリアス付け替え",
+     "cells": [
+      "制限しない",
+      "期間を決めない",
+      "通知がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "key2",
+       "svc": "kms",
+       "label": "新しいキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "暗号化と復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "暗号化済み",
+       "style": "solid"
+      },
+      {
+       "from": "key2",
+       "to": "br",
+       "label": "復号できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key2",
+       "tone": "ng",
+       "text": "古いデータを開けない"
+      }
+     ],
+     "cross": [
+      "key2>br"
+     ]
+    },
+    {
+     "label": "キーポリシーの条件",
+     "cells": [
+      "管理者だけ許可",
+      "30 日未満を拒否",
+      "予約を即検知"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "adm",
+       "to": "key",
+       "label": "予約は 30 日以上",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "暗号化と復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "eb",
+       "label": "予約の呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "予約の人と期間を限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config の評価",
+     "cells": [
+      "開発者を拒否",
+      "期間を決めない",
+      "24 時間ごと"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "予約は拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "key",
+       "label": "24 時間ごと",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "通知が間に合わない"
+      }
+     ],
+     "cross": [
+      "dev>key"
+     ]
+    }
+   ],
+   "review": [
+    "削除の予約の待機期間を短くさせないために、どの条件キーを使う?",
+    "削除されたキーの代わりに新しいキーを作ると、既存のデータは開ける?",
+    "予約の操作を 1 時間以内に知るには、何をきっかけに通知する?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "キーの自動ローテーションを 90 日ごとにし、削除の予約は証跡に残して月に 1 回確認する構成です。",
+     "自動ローテーションは、同じキーを長く使い続ける場合にキーマテリアルを定期的に新しくしたいときに使います。",
+     "ローテーションはキーマテリアルを入れ替えるだけで、誰が削除を予約できるかも待機期間の長さも決めません。月次の確認では、予約から 1 時間以内に通知するという条件も満たせません。",
+     "正解はキーポリシーで予約できるロールと待機期間の下限を決め、予約をすぐ通知します。"
+    ],
+    "1": [
+     "アプリケーションにはエイリアスでキーを参照させ、削除されたら同じエイリアスで新しいキーを用意する構成です。",
+     "エイリアスは、アプリケーションのコードを変えずに参照先のキーを切り替えたいときに使います。",
+     "新しいキーは削除されたキーと別のキーマテリアルを持つため、既存のカスタムモデルやベクトルストアのデータを復号できません。削除の予約を管理者に限る仕組みも、通知の仕組みもありません。",
+     "正解は削除そのものを予約の段階で制限し、待機期間中に取り消せるようにします。"
+    ],
+    "3": [
+     "開発者には予約を禁じ、Config のマネージドルールで削除予約中のキーを 1 日 1 回調べて通知する構成です。",
+     "Config のルールは、アカウント内のキーが基準に沿った状態かを継続して棚卸ししたいときに使います。",
+     "開発者の予約は止められても、待機期間を 30 日より短くする予約を防ぐ条件がありません。24 時間ごとの評価では、予約から 1 時間以内に通知するという条件も満たせません。",
+     "正解は条件キーで 30 日未満の予約を拒否し、予約の呼び出しを EventBridge ですぐ捉えます。"
+    ]
+   }
+  }
+ },
  "AIP-C01-X128": {
   "d": 3,
   "t": "公平性・透明性・評価",
@@ -41069,6 +43485,300 @@
      "判定モデルを使わずに、参照回答との一致や有害な出力の傾向を決まった計算で比べたい場合に向いています。",
      "自動の評価は生成モデルを直接呼ぶため取得を通らず、忠実性の指標もありません。毒性は攻撃的な表現などを測る指標で、年齢や性別の決めつけを測るステレオタイプの指標とは別物です。",
      "正解の取得と生成の評価は、忠実性とステレオタイプを判定モデルで同時に採点します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X134": {
+  "d": 3,
+  "t": "公平性・透明性・評価",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "学習後のバイアス指標 AD と年齢のしきい値で判定の正しさの差を示す",
+  "q": "ある保険企業は、SageMaker で自動車保険の不正請求を判定する二値分類モデルを運用しています。監査部門から、契約者の年齢によって判定の正しさに差がないかを示すよう求められました。検証用データ 20 万件には、実際の結果のラベルとモデルの予測の両方がそろっています。年齢は数値の列のため、65 歳を超える契約者を一方の集団として扱う必要があります。監査部門が知りたいのは陽性と判定される割合の差ではなく、正しく判定された割合そのものの集団間の差で、差が 5 ポイントを超えるかを確かめます。報告書は四半期ごとに同じ設定で作り直します。分析のためのコードは書かず、マネージドな機能で報告書を出す方針です。最も適切な方法を選択してください。",
+  "o": [
+   "SageMaker Clarify の処理ジョブで学習前のバイアス指標を計算し、ラベルの列に対するクラスの不均衡 CI と、ラベルの割合の差 DPL を年齢の集団ごとに報告します。",
+   "SageMaker Clarify の処理ジョブで年齢の列を facet にしてしきい値を 65 とし、学習後のバイアス指標の正解率の差 AD を予測とラベルから計算して報告します。",
+   "SageMaker Clarify の処理ジョブで年齢の列を facet にしてしきい値を 65 とし、学習後のバイアス指標の予測ラベルの陽性の割合の差 DPPL を計算して報告します。",
+   "SageMaker Model Monitor のバイアスドリフトの監視を本番のエンドポイントに設定し、年齢の集団ごとの予測の分布の変化を 1 時間ごとに記録して報告します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "SageMaker Clarify の学習後のバイアス指標は、モデルの予測とラベルを使って集団間の差を計算します。正解率の差 AD は、二つの集団で予測が正しかった割合の差を示す指標です。年齢のような数値の列は facet のしきい値で集団に分けられるため、65 歳を超える集団との差を 20 万件から求め、5 ポイントの基準と比べる報告書をコードなしで出せます。CI と DPL は学習前の指標でデータの偏りを見るもの、DPPL は陽性と判定される割合の差で、監査部門の求める正しさの差ではありません。Model Monitor は本番の変化の監視です。",
+  "why": {
+   "0": {
+    "why": "学習前の指標はデータの偏りを見るもので、予測の正しさの差は測れません。",
+    "mark": [
+     "学習前のバイアス指標を計算し"
+    ]
+   },
+   "2": {
+    "why": "DPPL は陽性と判定される割合の差で、正しく判定された割合の差ではありません。",
+    "mark": [
+     "予測ラベルの陽性の割合の差 DPPL"
+    ]
+   },
+   "3": {
+    "why": "本番の予測の分布の変化を見る監視で、検証データでの正しさの差の報告になりません。",
+    "mark": [
+     "バイアスドリフトの監視を本番のエンドポイントに設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/clarify-measure-post-training-bias.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/clarify-post-training-bias-metric-ad.html"
+  ],
+  "x": {
+   "axis": "集団間の判定の正しさの差を測る指標か",
+   "reqs": [
+    "正しさの差",
+    "年齢で区切る",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "学習前の CI と DPL",
+     "cells": [
+      "データの偏り",
+      "年齢の集団",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "検証データ"
+      },
+      {
+       "id": "clar",
+       "svc": "sagemaker",
+       "label": "Clarify"
+      },
+      {
+       "id": "aud",
+       "svc": "user",
+       "label": "監査部門"
+      }
+     ],
+     "edges": [
+      {
+       "from": "data",
+       "to": "clar",
+       "label": "ラベルのみ",
+       "style": "solid"
+      },
+      {
+       "from": "clar",
+       "to": "aud",
+       "label": "偏りの報告",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "clar",
+       "tone": "ng",
+       "text": "予測を使わない"
+      }
+     ],
+     "cross": [
+      "clar>aud"
+     ]
+    },
+    {
+     "label": "学習後の AD",
+     "cells": [
+      "正解率の差 AD",
+      "しきい値 65",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "検証データ"
+      },
+      {
+       "id": "clar",
+       "svc": "sagemaker",
+       "label": "Clarify"
+      },
+      {
+       "id": "aud",
+       "svc": "user",
+       "label": "監査部門"
+      }
+     ],
+     "edges": [
+      {
+       "from": "data",
+       "to": "clar",
+       "label": "予測とラベル",
+       "style": "solid"
+      },
+      {
+       "from": "clar",
+       "to": "aud",
+       "label": "AD の報告",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "clar",
+       "tone": "ok",
+       "text": "正しさの差を計算"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "学習後の DPPL",
+     "cells": [
+      "陽性の割合の差",
+      "しきい値 65",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "検証データ"
+      },
+      {
+       "id": "clar",
+       "svc": "sagemaker",
+       "label": "Clarify"
+      },
+      {
+       "id": "aud",
+       "svc": "user",
+       "label": "監査部門"
+      }
+     ],
+     "edges": [
+      {
+       "from": "data",
+       "to": "clar",
+       "label": "予測とラベル",
+       "style": "solid"
+      },
+      {
+       "from": "clar",
+       "to": "aud",
+       "label": "DPPL の報告",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "clar",
+       "tone": "ng",
+       "text": "陽性の割合を比べる"
+      }
+     ],
+     "cross": [
+      "clar>aud"
+     ]
+    },
+    {
+     "label": "バイアスドリフト",
+     "cells": [
+      "分布の変化",
+      "年齢の集団",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "mon",
+       "svc": "sagemaker",
+       "label": "モデル監視"
+      },
+      {
+       "id": "aud",
+       "svc": "user",
+       "label": "監査部門"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ep",
+       "to": "mon",
+       "label": "本番の予測",
+       "style": "solid"
+      },
+      {
+       "from": "mon",
+       "to": "aud",
+       "label": "変化の記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mon",
+       "tone": "ng",
+       "text": "検証データを使わない"
+      }
+     ],
+     "cross": [
+      "mon>aud"
+     ]
+    }
+   ],
+   "review": [
+    "正しく判定された割合の集団間の差を表す指標はどれか?",
+    "学習前の指標はモデルの予測を使うか?",
+    "本番の変化の監視は検証データの報告になるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SageMaker Clarify の処理ジョブで学習前の指標 CI と DPL を計算し、ラベルの偏りを報告する構成です。",
+     "学習前の指標は、モデルを作る前に学習データの集団ごとの件数やラベルの割合が偏っていないかを確かめたいときに使います。",
+     "学習前の指標はラベルだけを使い、モデルの予測を見ません。65 歳を超える集団で判定がどれだけ正しかったかの差は計算されず、5 ポイントの基準と比べられません。",
+     "正解の AD は、予測とラベルの両方から集団ごとの正解率を求めて差を示すため、判定の正しさを直接比べられます。"
+    ],
+    "2": [
+     "Clarify で年齢をしきい値 65 で分け、学習後の指標 DPPL を計算して報告する構成です。",
+     "DPPL は、集団によって陽性と判定される割合に差がないか、たとえば承認や警告の出やすさを比べたいときに使います。",
+     "監査部門は陽性と判定される割合の差ではなく、正しく判定された割合の差を求めています。陽性の割合が同じでも誤りの多さが集団で違うことがあり、要件を満たせません。",
+     "正解の AD は同じ集団の分け方のまま、正しく判定された割合の差を計算するため、求められた観点に合います。"
+    ],
+    "3": [
+     "SageMaker Model Monitor で本番のエンドポイントのバイアスドリフトを監視し、1 時間ごとに記録する構成です。",
+     "バイアスドリフトの監視は、本番の入力や予測の分布が変わり、配備後に偏りが大きくなっていないかを継続して見たいときに使います。",
+     "求められているのは、ラベルがそろった検証データ 20 万件での判定の正しさの差の報告です。本番の予測の変化を追っても、この検証データでの集団間の正解率の差は示せません。",
+     "正解の Clarify の処理ジョブは、検証データの予測とラベルから AD を一度に計算し、報告書として出せます。"
     ]
    }
   }
@@ -44322,6 +47032,618 @@
      "合計への固定のしきい値は、利用者数がほぼ一定で、全体のトークン量が決まった水準を超えないかを見たいときに使います。",
      "日中のピークに合わせると、利用者が 5 分の 1 の夜間に 1 回あたりの入力が 4 倍以上に増えても合計はしきい値に届かず、見逃します。合計は利用者数の変動に左右されます。",
      "正解のメトリクス計算は、合計を呼び出し回数で割った比率を見るため、利用者数に関係なく 1 回あたりの増加を捉えられます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X145": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "呼び出しの少ない自社モデルを Custom Model Import に移して待機中の費用をなくす",
+  "q": "ある法律事務所は、オープンなモデルを自社の契約書でファインチューニングした 8B のモデルを、SageMaker のリアルタイムエンドポイントの GPU インスタンス 1 台で 24 時間動かしています。呼び出しは平日の日中に 1 日あたり 30 回ほどで、残りの時間はインスタンスが待機しているだけですが、月額の費用の大半を占めており、夜間や週末もインスタンスは止めていません。弁護士は数十秒ほどの初回の待ち時間なら許容できます。インスタンスの選定やスケーリングの設定を自分たちで管理したくなく、アプリケーションからは Amazon Bedrock の Converse API で他のモデルと同じように呼び出したいと考えています。最も費用を抑えられる方法を選択してください。",
+  "o": [
+   "Amazon Bedrock でファインチューニング済みのモデルにプロビジョンドスループットを 1 モデルユニット購入し、Converse API でそのプロビジョニング済みモデルの ARN を指定して呼び出します。",
+   "SageMaker のサーバーレス推論のエンドポイントにモデルを移し、メモリサイズと最大同時実行数を設定して、呼び出しのない時間には費用がかからないようにします。",
+   "SageMaker のエンドポイントに Application Auto Scaling を設定し、夜間と週末はスケジュールでインスタンス数を 0 にして、平日の日中だけ 1 台を起動します。",
+   "Amazon Bedrock の Custom Model Import でモデルの重みを取り込み、呼び出しのない間はモデルのコピーが 0 になる従量の課金のまま、Converse API で呼び出します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Custom Model Import は、ファインチューニングしたオープンなモデルの重みを Amazon Bedrock に取り込み、サーバーを管理せずに呼び出せる機能です。料金は有効なモデルのコピーの数に応じて 5 分単位でかかり、一定時間呼び出しがなければコピーは 0 になって課金も止まります。1 日 30 回ほどの呼び出しなら待機中の費用がなくなり、数十秒の初回の待ち時間は許容範囲です。対応するアーキテクチャでは Converse API で呼び出せます。プロビジョンドスループットは時間単位の固定費、サーバーレス推論は GPU を使えず、スケジュールの設定は自分たちで管理することになります。",
+  "why": {
+   "0": {
+    "why": "プロビジョンドスループットは呼び出しがなくても時間単位で課金され、待機中の費用が残ります。",
+    "mark": [
+     "プロビジョンドスループットを 1 モデルユニット購入し"
+    ]
+   },
+   "1": {
+    "why": "サーバーレス推論は GPU を使えず、Converse API での呼び出しにもなりません。",
+    "mark": [
+     "SageMaker のサーバーレス推論のエンドポイントにモデルを移し"
+    ]
+   },
+   "2": {
+    "why": "スケジュールとスケーリングを自分たちで管理することになり、日中の待機の費用も残ります。",
+    "mark": [
+     "スケジュールでインスタンス数を 0 にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-customization-import-model.html"
+  ],
+  "x": {
+   "axis": "呼び出しのない間の費用をなくせるか",
+   "reqs": [
+    "待機の費用なし",
+    "管理しない",
+    "Converse"
+   ],
+   "choices": [
+    {
+     "label": "プロビジョンド",
+     "cells": [
+      "時間単位の固定費",
+      "管理しない",
+      "Converse"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "固定の容量"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "pt",
+       "label": "常時確保",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "待機中も課金"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "サーバーレス推論",
+     "cells": [
+      "GPU を使えない",
+      "管理しない",
+      "別の API"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "sls",
+       "svc": "sagemaker",
+       "label": "サーバーレス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "sls",
+       "label": "独自の API",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sls",
+       "tone": "ng",
+       "text": "GPU が使えない"
+      }
+     ],
+     "cross": [
+      "sls"
+     ]
+    },
+    {
+     "label": "スケジュールで 0 台",
+     "cells": [
+      "日中は待機の費用",
+      "自分で設定",
+      "別の API"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "aas",
+       "svc": "scaling",
+       "label": "予定のスケール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aas",
+       "to": "ep",
+       "label": "台数を変更",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "独自の API",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aas",
+       "tone": "ng",
+       "text": "設定の管理が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Custom Model Import",
+     "cells": [
+      "呼び出し時のみ",
+      "管理しない",
+      "Converse"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "cmi",
+       "svc": "bedrock",
+       "label": "取り込んだモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "cmi",
+       "label": "必要時に起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cmi",
+       "tone": "ok",
+       "text": "待機中は 0 コピー"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "呼び出しがない時間にも課金される料金の形はどれか?",
+    "サーバーレス推論で 8B のモデルを動かせるか?",
+    "数十秒の初回の待ち時間を許容できると何が選べるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "ファインチューニング済みのモデルに Amazon Bedrock のプロビジョンドスループットを購入して呼び出す構成です。",
+     "プロビジョンドスループットは、一定の大量の要求に対して処理量を確保したいときや、確保した容量で動かす必要があるモデルに使います。",
+     "購入したモデルユニットは呼び出しの有無にかかわらず時間単位で課金されます。1 日 30 回ほどの呼び出しでは、今と同じく待機中の費用が大半を占めたままです。",
+     "正解の Custom Model Import は、呼び出しのない間はコピーが 0 になり、使った分だけの課金で済みます。"
+    ],
+    "1": [
+     "モデルを SageMaker のサーバーレス推論のエンドポイントに移し、呼び出しのない時間の費用をなくす構成です。",
+     "サーバーレス推論は、CPU で動く小さなモデルを、呼び出しが断続的で待ち時間を許容できる用途で動かしたいときに使います。",
+     "サーバーレス推論は GPU を使えないため、8B のモデルを実用的な速さで動かせません。呼び出しも SageMaker の API になり、Converse API で他のモデルと同じように呼ぶ条件を満たせません。",
+     "正解の Custom Model Import は、GPU の手配を Amazon Bedrock に任せ、Converse API で呼び出せます。"
+    ],
+    "2": [
+     "SageMaker のエンドポイントに Application Auto Scaling の予定を設定し、夜間と週末は台数を減らす構成です。",
+     "予定によるスケーリングは、利用の多い時間帯が決まっているワークロードで、台数を前もって増減させたいときに使います。",
+     "予定の作成や台数の設定を自分たちで管理することになり、管理したくない条件に反します。平日の日中も呼び出しは 30 回ほどで、起動している間の待機の費用は残ります。",
+     "正解の Custom Model Import は、呼び出しに応じて Amazon Bedrock がコピーを増減させるため、設定の管理も待機の費用もありません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X146": {
+  "d": 4,
+  "t": "コスト・運用監視",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "OpenSearch Serverless の最大 OCU とアラームで再取り込み時の費用を抑える",
+  "q": "ある物流企業は、Amazon Bedrock Knowledge Bases のベクトルストアに Amazon OpenSearch Serverless を使っています。毎月の規程の全面改訂で数十万件の文書を同期し直した際に、インデックス作成の OCU が 40 まで増え、その月の費用が予算の 3 倍になりました。同期は毎月の第 1 週の週末に実行しています。同期の完了が数時間遅れることは許容できますが、インデックス作成と検索の OCU はそれぞれ 10 を上限にしたいと考えています。また、上限に近づいた 8 OCU の時点で運用チームに知らせたいです。監視や制御のための独自のコードは持たない方針で、本番の検索の可用性も下げたくありません。最も適切な方法を選択してください。",
+  "o": [
+   "OpenSearch Serverless の容量の設定でインデックス作成と検索の最大 OCU を 10 にし、IndexingOCU と SearchOCU に 8 以上で通知する CloudWatch のアラームを作成します。",
+   "AWS Budgets で OpenSearch Serverless の月額の予算を作成し、実績額が予算の 80% を超えたときに Amazon SNS で運用チームに通知して、その月の同期の実行を手動で止めます。",
+   "コレクションの冗長なレプリカを無効にしてインデックス作成と検索の最小の OCU を半分に減らし、IndexingOCU のメトリクスに 8 以上で通知する CloudWatch のアラームを作成します。",
+   "Lambda 関数を 5 分ごとに実行して IndexingOCU のメトリクスを取得し、8 を超えたらナレッジベースの取り込みジョブを StopIngestionJob で停止して運用チームに通知します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "OpenSearch Serverless では、アカウントの容量の設定でインデックス作成と検索の最大 OCU を指定でき、負荷が増えてもその値を超えて拡張しません。上限を 10 にすれば、全面改訂の同期で OCU が 40 まで増えることはなくなり、処理は遅くなっても費用が抑えられます。CloudWatch の IndexingOCU と SearchOCU のメトリクスに 8 以上のアラームを置けば、コードなしで上限の手前で知らせられます。予算の通知は費用が出た後で拡張を止められず、冗長性の無効化は最小の OCU を減らすだけで最大は抑えられず、Lambda による停止は独自のコードです。",
+  "why": {
+   "1": {
+    "why": "費用が出た後の通知で、OCU の拡張そのものに上限を設けられません。",
+    "mark": [
+     "実績額が予算の 80% を超えたときに"
+    ]
+   },
+   "2": {
+    "why": "最小の OCU が減るだけで、同期の負荷で 10 を超えて拡張するのは止められません。",
+    "mark": [
+     "冗長なレプリカを無効にして"
+    ]
+   },
+   "3": {
+    "why": "独自のコードで監視と停止をすることになり、OCU の上限も設けられません。",
+    "mark": [
+     "Lambda 関数を 5 分ごとに実行して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-scaling.html",
+   "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/monitoring-cloudwatch.html"
+  ],
+  "x": {
+   "axis": "OCU の拡張に上限を設け手前で知らせるか",
+   "reqs": [
+    "上限 10 OCU",
+    "8 で通知",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "最大 OCU とアラーム",
+     "cells": [
+      "最大 OCU を 10",
+      "8 でアラーム",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "Serverless"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "aoss",
+       "to": "cw",
+       "label": "OCU の値",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "8 以上で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aoss",
+       "tone": "ok",
+       "text": "10 OCU で頭打ち"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "月額の予算",
+     "cells": [
+      "上限なし",
+      "費用で通知",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "Serverless"
+      },
+      {
+       "id": "bud",
+       "svc": "budgets",
+       "label": "月額の予算"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "aoss",
+       "to": "bud",
+       "label": "費用",
+       "style": "dashed"
+      },
+      {
+       "from": "bud",
+       "to": "ops",
+       "label": "80% で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aoss",
+       "tone": "ng",
+       "text": "40 OCU まで増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "冗長性の無効化",
+     "cells": [
+      "最小だけ減る",
+      "8 でアラーム",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "Serverless"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "aoss",
+       "to": "cw",
+       "label": "OCU の値",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "8 以上で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aoss",
+       "tone": "ng",
+       "text": "最大は抑えられない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関数で停止",
+     "cells": [
+      "ジョブを止める",
+      "8 で通知",
+      "独自のコード"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "Serverless"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "監視の関数"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aoss",
+       "to": "fn",
+       "label": "OCU を取得",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "kb",
+       "label": "取り込みを停止",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ops",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "保守するコード"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    }
+   ],
+   "review": [
+    "OCU が増えすぎないようにする設定はどこにあるか?",
+    "予算の通知は拡張そのものを止めるか?",
+    "最小の OCU を減らすと最大の OCU は変わるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "AWS Budgets で月額の予算を作成し、実績額が 80% を超えたら運用チームに通知して手動で同期を止める構成です。",
+     "予算の通知は、月の費用が計画した金額を超えそうなことを、担当者に早めに知らせたいときに使います。",
+     "費用の実績は集計されてから届くため、同期の途中で OCU が 40 まで増えるのは止められません。8 OCU の時点で知らせる条件も、費用の通知では満たせません。",
+     "正解は最大 OCU の設定で拡張そのものを 10 で止め、OCU のメトリクスのアラームで 8 の時点で知らせます。"
+    ],
+    "2": [
+     "コレクションの冗長なレプリカを無効にして最小の OCU を減らし、OCU のアラームを置く構成です。",
+     "冗長性の無効化は、可用性よりも費用を優先できる開発用のコレクションで、常にかかる最小の費用を下げたいときに使います。",
+     "最小の OCU が減っても、全面改訂の同期の負荷では 10 を超えて拡張し続けます。上限を 10 にする条件を満たせず、本番の可用性も下がります。",
+     "正解の最大 OCU の設定は、負荷が増えても拡張の上限を 10 に保ち、可用性の設定は変えません。"
+    ],
+    "3": [
+     "Lambda 関数が 5 分ごとに OCU を取得し、8 を超えたら取り込みジョブを止めて通知する構成です。",
+     "独自の関数による制御は、マネージドな設定では表せない独自の条件で、処理を止めたり切り替えたりしたいときに使います。",
+     "監視と停止の関数を保守することになり、独自のコードを持たない方針に反します。取り込みを止めても検索の OCU の上限にはならず、同期そのものが終わらなくなります。",
+     "正解は最大 OCU の設定とアラームだけで、同期を止めずに上限の範囲で処理を続けられます。"
     ]
    }
   }
@@ -48207,6 +51529,326 @@
    }
   }
  },
+ "AIP-C01-X159": {
+  "d": 4,
+  "t": "推論パフォーマンス",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Fast Model Loader で大きなモデルの重みの読み込みを速めスケールアウトを早める",
+  "q": "あるメディア企業は、SageMaker の推論コンポーネントで 70B のモデルを動かし、編集者が記事の見出し案を同期の応答で受け取っています。速報が出ると数分で要求が 4 倍に増えますが、新しいコピーが応答できるまでに約 7 分かかり、その間に多くの要求がタイムアウトしています。要求の増加は 10 分ほど続きます。調査すると、時間の大半は約 140 GB のモデルの重みを S3 から読み込んで GPU に載せる処理でした。待機用のコピーを常に余分に動かす費用はかけたくなく、量子化などで出力の精度を変えることも避けたいと考えています。既存の大規模モデル推論 (LMI) のコンテナとエンドポイントの構成はそのまま使います。最も適切な方法を選択してください。",
+  "o": [
+   "推論コンポーネントの最小のコピー数を、速報時のピークに合わせて 4 に引き上げ、新しいコピーの読み込みを待たずに、増えた要求を既存のコピーで処理できるようにします。",
+   "SageMaker の最適化ジョブでモデルを INT4 の重みに量子化して重みのサイズを小さくし、量子化したモデルで推論コンポーネントを作り直して読み込みを速くします。",
+   "最適化ジョブでモデルを分割した成果物を作り、Fast Model Loader で重みを S3 から GPU へ直接ストリーミングして読み込ませます。",
+   "エンドポイントを非同期推論に切り替えて要求を S3 の入力として受け付けてキューにため、新しいインスタンスが起動してから順に処理して、結果を S3 の出力先に書き込みます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Fast Model Loader は、モデルの重みを S3 からインスタンスのディスクを経ずに GPU へ直接ストリーミングし、大きなモデルの読み込み時間を短くする SageMaker の機能です。事前に最適化ジョブでモデルを分割した成果物を作り、LMI のコンテナで推論コンポーネントにデプロイします。精度は変えずに、約 140 GB の重みの読み込みが大半を占める約 7 分のスケールアウトを短くでき、待機用のコピーも要りません。最小のコピー数の引き上げは常時の費用、量子化は精度の変更になり、非同期推論は同期の応答の使い方に合いません。",
+  "why": {
+   "0": {
+    "why": "ピークに合わせたコピーを常に動かすことになり、待機用の費用をかけない条件に反します。",
+    "mark": [
+     "最小のコピー数を、速報時のピークに合わせて 4 に引き上げ"
+    ]
+   },
+   "1": {
+    "why": "量子化は重みの精度を下げるため、出力の精度を変えない条件に反します。",
+    "mark": [
+     "INT4 の重みに量子化して"
+    ]
+   },
+   "3": {
+    "why": "結果を S3 に出力する非同期の処理で、編集者が同期で受け取る使い方に合いません。",
+    "mark": [
+     "エンドポイントを非同期推論に切り替えて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/model-optimize.html"
+  ],
+  "x": {
+   "axis": "精度と費用を変えずに読み込みを短くするか",
+   "reqs": [
+    "読み込み短縮",
+    "余分なコピーなし",
+    "精度を維持",
+    "同期の応答"
+   ],
+   "choices": [
+    {
+     "label": "最小コピー数の増加",
+     "cells": [
+      "読み込みは同じ",
+      "常に 4 コピー",
+      "精度を維持",
+      "同期の応答"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3w",
+       "svc": "s3",
+       "label": "重み"
+      },
+      {
+       "id": "ic",
+       "svc": "sagemaker",
+       "label": "推論コンポーネント"
+      },
+      {
+       "id": "ed",
+       "svc": "user",
+       "label": "編集者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3w",
+       "to": "ic",
+       "label": "読み込み 7 分",
+       "style": "solid"
+      },
+      {
+       "from": "ed",
+       "to": "ic",
+       "label": "同期の要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ic",
+       "tone": "ng",
+       "text": "常時の費用が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "INT4 の量子化",
+     "cells": [
+      "重みが小さい",
+      "余分なコピーなし",
+      "精度が変わる",
+      "同期の応答"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3w",
+       "svc": "s3",
+       "label": "重み"
+      },
+      {
+       "id": "opt",
+       "svc": "sagemaker",
+       "label": "最適化ジョブ"
+      },
+      {
+       "id": "ic",
+       "svc": "sagemaker",
+       "label": "推論コンポーネント"
+      },
+      {
+       "id": "ed",
+       "svc": "user",
+       "label": "編集者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3w",
+       "to": "opt",
+       "label": "元の重み",
+       "style": "solid"
+      },
+      {
+       "from": "opt",
+       "to": "ic",
+       "label": "量子化の重み",
+       "style": "solid"
+      },
+      {
+       "from": "ed",
+       "to": "ic",
+       "label": "同期の要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "opt",
+       "tone": "ng",
+       "text": "出力の精度が変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Fast Model Loader",
+     "cells": [
+      "直接ストリーミング",
+      "余分なコピーなし",
+      "精度を維持",
+      "同期の応答"
+     ],
+     "ok": [
+      true,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3w",
+       "svc": "s3",
+       "label": "重み"
+      },
+      {
+       "id": "opt",
+       "svc": "sagemaker",
+       "label": "最適化ジョブ"
+      },
+      {
+       "id": "ic",
+       "svc": "sagemaker",
+       "label": "推論コンポーネント"
+      },
+      {
+       "id": "ed",
+       "svc": "user",
+       "label": "編集者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3w",
+       "to": "opt",
+       "label": "元の重み",
+       "style": "solid"
+      },
+      {
+       "from": "opt",
+       "to": "ic",
+       "label": "分割して直接読込",
+       "style": "solid"
+      },
+      {
+       "from": "ed",
+       "to": "ic",
+       "label": "同期の要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ic",
+       "tone": "ok",
+       "text": "読み込みが短くなる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "非同期推論",
+     "cells": [
+      "起動を待つ",
+      "余分なコピーなし",
+      "精度を維持",
+      "S3 に出力"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3w",
+       "svc": "s3",
+       "label": "重み"
+      },
+      {
+       "id": "ic",
+       "svc": "sagemaker",
+       "label": "非同期推論"
+      },
+      {
+       "id": "ed",
+       "svc": "user",
+       "label": "編集者"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ed",
+       "to": "ic",
+       "label": "S3 の入力",
+       "style": "solid"
+      },
+      {
+       "from": "ic",
+       "to": "ed",
+       "label": "S3 に出力",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ic",
+       "tone": "ng",
+       "text": "同期で返らない"
+      }
+     ],
+     "cross": [
+      "ic>ed"
+     ]
+    }
+   ],
+   "review": [
+    "スケールアウトの時間の大半を占めている処理は何か?",
+    "重みのサイズを小さくすると何が変わるか?",
+    "待機用のコピーを増やすと何の費用が増えるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "推論コンポーネントの最小のコピー数をピークに合わせて 4 にし、読み込みを待たずに処理する構成です。",
+     "最小のコピー数の引き上げは、急増の時刻を予測できない一方で、待機の費用よりも応答の確実さを優先したいときに使います。",
+     "速報のない時間も 4 コピー分の GPU を動かし続けるため、待機用のコピーの費用をかけない条件に反します。重みの読み込み自体の約 7 分も短くなりません。",
+     "正解の Fast Model Loader は、読み込みそのものを短くするため、コピーを余分に動かさずに急増に追いつけます。"
+    ],
+    "1": [
+     "最適化ジョブで重みを INT4 に量子化して小さくし、読み込みを速くする構成です。",
+     "量子化は、多少の精度の変化を許容できる用途で、メモリの使用量を減らして小さなインスタンスに載せたいときに使います。",
+     "重みの精度を下げるため、出力の精度を変えない条件に反します。見出し案の質が変わらないことを改めて評価し直す必要もあります。",
+     "正解の Fast Model Loader は、重みは元の精度のまま、読み込みの方法だけを変えて時間を短くします。"
+    ],
+    "3": [
+     "エンドポイントを非同期推論に切り替え、要求をキューにためて後から処理する構成です。",
+     "非同期推論は、入力が大きい、または処理に時間がかかる要求を受け付け、結果を後から S3 で受け取れる用途で使います。",
+     "結果が S3 に出力されるため、編集者が同期の応答で見出し案を受け取る今の使い方を変えることになります。新しいインスタンスの読み込みの約 7 分もそのまま残ります。",
+     "正解の Fast Model Loader は、同期の応答のまま、新しいコピーが応答できるまでの時間を短くします。"
+    ]
+   }
+  }
+ },
  "AIP-C01-X160": {
   "d": 5,
   "t": "モデル評価・品質ゲート",
@@ -50206,6 +53848,1639 @@
    }
   }
  },
+ "AIP-C01-X166": {
+  "d": 5,
+  "t": "モデル評価・品質ゲート",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "カナリアのトラフィック移行と自動ロールバックで新しいモデルを本番に出す",
+  "q": "ある金融企業は、SageMaker のリアルタイムエンドポイントで、ファインチューニングした回答生成モデルを顧客の問い合わせ窓口に提供しています。新しい版はオフラインの評価で基準を満たしましたが、実際の利用者の評価は本番で回答を返さなければ得られません。そこで、まず容量の 10% に当たる分だけ新しい版で利用者に回答を返し、30 分の間に低評価の割合を示すカスタムメトリクスのアラームが発報したら、自動で元の版に戻したいと考えています。発報しなければ残りを新しい版に移します。切り替えとロールバックのための独自のコードは持たない方針です。低評価の割合は、利用者の 5 段階の評価から 1 分ごとに CloudWatch へ送っています。最も適切な方法を選択してください。",
+  "o": [
+   "新しい版をシャドウバリアントとして本番のエンドポイントに追加して 10% の要求を複製して送り、30 分間の応答と低評価の割合を比べてから手動で切り替えます。",
+   "エンドポイントの更新で全量を一度に新しい版へ切り替え、低評価の割合のアラームが発報したら Amazon SNS で運用チームに通知して、手動で元の版に戻します。",
+   "本番のエンドポイントに 2 つの本番バリアントを置いて重みを 9 対 1 にし、30 分後に Lambda 関数で低評価の割合を確認して UpdateEndpointWeightsAndCapacities で重みを変えます。",
+   "UpdateEndpoint のデプロイ設定でブルー/グリーンのカナリアを選び、カナリアの大きさを 10%、待機時間を 30 分にして、低評価の割合のアラームを自動ロールバックに指定します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "SageMaker のデプロイのガードレールでは、エンドポイントの更新時にブルー/グリーンのカナリアを指定でき、まずカナリアの大きさの分だけ新しい版にトラフィックを移し、待機時間の間に指定した CloudWatch のアラームを監視します。アラームが発報すれば自動で元の版に戻り、発報しなければ残りを移します。10% 分の利用者に新しい版の回答を返して 30 分の低評価の割合を見ながら、独自のコードなしに戻せます。シャドウは利用者に回答を返さず、全量の切り替えと通知は自動で戻らず、重みの変更は Lambda の独自のコードです。",
+  "why": {
+   "0": {
+    "why": "シャドウの応答は利用者に返されないため、利用者の評価が得られません。",
+    "mark": [
+     "シャドウバリアントとして"
+    ]
+   },
+   "1": {
+    "why": "全量を一度に切り替え、戻すのも手動で、10% からの公開と自動のロールバックを満たせません。",
+    "mark": [
+     "全量を一度に新しい版へ切り替え"
+    ]
+   },
+   "2": {
+    "why": "確認と重みの変更を Lambda の独自のコードで行うことになります。",
+    "mark": [
+     "Lambda 関数で低評価の割合を確認して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails-blue-green-canary.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails-configuration.html"
+  ],
+  "x": {
+   "axis": "一部の利用者に返し自動で戻せるか",
+   "reqs": [
+    "10% に公開",
+    "自動で戻す",
+    "コードなし"
+   ],
+   "choices": [
+    {
+     "label": "シャドウバリアント",
+     "cells": [
+      "利用者に返さない",
+      "手動で切替",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cu",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "nv",
+       "svc": "sagemaker",
+       "label": "新しい版"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cu",
+       "to": "ep",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "nv",
+       "label": "複製",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "nv",
+       "tone": "ng",
+       "text": "回答が利用者に届かない"
+      }
+     ],
+     "cross": [
+      "nv>cu"
+     ]
+    },
+    {
+     "label": "全量の切り替え",
+     "cells": [
+      "全量に公開",
+      "通知だけ",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cu",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "ops",
+       "svc": "user",
+       "label": "運用チーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cu",
+       "to": "ep",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "cw",
+       "label": "低評価の割合",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ops",
+       "label": "SNS で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ng",
+       "text": "自動では戻らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "重みと関数",
+     "cells": [
+      "1 割に公開",
+      "関数で変更",
+      "独自のコード"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cu",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "判定の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cu",
+       "to": "ep",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "重みを変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "保守するコード"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "カナリアと自動戻し",
+     "cells": [
+      "カナリア 10%",
+      "自動ロールバック",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cu",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "nv",
+       "svc": "sagemaker",
+       "label": "新しい版"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cu",
+       "to": "ep",
+       "label": "問い合わせ",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "nv",
+       "label": "10% を移す",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ep",
+       "label": "発報で戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ok",
+       "text": "30 分見て残りを移す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "シャドウの応答は利用者に届くか?",
+    "アラームを通知だけに使うと何が手作業で残るか?",
+    "エンドポイントの更新で自動の切り戻しを指定できる設定はどれか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "新しい版をシャドウバリアントとして追加し、要求の複製を送って応答を比べてから手動で切り替える構成です。",
+     "シャドウテストは、利用者に影響を与えずに、本番と同じ要求で新しい版の遅延やエラー、応答の違いを確かめたいときに使います。",
+     "シャドウの応答は利用者に返されないため、低評価の割合という利用者の評価が新しい版について得られません。切り替えも手動で、自動で戻す条件も満たせません。",
+     "正解のカナリアは、実際に 10% 分の利用者へ新しい版の回答を返し、アラームで自動で戻せます。"
+    ],
+    "1": [
+     "エンドポイントの更新で全量を新しい版に切り替え、アラームの発報を通知して手動で戻す構成です。",
+     "全量の一括の切り替えは、変更の影響が小さく、短い時間すべての利用者に新しい版が出ても問題のない更新で使います。",
+     "最初からすべての利用者に新しい版を返すため、10% から公開する条件を満たせません。アラームは通知だけで、元の版に戻すのは手作業になります。",
+     "正解のカナリアは、10% 分だけを先に移し、アラームの発報で自動で元の版に戻します。"
+    ],
+    "2": [
+     "2 つの本番バリアントの重みを 9 対 1 にし、Lambda 関数が低評価の割合を見て重みを変える構成です。",
+     "本番バリアントの重みの調整は、複数の版を同時に動かし、決めた割合で長く比べる A/B テストをしたいときに使います。",
+     "判定と重みの変更を Lambda 関数で実装して保守することになり、独自のコードを持たない方針に反します。関数の失敗時に戻らないおそれもあります。",
+     "正解のカナリアは、移す割合、待機時間、ロールバックのアラームをデプロイ設定だけで指定できます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X167": {
+  "d": 5,
+  "t": "モデル評価・品質ゲート",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "参照回答なしで指示への従い方と文体の組み込み指標をゲートにする",
+  "q": "ある旅行企業は、Amazon Bedrock で予約の確認メールの文面を生成しており、システムプロンプトで 5 つの書式の規則と、丁寧で業務に適した語調を指示しています。プロンプトを変更するたびに、過去の依頼から集めた 400 件のプロンプトで LLM を評価者とするモデル評価ジョブを実行し、書式と語調の 2 つの観点の平均スコアがどちらも 0.9 以上のときだけ本番に出す品質ゲートを作ります。依頼ごとの模範となる文面は用意できず、採点の仕組みを自前で実装しない方針です。評価者モデルには生成に使うモデルとは別のモデルを指定します。文面は検索の結果を使わずにプロンプトだけから生成しています。評価ジョブに含める組み込みの指標として適切なものはどれですか。(2 つ選択)",
+  "o": [
+   "正確性 (Correctness) の指標を選び、プロンプトデータセットの referenceResponse に模範の文面を入れて、応答との一致の度合いを採点させます。",
+   "指示への従い方 (Following instructions) の指標を選び、システムプロンプトの書式の規則が応答で守られているかを評価者モデルに採点させます。",
+   "忠実性 (Faithfulness) の指標を選び、応答にプロンプトに含まれない情報が入っていないかを評価者モデルに採点させます。",
+   "プロとしての文体と語調 (Professional style and tone) の指標を選び、応答の語調が丁寧で業務に適しているかを評価者モデルに採点させます。",
+   "自動評価の要約のタスクで正確性を BERTScore として選び、プロンプトデータセットの参照回答と応答の意味の近さを計算して比べます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "Amazon Bedrock の LLM を評価者とするモデル評価ジョブには組み込みの指標が用意されており、評価者モデルが応答ごとに採点して平均スコアを出します。指示への従い方はプロンプトの指示が守られているかを、プロとしての文体と語調は業務に適した語調や書式かを見る指標で、どちらも参照回答を必要としません。5 つの書式の規則と丁寧な語調という 2 つの観点を、模範の文面なしに 400 件で採点し、0.9 の基準と比べられます。正確性と BERTScore は参照回答が前提で、忠実性はプロンプトにない情報の混入を見る指標です。",
+  "why": {
+   "0": {
+    "why": "模範の文面を用意できないため、referenceResponse を使う採点はできません。",
+    "mark": [
+     "referenceResponse に模範の文面を入れて"
+    ]
+   },
+   "2": {
+    "why": "プロンプトにない情報の混入を見る指標で、書式や語調の観点を測れません。",
+    "mark": [
+     "忠実性 (Faithfulness) の指標を選び"
+    ]
+   },
+   "4": {
+    "why": "参照回答との意味の近さを計算するため、模範の文面がない条件で使えません。",
+    "mark": [
+     "正確性を BERTScore として選び"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation-judge.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation.html"
+  ],
+  "x": {
+   "axis": "参照回答なしで書式と語調を採点できるか",
+   "reqs": [
+    "書式の規則",
+    "語調",
+    "参照なし"
+   ],
+   "choices": [
+    {
+     "label": "正確性",
+     "cells": [
+      "一致の度合い",
+      "測れない",
+      "参照が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "400 件"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価者モデル"
+      },
+      {
+       "id": "gate",
+       "svc": "user",
+       "label": "リリース担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "judge",
+       "label": "模範がない",
+       "style": "dashed"
+      },
+      {
+       "from": "judge",
+       "to": "gate",
+       "label": "スコア",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ds",
+       "tone": "ng",
+       "text": "模範の文面がない"
+      }
+     ],
+     "cross": [
+      "ds>judge"
+     ]
+    },
+    {
+     "label": "指示への従い方",
+     "cells": [
+      "書式の規則",
+      "測れない",
+      "参照なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "400 件"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価者モデル"
+      },
+      {
+       "id": "gate",
+       "svc": "user",
+       "label": "リリース担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "judge",
+       "label": "プロンプトと応答",
+       "style": "solid"
+      },
+      {
+       "from": "judge",
+       "to": "gate",
+       "label": "書式のスコア",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "judge",
+       "tone": "ok",
+       "text": "規則の順守を採点"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "忠実性",
+     "cells": [
+      "情報の混入",
+      "測れない",
+      "参照なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "400 件"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価者モデル"
+      },
+      {
+       "id": "gate",
+       "svc": "user",
+       "label": "リリース担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "judge",
+       "label": "プロンプトと応答",
+       "style": "solid"
+      },
+      {
+       "from": "judge",
+       "to": "gate",
+       "label": "別の観点",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "judge",
+       "tone": "ng",
+       "text": "書式も語調も見ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "文体と語調",
+     "cells": [
+      "測れない",
+      "丁寧な語調",
+      "参照なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "400 件"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価者モデル"
+      },
+      {
+       "id": "gate",
+       "svc": "user",
+       "label": "リリース担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "judge",
+       "label": "プロンプトと応答",
+       "style": "solid"
+      },
+      {
+       "from": "judge",
+       "to": "gate",
+       "label": "語調のスコア",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "judge",
+       "tone": "ok",
+       "text": "業務の語調を採点"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "BERTScore",
+     "cells": [
+      "意味の近さ",
+      "測れない",
+      "参照が必要"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ds",
+       "svc": "s3",
+       "label": "400 件"
+      },
+      {
+       "id": "auto",
+       "svc": "bedrock",
+       "label": "自動評価"
+      },
+      {
+       "id": "gate",
+       "svc": "user",
+       "label": "リリース担当"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds",
+       "to": "auto",
+       "label": "参照がない",
+       "style": "dashed"
+      },
+      {
+       "from": "auto",
+       "to": "gate",
+       "label": "スコア",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "auto",
+       "tone": "ng",
+       "text": "参照回答が前提"
+      }
+     ],
+     "cross": [
+      "ds>auto"
+     ]
+    }
+   ],
+   "review": [
+    "模範の文面がないときに使えない指標はどれか?",
+    "書式の規則が守られているかを見る指標はどれか?",
+    "語調の適切さを見る指標はどれか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "正確性の指標を選び、referenceResponse に入れた模範の文面と応答の一致を評価者モデルに採点させる構成です。",
+     "正確性の指標は、質問ごとに正しい答えが決まっていて、模範の回答と比べて内容の正しさを確かめたいときに使います。",
+     "依頼ごとの模範の文面は用意できないため、この指標の採点の前提がそろいません。一致の度合いは書式の規則や語調の観点を直接表すものでもありません。",
+     "正解の 2 つの指標は、参照回答なしでプロンプトと応答だけから書式と語調を採点できます。"
+    ],
+    "2": [
+     "忠実性の指標を選び、応答にプロンプトにない情報が入っていないかを評価者モデルに採点させる構成です。",
+     "忠実性は、与えた情報の範囲を超えた作り話が応答に混ざっていないかを確かめたいときに使います。",
+     "確認メールの書式の規則が守られているか、語調が丁寧かという 2 つの観点はこの指標では測れず、品質ゲートの基準に使えません。",
+     "正解の指示への従い方と文体と語調の指標は、求められた 2 つの観点をそれぞれ直接採点します。"
+    ],
+    "4": [
+     "自動評価の要約のタスクで BERTScore を選び、参照回答と応答の意味の近さを計算する構成です。",
+     "BERTScore は、模範の要約がそろっているときに、生成した要約が模範とどれだけ意味が近いかを比べたいときに使います。",
+     "参照回答が前提のため、模範の文面がない条件では計算できません。意味の近さは書式の規則や語調の適切さを表すものでもありません。",
+     "正解の 2 つの指標は、評価者モデルが参照回答なしで書式と語調を採点するため、条件に合います。"
+    ]
+   },
+   "alone": {
+    "1": "単独では書式の規則が守られているかしか測れず、丁寧で業務に適した語調の観点を文体と語調の指標が補います。",
+    "3": "単独では語調と業務への適切さしか測れず、5 つの書式の規則を守っているかを指示への従い方の指標が補います。"
+   },
+   "role": {
+    "head": "担う観点",
+    "cells": [
+     "該当なし",
+     "書式の規則",
+     "該当なし",
+     "語調",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X168": {
+  "d": 5,
+  "t": "モデル評価・品質ゲート",
+  "lv": 4,
+  "tier": "expert",
+  "c": "デプロイガードレールのカナリア移行とアラームで新モデルを自動で戻す",
+  "q": "ある保険企業は、SageMaker AI のリアルタイム推論エンドポイントで、事故報告の要約を作る微調整済みのモデルを提供しています。エンドポイントには 1 日に約 20 万件の依頼が届きます。新しい版のモデルを出すときは、利用者への影響を小さくするため、まず本番トラフィックの 10% だけを新しい版に流し、15 分間の様子を見てから残りを切り替える方針です。様子を見る間に、応答の 5xx エラー率と、評価者モデルが付けた低評価の割合を発行したカスタムメトリクスのどちらかが閾値を超えてアラームの状態になったら、全トラフィックを自動で元の版に戻す必要があります。切り替えと切り戻しの判定を行うコードを自前で構築・保守せずに、これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "既存のエンドポイントに新しい版を本番バリアントとして追加して重みを 10% に設定し、CloudWatch アラームの状態変化で起動する Lambda 関数が UpdateEndpointWeightsAndCapacities で重みを戻します。",
+   "UpdateEndpoint のデプロイ設定でブルー/グリーンのカナリア移行を選んでカナリアの割合を 10%、待機時間を 15 分に設定し、2 つのメトリクスの CloudWatch アラームを自動ロールバックに指定します。",
+   "新しい版をシャドウバリアントとして追加して本番トラフィックの 10% を複製して送り、15 分間に集めたシャドウの応答を評価者モデルで採点してから本番バリアントを手動で入れ替えます。",
+   "UpdateEndpoint のデプロイ設定でブルー/グリーンの一括移行を選んで待機時間を 15 分に設定し、2 つのメトリクスの CloudWatch アラームを自動ロールバックに指定して全トラフィックを切り替えます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "SageMaker AI のデプロイガードレールは、UpdateEndpoint の DeploymentConfig でブルー/グリーンのトラフィック移行を設定し、指定した CloudWatch アラームが待機時間中に発火すると自動で元のフリートに戻します。カナリア移行ではカナリアの割合を 10%、待機時間を 15 分にでき、5xx エラー率と低評価の割合の 2 つのアラームを自動ロールバックに指定すれば、切り戻しの判定を自前のコードで持たずに済みます。一括移行は最初から全量を切り替え、バリアントの重みを Lambda で操作する方法は自前の判定コードが必要です。シャドウバリアントは応答を利用者に返さないため段階的な切り替えになりません。",
+  "why": {
+   "0": {
+    "why": "重みを戻す Lambda 関数の判定と操作を自前で構築・保守することになります。",
+    "mark": [
+     "Lambda 関数が UpdateEndpointWeightsAndCapacities で重みを戻します"
+    ]
+   },
+   "2": {
+    "why": "シャドウの応答は利用者に返らず、入れ替えも手動で自動の切り戻しがありません。",
+    "mark": [
+     "シャドウバリアントとして追加して",
+     "本番バリアントを手動で入れ替えます"
+    ]
+   },
+   "3": {
+    "why": "一括移行は最初から全トラフィックを新しい版に流すため、10% から始める方針に反します。",
+    "mark": [
+     "ブルー/グリーンの一括移行を選んで"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails-blue-green-canary.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "10% から始めてアラームで自動で戻せるか",
+   "reqs": [
+    "10%から開始",
+    "自動で戻す",
+    "自前で持たない"
+   ],
+   "choices": [
+    {
+     "label": "重みを Lambda で操作",
+     "cells": [
+      "重み 10%",
+      "Lambda が戻す",
+      "判定コードを自作"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "重みの変更"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "推論",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "fn",
+       "label": "状態変化",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "重みを戻す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "切り戻しを自作"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "カナリア移行",
+     "cells": [
+      "カナリア 10%",
+      "アラームで戻す",
+      "標準機能"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "10% を新しい版",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ep",
+       "label": "自動ロールバック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ok",
+       "text": "15 分待って全量へ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "シャドウバリアント",
+     "cells": [
+      "複製で返さない",
+      "手動で入れ替え",
+      "採点を自作"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "shadow",
+       "svc": "sagemaker",
+       "label": "シャドウ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "推論",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "shadow",
+       "label": "複製",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "shadow",
+       "tone": "ng",
+       "text": "応答を返さない"
+      }
+     ],
+     "cross": [
+      "shadow"
+     ]
+    },
+    {
+     "label": "一括移行",
+     "cells": [
+      "最初から全量",
+      "アラームで戻す",
+      "標準機能"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "全量を新しい版",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "ep",
+       "label": "自動ロールバック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "10% から始めない"
+      }
+     ],
+     "cross": [
+      "user>ep"
+     ]
+    }
+   ],
+   "review": [
+    "一括・カナリア・線形の移行で、最初に流す量はどう違う?",
+    "待機時間中にアラームが発火すると何が起きる?",
+    "シャドウバリアントの応答は利用者に届く?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "新しい版を本番バリアントとして同じエンドポイントに加え、アラームを受けた Lambda 関数が重みを書き換えて元に戻す構成です。",
+     "本番バリアントの重みは、複数のモデルへの配分を長く並べて比べる A/B テストで、比率を手で調整したいときに使います。",
+     "10% の配分はできますが、アラームを受けて重みを戻す判定と API の呼び出しを Lambda 関数として自前で書いて保守することになり、切り替えと切り戻しのコードを持たないという制約に反します。",
+     "正解のカナリア移行は、待機時間中のアラームの発火を SageMaker AI が見て自動で元のフリートに戻すため、判定のコードが要りません。"
+    ],
+    "2": [
+     "新しい版をシャドウバリアントとして加え、本番の 10% を複製して送った応答を採点してから、手動で本番の版を入れ替える構成です。",
+     "シャドウテストは、利用者への応答に影響させずに新しい版の振る舞いを本番の入力で確かめたいときに使います。",
+     "シャドウの応答は利用者に返らないため、10% を実際に新しい版で提供する段階的な切り替えになりません。入れ替えも手動で、閾値を超えたときに自動で元に戻す仕組みがなく、採点の処理も自前になります。",
+     "正解のカナリア移行は、10% の利用者に新しい版の応答を実際に返しながら、アラームの発火で自動で元に戻せます。"
+    ],
+    "3": [
+     "ブルー/グリーンの一括移行で全トラフィックを新しい版に切り替え、待機時間中のアラームで自動ロールバックする構成です。",
+     "一括移行は、短時間で全量を切り替えつつ、問題が出たら素早く元に戻せれば十分なときに使います。",
+     "アラームによる自動ロールバックはできますが、最初の段階から全トラフィックを新しい版に流すため、まず 10% だけを流して 15 分間様子を見るという方針を満たせません。",
+     "正解のカナリア移行は、最初に 10% だけを新しい版に流し、待機時間を過ぎてから残りを切り替えます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X169": {
+  "d": 5,
+  "t": "モデル評価・品質ゲート",
+  "lv": 4,
+  "tier": "expert",
+  "c": "バッチ推論で応答を安く作り推論の持ち込みで評価者モデルに採点させる",
+  "q": "ある小売企業は、商品説明文を作る Amazon Bedrock の基盤モデルを別のモデルに替える前に、過去の 3,000 件の依頼を候補のモデルで処理し、評価者モデルに正確性と有用性を採点させてリリースを判定する計画です。候補のモデルはオンデマンドで呼び出せ、応答の作成は急ぎません。判定は毎月の改訂のたびに行い、結果は 24 時間以内に出れば十分ですが、候補のモデルで応答を作る推論の費用は最小限にしたいと考えています。採点の観点は組み込みの指標で足り、採点のプロンプトや点数の集計の処理を自前のコードで構築・保守することは避けます。評価の結果は毎回 S3 に残して前回と比べます。これらの要件を満たすために実行すべき手順を選択してください。(2 つ選択)",
+  "o": [
+   "CreateModelInvocationJob で 3,000 件の依頼を候補のモデルのバッチ推論ジョブとして実行し、出力された応答を S3 に置いて評価用のデータセットの形式に変換します。",
+   "候補のモデルのプロビジョンドスループットを購入し、3,000 件の依頼を InvokeModel で順に呼び出して応答を作り、評価が終わったらスループットのコミットメントを解約します。",
+   "Lambda 関数が 3,000 件の応答ごとに評価者モデルを InvokeModel で呼び出し、自前の採点プロンプトで正確性と有用性の点数を付けて DynamoDB に集計します。",
+   "評価者モデルを使う評価ジョブを作成し、推論の持ち込みとして S3 の応答のデータセットを指定して、組み込みの正確性と有用性の指標で採点させます。",
+   "人間による評価ジョブを作成し、社内の作業チームに 3,000 件の応答を正確性と有用性の観点で採点させ、結果を S3 に出力して判定に使います。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "Amazon Bedrock のバッチ推論は、S3 に置いた多数の依頼を非同期に処理し、オンデマンドの呼び出しより低い料金で応答を作れます。24 時間以内でよいという条件なので、即時性を捨てて推論の費用を抑えられます。評価者モデルを使う評価ジョブは、推論の持ち込み(事前に作った応答)のデータセットを受け付け、正確性や有用性などの組み込みの指標で採点するため、採点のコードは要りません。プロビジョンドスループットは期間のコミットメントがあり月 1 回の判定には割高で、Lambda での採点は自前のコード、人間の評価は 3,000 件では時間と手間がかかります。",
+  "why": {
+   "1": {
+    "why": "コミットメントのあるプロビジョンドスループットは、月 1 回の判定の推論費用を抑えられません。",
+    "mark": [
+     "プロビジョンドスループットを購入し"
+    ]
+   },
+   "2": {
+    "why": "採点の呼び出しと集計を Lambda 関数として自前で構築・保守することになります。",
+    "mark": [
+     "自前の採点プロンプトで正確性と有用性の点数を付けて"
+    ]
+   },
+   "4": {
+    "why": "人が 3,000 件を採点するため手間と時間がかかり、評価者モデルに採点させる計画にも合いません。",
+    "mark": [
+     "人間による評価ジョブを作成し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/evaluation.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "応答を安く作り採点を自作せずに済む組み合わせ",
+   "reqs": [
+    "推論費用",
+    "採点を自作しない",
+    "24時間以内"
+   ],
+   "choices": [
+    {
+     "label": "バッチ推論",
+     "cells": [
+      "低い料金",
+      "採点は担わない",
+      "非同期で十分"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "依頼と応答"
+      },
+      {
+       "id": "cand",
+       "svc": "bedrock",
+       "label": "候補のモデル"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "data",
+       "to": "cand",
+       "label": "バッチ推論",
+       "style": "solid"
+      },
+      {
+       "from": "cand",
+       "to": "data",
+       "label": "応答を出力",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cand",
+       "tone": "ok",
+       "text": "推論を安く作る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロビジョンド",
+     "cells": [
+      "期間の課金",
+      "採点は担わない",
+      "間に合う"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "依頼と応答"
+      },
+      {
+       "id": "cand",
+       "svc": "bedrock",
+       "label": "候補のモデル"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "専有容量"
+      }
+     ],
+     "edges": [
+      {
+       "from": "data",
+       "to": "pt",
+       "label": "同期で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "pt",
+       "to": "cand",
+       "label": "専有で推論",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "月 1 回には割高"
+      }
+     ],
+     "cross": [
+      "pt"
+     ]
+    },
+    {
+     "label": "Lambda で採点",
+     "cells": [
+      "推論は別途",
+      "採点を自作",
+      "間に合う"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "依頼と応答"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "採点処理"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価者モデル"
+      },
+      {
+       "id": "tbl",
+       "svc": "dynamodb",
+       "label": "点数の集計"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "judge",
+       "label": "採点の呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "tbl",
+       "label": "集計",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "採点コードを保守"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "推論の持ち込み評価",
+     "cells": [
+      "推論を再実行せず",
+      "組み込み指標",
+      "ジョブで完結"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "依頼と応答"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "data",
+       "to": "judge",
+       "label": "応答を持ち込む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "judge",
+       "tone": "ok",
+       "text": "組み込みの指標で採点"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "人間による評価",
+     "cells": [
+      "推論は別途",
+      "人が採点",
+      "3,000 件は重い"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "data",
+       "svc": "s3",
+       "label": "依頼と応答"
+      },
+      {
+       "id": "team",
+       "svc": "user",
+       "label": "作業チーム"
+      },
+      {
+       "id": "judge",
+       "svc": "bedrock",
+       "label": "評価ジョブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "judge",
+       "to": "team",
+       "label": "採点を依頼",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "team",
+       "tone": "ng",
+       "text": "人手で 3,000 件"
+      }
+     ],
+     "cross": [
+      "team"
+     ]
+    }
+   ],
+   "review": [
+    "即時性が要らない大量の推論で、費用を抑えられる呼び出し方は?",
+    "評価ジョブに事前に作った応答を渡すには、どう指定する?",
+    "採点を自前で書くと、何を保守し続けることになる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "候補のモデルの専有の容量を購入して 3,000 件を同期で呼び出し、評価が終わった後で容量の契約を解約する構成です。",
+     "プロビジョンドスループットは、常に一定以上の推論量があり、安定したスループットを確保したい本番の用途に使います。",
+     "容量は期間のコミットメントに対して課金されるため、月に 1 回の 3,000 件のためだけに購入すると推論の費用が大きくなり、費用を最小限にする条件に反します。採点の手段もこの手順には含まれません。",
+     "正解のバッチ推論は、使った分だけをオンデマンドより低い料金で払い、24 時間以内という余裕を費用の削減に回せます。"
+    ],
+    "2": [
+     "Lambda 関数が応答ごとに評価者モデルを呼び出し、自前の採点プロンプトで付けた点数を DynamoDB に集計する構成です。",
+     "自前の採点は、マネージドの評価ジョブにない独自の判定手順や、外部の仕組みとの細かな連携が必要なときに使われます。",
+     "採点のプロンプト、呼び出しの再試行、点数の集計をすべて自前のコードで構築して保守することになり、採点の処理を自前で持たないという制約に反します。候補のモデルで応答を作る手段も含みません。",
+     "正解の評価ジョブは、持ち込んだ応答を組み込みの正確性と有用性の指標で採点するため、採点のコードが要りません。"
+    ],
+    "4": [
+     "人間による評価ジョブで、社内の作業チームが 3,000 件の応答を正確性と有用性の観点で採点する構成です。",
+     "人間による評価は、ブランドの語調など人の判断が欠かせない観点を、少ない件数で確かめたいときに使います。",
+     "3,000 件を毎月人が採点するのは手間と時間がかかり、評価者モデルに採点させるという計画にも合いません。候補のモデルで応答を作る手段も含まないため、推論の費用の条件にも答えていません。",
+     "正解の評価ジョブは評価者モデルが自動で採点するため、毎月の改訂でも人手を使わずに判定できます。"
+    ]
+   },
+   "alone": {
+    "0": "単独では安く応答を作れても採点する仕組みがなく、推論の持ち込みによる評価ジョブが補います。",
+    "3": "単独では評価に持ち込む候補のモデルの応答を安く作る手段がなく、バッチ推論が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "応答の生成",
+     "該当なし",
+     "該当なし",
+     "応答の採点",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X170": {
+  "d": 5,
+  "t": "モデル評価・品質ゲート",
+  "lv": 4,
+  "tier": "expert",
+  "c": "モデルレジストリの承認状態の変更を EventBridge で受けて本番に出す",
+  "q": "ある医療機器企業は、問診メモを分類する微調整済みのモデルを SageMaker AI のモデルレジストリに登録して管理しており、版の作成と評価は SageMaker Pipelines が自動で行っています。新しい版は評価で F1 スコアが 0.85 以上になったものだけを登録し、さらに品質保証の担当者が評価の結果を確認して承認した版だけを本番のエンドポイントに出す規則です。承認から 30 分以内に本番へ反映し、承認されていない版は出さないようにする必要があります。承認の状態を定期的に調べるポーリングの処理は持たないことにしており、承認の記録はモデルレジストリの中にだけ残したいと考えています。これらの要件を満たすソリューションを選択してください。",
+  "o": [
+   "評価の F1 スコアをモデルパッケージのメタデータに記録し、30 分ごとに起動する Lambda 関数が ListModelPackages で最新の版を調べて、スコアが 0.85 以上ならエンドポイントを更新します。",
+   "モデルパッケージを Approved の状態で登録し、担当者が問題を見つけたときに Rejected へ変更して、エンドポイントの更新を CodePipeline の手動承認アクションで止めます。",
+   "評価の F1 スコアをモデルメトリクスとして付けて PendingManualApproval で登録し、担当者が確認後にエンドポイントを自分で更新してから、状態を Approved に変更します。",
+   "評価の F1 スコアをモデルメトリクスとして付けて PendingManualApproval で登録し、Approved への状態変更を EventBridge のルールで受けてデプロイのパイプラインを起動します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "SageMaker AI のモデルレジストリでは、モデルパッケージに評価のメトリクスを付け、承認の状態を PendingManualApproval で登録できます。担当者が状態を Approved に変えると、SageMaker Model Package State Change のイベントが EventBridge に届くため、ルールでデプロイのパイプラインを起動すれば、ポーリングなしで承認から 30 分以内に本番へ反映できます。Approved で登録する方法は承認前に出る恐れがあり、定期的に一覧を調べる Lambda 関数はポーリングに当たります。担当者が手で更新する方法は、承認前に本番へ出してしまう順序になります。",
+  "why": {
+   "0": {
+    "why": "30 分ごとに一覧を調べるポーリングで、担当者の承認も判定に入っていません。",
+    "mark": [
+     "30 分ごとに起動する Lambda 関数が ListModelPackages で最新の版を調べて"
+    ]
+   },
+   "1": {
+    "why": "最初から Approved で登録するため、担当者の確認前の版が出る恐れがあります。",
+    "mark": [
+     "Approved の状態で登録し"
+    ]
+   },
+   "2": {
+    "why": "担当者がエンドポイントを手で更新してから承認するため、承認前の版が本番に出ます。",
+    "mark": [
+     "エンドポイントを自分で更新してから"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry-approve.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/automating-sagemaker-with-eventbridge.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "承認された版だけをポーリングなしで出せるか",
+   "reqs": [
+    "承認後だけ",
+    "30分以内",
+    "ポーリングなし"
+   ],
+   "choices": [
+    {
+     "label": "定期の一覧調査",
+     "cells": [
+      "承認を見ない",
+      "最大 30 分",
+      "定期に調べる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "reg",
+       "svc": "sagemaker",
+       "label": "モデルレジストリ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "定期の調査"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "reg",
+       "label": "30 分ごとに一覧",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ep",
+       "label": "スコアで更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "ポーリングで承認なし"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "Approved で登録",
+     "cells": [
+      "確認前に出る",
+      "すぐ出る",
+      "手動承認で止める"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "reg",
+       "svc": "sagemaker",
+       "label": "モデルレジストリ"
+      },
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "デプロイ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "reg",
+       "to": "pipe",
+       "label": "登録時に承認済み",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "ep",
+       "label": "更新",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "reg",
+       "tone": "ng",
+       "text": "確認前から承認済み"
+      }
+     ],
+     "cross": [
+      "reg"
+     ]
+    },
+    {
+     "label": "手で更新して承認",
+     "cells": [
+      "承認前に出る",
+      "担当者次第",
+      "調査はしない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "qa",
+       "svc": "user",
+       "label": "品質保証"
+      },
+      {
+       "id": "reg",
+       "svc": "sagemaker",
+       "label": "モデルレジストリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "本番エンドポイント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "qa",
+       "to": "ep",
+       "label": "先に手で更新",
+       "style": "dashed"
+      },
+      {
+       "from": "qa",
+       "to": "reg",
+       "label": "後から承認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "承認前に本番へ"
+      }
+     ],
+     "cross": [
+      "qa>ep"
+     ]
+    },
+    {
+     "label": "状態変更のイベント",
+     "cells": [
+      "承認で起動",
+      "すぐ起動",
+      "イベント駆動"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "qa",
+       "svc": "user",
+       "label": "品質保証"
+      },
+      {
+       "id": "reg",
+       "svc": "sagemaker",
+       "label": "モデルレジストリ"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "デプロイ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "qa",
+       "to": "reg",
+       "label": "承認する",
+       "style": "solid"
+      },
+      {
+       "from": "reg",
+       "to": "eb",
+       "label": "状態変更",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "pipe",
+       "label": "起動",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "eb",
+       "tone": "ok",
+       "text": "承認を受けて起動"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "モデルパッケージを登録するときの承認状態は、何にしておく?",
+    "承認の状態が変わったことを、ポーリングせずに知るには?",
+    "評価のスコアは、モデルパッケージのどこに付けておく?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数が 30 分ごとにモデルレジストリの一覧を調べ、最新の版のスコアが基準以上ならエンドポイントを更新する構成です。",
+     "定期の調査は、状態の変化を通知できない仕組みから、新しい版を一定の間隔で拾いたいときに使われます。",
+     "30 分ごとに一覧を調べる処理は、持たないとしたポーリングそのものです。スコアだけで更新するため、品質保証の担当者が確認して承認したかどうかを判定に入れておらず、承認前の版が出ます。",
+     "正解の構成は、担当者が Approved に変えたときのイベントで起動するため、ポーリングなしで承認済みの版だけを出せます。"
+    ],
+    "1": [
+     "モデルパッケージを最初から Approved で登録し、問題があれば担当者が Rejected に変え、パイプラインの手動承認で止める構成です。",
+     "登録時の自動承認は、人の確認が要らない社内向けの試験モデルなどを、すぐに出したいときに使います。",
+     "登録の時点で承認済みになるため、担当者が評価の結果を確認する前に本番へ出る恐れがあり、承認された版だけを出す規則に反します。CodePipeline の承認を別に重ねると、承認の記録も二重になります。",
+     "正解の構成は PendingManualApproval で登録し、担当者が Approved に変えたときだけデプロイを起動します。"
+    ],
+    "2": [
+     "担当者が評価を確認したあと自分でエンドポイントを更新し、その後でモデルパッケージの状態を Approved に変える構成です。",
+     "手作業の更新は、まれにしか版を出さず、自動化の仕組みを用意するほどではない小さな運用で使われます。",
+     "更新が承認より先に行われるため、承認されていない版が本番に出る順序になり規則に反します。反映が担当者の作業の時間に左右されるため、承認から 30 分以内という条件も守れるとは限りません。",
+     "正解の構成は、承認の状態変更をきっかけにパイプラインが更新するため、承認より前に本番へ出ることがありません。"
+    ]
+   }
+  }
+ },
  "AIP-C01-X171": {
   "d": 5,
   "t": "トラブルシューティング",
@@ -52197,6 +57472,886 @@
      "要求ごとに状態を持たない短い処理で、作業領域を引き継ぐ必要がない場面で使います。",
      "会話は戻せても、新しいセッションごとに作業領域が空になり、2 GB の図面を毎回取り直すことになります。20 分の離席で再取得が起きる問題も悪化します。",
      "正解は同じセッションをアイドル時間の延長で保つため、図面を展開したまま会話を続けられます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X177": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Converse の文書ブロックの name に使えない文字で一部の添付だけ失敗する",
+  "q": "ある建設企業は、現場担当者が添付した見積書や仕様書の PDF について質問に答える社内アプリを、Amazon Bedrock の Converse API で動かしています。アプリは 1 回の質問に添付できる文書を 5 件まで、1 件を 4 MB までに制限し、各 PDF を DocumentBlock の bytes に入れ、name には元のファイル名をそのまま渡しています。最近、一部の質問だけが ValidationException で失敗するようになり、失敗した要求を調べると、quote_2026.v2.pdf のように下線やピリオドを含むファイル名の文書が必ず含まれていました。PDF の表やレイアウトを生かした回答を続けるため、文書から本文を取り出す処理を自前で持たず、Converse API の呼び出し方も変えたくありません。この問題を解決するソリューションを選択してください。",
+  "o": [
+   "添付された PDF から Lambda 関数で本文のテキストを取り出し、ファイル名を見出しとして付けた文字列を ContentBlock の text に入れて、DocumentBlock を使わずに Converse API へ送ります。",
+   "添付された PDF を送る前に圧縮して 1 件あたりの大きさを小さくし、5 件の合計が小さくなるようにしてから、元のファイル名のまま DocumentBlock に入れて Converse API へ送ります。",
+   "DocumentBlock の name には英数字、連続しない空白、ハイフン、丸かっこ、角かっこだけの名前を渡し、下線やピリオドをハイフンに置き換えて拡張子は format の pdf で示します。",
+   "Converse API をやめて InvokeModel に切り替え、モデルの提供元ごとの本文の形式で PDF を Base64 の文字列として埋め込み、ファイル名を本文の中のフィールドにそのまま記載します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API の DocumentBlock の name は、英数字、連続しない空白、ハイフン、丸かっこ、角かっこだけを受け付けます。下線やピリオドを含む元のファイル名をそのまま渡したことが、該当する文書を含む要求だけが ValidationException になる原因です。名前を許される文字に置き換え、拡張子は format で示せば、文書の中身や Converse API の呼び出し方は変えずに済みます。件数と大きさはすでに上限の内側なので圧縮は効かず、テキストの取り出しは自前の処理になり表の情報も失います。InvokeModel への切り替えは呼び出し方を変えます。",
+  "why": {
+   "0": {
+    "why": "本文の取り出しを自前で持つことになり、PDF の表やレイアウトも生かせません。",
+    "mark": [
+     "Lambda 関数で本文のテキストを取り出し"
+    ]
+   },
+   "1": {
+    "why": "件数と大きさは上限の内側で、失敗の原因であるファイル名がそのままです。",
+    "mark": [
+     "元のファイル名のまま DocumentBlock に入れて"
+    ]
+   },
+   "3": {
+    "why": "Converse API の呼び出し方を変えることになり、提供元ごとの形式も保守が要ります。",
+    "mark": [
+     "Converse API をやめて InvokeModel に切り替え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_DocumentBlock.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "一部の添付だけ失敗する原因を名前の規則で直す",
+   "reqs": [
+    "失敗の解消",
+    "本文抽出なし",
+    "呼び方を維持"
+   ],
+   "choices": [
+    {
+     "label": "本文を text で送る",
+     "cells": [
+      "失敗は消える",
+      "抽出を自作",
+      "Converse のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "ext",
+       "svc": "lambda",
+       "label": "本文の抽出"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ext",
+       "label": "PDF を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "ext",
+       "to": "fm",
+       "label": "テキストで送る",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ext",
+       "tone": "ng",
+       "text": "表の情報が落ちる"
+      }
+     ],
+     "cross": [
+      "ext"
+     ]
+    },
+    {
+     "label": "PDF を圧縮",
+     "cells": [
+      "名前は直らない",
+      "抽出なし",
+      "Converse のまま"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "元の名前のまま",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "名前で検証エラー"
+      }
+     ],
+     "cross": [
+      "app>fm"
+     ]
+    },
+    {
+     "label": "name を置き換え",
+     "cells": [
+      "名前の規則を満たす",
+      "抽出なし",
+      "Converse のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "許される名前",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "拡張子は format"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "InvokeModel へ",
+     "cells": [
+      "形式次第",
+      "抽出なし",
+      "呼び方が変わる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "InvokeModel"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "提供元の形式",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "呼び出し方を変更"
+      }
+     ],
+     "cross": [
+      "app"
+     ]
+    }
+   ],
+   "review": [
+    "失敗した要求だけに共通していたものは何?",
+    "DocumentBlock の name に使える文字はどれ?",
+    "拡張子の情報は、name 以外のどこで伝える?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数で PDF から本文のテキストを取り出し、ファイル名を見出しにした文字列としてモデルに送る構成です。",
+     "テキストの取り出しは、文書を受け付けないモデルを使うときや、本文を加工してから渡したいときに使われます。",
+     "本文を取り出す処理を自前で持たないという制約に反します。テキストにすると PDF の表やレイアウトの情報が落ちるため、それらを生かした回答を続けるという目的にも合いません。",
+     "正解の名前の置き換えは、PDF を DocumentBlock のまま送るため、表やレイアウトを生かした回答を保てます。"
+    ],
+    "1": [
+     "送る前に PDF を圧縮して大きさを減らし、元のファイル名のまま DocumentBlock に入れて送る構成です。",
+     "圧縮は、文書の大きさが 1 件あたりの上限を超えて、要求が受け付けられないときに使います。",
+     "アプリはすでに 5 件まで、1 件 4 MB までに制限しており、大きさは失敗の原因ではありません。失敗した要求に共通する、下線やピリオドを含むファイル名をそのまま渡しているため、同じエラーが続きます。",
+     "正解の名前の置き換えは、失敗した要求に共通していた名前の文字を許される文字に直すため、エラーが解消します。"
+    ],
+    "3": [
+     "Converse API の代わりに InvokeModel を使い、提供元ごとの本文の形式で PDF を埋め込んで送る構成です。",
+     "InvokeModel は、Converse API にないモデル固有のパラメーターや機能を使いたいときに選びます。",
+     "Converse API の呼び出し方を変えたくないという条件に反します。提供元ごとに本文の形式を組み立てて保守することになり、モデルを替えるたびに書き直しも生じます。",
+     "正解の名前の置き換えは、Converse API の呼び出しはそのままに、name に渡す値だけを直します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X178": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "c": "HTTP API の 30 秒の上限で長い生成が切れるのを関数 URL のストリーミングで直す",
+  "q": "ある監査法人は、調書の要点から報告書の下書きを作る社内アプリを運用しています。ブラウザーから API Gateway の HTTP API を呼び、統合先の Lambda 関数が Amazon Bedrock の Converse API で最大 4,000 トークンの応答を作って一度に返しています。下書きが長いときは生成に 60 秒ほどかかり、そのような要求だけがタイムアウトのエラーで失敗していることがわかりました。Lambda 関数のタイムアウトは 3 分に設定済みです。下書きの長さは減らさず、生成された文章を画面に少しずつ表示できるようにし、サーバーを自前で管理したくありません。この問題を解決するソリューションを選択してください。",
+  "o": [
+   "Lambda 関数に呼び出しモードを RESPONSE_STREAM にした関数 URL を設定し、関数の中で ConverseStream を呼んで、届いた文章の断片をそのまま応答のストリームに書き込みます。",
+   "Lambda 関数のタイムアウトを 15 分に延ばしてメモリも増やし、HTTP API の統合はそのままにして、Converse API の応答がそろってから一度にブラウザーへ返します。",
+   "Converse API の maxTokens を 1,000 に下げて生成を 30 秒以内に収め、続きが必要なときは利用者に続きを依頼させて、次の要求で前の下書きを入力に含めます。",
+   "HTTP API の Lambda 関数は依頼を SQS のキューに入れてすぐ応答し、別の Lambda 関数が Converse API で作った下書きを S3 に保存して、ブラウザーが完了を定期的に確かめます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "HTTP API の統合のタイムアウトは最大 30 秒で、Lambda 関数のタイムアウトを延ばしても 60 秒かかる生成の応答は返せません。Lambda 関数 URL の呼び出しモードを RESPONSE_STREAM にすると、API Gateway の 30 秒の上限を通らずに応答を少しずつ返せ、ConverseStream で届いた断片を書き込めば下書きを画面に順に表示できます。関数 URL はマネージドなのでサーバーの管理も要りません。maxTokens を下げる方法は下書きを短くし、キューと S3 の非同期処理は少しずつ表示する要件を満たしません。",
+  "why": {
+   "1": {
+    "why": "HTTP API の統合は 30 秒で打ち切られるため、関数を延ばしても応答を返せません。",
+    "mark": [
+     "HTTP API の統合はそのままにして"
+    ]
+   },
+   "2": {
+    "why": "1 回の下書きを短くすることになり、長さを減らさない条件に反します。",
+    "mark": [
+     "maxTokens を 1,000 に下げて"
+    ]
+   },
+   "3": {
+    "why": "完了後にまとめて取得するため、生成された文章を少しずつ表示できません。",
+    "mark": [
+     "ブラウザーが完了を定期的に確かめます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "30 秒の上限を通らずに少しずつ返せるか",
+   "reqs": [
+    "60秒の生成",
+    "少しずつ表示",
+    "長さを維持"
+   ],
+   "choices": [
+    {
+     "label": "関数 URL で返す",
+     "cells": [
+      "上限を通らない",
+      "断片を順に返す",
+      "4,000 のまま"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "関数 URL"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "fn",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "fn",
+       "label": "断片",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "user",
+       "label": "ストリーム",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "RESPONSE_STREAM"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "関数の時間を延長",
+     "cells": [
+      "30 秒で切れる",
+      "一度に返す",
+      "4,000 のまま"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "30 秒まで",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "生成",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "api",
+       "tone": "ng",
+       "text": "統合は 30 秒上限"
+      }
+     ],
+     "cross": [
+      "api>fn"
+     ]
+    },
+    {
+     "label": "maxTokens を削減",
+     "cells": [
+      "30 秒に収まる",
+      "一度に返す",
+      "短くなる"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "生成の関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "api",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "統合",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "1,000 まで",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "下書きが短くなる"
+      }
+     ],
+     "cross": [
+      "fm"
+     ]
+    },
+    {
+     "label": "キューで非同期",
+     "cells": [
+      "上限を通らない",
+      "完了後に取得",
+      "4,000 のまま"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "ブラウザー"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "q",
+       "svc": "sqs",
+       "label": "依頼キュー"
+      },
+      {
+       "id": "out",
+       "svc": "s3",
+       "label": "下書き"
+      }
+     ],
+     "edges": [
+      {
+       "from": "api",
+       "to": "q",
+       "label": "依頼を入れる",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "out",
+       "label": "完了を確認",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "少しずつ出ない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "HTTP API の統合は、何秒まで応答を待てる?",
+    "Lambda 関数から応答を少しずつ返すには、どの呼び出しモードを使う?",
+    "モデルの出力を断片で受け取る API はどれ?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Lambda 関数のタイムアウトとメモリを増やし、HTTP API の統合のまま、応答がそろってから一度に返す構成です。",
+     "関数のタイムアウトの延長は、Lambda 関数そのものの実行時間が足りずに処理が打ち切られているときに使います。",
+     "関数のタイムアウトはすでに 3 分あり、打ち切っているのは最大 30 秒の HTTP API の統合です。60 秒かかる生成の応答は返せないままで、一度に返すため少しずつ表示する要件も満たせません。",
+     "正解の関数 URL のストリーミングは、API Gateway を通らずに応答を返すため、30 秒の上限に縛られません。"
+    ],
+    "2": [
+     "maxTokens を下げて生成を 30 秒以内に収め、続きは利用者が改めて依頼する構成です。",
+     "出力の上限を下げることは、応答が必要以上に長く、費用や待ち時間を抑えたいときに使います。",
+     "1 回で作れる下書きが短くなり、下書きの長さを減らさないという条件に反します。続きを依頼させる手間も利用者に生じ、生成された文章を少しずつ表示する要件にも答えていません。",
+     "正解の関数 URL のストリーミングは、最大 4,000 トークンの下書きを長さを変えずに順に返せます。"
+    ],
+    "3": [
+     "依頼をキューに入れてすぐ応答し、別の関数が作った下書きを S3 に保存して、ブラウザーが完了を確かめる構成です。",
+     "キューによる非同期処理は、結果を待たずに受け付けを返し、完成した成果物を後で受け取れば済む処理に使います。",
+     "30 秒の上限は避けられますが、下書きが完成してからまとめて取得するため、生成された文章を画面に少しずつ表示できません。完了の確認のための仕組みも別に作り込むことになります。",
+     "正解の関数 URL のストリーミングは、ConverseStream で届いた断片をそのまま返すため、画面に順に表示できます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X179": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "c": "購入したプロビジョンドスループットが使われない原因を呼び出す ID と権限で直す",
+  "q": "ある地方銀行は、窓口の問い合わせの要約に Amazon Bedrock の基盤モデルを使っており、夕方の混雑に備えて東京リージョンでそのモデルのプロビジョンドスループットを 2 モデルユニット購入しました。しかし購入後も 17 時台に要求の約 15% が ThrottlingException になり、請求にはオンデマンドの推論の料金が以前と同じように計上されています。アプリは Converse API の modelId に基盤モデルの ID を指定しており、実行ロールの IAM ポリシーはその基盤モデルの ARN だけを許可しています。データは東京リージョンの外に出さず、購入したスループットを無駄にしないようにする必要があります。この問題を解決するソリューションを選択してください。",
+  "o": [
+   "プロビジョンドスループットを 2 モデルユニット追加で購入して合計 4 ユニットにし、modelId には基盤モデルの ID を指定したまま、SDK の再試行の回数を増やして混雑を吸収します。",
+   "modelId にプロビジョンドスループットの ARN を指定し、実行ロールの IAM ポリシーで bedrock:InvokeModel の対象にその provisioned-model の ARN を加えて呼び出します。",
+   "modelId に日本の地理的な範囲のクロスリージョン推論プロファイルの ID を指定し、実行ロールの IAM ポリシーで推論プロファイルと各リージョンの基盤モデルを許可します。",
+   "modelId には基盤モデルの ID を指定したまま、Converse API の要求にプロビジョンドスループットの ARN をタグとして付け、IAM ポリシーでそのタグの条件を許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "プロビジョンドスループットは、呼び出しの modelId に購入したプロビジョンドモデルの ARN を指定したときだけ使われます。基盤モデルの ID を指定するとオンデマンドの推論として処理されるため、購入後もスロットリングが続き、オンデマンドの料金が計上されていました。modelId を ARN に替え、実行ロールに provisioned-model の ARN への権限を加えれば、東京リージョンの中で購入した容量を使えます。ユニットを増やしても基盤モデルの ID のままでは使われず、日本の推論プロファイルは東京以外のリージョンにも送り、タグでは呼び出し先は変わりません。",
+  "why": {
+   "0": {
+    "why": "基盤モデルの ID のままでは、追加した容量も含めて使われません。",
+    "mark": [
+     "modelId には基盤モデルの ID を指定したまま、SDK の再試行の回数を増やして"
+    ]
+   },
+   "2": {
+    "why": "日本の推論プロファイルは大阪にも送るため、東京の外に出さない条件に反します。",
+    "mark": [
+     "日本の地理的な範囲のクロスリージョン推論プロファイル"
+    ]
+   },
+   "3": {
+    "why": "タグを付けても呼び出し先は基盤モデルのままで、オンデマンドで処理されます。",
+    "mark": [
+     "ARN をタグとして付け"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/prov-thru-use.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/prov-throughput.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "購入した容量に要求が届く呼び出し方か",
+   "reqs": [
+    "容量を使う",
+    "東京内に保持",
+    "権限の整合"
+   ],
+   "choices": [
+    {
+     "label": "ユニット追加",
+     "cells": [
+      "使われない",
+      "東京のみ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約アプリ"
+      },
+      {
+       "id": "od",
+       "svc": "bedrock",
+       "label": "オンデマンド"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "専有 4 ユニット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "od",
+       "label": "基盤モデル ID",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "pt",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "購入分が遊ぶ"
+      }
+     ],
+     "cross": [
+      "app>pt"
+     ]
+    },
+    {
+     "label": "ARN を指定",
+     "cells": [
+      "容量に届く",
+      "東京のみ",
+      "ARN を許可"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約アプリ"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "専有 2 ユニット"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pt",
+       "label": "ARN で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ok",
+       "text": "購入した容量を使う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "推論プロファイル",
+     "cells": [
+      "容量は使わない",
+      "大阪にも送る",
+      "各地を許可"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約アプリ"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "osaka",
+       "svc": "bedrock",
+       "label": "大阪のモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "プロファイル ID",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "osaka",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "osaka",
+       "tone": "ng",
+       "text": "東京の外に出る"
+      }
+     ],
+     "cross": [
+      "prof>osaka"
+     ]
+    },
+    {
+     "label": "タグを付ける",
+     "cells": [
+      "使われない",
+      "東京のみ",
+      "タグ条件"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約アプリ"
+      },
+      {
+       "id": "od",
+       "svc": "bedrock",
+       "label": "オンデマンド"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "専有 2 ユニット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "od",
+       "label": "基盤モデル ID",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "pt",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "od",
+       "tone": "ng",
+       "text": "呼び先が変わらない"
+      }
+     ],
+     "cross": [
+      "app>pt"
+     ]
+    }
+   ],
+   "review": [
+    "プロビジョンドスループットを使うとき、modelId には何を指定する?",
+    "請求にオンデマンドの料金が出ていることは、何を示している?",
+    "日本の推論プロファイルは、どのリージョンに要求を送る?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "プロビジョンドスループットを追加で購入して 4 ユニットにし、基盤モデルの ID のまま再試行を増やす構成です。",
+     "ユニットの追加は、すでにプロビジョンドスループットを使っていて、その容量を使い切っているときに使います。",
+     "基盤モデルの ID で呼ぶ限り要求はオンデマンドとして処理されるため、追加した分も含めて購入した容量は使われず、無駄になります。再試行を増やしても待ち時間が延びるだけで、スロットリングの原因は残ります。",
+     "正解の ARN の指定は、要求を購入した容量に届けるため、追加で買わずに 2 ユニットを使えます。"
+    ],
+    "2": [
+     "日本の地理的な範囲の推論プロファイルで、複数のリージョンに要求を振り分けて混雑を避ける構成です。",
+     "地理的な推論プロファイルは、データを国や地域の中に保ちつつ、オンデマンドの処理量を広げたいときに使います。",
+     "日本の推論プロファイルは東京だけでなく大阪にも要求を送るため、データを東京リージョンの外に出さないという条件に反します。購入したプロビジョンドスループットも使われないまま残ります。",
+     "正解の ARN の指定は、東京リージョンで購入した容量にだけ要求を送るため、データを東京の中に保てます。"
+    ],
+    "3": [
+     "基盤モデルの ID のまま、要求にプロビジョンドスループットの ARN をタグとして付け、IAM のタグ条件を許可する構成です。",
+     "タグは、費用の配分や IAM の条件で、リソースや要求を区別して扱いたいときに使います。",
+     "タグを付けても呼び出し先は基盤モデルのままで、要求はオンデマンドとして処理されます。スロットリングもオンデマンドの料金も続き、購入した容量は使われないままになります。",
+     "正解の ARN の指定は、modelId そのものを購入した容量に替えるため、要求が確実にそこへ届きます。"
     ]
    }
   }

@@ -1,0 +1,2418 @@
+{
+ "AIP-C01-X122": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "ソース ID を必須にしてロールの連鎖後も呼び出した社員を CloudTrail で追う",
+  "q": "ある保険グループは、Organizations 配下の 40 の業務アカウントから、共有の AI アカウントにある IAM ロールを引き受けて Amazon Bedrock を呼び出す構成にしています。業務アカウント側では、社員が IAM Identity Center でサインインした後、アプリケーション用のロールを経由してから共有のロールを引き受けるため、ロールの引き受けが 2 段階に連なります。監査部門は、共有の AI アカウントの CloudTrail だけを見て、どの社員の操作で InvokeModel が呼ばれたかを 1 件ずつ特定できることを求めています。また、組織の外のアカウントからは共有のロールを引き受けられないようにし、社員が記録される名前を途中で書き換えられないようにする必要があります。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "共有のロールの信頼ポリシーで aws:PrincipalOrgID を組織の ID に限り、引き受け時のセッション名に社員の名前を入れるよう各アカウントの開発者に依頼して、CloudTrail のセッション名で呼び出し元を特定します。",
+   "共有のロールの信頼ポリシーで aws:PrincipalAccount に 40 のアカウント ID を列挙し、各業務アカウントの CloudTrail を共有の AI アカウントに集めて、2 つの証跡を時刻で突き合わせて社員を特定します。",
+   "共有のロールの信頼ポリシーで aws:PrincipalOrgID を組織の ID に限り、sts:SetSourceIdentity を許可してソース ID の指定を必須にし、最初の引き受けで社員の名前を設定して CloudTrail に記録します。",
+   "共有のロールに社員ごとのセッションタグを渡すよう信頼ポリシーで sts:TagSession を許可し、タグを推移させない設定にして、共有の AI アカウントの CloudTrail のタグの値で社員を特定します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "ソース ID は、最初にロールを引き受けるときに設定すると、その後のロールの連鎖にも引き継がれ、途中で別の値に変えることはできません。値は引き受けた先のアカウントの CloudTrail に記録されるため、2 段階の引き受けを経ても共有の AI アカウントの記録だけで社員を特定できます。信頼ポリシーで aws:PrincipalOrgID を組織に限れば、組織の外からの引き受けも防げます。セッション名は連鎖ごとに自由に付け直せ、時刻の突き合わせは 1 件ずつの特定に向かず、推移させないタグは連鎖の先に残りません。",
+  "why": {
+   "0": {
+    "why": "セッション名は引き受けのたびに自由に付けられ、書き換えを防げません。",
+    "mark": [
+     "セッション名に社員の名前を入れるよう"
+    ]
+   },
+   "1": {
+    "why": "時刻の突き合わせでは 1 件ずつの特定ができず、共有アカウントの記録だけで完結しません。",
+    "mark": [
+     "2 つの証跡を時刻で突き合わせて"
+    ]
+   },
+   "3": {
+    "why": "推移させないセッションタグは連鎖の次の引き受けで失われます。",
+    "mark": [
+     "タグを推移させない設定にして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_control-access_monitor.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html"
+  ],
+  "x": {
+   "axis": "連鎖後も変えられない呼び出し元の印を残せるか",
+   "reqs": [
+    "社員を特定",
+    "改ざん不可",
+    "組織内のみ"
+   ],
+   "choices": [
+    {
+     "label": "セッション名",
+     "cells": [
+      "名前は残る",
+      "付け直せる",
+      "組織に限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "名前を任意に",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "記録",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "名前を書き換え可能"
+      }
+     ],
+     "cross": [
+      "app>role"
+     ]
+    },
+    {
+     "label": "時刻の突き合わせ",
+     "cells": [
+      "推測になる",
+      "元の記録に依存",
+      "40 件を列挙"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き受け",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ct",
+       "label": "時刻で照合",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ng",
+       "text": "1 件ずつ特定不可"
+      }
+     ],
+     "cross": [
+      "app>ct"
+     ]
+    },
+    {
+     "label": "ソース ID",
+     "cells": [
+      "社員名を記録",
+      "連鎖で不変",
+      "組織に限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "ソース ID 設定",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "引き継ぎ",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "ソース ID を記録",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ct",
+       "tone": "ok",
+       "text": "社員名が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "推移しないタグ",
+     "cells": [
+      "連鎖で消える",
+      "付け直せる",
+      "組織外も可"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "iam-role",
+       "label": "業務アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "共有 AI ロール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "タグ付与",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "role",
+       "label": "タグが消える",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ct",
+       "label": "タグなし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "連鎖でタグが消える"
+      }
+     ],
+     "cross": [
+      "app>role"
+     ]
+    }
+   ],
+   "review": [
+    "ロールを 2 段階で引き受けたとき、最初に付けた値は先まで残る?",
+    "セッション名とソース ID では、途中で付け直せるかがどう違う?",
+    "組織の外からの引き受けを防ぐ条件キーはどれ?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "信頼ポリシーで組織に限ったうえで、引き受けのたびに付けるセッション名に社員の名前を入れてもらう構成です。",
+     "セッション名は、1 段階の引き受けで呼び出し元のアプリケーションや担当を見分けやすくしたいときに使います。",
+     "セッション名は引き受けるたびに呼び出し側が自由に決められるため、連鎖の途中で別の名前に付け直せます。開発者への依頼に頼る運用では、記録される名前を書き換えられないという条件を満たせません。",
+     "正解のソース ID は最初の引き受けで設定すると連鎖の先でも変えられず、共有アカウントの記録に残ります。"
+    ],
+    "1": [
+     "信頼ポリシーに 40 のアカウント ID を並べ、業務アカウントと共有アカウントの証跡を時刻で照らし合わせる構成です。",
+     "少数の決まったアカウントだけに引き受けを許し、別々の記録を後から調べる場合に使われます。",
+     "時刻だけの照合では、同じ時間帯に複数の社員が呼び出すと 1 件ずつ特定できません。共有アカウントの CloudTrail だけで社員を特定するという条件にも反し、アカウントの増減のたびにポリシーの修正も必要です。",
+     "正解は組織の ID で引き受け元を限り、社員の名前を共有アカウントの記録に直接残します。"
+    ],
+    "3": [
+     "信頼ポリシーで sts:TagSession を許可し、推移させないセッションタグで社員の情報を渡す構成です。",
+     "セッションタグは、ABAC で引き受けた先の権限をタグの値に応じて切り替えたいときに使います。",
+     "推移させないタグは次のロールの引き受けで引き継がれないため、2 段階目の共有ロールには社員の値が残りません。組織の外からの引き受けを防ぐ条件もなく、2 つの要件を満たせません。",
+     "正解のソース ID は連鎖の先まで引き継がれ、組織の ID の条件と組み合わせて両方の要件を満たします。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X123": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "推論プロファイルのタグとプリンシパルタグを照合して部門ごとの呼び出しとコストを分ける",
+  "q": "ある電機メーカーは、12 の部門が 1 つの AWS アカウントの Amazon Bedrock を共用しており、部門ごとに月次のモデル利用料を配分する必要があります。各部門の社員は IAM Identity Center から、dept という属性をセッションタグとして持つロールでサインインします。今後 1 年で部門が 5 つほど増える見込みですが、部門が増えるたびに IAM ポリシーを書き換える運用は避けたいと考えています。また、ある部門の社員が他の部門のための呼び出し口を使って利用料を付け替えることを防ぐ必要があります。配分は AWS の請求のデータだけで行い、呼び出しログを毎月集計する作業は増やしたくありません。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "部門ごとにアプリケーション推論プロファイルを作って dept タグを付け、IAM ポリシーで aws:ResourceTag/dept と aws:PrincipalTag/dept が一致するときだけ呼び出しを許可し、dept をコスト配分タグにします。",
+   "部門ごとにアプリケーション推論プロファイルを作って dept タグを付け、IAM ポリシーで部門ごとにプロファイルの ARN を列挙した許可を作り、新しい部門のたびにポリシーを追加して dept をコスト配分タグにします。",
+   "部門ごとに呼び出し用の IAM ロールを作って dept タグを付け、基盤モデルを直接呼び出させて、呼び出しログの identity の ARN を毎月集計し、部門ごとの利用料を按分して配分します。",
+   "InvokeModel の requestMetadata に dept の値を入れて呼び出すようアプリケーションに組み込み、呼び出しログを部門ごとに集計して、どの部門の社員もすべての基盤モデルを呼び出せるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "アプリケーション推論プロファイルにはタグを付けられ、そのタグはコスト配分タグとして部門ごとの利用料の配分に使えます。IAM ポリシーで aws:ResourceTag/dept と aws:PrincipalTag/dept の一致を条件にする ABAC にすれば、部門が 5 つ増えてもプロファイルにタグを付けるだけで済み、ポリシーの書き換えが要りません。他部門のプロファイルはタグが一致しないため呼び出せず、利用料の付け替えも防げます。ARN の列挙は部門の追加ごとに修正が要り、ログの集計や requestMetadata は自己申告で付け替えを防げません。",
+  "why": {
+   "1": {
+    "why": "部門の追加のたびにポリシーを書き換える運用になります。",
+    "mark": [
+     "新しい部門のたびにポリシーを追加して"
+    ]
+   },
+   "2": {
+    "why": "ログの按分は手作業の集計で、他部門の呼び出し口の利用も防げません。",
+    "mark": [
+     "部門ごとの利用料を按分して配分します"
+    ]
+   },
+   "3": {
+    "why": "requestMetadata はアプリケーションが自由に入れる値で、付け替えを防げません。",
+    "mark": [
+     "すべての基盤モデルを呼び出せるようにします"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-create.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction_attribute-based-access-control.html"
+  ],
+  "x": {
+   "axis": "部門の追加に強く付け替えを防げる許可の形か",
+   "reqs": [
+    "部門別の配分",
+    "ポリシー不変",
+    "付け替え防止"
+   ],
+   "choices": [
+    {
+     "label": "タグの照合",
+     "cells": [
+      "タグで配分",
+      "タグを付けるだけ",
+      "タグが一致のみ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "prof2",
+       "svc": "bedrock",
+       "label": "他部門の分"
+      },
+      {
+       "id": "ce",
+       "svc": "ce",
+       "label": "コスト配分"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "dept タグ付き",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "一致して許可",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof2",
+       "label": "不一致で拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "ce",
+       "label": "タグで配分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ok",
+       "text": "部門の追加でも不変"
+      }
+     ],
+     "cross": [
+      "app>prof2"
+     ]
+    },
+    {
+     "label": "ARN の列挙",
+     "cells": [
+      "タグで配分",
+      "部門ごとに追加",
+      "ARN で限定"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "pol",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "prof2",
+       "svc": "bedrock",
+       "label": "他部門の分"
+      },
+      {
+       "id": "ce",
+       "svc": "ce",
+       "label": "コスト配分"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "列挙して許可",
+       "style": "solid"
+      },
+      {
+       "from": "pol",
+       "to": "prof2",
+       "label": "追加が必要",
+       "style": "dashed"
+      },
+      {
+       "from": "prof",
+       "to": "ce",
+       "label": "タグで配分",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pol",
+       "tone": "ng",
+       "text": "部門ごとに書き換え"
+      }
+     ],
+     "cross": [
+      "pol>prof2"
+     ]
+    },
+    {
+     "label": "ログの按分",
+     "cells": [
+      "手作業の集計",
+      "ロールを追加",
+      "制限がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "呼び出しログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "直接呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "log",
+       "label": "ARN を集計",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "log",
+       "tone": "ng",
+       "text": "按分は手作業"
+      }
+     ],
+     "cross": [
+      "fm>log"
+     ]
+    },
+    {
+     "label": "メタデータ申告",
+     "cells": [
+      "自己申告",
+      "変更は不要",
+      "誰でも呼べる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "部門の社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "log",
+       "svc": "cwlogs",
+       "label": "呼び出しログ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "サインイン",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "値を任意に付与",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "log",
+       "label": "部門で集計",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "値を偽れる"
+      }
+     ],
+     "cross": [
+      "user>app"
+     ]
+    }
+   ],
+   "review": [
+    "部門が増えたとき、ポリシーとリソースのどちらに手を入れれば済む?",
+    "利用者のタグとリソースのタグを照合すると、他部門の呼び出し口はどう扱われる?",
+    "アプリケーションが自由に入れる値で、利用料の付け替えは防げる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "部門ごとの推論プロファイルにタグを付け、許可はプロファイルの ARN を部門ごとに並べて作る構成です。",
+     "部門の数が少なく、増減がほとんどない環境で、許可の対象を明示したい場合に向いています。",
+     "部門が 5 つ増えるたびに、新しい ARN を並べた許可をポリシーに追加する必要があります。ポリシーを書き換える運用を避けたいという条件に反し、追加漏れや誤りの余地も残ります。",
+     "正解のタグの照合は、新しいプロファイルに dept タグを付けるだけで許可が決まり、ポリシーは変わりません。"
+    ],
+    "2": [
+     "部門ごとのロールで基盤モデルを直接呼び出させ、呼び出しログのロールの ARN を毎月集めて利用料を割り振る構成です。",
+     "タグを付けられない呼び出しの利用状況を、後から大まかに調べたいときに使われます。",
+     "利用料の配分が毎月の手作業の集計に頼り、部門が増えるとロールの追加も必要になります。ロールを選べばどの部門の口でも呼べるため、他部門の呼び出し口の利用も防げません。",
+     "正解は推論プロファイルのタグをそのままコスト配分に使い、呼び出しの許可もタグで決めます。"
+    ],
+    "3": [
+     "アプリケーションが呼び出しに dept の値を添えて送り、ログをその値で集計する構成です。",
+     "呼び出しログの検索や分析で、アプリケーション側の情報を手がかりに使いたい場合に向いています。",
+     "添える値はアプリケーションが自由に決められるため、他部門の値を入れれば利用料を付け替えられます。すべての基盤モデルを誰でも呼べる設定で、付け替えを防ぐという条件を満たせません。",
+     "正解はサインイン時のセッションタグとリソースのタグを照合するため、社員が値を偽れません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X124": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "WAF のレートベースルールと使用量プランで生成 AI の API の乱用を抑える",
+  "q": "ある旅行会社は、契約したパートナー 30 社に、Amazon Bedrock を使った旅程の提案を API で提供しています。最近、特定の IP アドレスから 5 分間に数千回の要求が届き、モデルの利用料が急増しました。セキュリティ担当は、1 つの IP アドレスから 5 分間に 300 回を超える要求を遮断し、悪評のある IP アドレスからの要求も入口で止めたいと考えています。あわせて、契約に従ってパートナーごとに 1 秒あたり 10 件までに要求を抑える必要があります。API はこれから構築し、アプリケーションのコードには乱用対策を書かない方針で、正規のパートナーの要求は影響を受けないようにします。これらの要件を満たす組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "API を API Gateway の HTTP API で作り、AWS WAF のウェブ ACL を関連付けて、IP アドレスごとに 5 分間 300 回のレートベースルールと IP 評価のマネージドルールを追加します。",
+   "API を API Gateway の REST API で作り、AWS WAF のウェブ ACL を関連付けて、IP アドレスごとに 5 分間 300 回のレートベースルールと IP 評価のマネージドルールを追加します。",
+   "チャットを処理する Lambda 関数に予約済み同時実行を 10 に設定し、パートナーをまとめて 1 秒あたりの処理を抑えて、上限を超えた要求はスロットリングで拒否させます。",
+   "Bedrock のガードレールに乱用を示す話題の拒否トピックを追加し、同じ内容を繰り返す大量の要求をパートナーの入力から見つけて、モデルの呼び出しを止めるようにします。",
+   "REST API の使用量プランをパートナーごとに作って API キーを割り当て、スロットリングのレートを 1 秒あたり 10 件に設定して、API キーのない要求は受け付けないようにします。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "AWS WAF のウェブ ACL は API Gateway の REST API に関連付けられ、レートベースルールで IP アドレスごとに 5 分間の要求数を数えて 300 回を超えた分を遮断できます。IP 評価のマネージドルールを加えれば悪評のある IP アドレスも入口で止められます。一方、パートナーごとの 1 秒 10 件の上限は、REST API の使用量プランと API キーのスロットリングで設定します。どちらもアプリケーションのコードを変えずに済みます。HTTP API には WAF を関連付けられず、予約済み同時実行やガードレールでは IP やパートナーの単位で数を抑えられません。",
+  "why": {
+   "0": {
+    "why": "AWS WAF は API Gateway の HTTP API には関連付けられません。",
+    "mark": [
+     "HTTP API で作り"
+    ]
+   },
+   "2": {
+    "why": "同時実行の上限は関数全体の値で、パートナーや IP ごとに抑えられません。",
+    "mark": [
+     "パートナーをまとめて 1 秒あたりの処理を抑えて"
+    ]
+   },
+   "3": {
+    "why": "ガードレールは内容を評価する機能で、要求数を数えて止める仕組みではありません。",
+    "mark": [
+     "乱用を示す話題の拒否トピックを追加し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-control-access-aws-waf.html",
+   "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-api-usage-plans.html"
+  ],
+  "x": {
+   "axis": "IP 単位とパートナー単位の上限をどこで掛けるか",
+   "reqs": [
+    "IP で遮断",
+    "悪評 IP 遮断",
+    "社ごと上限"
+   ],
+   "choices": [
+    {
+     "label": "HTTP API + WAF",
+     "cells": [
+      "関連付け不可",
+      "関連付け不可",
+      "設定がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "WAF"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "HTTP API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "waf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "関連付け不可",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ng",
+       "text": "HTTP API に付かない"
+      }
+     ],
+     "cross": [
+      "waf>api"
+     ]
+    },
+    {
+     "label": "REST API + WAF",
+     "cells": [
+      "5 分 300 回",
+      "マネージドルール",
+      "不足"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "waf",
+       "svc": "waf",
+       "label": "WAF"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "waf",
+       "label": "遮断",
+       "style": "dashed"
+      },
+      {
+       "from": "waf",
+       "to": "api",
+       "label": "許可分を転送",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "waf",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "waf",
+       "tone": "ok",
+       "text": "IP ごとに遮断"
+      }
+     ],
+     "cross": [
+      "bad>waf"
+     ]
+    },
+    {
+     "label": "予約済み同時実行",
+     "cells": [
+      "IP を見ない",
+      "止められない",
+      "全体で一律"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "api",
+       "label": "大量の要求",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "api",
+       "label": "要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "全体で 10",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "社ごとに分けられない"
+      }
+     ],
+     "cross": [
+      "api>fn"
+     ]
+    },
+    {
+     "label": "拒否トピック",
+     "cells": [
+      "数を数えない",
+      "止められない",
+      "数を数えない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      }
+     ],
+     "edges": [
+      {
+       "from": "bad",
+       "to": "api",
+       "label": "大量の要求",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "gr",
+       "label": "内容を評価",
+       "style": "dashed"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "要求数は数えない"
+      }
+     ],
+     "cross": [
+      "fn>gr"
+     ]
+    },
+    {
+     "label": "使用量プラン",
+     "cells": [
+      "不足",
+      "不足",
+      "1 秒 10 件"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "パートナー"
+      },
+      {
+       "id": "bad",
+       "svc": "internet",
+       "label": "攻撃元"
+      },
+      {
+       "id": "key",
+       "svc": "apigw",
+       "label": "使用量プラン"
+      },
+      {
+       "id": "api",
+       "svc": "apigw",
+       "label": "REST API"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット処理"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "key",
+       "label": "API キー",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "api",
+       "label": "10 件まで",
+       "style": "solid"
+      },
+      {
+       "from": "api",
+       "to": "fn",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "社ごとに上限"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "WAF のウェブ ACL を関連付けられる API Gateway の種類はどれ?",
+    "IP ごとの上限とパートナーごとの上限は、それぞれ何を単位に数える?",
+    "Lambda の同時実行の上限は、誰ごとに分けて掛けられる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "HTTP API で API を作り、AWS WAF のウェブ ACL にレートベースルールと IP 評価のルールを入れて関連付ける構成です。",
+     "HTTP API は、使用量プランや WAF が要らない、低いコストで簡素な API を作りたい場合に向いています。",
+     "AWS WAF のウェブ ACL は HTTP API に関連付けられないため、IP ごとの遮断も悪評のある IP の遮断も入口で行えません。パートナーごとの上限を掛ける使用量プランも HTTP API にはありません。",
+     "正解の REST API なら WAF を関連付けられ、使用量プランでパートナーごとの上限も設定できます。"
+    ],
+    "2": [
+     "チャットを処理する Lambda 関数の同時に動く数を 10 に抑え、超えた分を拒否させる構成です。",
+     "下流のデータベースなどを守るために、関数全体で同時に動く数を抑えたいときに使います。",
+     "同時実行の上限は関数全体に掛かる値で、パートナーや IP アドレスごとに分けられません。1 つの IP からの大量の要求が上限を使い切ると、他のパートナーの要求まで拒否されます。",
+     "正解は IP ごとの数を WAF で、パートナーごとの数を使用量プランで、それぞれ別に数えます。"
+    ],
+    "3": [
+     "ガードレールの拒否トピックで乱用らしい内容を見つけ、モデルの呼び出しを止める構成です。",
+     "拒否トピックは、業務と関係のない話題や扱わない相談に答えないようにしたいときに使います。",
+     "ガードレールは要求の内容を評価する機能で、IP やパートナーごとの要求数は数えません。評価のたびに処理が走るため、大量の要求を入口で止めて利用料を抑える目的にも合いません。",
+     "正解の 2 つは要求がアプリケーションに届く前に、API Gateway と WAF で数を数えて止めます。"
+    ]
+   },
+   "alone": {
+    "1": "単独では IP ごとの遮断と悪評のある IP の遮断はできるものの、パートナーごとの 1 秒 10 件の上限が無く、使用量プランが補います。",
+    "4": "単独ではパートナーごとの上限は掛けられるものの、IP ごとの遮断と悪評のある IP の遮断が無く、WAF のウェブ ACL が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "不足",
+     "IP の遮断",
+     "不足",
+     "不足",
+     "社ごとの上限"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X125": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "ApplyGuardrail で Bedrock の外のモデルにも同じ PII の伏せ字を掛ける",
+  "q": "ある通信会社のコールセンターは、要約には Amazon Bedrock の基盤モデルを、料金プランの案内にはオンプレミスで動く自社の LLM を使っています。どちらの経路でも、氏名や電話番号など 18 種類の PII と、社員番号の正規表現 1 つを、モデルに送る前の入力とモデルからの応答の両方で伏せ字にする必要があります。PII の定義は 1 か所で管理してバージョンを固定し、変更は検証してから 2 つの経路に同時に反映したいと考えています。会話は 1 件ごとに即座に処理し、保存した後でまとめて調べる方式は認められていません。自社 LLM は Bedrock とは別の社内の API で提供されており、呼び出し方は変えられません。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "ガードレールを 1 つ作って機微情報フィルターに PII と正規表現を設定し、バージョンを固定して Converse の呼び出しに指定し、自社 LLM への要求も Bedrock 経由で送るよう案内します。",
+   "Bedrock の経路にはガードレールを指定し、自社 LLM の経路では Lambda 関数から Comprehend の DetectPiiEntities を呼び、社員番号は関数のコードの正規表現で別に伏せ字にします。",
+   "2 つのモデルとの会話をすべて S3 に保存し、Macie の機密データ検出ジョブを毎日実行して、PII と社員番号のカスタム識別子に当たった会話を見つけて伏せ字に置き換えます。",
+   "ガードレールを 1 つ作って機微情報フィルターに PII と正規表現を設定し、バージョンを固定して、Bedrock の呼び出しに指定し、自社 LLM の前後では ApplyGuardrail を入力と出力の別で呼びます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "ApplyGuardrail API は、基盤モデルを呼び出さずにテキストをガードレールで評価でき、source に INPUT か OUTPUT を指定して入力と応答のどちらにも使えます。1 つのガードレールの機微情報フィルターに 18 種類の PII と社員番号の正規表現を設定してバージョンを固定すれば、Bedrock の呼び出しと自社 LLM の前後で同じ定義が 1 件ごとに即座に適用されます。自社 LLM は Bedrock 経由では呼べず、Comprehend と自前の正規表現は定義が 2 か所に分かれ、Macie は保存後にまとめて調べる方式です。",
+  "why": {
+   "0": {
+    "why": "オンプレミスの自社 LLM は Bedrock の呼び出しの宛先に指定できません。",
+    "mark": [
+     "自社 LLM への要求も Bedrock 経由で送るよう案内します"
+    ]
+   },
+   "1": {
+    "why": "PII の定義がガードレールと Comprehend とコードの 3 か所に分かれます。",
+    "mark": [
+     "関数のコードの正規表現で別に伏せ字にします"
+    ]
+   },
+   "2": {
+    "why": "保存した後に毎日まとめて調べる方式で、即座の処理になりません。",
+    "mark": [
+     "機密データ検出ジョブを毎日実行して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-sensitive-filters.html"
+  ],
+  "x": {
+   "axis": "Bedrock の外のモデルにも同じ定義を即座に掛けられるか",
+   "reqs": [
+    "両経路に適用",
+    "定義を一元化",
+    "即座に処理"
+   ],
+   "choices": [
+    {
+     "label": "呼び出しに指定",
+     "cells": [
+      "自社 LLM は対象外",
+      "1 つの定義",
+      "即座に評価"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "伏せ字後",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "op",
+       "label": "評価なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "op",
+       "tone": "ng",
+       "text": "自社 LLM は素通り"
+      }
+     ],
+     "cross": [
+      "app>op"
+     ]
+    },
+    {
+     "label": "Comprehend 併用",
+     "cells": [
+      "両方に適用",
+      "3 か所に分散",
+      "即座に評価"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      },
+      {
+       "id": "cp",
+       "svc": "comprehend",
+       "label": "Comprehend"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "伏せ字後",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "cp",
+       "label": "別の定義",
+       "style": "dashed"
+      },
+      {
+       "from": "cp",
+       "to": "op",
+       "label": "伏せ字後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cp",
+       "tone": "ng",
+       "text": "定義が二重になる"
+      }
+     ],
+     "cross": [
+      "app>cp"
+     ]
+    },
+    {
+     "label": "Macie の日次検出",
+     "cells": [
+      "後から検出",
+      "識別子を別管理",
+      "毎日まとめて"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "会話の保存"
+      },
+      {
+       "id": "mc",
+       "svc": "macie",
+       "label": "Macie"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "br",
+       "label": "素通り",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "op",
+       "label": "素通り",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "mc",
+       "to": "s3",
+       "label": "毎日検出",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mc",
+       "tone": "ng",
+       "text": "送信後にしか分からない"
+      }
+     ],
+     "cross": [
+      "mc>s3"
+     ]
+    },
+    {
+     "label": "ApplyGuardrail",
+     "cells": [
+      "両経路に適用",
+      "1 つの定義",
+      "即座に評価"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "窓口アプリ"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock のモデル"
+      },
+      {
+       "id": "op",
+       "svc": "onprem",
+       "label": "自社 LLM"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "会話",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "gr",
+       "label": "入力と出力を評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "br",
+       "label": "伏せ字後",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "op",
+       "label": "伏せ字後",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ok",
+       "text": "同じ版を両経路に"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "基盤モデルを呼ばずにテキストだけをガードレールで評価する API はどれ?",
+    "入力と応答の両方を評価するとき、何で向きを指定する?",
+    "定義が 2 か所に分かれると、変更の反映で何が起きる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "1 つのガードレールを Converse の呼び出しに指定し、すべての要求を Bedrock に通す前提にする構成です。",
+     "Bedrock の基盤モデルだけを使う場合に、呼び出しのたびに同じ定義を入力と応答へ掛けたいときに使います。",
+     "オンプレミスの自社 LLM は Bedrock の呼び出しの宛先にできないため、料金プランの案内の経路にはガードレールが掛かりません。2 つの経路の両方で伏せ字にするという条件を満たせません。",
+     "正解は自社 LLM の前後で ApplyGuardrail を呼ぶため、同じ定義を Bedrock の外にも掛けられます。"
+    ],
+    "1": [
+     "Bedrock の経路はガードレールで、自社 LLM の経路は Comprehend とコードの正規表現で別々に伏せ字にする構成です。",
+     "Comprehend の DetectPiiEntities は、ガードレールを使わないアプリケーションで PII の位置と種類を調べたいときに使います。",
+     "PII の定義がガードレール、Comprehend、関数のコードの 3 か所に分かれ、1 か所で管理してバージョンを固定する条件に反します。変更を 2 つの経路に同時に反映することも難しくなります。",
+     "正解は 1 つのガードレールのバージョンを両方の経路で使うため、定義の変更が同時に反映されます。"
+    ],
+    "2": [
+     "会話を S3 にためておき、Macie のジョブで毎日 PII と社員番号を探して置き換える構成です。",
+     "Macie は、S3 にたまったデータの中から機密データの所在を見つけて棚卸ししたいときに使います。",
+     "会話はモデルに送られて応答が返った後に調べられるため、送る前の入力や応答を伏せ字にできません。保存後にまとめて調べる方式は認められていないという条件にも反します。",
+     "正解のガードレールは 1 件ごとにモデルへの送信前と応答後に即座に評価します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X126": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "証跡のメトリクスフィルターで Bedrock のアクセス拒否の回数をしきい値で通知する",
+  "q": "ある製薬会社は、東京、大阪、バージニア北部の 3 つのリージョンで Amazon Bedrock を使っています。漏れた認証情報で権限の無い操作が試されたときに早く気付けるよう、Bedrock へのアクセス拒否のイベントが 3 つのリージョンを合わせて 5 分間に 10 回以上起きたら、セキュリティチームにメールで通知したいと考えています。通知は発生から 15 分ほどで届く必要があり、しきい値の 10 回は監査部門と合意した固定の値です。また、リージョンごとに監視の仕組みを作って保守する手間は避けたいと考えています。証跡はすでに組織の管理用アカウントで全リージョンを対象に作成済みで、これを活用する方針です。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "全リージョンの証跡で CloudTrail Insights のエラー率の検出を有効にし、Bedrock の操作で通常と異なる失敗の増加が見つかったら EventBridge のルールで SNS のトピックに送って通知します。",
+   "全リージョンの証跡を 1 つの CloudWatch Logs のロググループに送り、Bedrock のアクセス拒否に当たるメトリクスフィルターを作って、5 分間に 10 回以上でアラームから SNS に通知します。",
+   "各リージョンで AWS Config のルールを作り、Bedrock の IAM ポリシーの変更を評価して、非準拠のリソースが見つかったら EventBridge のルールで SNS のトピックに送って通知します。",
+   "Lambda 関数を 1 時間ごとに起動して 3 つのリージョンのイベント履歴を LookupEvents で検索し、アクセス拒否の件数が 10 回以上の 5 分間があれば SNS のトピックに送って通知します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "複数のリージョンを対象にした証跡は、すべてのリージョンのイベントを 1 つの CloudWatch Logs のロググループに送れます。メトリクスフィルターでイベントソースが Bedrock でエラーコードがアクセス拒否のイベントを数え、期間 5 分、しきい値 10 以上のアラームを SNS に結べば、合意した固定の値で 15 分ほどのうちに通知でき、リージョンごとの仕組みも要りません。Insights は普段の傾向との差で検出し固定の値を指定できず、Config は API の失敗を数えず、1 時間ごとの検索では 15 分以内に届きません。",
+  "why": {
+   "0": {
+    "why": "Insights は普段の傾向との差で検出し、合意した固定のしきい値を指定できません。",
+    "mark": [
+     "通常と異なる失敗の増加が見つかったら"
+    ]
+   },
+   "2": {
+    "why": "Config はリソースの設定を評価し、API 呼び出しの拒否の回数を数えません。",
+    "mark": [
+     "Bedrock の IAM ポリシーの変更を評価して"
+    ]
+   },
+   "3": {
+    "why": "1 時間ごとの検索では 15 分ほどで通知できず、関数の保守も必要です。",
+    "mark": [
+     "1 時間ごとに起動して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/send-cloudtrail-events-to-cloudwatch-logs.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudwatch-alarms-for-cloudtrail.html"
+  ],
+  "x": {
+   "axis": "固定のしきい値で全リージョンの拒否を早く数えられるか",
+   "reqs": [
+    "固定の 10 回",
+    "15 分で通知",
+    "一元の仕組み"
+   ],
+   "choices": [
+    {
+     "label": "Insights",
+     "cells": [
+      "傾向との差",
+      "通知は遅め",
+      "証跡で一元"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "全リージョンの証跡"
+      },
+      {
+       "id": "ins",
+       "svc": "cloudtrail",
+       "label": "Insights"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "ins",
+       "label": "傾向を学習",
+       "style": "solid"
+      },
+      {
+       "from": "ins",
+       "to": "eb",
+       "label": "外れを検出",
+       "style": "dashed"
+      },
+      {
+       "from": "eb",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ins",
+       "tone": "ng",
+       "text": "固定の値を指定不可"
+      }
+     ],
+     "cross": [
+      "ins>eb"
+     ]
+    },
+    {
+     "label": "メトリクスフィルター",
+     "cells": [
+      "10 回以上で発報",
+      "5 分ごとに評価",
+      "1 つの集約先"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "全リージョンの証跡"
+      },
+      {
+       "id": "lg",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "アラーム"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "ct",
+       "to": "lg",
+       "label": "全リージョン分",
+       "style": "solid"
+      },
+      {
+       "from": "lg",
+       "to": "cw",
+       "label": "拒否を数える",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "sn",
+       "label": "10 回以上で通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "合意した値で発報"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config ルール",
+     "cells": [
+      "拒否を数えない",
+      "変更時に評価",
+      "リージョンごと"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "cfg",
+       "label": "設定の変更",
+       "style": "dashed"
+      },
+      {
+       "from": "cfg",
+       "to": "eb",
+       "label": "非準拠",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "API の失敗は対象外"
+      }
+     ],
+     "cross": [
+      "br>cfg"
+     ]
+    },
+    {
+     "label": "定期の検索",
+     "cells": [
+      "件数は数える",
+      "1 時間ごと",
+      "関数を保守"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "全リージョンの証跡"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "集計関数"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "br",
+       "to": "ct",
+       "label": "イベント",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ct",
+       "label": "1 時間ごとに検索",
+       "style": "dashed"
+      },
+      {
+       "from": "fn",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "15 分で届かない"
+      }
+     ],
+     "cross": [
+      "fn>ct"
+     ]
+    }
+   ],
+   "review": [
+    "複数リージョンの証跡は、イベントをいくつのロググループに送れる?",
+    "普段の傾向との差で検出する方式で、合意した固定の値は使える?",
+    "検索の間隔が 1 時間だと、通知までの時間はどうなる?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "全リージョンの証跡で Insights のエラー率の検出を使い、普段と違う失敗の増え方を EventBridge 経由で通知する構成です。",
+     "Insights は、決まったしきい値が無いまま、API の呼び出しや失敗の急な変化に気付きたいときに向いています。",
+     "Insights は普段の傾向を学んで外れを検出するため、監査部門と合意した 5 分間に 10 回という固定の値を指定できません。検出のイベントが届くまでに時間がかかる場合もあり、15 分ほどの条件にも合いません。",
+     "正解のメトリクスフィルターとアラームは、合意した固定の値でそのまま発報します。"
+    ],
+    "2": [
+     "リージョンごとに Config のルールを置き、Bedrock に関わる IAM ポリシーの変更を評価して非準拠を通知する構成です。",
+     "Config のルールは、リソースの設定が社内の基準から外れていないかを継続して確かめたいときに使います。",
+     "Config はリソースの設定の状態を評価する仕組みで、API 呼び出しがアクセス拒否になった回数は数えません。リージョンごとにルールを作るため、監視の仕組みを一元にする条件にも反します。",
+     "正解は全リージョンの証跡を 1 つのロググループに集めて、拒否のイベントそのものを数えます。"
+    ],
+    "3": [
+     "Lambda 関数を 1 時間ごとに動かし、3 つのリージョンのイベント履歴を検索して拒否の件数を数える構成です。",
+     "イベント履歴の検索は、直近の操作を調査のときに手早く確かめたい場合に使います。",
+     "1 時間ごとの検索では、拒否が起きてから通知までに最大で 1 時間ほどかかり、15 分ほどで届ける条件を満たせません。検索と集計の関数を自分で保守する手間も残ります。",
+     "正解は証跡がロググループに送るイベントを継続して数え、5 分ごとにアラームが評価します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X127": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "キーポリシーで削除予約の待機期間の下限と予約できるロールを決め EventBridge で通知する",
+  "q": "ある金融系の企業は、Amazon Bedrock のカスタムモデルとナレッジベースのベクトルストアを、1 つのカスタマー管理キーで暗号化しています。このキーが削除されるとモデルとデータを復号できなくなるため、削除の予約はセキュリティ管理者のロールだけに許し、予約の待機期間は最長の 30 日より短くできないようにしたいと考えています。さらに、予約が行われたら 1 時間以内にセキュリティチームへ通知し、待機期間中に取り消せるようにする必要があります。開発者は日常の運用でキーを使った暗号化と復号を続けられる必要があり、キー自体を作り直したり別のキーに移したりする大がかりな作業は避けたいと考えています。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "キーの自動ローテーションを有効にして期間を 90 日にし、古いキーマテリアルを残してカスタムモデルを復号できるようにして、削除予約は CloudTrail の証跡に記録して月次で確認します。",
+   "キーのエイリアスを固定してアプリケーションからはエイリアスで参照させ、キーが削除されたら同じエイリアスで新しいキーを作って付け替え、開発者とアプリケーションは新しいキーで暗号化を続けます。",
+   "キーポリシーで削除の予約を管理者のロールだけに許し、kms:ScheduleKeyDeletionPendingWindowInDays が 30 未満なら拒否して、EventBridge で予約を捉えて通知します。",
+   "開発者の IAM ポリシーで kms:ScheduleKeyDeletion を拒否し、AWS Config のマネージドルールで削除予約中のキーを 24 時間ごとに評価して、非準拠になったら SNS で通知します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "キーの削除の予約は、キーポリシーで kms:ScheduleKeyDeletion を許すプリンシパルを限ることで、セキュリティ管理者のロールだけに絞れます。条件キー kms:ScheduleKeyDeletionPendingWindowInDays を使えば、30 日未満の待機期間での予約を拒否できます。予約の API 呼び出しは CloudTrail を通じて EventBridge のルールで捉えられるため、1 時間以内に SNS で通知し、待機期間中に CancelKeyDeletion で取り消せます。ローテーションやエイリアスの付け替えは削除を防がず、24 時間ごとの評価では通知が間に合いません。",
+  "why": {
+   "0": {
+    "why": "ローテーションは削除の予約を防がず、月次の確認では 1 時間以内に気付けません。",
+    "mark": [
+     "削除予約は CloudTrail の証跡に記録して月次で確認します"
+    ]
+   },
+   "1": {
+    "why": "新しいキーでは、削除されたキーで暗号化したモデルやデータを復号できません。",
+    "mark": [
+     "同じエイリアスで新しいキーを作って付け替え"
+    ]
+   },
+   "3": {
+    "why": "待機期間の下限を決めておらず、24 時間ごとの評価では 1 時間以内に通知できません。",
+    "mark": [
+     "24 時間ごとに評価して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html",
+   "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html"
+  ],
+  "x": {
+   "axis": "予約できる人と待機期間を決め早く気付けるか",
+   "reqs": [
+    "管理者だけ",
+    "30 日以上",
+    "1 時間で通知"
+   ],
+   "choices": [
+    {
+     "label": "自動ローテーション",
+     "cells": [
+      "制限しない",
+      "期間を決めない",
+      "月次で確認"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "ct",
+       "svc": "cloudtrail",
+       "label": "証跡"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "暗号化と復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "予約も可能",
+       "style": "dashed"
+      },
+      {
+       "from": "key",
+       "to": "ct",
+       "label": "月次で確認",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ng",
+       "text": "削除は防げない"
+      }
+     ],
+     "cross": [
+      "dev>key"
+     ]
+    },
+    {
+     "label": "エイリアス付け替え",
+     "cells": [
+      "制限しない",
+      "期間を決めない",
+      "通知がない"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "key2",
+       "svc": "kms",
+       "label": "新しいキー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "暗号化と復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "暗号化済み",
+       "style": "solid"
+      },
+      {
+       "from": "key2",
+       "to": "br",
+       "label": "復号できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key2",
+       "tone": "ng",
+       "text": "古いデータを開けない"
+      }
+     ],
+     "cross": [
+      "key2>br"
+     ]
+    },
+    {
+     "label": "キーポリシーの条件",
+     "cells": [
+      "管理者だけ許可",
+      "30 日未満を拒否",
+      "予約を即検知"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "adm",
+       "to": "key",
+       "label": "予約は 30 日以上",
+       "style": "solid"
+      },
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "暗号化と復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "key",
+       "to": "eb",
+       "label": "予約の呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "key",
+       "tone": "ok",
+       "text": "予約の人と期間を限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Config の評価",
+     "cells": [
+      "開発者を拒否",
+      "期間を決めない",
+      "24 時間ごと"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "adm",
+       "svc": "iam-role",
+       "label": "セキュリティ管理者"
+      },
+      {
+       "id": "dev",
+       "svc": "iam-role",
+       "label": "開発者"
+      },
+      {
+       "id": "key",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "カスタムモデル"
+      },
+      {
+       "id": "cfg",
+       "svc": "config",
+       "label": "Config ルール"
+      },
+      {
+       "id": "sn",
+       "svc": "sns",
+       "label": "通知"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "key",
+       "label": "予約は拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "key",
+       "to": "br",
+       "label": "復号",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "key",
+       "label": "24 時間ごと",
+       "style": "solid"
+      },
+      {
+       "from": "cfg",
+       "to": "sn",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cfg",
+       "tone": "ng",
+       "text": "通知が間に合わない"
+      }
+     ],
+     "cross": [
+      "dev>key"
+     ]
+    }
+   ],
+   "review": [
+    "削除の予約の待機期間を短くさせないために、どの条件キーを使う?",
+    "削除されたキーの代わりに新しいキーを作ると、既存のデータは開ける?",
+    "予約の操作を 1 時間以内に知るには、何をきっかけに通知する?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "キーの自動ローテーションを 90 日ごとにし、削除の予約は証跡に残して月に 1 回確認する構成です。",
+     "自動ローテーションは、同じキーを長く使い続ける場合にキーマテリアルを定期的に新しくしたいときに使います。",
+     "ローテーションはキーマテリアルを入れ替えるだけで、誰が削除を予約できるかも待機期間の長さも決めません。月次の確認では、予約から 1 時間以内に通知するという条件も満たせません。",
+     "正解はキーポリシーで予約できるロールと待機期間の下限を決め、予約をすぐ通知します。"
+    ],
+    "1": [
+     "アプリケーションにはエイリアスでキーを参照させ、削除されたら同じエイリアスで新しいキーを用意する構成です。",
+     "エイリアスは、アプリケーションのコードを変えずに参照先のキーを切り替えたいときに使います。",
+     "新しいキーは削除されたキーと別のキーマテリアルを持つため、既存のカスタムモデルやベクトルストアのデータを復号できません。削除の予約を管理者に限る仕組みも、通知の仕組みもありません。",
+     "正解は削除そのものを予約の段階で制限し、待機期間中に取り消せるようにします。"
+    ],
+    "3": [
+     "開発者には予約を禁じ、Config のマネージドルールで削除予約中のキーを 1 日 1 回調べて通知する構成です。",
+     "Config のルールは、アカウント内のキーが基準に沿った状態かを継続して棚卸ししたいときに使います。",
+     "開発者の予約は止められても、待機期間を 30 日より短くする予約を防ぐ条件がありません。24 時間ごとの評価では、予約から 1 時間以内に通知するという条件も満たせません。",
+     "正解は条件キーで 30 日未満の予約を拒否し、予約の呼び出しを EventBridge ですぐ捉えます。"
+    ]
+   }
+  }
+ }
+}

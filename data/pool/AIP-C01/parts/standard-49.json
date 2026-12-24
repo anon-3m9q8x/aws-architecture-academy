@@ -1,0 +1,791 @@
+{
+ "AIP-C01-S161": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "Converse の video ブロックで S3 上の大きな動画を Nova に渡す",
+  "q": "あるスポーツ中継の制作会社は、試合のハイライト動画の内容を要約する機能を作っています。アプリケーションは Converse API で Amazon Nova のモデルを呼び出しています。動画は Amazon S3 に保存されており、1 本あたり約 300 MB あります。動画を base64 にしてリクエスト本文に埋め込む試作では、リクエストが大きすぎて送れませんでした。動画をフレームの画像に分解する処理は自前で持ちたくありません。要件を満たす呼び出し方を選択してください。",
+  "o": [
+   "動画を数秒ごとのフレーム画像に分解する AWS Lambda 関数を作り、Converse の image ブロックに画像を並べて送ります。",
+   "動画を base64 にしたまま InvokeModel API に切り替え、モデル固有のリクエスト本文に埋め込んで一度に送ります。",
+   "Converse の video ブロックで source に S3 の場所を指定し、呼び出し元のロールに動画の読み取り権限を付けます。",
+   "Amazon Transcribe で動画の音声を文字に起こし、その文字起こしだけを Converse の text ブロックで送ります。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API の video ブロックは、動画の本体を bytes で埋め込む代わりに source の s3Location で S3 の場所を指定できます。Amazon Nova のモデルは、base64 で埋め込める大きさより大きい動画も S3 の場所の指定で受け取れるため、約 300 MB の動画をリクエスト本文に入れずに渡せます。呼び出し元のロールには、その S3 オブジェクトの読み取り権限が必要です。フレームに分解する方法は自前の処理を持たない条件に反します。InvokeModel に変えても埋め込む大きさは変わりません。文字起こしだけでは映像の内容が要約に入りません。",
+  "why": {
+   "0": {
+    "why": "フレームへの分解を自前で持つことになり、条件に反します。",
+    "mark": [
+     "フレーム画像に分解する AWS Lambda 関数を作り"
+    ]
+   },
+   "1": {
+    "why": "API を変えても本文に埋め込む大きさは変わらず、送れません。",
+    "mark": [
+     "base64 にしたまま InvokeModel API に切り替え"
+    ]
+   },
+   "3": {
+    "why": "音声の文字起こしだけでは映像の内容が要約に反映されません。",
+    "mark": [
+     "文字起こしだけを Converse の text ブロックで送ります"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoBlock.html",
+   "https://docs.aws.amazon.com/nova/latest/userguide/modalities-video.html"
+  ],
+  "x": {
+   "axis": "大きな動画を本文に埋め込まずに渡せるか",
+   "reqs": [
+    "大きな動画",
+    "自前の処理なし"
+   ],
+   "choices": [
+    {
+     "label": "フレームに分解",
+     "cells": [
+      "画像なら送れる",
+      "分解処理を持つ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "分解の関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Nova"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "動画",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "画像ブロック",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "自前の分解処理"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "InvokeModel に埋め込む",
+     "cells": [
+      "本文が大きすぎる",
+      "処理は持たない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Nova"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "base64 の本文",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "本文の大きさは同じ"
+      }
+     ],
+     "cross": [
+      "app>br"
+     ]
+    },
+    {
+     "label": "S3 の場所を指定",
+     "cells": [
+      "S3 から読む",
+      "処理は持たない"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": null,
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Nova"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "s3Location",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "s3",
+       "label": "動画を読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ok",
+       "text": "本文に埋め込まない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "文字起こしだけ",
+     "cells": [
+      "映像が入らない",
+      "処理は持たない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "S3"
+      },
+      {
+       "id": "tr",
+       "svc": "transcribe",
+       "label": "Transcribe"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Nova"
+      }
+     ],
+     "edges": [
+      {
+       "from": "s3",
+       "to": "tr",
+       "label": "音声",
+       "style": "solid"
+      },
+      {
+       "from": "tr",
+       "to": "br",
+       "label": "文字だけ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "映像の内容が抜ける"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "video ブロックの source には、bytes のほかに何を指定できますか?",
+    "S3 の場所を指定するとき、呼び出し元にどの権限が要りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Lambda 関数で動画を数秒ごとのフレーム画像に分け、Converse の image ブロックに並べて送る構成です。",
+     "動画を扱えないモデルで、場面の静止画から内容を推測させたいときの代わりの方法です。",
+     "フレームに分解する処理を自前で作って保守することになり、その処理を持ちたくないという条件に反します。画像の枚数の上限も気にする必要があります。",
+     "正解の video ブロックは動画をそのまま S3 の場所で渡し、分解の処理を持ちません。"
+    ],
+    "1": [
+     "動画を base64 に変換したまま、InvokeModel のモデル固有の本文に埋め込んで送る構成です。",
+     "小さな動画を 1 回のリクエストで送りたいときや、モデル固有の項目を使いたいときに使います。",
+     "API を変えても本文に動画を埋め込む点は同じで、約 300 MB の動画はリクエストの大きさの制限を超えたままです。試作で起きた問題が解決しません。",
+     "正解は動画を本文に入れず、S3 の場所を指定してモデル側に読ませます。"
+    ],
+    "3": [
+     "Amazon Transcribe で動画の音声だけを文字に起こし、その文字を text ブロックで送る構成です。",
+     "会議の録画のように、話された内容だけを要約できればよい場面に向きます。",
+     "試合のハイライトは得点の場面などの映像が中心で、音声の文字起こしだけでは映像の内容が要約に入りません。動画の内容の要約という目的を満たしません。",
+     "正解は動画そのものをモデルに渡し、映像と音声の両方を要約の材料にします。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S162": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "長い生成で SDK の読み取りタイムアウトを延ばして同期呼び出しを保つ",
+  "q": "ある法律事務所は、Amazon ECS で動く Python のアプリケーションから boto3 で Converse API を呼び出し、長い契約書どうしの比較レポートを生成しています。レポートの生成には数分かかることがあり、呼び出しから約 60 秒で ReadTimeoutError が発生して処理が失敗します。アプリケーションの同期的な呼び出しの構造は変えたくありません。最も少ない変更で要件を満たす方法を選択してください。",
+  "o": [
+   "boto3 のクライアントを作るときに botocore の Config で read_timeout を延ばし、生成が終わるまで応答を待てるようにします。",
+   "botocore の Config で connect_timeout を数分に延ばし、Bedrock への接続を確立するまでの待ち時間を長くします。",
+   "botocore の Config で再試行の max_attempts を増やし、タイムアウトしたときに同じ呼び出しを繰り返すようにします。",
+   "Converse の呼び出しを StartAsyncInvoke API に切り替え、生成の完了後に GetAsyncInvoke で結果を取り出します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AWS SDK for Python (boto3) は、応答を待つ読み取りのタイムアウトが既定で 60 秒です。Amazon Bedrock のドキュメントでも、長い生成をするモデルでは SDK の読み取りタイムアウトを延ばすよう案内しています。botocore の Config で read_timeout を延ばせば、同期的な Converse の呼び出しのまま数分かかる生成の完了を待てます。connect_timeout は接続を確立するまでの時間で、応答待ちには効きません。再試行を増やしても毎回 60 秒で切れます。StartAsyncInvoke は動画生成などのための非同期 API で、呼び出しの構造も変わります。",
+  "why": {
+   "1": {
+    "why": "接続の確立までの時間で、応答を待つ時間は延びません。",
+    "mark": [
+     "connect_timeout を数分に延ばし"
+    ]
+   },
+   "2": {
+    "why": "毎回 60 秒で読み取りが打ち切られ、何度繰り返しても終わりません。",
+    "mark": [
+     "max_attempts を増やし"
+    ]
+   },
+   "3": {
+    "why": "非同期の API に変えると同期的な呼び出しの構造が変わり、条件に反します。",
+    "mark": [
+     "StartAsyncInvoke API に切り替え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-invoke.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html"
+  ],
+  "x": {
+   "axis": "どの設定が応答を待つ時間を延ばすか",
+   "reqs": [
+    "数分待てる",
+    "同期のまま"
+   ],
+   "choices": [
+    {
+     "label": "read_timeout",
+     "cells": [
+      "応答待ちが延びる",
+      "同期のまま"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "完了まで待つ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "読み取りを延長"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "connect_timeout",
+     "cells": [
+      "接続だけ延びる",
+      "同期のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "60 秒で切れる",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "応答待ちは 60 秒"
+      }
+     ],
+     "cross": [
+      "app>br"
+     ]
+    },
+    {
+     "label": "再試行を増やす",
+     "cells": [
+      "毎回切れる",
+      "同期のまま"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "繰り返し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "生成が終わらない"
+      }
+     ],
+     "cross": [
+      "app>br"
+     ]
+    },
+    {
+     "label": "非同期 API",
+     "cells": [
+      "対象外の API",
+      "構造が変わる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "ecs",
+       "label": "アプリ"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "非同期呼び出し"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "br",
+       "label": "非同期で開始",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "同期の構造が変わる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "boto3 の読み取りタイムアウトの既定値は何秒ですか?",
+    "接続のタイムアウトと読み取りのタイムアウトは何が違いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "botocore の Config で connect_timeout を数分に延ばし、接続の確立を長く待つ構成です。",
+     "ネットワークが不安定で、Bedrock のエンドポイントへの接続そのものに時間がかかる場面で使います。",
+     "今回は接続は確立できており、応答を待つ途中の約 60 秒で切れています。接続の確立までの時間を延ばしても、読み取りのタイムアウトは既定の 60 秒のままです。",
+     "正解の read_timeout は、接続後に応答を待つ時間そのものを延ばします。"
+    ],
+    "2": [
+     "botocore の再試行の max_attempts を増やし、タイムアウトしたときに同じ呼び出しをやり直す構成です。",
+     "スロットリングなどの一時的な失敗が、少し待てば成功する場面で効果があります。",
+     "生成に数分かかる呼び出しは、やり直しても毎回 60 秒で読み取りが打ち切られます。失敗が繰り返されるだけで、そのたびに入力の処理にも料金がかかります。",
+     "正解は 1 回の呼び出しで生成の完了まで待てるように、待ち時間の上限を延ばします。"
+    ],
+    "3": [
+     "StartAsyncInvoke で生成を非同期に始め、あとから GetAsyncInvoke で状態と結果を取り出す構成です。",
+     "動画生成のように長い時間がかかり、結果を S3 に書き出すモデルを呼び出すときに使います。",
+     "同期的な呼び出しの構造を変えたくないという条件に反します。結果の取り出しや状態の確認の処理を新たに作る必要があり、最も少ない変更になりません。",
+     "正解は呼び出しの形を変えず、SDK の設定値を 1 つ変えるだけで済みます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S163": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "SigV4 を使えない検証ツールから短期の Bedrock API キーで呼び出す",
+  "q": "ある物流企業の開発チームは、配送状況の問い合わせに答えるプロンプトを検証しています。検証には、AWS 署名バージョン 4 (SigV4) の署名を作れない社外製の HTTP クライアントツールを使い、Amazon Bedrock の Converse API を直接呼び出したいと考えています。社内のセキュリティ方針では、長い期間有効な認証情報を新たに発行することが禁止されています。要件を満たす認証の方法を選択してください。",
+  "o": [
+   "IAM ユーザーを作って Bedrock の長期 API キーを発行し、そのキーを HTTP ヘッダーの Bearer トークンとしてツールに設定します。",
+   "既存の認証情報から Bedrock の短期 API キーを生成し、Authorization ヘッダーの Bearer トークンとしてツールに設定します。",
+   "IAM ユーザーのアクセスキーとシークレットキーを発行し、ツールの認証情報の欄に設定して Converse API を呼び出します。",
+   "Amazon API Gateway で API キーを発行し、その API キーを x-api-key ヘッダーに付けて Bedrock の Converse API を呼び出します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Amazon Bedrock API キーを使うと、SigV4 の署名の代わりに Authorization ヘッダーの Bearer トークンで Bedrock の API を呼び出せます。短期 API キーは今の認証情報から生成され、その認証情報のセッションが切れるまで (最長 12 時間) だけ有効です。署名を作れないツールから呼び出せ、長い期間有効な認証情報を発行しないという方針も守れます。長期 API キーと IAM ユーザーのアクセスキーは長期の認証情報で方針に反し、アクセスキーは署名も必要です。API Gateway の API キーは Bedrock の認証には使えません。",
+  "why": {
+   "0": {
+    "why": "長期 API キーは長い期間有効な認証情報で、方針に反します。",
+    "mark": [
+     "Bedrock の長期 API キーを発行し"
+    ]
+   },
+   "2": {
+    "why": "長期の認証情報で方針に反し、SigV4 の署名も作れません。",
+    "mark": [
+     "IAM ユーザーのアクセスキーとシークレットキーを発行し"
+    ]
+   },
+   "3": {
+    "why": "API Gateway の API キーは Bedrock の API の認証には使えません。",
+    "mark": [
+     "API Gateway で API キーを発行し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-how.html"
+  ],
+  "x": {
+   "axis": "署名なしで呼べ、長期の認証情報を作らないか",
+   "reqs": [
+    "署名が要らない",
+    "長期の情報なし"
+   ],
+   "choices": [
+    {
+     "label": "長期 API キー",
+     "cells": [
+      "Bearer で呼べる",
+      "長期間有効"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "tool",
+       "svc": "user",
+       "label": "検証ツール"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "tool",
+       "label": "長期キー",
+       "style": "solid"
+      },
+      {
+       "from": "tool",
+       "to": "br",
+       "label": "Bearer",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "方針に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "短期 API キー",
+     "cells": [
+      "Bearer で呼べる",
+      "最長 12 時間"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tool",
+       "svc": "user",
+       "label": "検証ツール"
+      },
+      {
+       "id": "sts",
+       "svc": "sts",
+       "label": "今の認証情報"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sts",
+       "to": "tool",
+       "label": "短期キー",
+       "style": "solid"
+      },
+      {
+       "from": "tool",
+       "to": "br",
+       "label": "Bearer",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tool",
+       "tone": "ok",
+       "text": "署名なしで短期だけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセスキー",
+     "cells": [
+      "署名が必要",
+      "長期間有効"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "tool",
+       "svc": "user",
+       "label": "検証ツール"
+      },
+      {
+       "id": "iam",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "tool",
+       "label": "アクセスキー",
+       "style": "solid"
+      },
+      {
+       "from": "tool",
+       "to": "br",
+       "label": "署名できない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "tool",
+       "tone": "ng",
+       "text": "SigV4 が作れない"
+      }
+     ],
+     "cross": [
+      "tool>br"
+     ]
+    },
+    {
+     "label": "API Gateway のキー",
+     "cells": [
+      "認証に使えない",
+      "長期の情報なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "tool",
+       "svc": "user",
+       "label": "検証ツール"
+      },
+      {
+       "id": "gw",
+       "svc": "apigw",
+       "label": "API Gateway"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "Converse"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gw",
+       "to": "tool",
+       "label": "API キー",
+       "style": "solid"
+      },
+      {
+       "from": "tool",
+       "to": "br",
+       "label": "x-api-key",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "br",
+       "tone": "ng",
+       "text": "Bedrock の認証外"
+      }
+     ],
+     "cross": [
+      "tool>br"
+     ]
+    }
+   ],
+   "review": [
+    "Bedrock API キーは、どのヘッダーに付けて送りますか?",
+    "短期 API キーの有効期間は何で決まりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "IAM ユーザーに結び付いた Bedrock の長期 API キーを発行し、Bearer トークンとしてツールで使う構成です。",
+     "短期キーを毎回作り直せない検証環境で、有効期限を決めて継続して呼び出したい場面で使います。",
+     "長期 API キーは有効期限を長く設定できる認証情報で、長い期間有効な認証情報を新たに発行しないという社内の方針に反します。漏えいしたときの影響も長く続きます。",
+     "正解の短期 API キーは今のセッションの期限で失効し、新たな長期の認証情報を作りません。"
+    ],
+    "2": [
+     "IAM ユーザーのアクセスキーとシークレットキーを発行し、ツールの認証情報として設定する構成です。",
+     "SigV4 の署名を作れる AWS SDK や AWS CLI から、AWS の API を呼び出すときの認証です。",
+     "アクセスキーは長い期間有効な認証情報で、方針に反します。さらにアクセスキーでは各リクエストに SigV4 の署名が必要で、署名を作れないツールからは呼び出せません。",
+     "正解の短期 API キーは署名の代わりに Bearer トークンとして送れ、期限も短く済みます。"
+    ],
+    "3": [
+     "API Gateway の API キーを発行し、x-api-key ヘッダーに付けて Bedrock の API を呼び出そうとする構成です。",
+     "API Gateway で公開した自前の API について、使用量プランで利用者ごとの呼び出し数を管理するときに使います。",
+     "API Gateway の API キーは API Gateway の使用量プランの識別に使うもので、Bedrock の API の認証には使えません。Bedrock へのリクエストは認証されず拒否されます。",
+     "正解は Bedrock 自身が受け付ける API キーを使い、Bedrock の API を直接呼び出します。"
+    ]
+   }
+  }
+ }
+}
