@@ -711,7 +711,7 @@ function openDetail(s) {
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
   const pbs = BUILD.filter((pb) => pb.palette.includes(s.id) && pb.slots.some((x) => x.any.includes(s.id)));
   const labs = LAB_QUESTIONS.filter((q) => q.services.includes(s.id));
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ["design", "設計パターン"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ...(pbs.length || labs.length ? [["practice", "問題演習"]] : []), ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ...(hasLab || pbs.length || labs.length ? [["practice", "問題演習"]] : []), ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -1089,7 +1089,7 @@ function openDetail(s) {
   if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
   secD.append(dz);
 
-  // このサービスを使う構築問題と、コマンド・ポリシー演習(メモの直前に置く)
+  // このサービスを使う構築問題と、コマンド・ポリシー演習、操作ラボ(メモの直前に置く)
   const practice = el("div", "pt-list");
   if (pbs.length) {
     const b = el("div", "ex-box wide");
@@ -1117,17 +1117,10 @@ function openDetail(s) {
     b.append(ul);
     practice.append(b);
   }
-  let secP = null;
-  if (practice.childElementCount) {
-    secP = section("practice", "問題で確かめる", "PRACTICE");
-    secP.append(practice);
-  }
-
   // 操作型ラボ(設定を変えて結果を確かめる)と障害対応(調査 → 修復 → 再テスト → 採点)
-  let secL = null;
   if (hasLab) {
-    secL = section("lab", "操作ラボ・障害対応", "HANDS-ON LAB");
-    const wrap = el("div", "ex-labs");
+    const wrap = el("div", "ex-box wide ex-labs");
+    wrap.append(el("h3", "", "操作ラボ・障害対応"));
     wrap.append(el("p", "muted", "設定を変えて実行すると、仮想時刻のシミュレーションで経路・状態・数値・ログが変わります。障害対応では、調査して設定を直し、再テストで採点します。いずれも実際の AWS には接続しない教育用の模擬モデルです。"));
     const list = el("div", "ex-lab-list");
     const panel = el("div", "ex-lab-panel");
@@ -1153,7 +1146,12 @@ function openDetail(s) {
       list.append(b);
     });
     wrap.append(list, panel);
-    secL.append(wrap);
+    practice.prepend(wrap); // 手を動かすものを先に見せる
+  }
+  let secP = null;
+  if (practice.childElementCount) {
+    secP = section("practice", "問題で確かめる", "PRACTICE");
+    secP.append(practice);
   }
 
   // 6. メモ(旧・学習ノート)
@@ -1189,7 +1187,7 @@ function openDetail(s) {
   const pnTop = pn.cloneNode(true);
   pnTop.classList.add("ex-pn-top");
   pnTop.setAttribute("aria-label", "前後の項目(ページの上)");
-  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secD, secL, secK, secS, secP, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secK, secS, secD, secP, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -1199,7 +1197,7 @@ function openDetail(s) {
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secD, secL, secK, secS, secP, secM]).filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secK, secS, secD, secP, secM]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
