@@ -1,6 +1,6 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
-import { conceptFigures } from "./concept-figures.js";
+import { conceptFigures, conceptPoints } from "./concept-figures.js";
 import { kindFigures } from "./kind-figures.js";
 import { overviewBullets, sentences } from "./overview-bullets.js";
 import { compareBullets } from "./compare-bullets.js";
@@ -471,6 +471,16 @@ function markKey(text, tag = "span", cls = "") {
   });
   return node;
 }
+// 見出しつきの箇条書き
+function termList(items) {
+  const ul = el("ul", "cmp-points");
+  items.forEach(({ term, text }) => {
+    const li = el("li");
+    li.append(el("b", "cmp-term", term), text);
+    ul.append(li);
+  });
+  return ul;
+}
 // 比較の説明文を箇条書きにする。目立たせる部分は、文章全体から選んだものだけ(項目ごとに増やさない)
 function bulletList(text, items) {
   const { parts, pick } = keyParts(String(text || ""));
@@ -826,7 +836,7 @@ function openDetail(s) {
 
   // 2. 解説
   const secB = section("about", "サービスの解説", "OVERVIEW");
-  const grid2 = el("div", "ex-about");
+  const grid2 = el("div", "ex-about kf-page");
   // 概要(s.summary)はサービス名の下に出しているため、ここでは繰り返さない
   if (s.notice) {
     const notice = el("div", "ex-box wide");
@@ -902,7 +912,8 @@ function openDetail(s) {
   }
   if (s.tip) {
     const b = el("div", "ex-box tip wide");
-    b.append(el("h3", "", "試験・設計のポイント"), el("p", "", s.tip));
+    const pts = conceptPoints[s.id];
+    b.append(el("h3", "", "試験・設計のポイント"), pts ? termList(pts.map(([term, text]) => ({ term, text }))) : el("p", "", s.tip));
     grid2.append(b);
   }
   if (s.cues) {

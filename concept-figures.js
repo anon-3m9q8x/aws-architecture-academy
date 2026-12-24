@@ -1,6 +1,7 @@
 // AWS基礎知識の図解: AWSアカウント・責任共有モデル・マネージドサービス。
 // 責任の色は共通: 黄 = 自分、しま = 選ぶのは自分で作業は AWS、緑 = AWS。
 import { el } from "./ui.js";
+import { drawFigure } from "./kind-figures.js";
 import { byId } from "./services.js";
 
 const box = (title, cls = "") => {
@@ -241,4 +242,80 @@ function managedFigures() {
   return [db, sw, keep];
 }
 
-export const conceptFigures = (id) => ({ "aws-account": accountFigures, "shared-responsibility": responsibilityFigures, "managed-service": managedFigures })[id]?.() || [];
+/* ---------- IAM ポリシーと最小権限 / IAM ロールと一時認証情報 ---------- */
+const POLICY_JSON = `{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "s3:GetObject",
+    "Resource": "arn:aws:s3:::my-app-logs/*",
+    "Condition": { "Bool": { "aws:SecureTransport": "true" } }
+  }]
+}`;
+function policyFigures() {
+  const parts = drawFigure({ t: "pick", h: "ポリシーは「誰が・何を・どれに・いつ」の文", rows: [
+    ["許す？ 禁じる？", "必ず書く", "Effect", "Allow ＝ 許可", "ok"],
+    ["どの操作？", "必ず書く", "Action", "s3:GetObject", "off"],
+    ["どのリソース？", "権限のポリシーで書く", "Resource", "my-app-logs の中身", "off"],
+    ["どんなとき？", "書かなくてもよい", "Condition", "HTTPS のときだけ", "off"],
+    ["誰が？", "リソース側に付けるとき", "Principal", "AppRole", "key"],
+  ], note: "人やロールに付けるポリシーには Principal を書きません。付けた相手が「誰が」になるためです。" });
+  const d = el("details", "kf-json");
+  d.append(el("summary", "", "実際の JSON を見る（ログの読み取りだけを許可）"), el("pre", "", POLICY_JSON));
+  parts.append(d);
+  return [
+    drawFigure({ t: "flow", h: "認証は「本人か」、認可は「してよいか」", lanes: [["利用者", "社員"], ["認証", "社員証を確認"], ["認可", "IAMポリシー", "key"], ["S3", "倉庫"]], steps: [
+      [1, 2, "ログインする", "または一時認証情報を使う"], [2, 3, "本人と確認", "ここではまだ何もできない"], [3, 4, "読む：許可", "s3:GetObject", "ok"], [3, 3, "消す：拒否", "許可がない", "ng"]] }),
+    parts,
+    drawFigure({ t: "pick", h: "判定は上から：Deny がいちばん強い", rows: [
+      ["1 か所でも Deny", "ほかの Allow より強い", "① Deny を探す", "✕ 拒否", "ng"],
+      ["上限の外", "Allow があっても使えない", "② SCP・境界を調べる", "✕ 拒否", "ng"],
+      ["Allow がある", "書いてある操作だけ", "③ Allow を探す", "◯ 許可", "ok"],
+      ["何も書いていない", "はじめの状態", "④ 暗黙の拒否", "✕ 拒否", "ng"],
+    ] }),
+    drawFigure({ t: "sum", h: "別のアカウントへは、両側の許可が必要", parts: [["呼び出し側", "IDベースのポリシー", "S3 を読んでよい"], ["受け側", "リソースベースのポリシー", "この相手に見せてよい"]], result: ["使える", "片方だけなら拒否"],
+      note: "同じアカウントの中なら、原則どちらか一方の許可で使えます。KMS キーとロールの信頼ポリシーは例外で、受け側の許可が欠かせません。" }),
+    drawFigure({ t: "pick", h: "ポリシーは「与える」と「上限だけ」に分かれる", rows: [
+      ["人・アプリに付ける", "ユーザー・グループ・ロール", "IDベース", "許可を与える", "ok"],
+      ["モノに付ける", "S3・KMS・SQS など", "リソースベース", "許可を与える", "ok"],
+      ["組織に付ける", "アカウント・OU", "SCP", "上限を決めるだけ", "self"],
+      ["1 人・1 ロールに付ける", "ロール作成を任せるとき", "アクセス許可の境界", "上限を決めるだけ", "self"],
+    ] }),
+    drawFigure({ t: "ab", h: "最小権限なら、漏れても被害が小さい", a: ["広すぎる：Action も Resource も *", [["鍵が漏れる", "", "ng"], ["全部のデータ", "読む・消す", "ng"], ["全サービス", "作る・止める", "ng"]], "被害がアカウント全体に広がる", "ng"], b: ["必要な分だけ", [["鍵が漏れる", "", "ng"], ["reports の中", "読むだけ", "ok"], ["ほかは拒否", "", "ok"]], "操作と場所を絞り、必要なら IP や HTTPS の条件も足す", "ok"] }),
+    drawFigure({ t: "flow", h: "使いながら、余分な権限を削る", lanes: [["ポリシー", "自分が直す"], ["Access Analyzer", "点検する", "key"]], steps: [
+      [1, 1, "小さく始める", "必要と思う分だけ"], [2, 1, "外部への公開を知らせる", "外部アクセスの分析（無料）"], [2, 1, "使っていない権限を知らせる", "未使用アクセスの分析（有料）"], [2, 1, "使った分だけの案を作る", "CloudTrail の履歴から生成"], [1, 1, "余分を削る", "これをくり返す", "ok"]] }),
+  ];
+}
+function roleFigures() {
+  return [
+    drawFigure({ t: "ab", h: "鍵を埋め込まず、必要なときに借りる", a: ["アクセスキーを埋め込む", [["コードに鍵"], ["GitHub へ", "うっかり公開", "ng"], ["悪用される", "", "ng"]], "止めるまで、ずっと使えてしまう", "ng"], b: ["ロールを渡す", [["EC2"], ["ロール", "期限つきの入館証", "key"], ["S3 を読む", "", "ok"]], "コードに鍵が無い。期限が来れば自動で交換", "ok"] }),
+    drawFigure({ t: "sum", h: "ロールには 2 種類のポリシーが要る", parts: [["信頼ポリシー", "誰が借りてよいか", "ec2.amazonaws.com"], ["許可ポリシー", "借りて何をしてよいか", "s3:GetObject"]], result: ["S3 を読める", "片方だけでは不可"] }),
+    drawFigure({ t: "flow", h: "借りるたびに、STS が新しい鍵を出す", lanes: [["借りる側", "EC2・人など"], ["AWS STS", "受付", "key"], ["S3 など", "使いたいもの"]], steps: [
+      [1, 2, "ロールを借りたい", "AssumeRole"], [2, 2, "信頼ポリシーを確認", "貸してよい相手か"], [2, 1, "3点セットを返す", "キーID・シークレット・トークン", "ok"], [1, 3, "操作する", "許可ポリシーの範囲だけ", "ok"], [1, 3, "期限が切れると使えない", "続けるなら①から", "ng"]],
+      note: "EC2 や Lambda では、この受け取りと交換を AWS が自動で行います。" }),
+    drawFigure({ t: "time", h: "漏れたあと、いつまで使えるか", mark: [30, "漏えい"], bars: [["ユーザーの鍵", [[0, 30, "正規の利用", "ok"], [30, 100, "人が止めるまで使える", "ng"]]], ["ロールの鍵", [[0, 30, "正規の利用", "ok"], [30, 55, "使える", "ng"], [55, 100, "期限切れで無効", "off"]]]], note: "ロールの鍵も、期限までは使えます。漏えいに気づいたら、期限を待たずにセッションを無効にします。" }),
+    drawFigure({ t: "pick", h: "借りる相手で、渡し方が変わる", rows: [
+      ["EC2 のアプリ", "", "インスタンスプロファイル", "鍵を置かない", "ok"],
+      ["Lambda の関数", "", "実行ロール", "鍵を置かない", "ok"],
+      ["別アカウントの人", "読み取り専用など", "AssumeRole で切り替え", "両側の許可が必要", "key"],
+      ["社内 AD・GitHub Actions", "SAML・OIDC で本人確認", "フェデレーション", "AWS に利用者を作らない", "ok"],
+      ["AWS のサービス自身", "", "サービスにリンクされたロール", "AWS が中身を決める", "off"],
+    ], note: "IAM ユーザーの長期の鍵は、ロールを使えない古いツールなど、例外だけにします。" }),
+    drawFigure({ t: "ab", h: "外部の会社に貸すなら、合言葉も確認する", a: ["外部 ID なし", [["悪い利用者", "", "ng"], ["SaaS の会社", "頼まれて動く"], ["あなたのロール", "", "ng"]], "ロールの ARN を知られると、他人の依頼で使われうる", "ng"], b: ["外部 ID あり", [["悪い利用者", "", "ng"], ["SaaS の会社", "別の合言葉"], ["✕ 拒否", "sts:ExternalId", "ok"]], "信頼ポリシーの条件と合わないので借りられない", "ok"], note: "この問題を「混乱した代理（Confused Deputy）」と呼びます。" }),
+  ];
+}
+// 「試験・設計のポイント」を箇条書きで出す項目: [見出し, 文]
+export const conceptPoints = {
+  "iam-policy": [
+    ["認証と認可は別", "誰がログインしたかと、どの操作を許すかを分けて設計する。"],
+    ["Deny が最優先", "例外なく禁止したい操作（CloudTrail の停止、HTTPS 以外の通信など）は Deny で縛る。"],
+    ["別アカウントは両側", "許可を付けたのに使えないときは、受け側のポリシーやロールの信頼ポリシーを確認する。"],
+  ],
+  "iam-role": [
+    ["鍵を置かない", "「アクセスキーを埋め込まない」「ローテーションの手間をなくす」とあれば、IAMロールと一時認証情報。"],
+    ["別アカウントは両側", "呼び出し側の sts:AssumeRole の許可と、受け側ロールの信頼ポリシーの両方が必要。"],
+    ["時間も権限も最小に", "セッションの有効時間は用途に合わせて短くし、許可ポリシーの操作と対象も絞る。"],
+    ["外部の会社には外部 ID", "SaaS などに貸すロールは、信頼ポリシーの条件に sts:ExternalId を入れる。"],
+  ],
+};
+export const conceptFigures = (id) => ({ "aws-account": accountFigures, "shared-responsibility": responsibilityFigures, "managed-service": managedFigures, "iam-policy": policyFigures, "iam-role": roleFigures })[id]?.() || [];
