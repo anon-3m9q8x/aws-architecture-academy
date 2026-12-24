@@ -1,0 +1,1997 @@
+{
+ "AIP-C01-X171": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "ストリーミング応答で PII がマスクされない原因を非同期の評価モードで直す",
+  "q": "ある保険会社は、契約者向けのチャットで Amazon Bedrock の ConverseStream を使い、guardrailConfig にガードレールを指定して応答を逐次表示しています。ガードレールの機密情報フィルターは、電話番号と証券番号の 2 種類を MASK に設定しています。Converse で同じ質問を送ると両方とも伏せ字になりますが、ConverseStream では約 15% の応答で番号がそのまま画面に表示されていました。調べると guardrailConfig の streamProcessingMode が async になっており、応答の先頭が届くまでの時間は 0.8 秒です。逐次表示は維持し、伏せ字の処理を自前のコードで持たないことが求められ、先頭が届くまでの時間は 2 秒以内に収まれば許容されます。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "機密情報フィルターの電話番号と証券番号の動作を MASK から BLOCK に変え、番号を含む応答は全体を差し替えて表示するようにします。",
+   "アプリケーションで ConverseStream のチャンクを受け取るたびに正規表現で電話番号と証券番号を探し、見つかった部分を伏せ字に置き換えてから表示します。",
+   "guardrailConfig の streamProcessingMode を sync に変え、ガードレールが評価して伏せ字にしたチャンクだけを逐次表示に流すようにします。",
+   "ConverseStream をやめて Converse で応答をまとめて受け取り、ガードレールで伏せ字にした全文を受け取ってから画面に一度に表示するように変えます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "ConverseStream でガードレールを使うとき、streamProcessingMode が async だとチャンクはガードレールの評価を待たずに返され、評価は裏で進みます。この非同期モードでは機密情報の伏せ字(マスク)が使えないため、電話番号や証券番号がそのまま表示されます。sync にすると、ガードレールがチャンクをためて評価し、伏せ字を適用したうえで返すため、逐次表示を保ったまま MASK が効きます。sync は評価のぶん先頭の到着が少し遅れますが、2 秒以内という許容の範囲で収まり、自前の置換も要りません。BLOCK への変更は応答全体を失い、正規表現の置換は自前のコード、Converse への切り替えは逐次表示をやめることになります。",
+  "why": {
+   "0": {
+    "why": "番号を伏せるのではなく応答ごと差し替えるため、必要な回答まで失います。",
+    "mark": [
+     "MASK から BLOCK に変え"
+    ]
+   },
+   "1": {
+    "why": "伏せ字の処理を自前のコードで持つことになり、条件に反します。",
+    "mark": [
+     "正規表現で電話番号と証券番号を探し"
+    ]
+   },
+   "3": {
+    "why": "全文を待ってから表示するため、逐次表示を維持する条件に反します。",
+    "mark": [
+     "ConverseStream をやめて Converse で応答をまとめて受け取り"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-streaming.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-converse-api.html"
+  ],
+  "x": {
+   "axis": "逐次表示のまま番号を伏せ字にできるか",
+   "reqs": [
+    "逐次表示",
+    "伏せ字が効く",
+    "自前の置換なし"
+   ],
+   "choices": [
+    {
+     "label": "BLOCK に変える",
+     "cells": [
+      "維持",
+      "応答ごと遮断",
+      "なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "user",
+       "label": "差し替え文",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "回答まで失う"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "正規表現で置換",
+     "cells": [
+      "維持",
+      "漏れが残り得る",
+      "自前の処理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "gr",
+       "label": "async 評価",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "user",
+       "label": "自前で置換",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "置換コードを保守"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "sync で評価",
+     "cells": [
+      "維持",
+      "MASK が効く",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "gr",
+       "label": "sync 評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "user",
+       "label": "伏せ字のチャンク",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ok",
+       "text": "評価後に返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Converse に戻す",
+     "cells": [
+      "一度に表示",
+      "MASK が効く",
+      "なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "契約者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "チャット API"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "gr",
+       "label": "評価",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "user",
+       "label": "全文を一度に",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "user",
+       "tone": "ng",
+       "text": "逐次表示を失う"
+      }
+     ],
+     "cross": [
+      "gr>user"
+     ]
+    }
+   ],
+   "review": [
+    "非同期モードではどのポリシーの動作が使えないか?",
+    "sync にすると先頭の到着時間はどう変わるか?",
+    "BLOCK と MASK では利用者に返る内容がどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "機密情報フィルターの動作を MASK から BLOCK に変え、番号を含む応答を定型の差し替え文で置き換える構成です。",
+     "BLOCK は、機密情報が出ること自体を許さず、応答全体を止めてよい場面で使います。",
+     "契約者は番号以外の回答の中身を必要としており、応答ごと差し替えると案内が届きません。原因である非同期モードも変わらないため、問題の根本は残ります。",
+     "正解の sync への切り替えは、番号だけを伏せ字にして残りの回答をそのまま逐次表示します。"
+    ],
+    "1": [
+     "ConverseStream のチャンクごとにアプリケーションで正規表現を当て、番号を伏せ字に置き換えてから表示する構成です。",
+     "独自の書式の識別子など、ガードレールの組み込みの型や正規表現で表せない情報を扱う場面で検討します。",
+     "伏せ字の処理を自前のコードで持たないという条件に反します。番号がチャンクの境目で分かれると一致せず、漏れが残るおそれもあります。",
+     "正解はガードレールの評価をチャンクに先に当てるため、自前の置換を持たずに伏せ字を適用できます。"
+    ],
+    "3": [
+     "ストリーミングをやめて Converse で全文を受け取り、ガードレールで伏せ字にした結果をまとめて表示する構成です。",
+     "逐次表示が不要で、応答全体を評価してから一度に返せばよいバッチ的な画面で使います。",
+     "伏せ字は効きますが、逐次表示を維持するという条件に反します。長い応答では先頭が出るまでの待ち時間も 2 秒を超えやすくなります。",
+     "正解はストリーミングのまま評価モードだけを sync に変えるため、逐次表示と伏せ字を両立します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X172": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "エージェントの記憶が次の会話に引き継がれない原因を memoryId と保持日数で直す",
+  "q": "ある旅行会社は、Amazon Bedrock Agents で旅程相談のエージェントを提供し、memoryConfiguration で SESSION_SUMMARY の記憶を有効にして storageDays を 7 にしています。アプリケーションはログインのたびに新しい UUID を memoryId として生成し、sessionId とともに InvokeAgent に渡しています。利用者からは、前回話した好みの航空会社や座席を毎回聞き直されるという苦情が寄せられ、相談は平均して 3 週間おきに行われています。会話の要約を保存する仕組みを自前で構築せず、エージェントの指示やアクショングループは変更しないことが求められます。前回までの要約を 30 日分は参照できる必要があります。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "利用者ごとに固定の値を memoryId として毎回 InvokeAgent に渡し、memoryConfiguration の storageDays を 7 から 30 以上に広げます。",
+   "アイドル時間の idleSessionTTLInSeconds を 3600 秒に延ばし、セッションが長く続くようにして前回の会話の内容を同じ sessionId で引き継ぎます。",
+   "会話が終わるたびに Lambda で要約を作って DynamoDB に保存し、次回の InvokeAgent の sessionAttributes に読み込んだ要約を入れて渡します。",
+   "ログインのたびに新しい UUID を memoryId に使う作りは変えずに、storageDays を 7 から 365 に広げて要約をより長く保持するようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Bedrock Agents の記憶は memoryId ごとに会話の要約を保存し、同じ memoryId で InvokeAgent を呼んだときに過去の要約をエージェントに渡します。ログインごとに新しい UUID を使うと、毎回まっさらな記憶になって前回の好みが引き継がれません。利用者ごとに固定の memoryId を使えば前回までの要約が参照され、storageDays を 30 以上にすれば 3 週間おきの相談でも要約が残ります。設定と呼び出しの値の変更だけで、自前の保存も指示の変更も要りません。idleSessionTTLInSeconds はセッションの長さだけ、DynamoDB は自前の構築、保持日数だけの延長は memoryId が毎回違う問題を残します。",
+  "why": {
+   "1": {
+    "why": "セッションの継続時間を延ばすだけで、3 週間後の別の会話には届きません。",
+    "mark": [
+     "idleSessionTTLInSeconds を 3600 秒に延ばし"
+    ]
+   },
+   "2": {
+    "why": "要約の保存と読み込みを自前で構築するため、条件に反します。",
+    "mark": [
+     "Lambda で要約を作って DynamoDB に保存し"
+    ]
+   },
+   "3": {
+    "why": "memoryId が毎回変わるため、長く保持しても前回の要約は参照されません。",
+    "mark": [
+     "新しい UUID を memoryId に使う作りは変えずに"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-memory.html"
+  ],
+  "x": {
+   "axis": "同じ利用者の過去の要約を 30 日参照できるか",
+   "reqs": [
+    "要約を参照",
+    "30 日保持",
+    "自前の保存なし"
+   ],
+   "choices": [
+    {
+     "label": "固定の memoryId",
+     "cells": [
+      "参照できる",
+      "30 日以上",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "mem",
+       "svc": "bedrock",
+       "label": "記憶の要約"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "固定の ID",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "mem",
+       "label": "要約を読む",
+       "style": "solid"
+      },
+      {
+       "from": "user",
+       "to": "app",
+       "label": "相談",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ok",
+       "text": "前回の好みを参照"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "TTL を延ばす",
+     "cells": [
+      "参照できない",
+      "対象外",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "mem",
+       "svc": "bedrock",
+       "label": "記憶の要約"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "相談",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "毎回新しい ID",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "mem",
+       "label": "届かない",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "1 時間で切れる"
+      }
+     ],
+     "cross": [
+      "agent>mem"
+     ]
+    },
+    {
+     "label": "DynamoDB に保存",
+     "cells": [
+      "参照できる",
+      "任意",
+      "自前で構築"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "要約テーブル"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "相談",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "db",
+       "label": "要約を保存",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "属性で渡す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "自前で保守"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "保持日数だけ延長",
+     "cells": [
+      "参照できない",
+      "365 日",
+      "なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "予約アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "mem",
+       "svc": "bedrock",
+       "label": "記憶の要約"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "相談",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "毎回新しい ID",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "mem",
+       "label": "別の記憶",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "毎回別の memoryId"
+      }
+     ],
+     "cross": [
+      "agent>mem"
+     ]
+    }
+   ],
+   "review": [
+    "記憶の要約はどの値ごとに保存されるか?",
+    "3 週間おきの相談で保持日数が 7 日だと何が起きるか?",
+    "sessionId と memoryId の役割はどう違うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "idleSessionTTLInSeconds を 3600 秒に延ばし、同じ sessionId のセッションを長く続けて会話を引き継ごうとする構成です。",
+     "1 回の相談の途中で利用者が席を外しても、同じ会話の文脈を保ちたいときに使います。",
+     "延ばしても 1 時間でセッションは終わり、3 週間おきの次の相談には届きません。memoryId が毎回変わる原因にも手を付けていないため、前回の好みは参照されません。",
+     "正解は記憶の要約を利用者ごとの memoryId で引き継ぐため、セッションが終わった後の相談でも参照できます。"
+    ],
+    "2": [
+     "会話の終わりに Lambda で要約を作って DynamoDB に保存し、次回の sessionAttributes に入れて渡す構成です。",
+     "組み込みの記憶では表せない独自の項目を、業務システムと共有しながら持ち回りたい場面で使います。",
+     "要約の生成と保存、読み込みの仕組みを自前で構築して保守することになり、条件に反します。",
+     "正解はエージェントの記憶の機能をそのまま使い、呼び出しの値と保持日数の設定だけで要約を引き継ぎます。"
+    ],
+    "3": [
+     "memoryId をログインごとに作る作りはそのままにし、storageDays を 365 日に広げて要約を長く保持する構成です。",
+     "同じ memoryId で長い期間をあけて利用される場合に、古い要約まで残したいときに使います。",
+     "要約は残りますが、毎回新しい memoryId で呼ぶため、過去の要約はどれも参照されません。原因は保持日数ではなく memoryId の付け方にあります。",
+     "正解は利用者ごとに固定の memoryId を使い、保持日数も 30 日以上に広げて両方の原因を解消します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X173": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "呼び出しログから大きな本文と画像が抜ける原因を S3 配信と画像の記録で直す",
+  "q": "ある不動産会社は、物件の資料と間取り図の画像を Amazon Bedrock の Converse に送って説明文を作っており、モデル呼び出しのログ記録を CloudWatch Logs だけに配信しています。ログ記録の設定ではテキストの記録だけを有効にしています。監査の担当者が調べたところ、本文が 100 KB を超える約 12% の呼び出しで入力と出力の本文がログに残っておらず、画像を含む約 30% の呼び出しでも画像の部分が記録されていませんでした。アプリケーションのコードは変更せず、ログを写す処理を自前で持たず、小さな呼び出しは今までどおり CloudWatch Logs Insights で検索できることが求められます。これらの要件を満たす対応はどれですか。(2 つ選択)",
+  "o": [
+   "CloudTrail でデータイベントの記録を有効にし、Bedrock の Converse の呼び出しを S3 バケットに配信して本文を監査で参照できるようにします。",
+   "ログ記録の設定の CloudWatch Logs の配信先に大きなデータ用の S3 バケットを指定し、100 KB を超える本文がそこへ届くようにします。",
+   "ロググループの保持期間を 10 年に延ばし、ログイベントが期限で消えないようにして、本文が欠けた呼び出しを後から確認できるようにします。",
+   "ログ記録の設定で記録するデータの種類に画像を加えて有効にし、間取り図などの画像の入力もテキストと同じく呼び出しログに含まれるようにします。",
+   "Converse を呼ぶ Lambda 関数に処理を足し、要求と応答の本文を S3 に書き出して、呼び出しの ID でロググループの記録と結び付けます。"
+  ],
+  "a": [
+   1,
+   3
+  ],
+  "e": "モデル呼び出しのログ記録は、記録するデータの種類(テキスト、画像、埋め込み)を設定で選び、CloudWatch Logs に配信するときは 100 KB を超えるデータや画像のようなバイナリーを、大きなデータ用に指定した S3 バケットへ届けます。画像の記録が無効のままだと画像は残らず、S3 バケットを指定しないと 100 KB を超える本文が残りません。両方を設定すれば、小さな呼び出しは今までどおり Logs Insights で検索でき、コードの変更も自前の転記も要りません。CloudTrail は本文を記録せず、保持期間は欠けた本文を戻さず、Lambda の書き出しはコードの変更と自前の処理になります。",
+  "why": {
+   "0": {
+    "why": "CloudTrail は API の呼び出しの記録で、プロンプトや応答の本文は残りません。",
+    "mark": [
+     "CloudTrail でデータイベントの記録を有効にし"
+    ]
+   },
+   "2": {
+    "why": "最初から記録されていない本文は、保持期間を延ばしても現れません。",
+    "mark": [
+     "ロググループの保持期間を 10 年に延ばし"
+    ]
+   },
+   "4": {
+    "why": "アプリケーションのコードを変え、ログの転記を自前で持つことになります。",
+    "mark": [
+     "Lambda 関数に処理を足し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html"
+  ],
+  "x": {
+   "axis": "大きな本文と画像をコードを変えずに記録できるか",
+   "reqs": [
+    "大きな本文",
+    "画像の記録",
+    "コード不変",
+    "検索を維持"
+   ],
+   "choices": [
+    {
+     "label": "CloudTrail で記録",
+     "cells": [
+      "残らない",
+      "残らない",
+      "変更なし",
+      "維持"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "説明文の生成"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "証跡バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "trail",
+       "label": "API の記録",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "bkt",
+       "label": "本文なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "trail",
+       "tone": "ng",
+       "text": "本文は記録しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "S3 に大きな本文",
+     "cells": [
+      "S3 に届く",
+      "別の設定",
+      "変更なし",
+      "維持"
+     ],
+     "ok": [
+      true,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "説明文の生成"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "big",
+       "svc": "s3",
+       "label": "大きなデータ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "logs",
+       "label": "100 KB 以下",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "big",
+       "label": "100 KB 超",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "big",
+       "tone": "ok",
+       "text": "超過分を受け取る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "保持期間を延ばす",
+     "cells": [
+      "残らない",
+      "残らない",
+      "変更なし",
+      "維持"
+     ],
+     "ok": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "説明文の生成"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "logs",
+       "label": "欠けたまま",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "logs",
+       "tone": "ng",
+       "text": "欠けた本文は戻らない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "画像の記録を有効",
+     "cells": [
+      "別の設定",
+      "記録される",
+      "変更なし",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "説明文の生成"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "logs",
+       "svc": "cwlogs",
+       "label": "ロググループ"
+      },
+      {
+       "id": "big",
+       "svc": "s3",
+       "label": "大きなデータ用"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "logs",
+       "label": "テキスト",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "big",
+       "label": "画像",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "画像も記録対象"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Lambda で書き出す",
+     "cells": [
+      "S3 に届く",
+      "S3 に届く",
+      "変更が必要",
+      "維持"
+     ],
+     "ok": [
+      true,
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "説明文の生成"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "copy",
+       "svc": "s3",
+       "label": "転記バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "copy",
+       "label": "自前の転記",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "コードを変更"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "CloudWatch Logs に入らない大きさのデータはどこへ届けられるか?",
+    "記録するデータの種類はどこで選ぶか?",
+    "CloudTrail と呼び出しログでは記録する内容がどう違うか?"
+   ]
+  },
+  "w": {
+   "alone": {
+    "1": "単独では 100 KB を超える本文は S3 に残せても、画像の記録が無効のままで画像が残らず、画像の記録の有効化が補います。",
+    "3": "単独では画像が記録対象になっても、100 KB を超えるデータの届け先がなく本文が欠け、大きなデータ用の S3 バケットの指定が補います。"
+   },
+   "role": {
+    "head": "担う不足",
+    "cells": [
+     "該当なし",
+     "大きな本文",
+     "該当なし",
+     "画像の記録",
+     "該当なし"
+    ]
+   },
+   "wrong": {
+    "0": [
+     "CloudTrail でデータイベントを記録し、Bedrock の Converse の呼び出しを S3 バケットへ配信する構成です。",
+     "誰がいつどのモデルを呼んだかという API の操作を、アカウント全体の監査証跡として残したいときに使います。",
+     "CloudTrail は呼び出しの操作を記録するもので、プロンプトや応答の本文は含まれません。監査で求められている本文と画像は残らないままです。",
+     "正解の 2 つは呼び出しログの設定を補い、本文と画像そのものを記録として残します。"
+    ],
+    "2": [
+     "ロググループの保持期間を 10 年に延ばし、ログイベントが期限で消えないようにする構成です。",
+     "記録はできているが、監査の保存期間の規程に合わせて長く残す必要があるときに使います。",
+     "欠けているのは配信の時点で記録されなかった本文と画像であり、保持期間を延ばしても後から現れません。原因の設定には手が届きません。",
+     "正解の 2 つは記録の設定そのものを直すため、以後の呼び出しの本文と画像が残るようになります。"
+    ],
+    "4": [
+     "Converse を呼ぶ Lambda 関数に処理を足し、要求と応答の本文を自分で S3 に書き出す構成です。",
+     "呼び出しログの形式では足りない独自の項目を、業務の識別子と一緒に残したい場面で検討します。",
+     "アプリケーションのコードを変更せず、ログを写す処理を自前で持たないという条件の両方に反します。",
+     "正解の 2 つは Bedrock のログ記録の設定だけで、コードに手を入れずに大きな本文と画像を残します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X174": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "実使用より早くスロットリングされる原因を maxTokens の予約分で見直す",
+  "q": "ある物流会社は、配送の問い合わせへの返答を東京リージョンの Amazon Bedrock でオンデマンドの Converse を使って作っています。ピーク時に ThrottlingException が増えましたが、CloudWatch の InputTokenCount と OutputTokenCount を合計すると、1 分あたりのトークン数のクォータの約 40% しか使っていませんでした。リクエストでは inferenceConfig の maxTokens を 8,000 にしていますが、実際の応答は平均 400 トークン、最大でも 900 トークンほどです。データの処理は東京リージョン内に限る必要があり、追加の固定費はかけず、応答までの時間を延ばす対処も避けたいと考えています。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "SDK の再試行の設定で最大試行回数を 10 回に増やし、指数バックオフで待ってから送り直して、ピーク時の ThrottlingException を吸収します。",
+   "アジア太平洋の地理的なクロスリージョン推論プロファイルの ID で Converse を呼び、ピーク時の要求を近くの複数のリージョンへ分散します。",
+   "同じモデルのプロビジョンドスループットを 1 か月の契約で購入し、ピーク時の要求をそのモデルユニットで処理して上限を引き上げます。",
+   "maxTokens を実際の最大に近い 1,000 程度に下げ、呼び出しの開始時にクォータから差し引かれるトークン数を実際の使用量に近づけます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Bedrock は呼び出しの開始時に、入力トークン数と maxTokens の合計を 1 分あたりのトークン数のクォータから差し引き、応答が終わると実際の出力に合わせて調整します。maxTokens を 8,000 にすると、400 トークンしか出さない応答でも開始時に大きく差し引かれ、実使用が 40% でもピーク時に上限に達します。maxTokens を最大 900 トークンを少し上回る 1,000 程度に下げれば、予約分が実際に近づいてスロットリングが減ります。再試行は応答時間を延ばし、クロスリージョン推論は東京以外で処理され、プロビジョンドスループットは固定費がかかります。",
+  "why": {
+   "0": {
+    "why": "送り直しを待つぶん応答までの時間が延び、上限に達する原因も残ります。",
+    "mark": [
+     "最大試行回数を 10 回に増やし"
+    ]
+   },
+   "1": {
+    "why": "要求が東京以外のリージョンで処理され、地域の条件に反します。",
+    "mark": [
+     "アジア太平洋の地理的なクロスリージョン推論プロファイル"
+    ]
+   },
+   "2": {
+    "why": "月単位の契約で固定費がかかり、追加の固定費を避ける条件に反します。",
+    "mark": [
+     "プロビジョンドスループットを 1 か月の契約で購入し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-token-burndown.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/quotas.html"
+  ],
+  "x": {
+   "axis": "予約されるトークンを実使用に近づけられるか",
+   "reqs": [
+    "東京で処理",
+    "固定費なし",
+    "応答時間"
+   ],
+   "choices": [
+    {
+     "label": "再試行を増やす",
+     "cells": [
+      "東京のまま",
+      "なし",
+      "延びる"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ API"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京のモデル"
+      },
+      {
+       "id": "quota",
+       "svc": "servicequotas",
+       "label": "TPM クォータ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "送り直し",
+       "style": "dashed"
+      },
+      {
+       "from": "fm",
+       "to": "quota",
+       "label": "8,000 を予約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "待ち時間が延びる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "地理的な推論",
+     "cells": [
+      "他リージョン",
+      "なし",
+      "変わらない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ API"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京のモデル"
+      },
+      {
+       "id": "fm2",
+       "svc": "bedrock",
+       "label": "他地域のモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "東京へ",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "fm2",
+       "label": "東京外へ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm2",
+       "tone": "ng",
+       "text": "東京外で処理"
+      }
+     ],
+     "cross": [
+      "prof>fm2"
+     ]
+    },
+    {
+     "label": "専有の容量",
+     "cells": [
+      "東京のまま",
+      "固定費",
+      "変わらない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ API"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "モデルユニット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pt",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "月額の固定費"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "maxTokens を下げる",
+     "cells": [
+      "東京のまま",
+      "なし",
+      "変わらない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ API"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京のモデル"
+      },
+      {
+       "id": "quota",
+       "svc": "servicequotas",
+       "label": "TPM クォータ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "quota",
+       "label": "1,000 を予約",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "quota",
+       "tone": "ok",
+       "text": "予約が実使用に近い"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "呼び出しの開始時にクォータから差し引かれる量は何で決まるか?",
+    "実際の使用量が 40% なのに上限に達するのはなぜか?",
+    "maxTokens を下げすぎると応答に何が起きるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "SDK の再試行の最大試行回数を 10 回に増やし、指数バックオフで待ってから送り直す構成です。",
+     "まれに起きる一時的なスロットリングを、利用者に見せずに吸収したいときに使います。",
+     "送り直しまで待つぶん応答までの時間が延び、避けたい対処そのものです。maxTokens の予約で上限に達する原因も残るため、ピークのたびに繰り返します。",
+     "正解は予約されるトークン数を実使用に近づけるため、送り直しに頼らずにスロットリングを減らします。"
+    ],
+    "1": [
+     "アジア太平洋の地理的なクロスリージョン推論プロファイルで呼び出し、要求を複数のリージョンへ分散する構成です。",
+     "1 つのリージョンの容量では足りず、地域内の別のリージョンで処理してもよい場面で使います。",
+     "要求が東京以外のリージョンへ送られて処理されるため、データの処理を東京リージョン内に限る条件に反します。",
+     "正解は呼び出し先を変えずに予約分を減らすため、東京リージョンの中だけで処理を続けられます。"
+    ],
+    "2": [
+     "同じモデルのプロビジョンドスループットを 1 か月の契約で購入し、ピーク時の要求をモデルユニットで処理する構成です。",
+     "オンデマンドのクォータを超える量が恒常的に続き、専有の容量を確保したいときに使います。",
+     "実使用はクォータの 40% にすぎず、月単位の固定費は過剰です。追加の固定費をかけない条件にも反します。",
+     "正解は設定値を 1 つ変えるだけで、費用を増やさずにオンデマンドのまま上限への到達を避けます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X175": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "独自のプロンプトテンプレートで検索結果と引用が消える原因をプレースホルダーで直す",
+  "q": "ある製薬会社は、社内の手順書を Amazon Bedrock Knowledge Bases に取り込み、RetrieveAndGenerate で質問に答えています。回答の口調をそろえるため、generationConfiguration の promptTemplate に独自のテンプレートを設定したところ、ほぼすべての回答が「該当する情報が見つかりません」になり、引用も 0 件になりました。同じ質問を Retrieve で送ると、関連度の高いチャンクが上位 5 件に返ってきます。テンプレートには検索結果を入れる位置として独自の {{context}} という文字列を書いていました。RetrieveAndGenerate と引用の表示は維持し、検索と生成をつなぐ処理を自前で持たないことが求められます。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "検索の設定で numberOfResults を 5 から 20 に増やし、より多くのチャンクを生成のモデルに渡して、回答の根拠となる手順書の条項や情報が見つかるようにします。",
+   "テンプレートの {{context}} を $search_results$ に置き換え、$output_format_instructions$ も加えて、検索結果と引用の指示がモデルに渡るようにします。",
+   "検索の設定でリランクのモデルを指定し、Retrieve で得たチャンクを関連度の順に並べ替えてから、生成のモデルに関連の高い上位のチャンクだけを渡すようにします。",
+   "RetrieveAndGenerate をやめて Retrieve の結果をアプリケーションで {{context}} に埋め込み、Converse で回答を作って引用も自前で組み立てます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Knowledge Bases の RetrieveAndGenerate で独自のプロンプトテンプレートを使うときは、検索結果を差し込む位置に $search_results$ を書きます。独自の {{context}} は置換されないため、検索で 5 件のチャンクが見つかっていてもモデルには届かず、情報が見つからないという回答になります。$output_format_instructions$ を入れると引用を付けるための出力形式の指示も渡るため、引用の表示も戻ります。テンプレートの修正だけで RetrieveAndGenerate のまま直り、自前のつなぎの処理も要りません。件数の増加とリランクは届かない原因を変えず、Retrieve と Converse の組み合わせは自前の処理を持つことになります。",
+  "why": {
+   "0": {
+    "why": "チャンクは増えても {{context}} が置換されず、モデルには届きません。",
+    "mark": [
+     "numberOfResults を 5 から 20 に増やし"
+    ]
+   },
+   "2": {
+    "why": "並べ替えても検索結果がテンプレートに差し込まれない原因は残ります。",
+    "mark": [
+     "リランクのモデルを指定し"
+    ]
+   },
+   "3": {
+    "why": "検索と生成のつなぎや引用の組み立てを自前で持つことになり、条件に反します。",
+    "mark": [
+     "引用も自前で組み立てます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_PromptTemplate.html"
+  ],
+  "x": {
+   "axis": "検索結果と引用の指示がモデルに届くか",
+   "reqs": [
+    "結果が届く",
+    "引用を表示",
+    "自前のつなぎなし"
+   ],
+   "choices": [
+    {
+     "label": "件数を 20 に",
+     "cells": [
+      "届かない",
+      "0 件のまま",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vec",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成のモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vec",
+       "label": "20 件検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "結果なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "{{context}} は空"
+      }
+     ],
+     "cross": [
+      "kb>fm"
+     ]
+    },
+    {
+     "label": "正しい変数",
+     "cells": [
+      "届く",
+      "表示される",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vec",
+       "svc": "opensearch",
+       "label": "ベクトル索引"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成のモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vec",
+       "label": "5 件検索",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "検索結果",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "結果と引用の指示"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "リランク",
+     "cells": [
+      "届かない",
+      "0 件のまま",
+      "なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "rr",
+       "svc": "bedrock",
+       "label": "リランク"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成のモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "kb",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "rr",
+       "label": "並べ替え",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "結果なし",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "差し込まれない"
+      }
+     ],
+     "cross": [
+      "kb>fm"
+     ]
+    },
+    {
+     "label": "自前で組み立て",
+     "cells": [
+      "届く",
+      "自前で作る",
+      "自前の処理"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "社員"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "回答 API"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "生成のモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "Retrieve",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "つなぎを自前で保守"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "独自のテンプレートで検索結果を差し込む位置は何と書くか?",
+    "引用を付けるための指示はどの変数で渡るか?",
+    "Retrieve では結果が返るのに回答が空になるのはなぜか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "検索の numberOfResults を 5 から 20 に増やし、より多くのチャンクを生成のモデルに渡そうとする構成です。",
+     "必要な条項が上位の件数に入りきらず、回答に抜けが出るときに使います。",
+     "Retrieve では上位 5 件に関連するチャンクが既に返っており、件数は原因ではありません。{{context}} が置換されないため、何件に増やしてもモデルには届きません。",
+     "正解はテンプレートの変数を直すため、今の 5 件のまま検索結果と引用の指示がモデルに届きます。"
+    ],
+    "2": [
+     "検索の設定でリランクのモデルを指定し、チャンクを関連度の順に並べ替えてから生成に渡す構成です。",
+     "ベクトル検索の順位が質問の意図とずれ、関連の薄いチャンクが上位に来るときに使います。",
+     "既に関連度の高いチャンクが上位に返っているうえ、並べ替えた結果もテンプレートに差し込まれません。回答と引用が空になる原因は変わりません。",
+     "正解は検索結果を差し込む変数を正しく書くため、並べ替えを足さずに回答と引用が戻ります。"
+    ],
+    "3": [
+     "RetrieveAndGenerate をやめ、Retrieve の結果をアプリケーションで埋め込んで Converse で回答と引用を作る構成です。",
+     "生成の前に独自の加工や複数の検索元の統合が必要で、組み込みの流れでは足りない場面で使います。",
+     "RetrieveAndGenerate を維持し、検索と生成をつなぐ処理を自前で持たないという条件の両方に反します。引用の組み立ても自前になります。",
+     "正解はテンプレートを直すだけで、RetrieveAndGenerate の組み込みの引用をそのまま使えます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X176": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "AgentCore Runtime のアイドル終了で作業状態が消える原因と翌日の会話の再開",
+  "q": "ある建設会社は、図面を確認するエージェントを Amazon Bedrock AgentCore Runtime で動かし、同じ runtimeSessionId で呼び出して会話を続けています。エージェントは最初の要求で約 2 GB の図面を取得してセッションの作業領域に展開し、会話の履歴はプロセスのメモリーに持っています。現場の利用者が 20 分ほど離れて戻ると、図面の再取得が始まり、それまでの会話も失われていました。さらに、作業を翌朝、約 16 時間後に再開したいという要望があります。データベースやキャッシュを自前で構築せず、エージェントは AgentCore Runtime で動かし続けることが求められます。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "ランタイムのライフサイクル設定で idleRuntimeSessionTimeout を 3600 秒に延ばし、会話のイベントを AgentCore Memory に保存して翌朝は読み戻します。",
+   "会話の履歴と展開した図面の場所を Amazon ElastiCache に保存し、同じ runtimeSessionId で戻ったときにはキャッシュから読み込んで作業を続けます。",
+   "ランタイムのライフサイクル設定で idleRuntimeSessionTimeout を最大の 28800 秒に延ばし、セッションを長く保って翌朝の作業もそのまま続けます。",
+   "要求のたびに新しい runtimeSessionId を発行して新しいセッションで処理し、会話のイベントは AgentCore Memory に保存して毎回読み戻すようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AgentCore Runtime のセッションは、アイドルが既定の 15 分続くと終了し、作業領域とメモリーの内容が失われます。ライフサイクル設定の idleRuntimeSessionTimeout を延ばせば、20 分離れても同じセッションで図面と会話が残ります。ただしセッションには最大 8 時間の寿命があるため、16 時間後の再開には会話を AgentCore Memory にイベントとして保存し、翌朝に読み戻す必要があります。どちらもマネージドの機能で、自前のデータベースは要りません。ElastiCache は自前の構築、アイドル時間だけの延長は 8 時間の寿命を超えられず、毎回の新しいセッションは図面の再取得を招きます。",
+  "why": {
+   "1": {
+    "why": "キャッシュを自前で構築して運用することになり、条件に反します。",
+    "mark": [
+     "Amazon ElastiCache に保存し"
+    ]
+   },
+   "2": {
+    "why": "セッションには最大 8 時間の寿命があり、16 時間後の再開には届きません。",
+    "mark": [
+     "セッションを長く保って翌朝の作業もそのまま続けます"
+    ]
+   },
+   "3": {
+    "why": "毎回新しいセッションになるため、2 GB の図面を毎回取り直すことになります。",
+    "mark": [
+     "要求のたびに新しい runtimeSessionId を発行して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-sessions.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory.html"
+  ],
+  "x": {
+   "axis": "20 分の離席と 16 時間後の再開を両立できるか",
+   "reqs": [
+    "図面を保持",
+    "翌朝に再開",
+    "自前の DB なし"
+   ],
+   "choices": [
+    {
+     "label": "延長と Memory",
+     "cells": [
+      "1 時間保持",
+      "Memory から",
+      "なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "現場の利用者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "mem",
+       "svc": "agentcore",
+       "label": "Memory"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "同じセッション",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "mem",
+       "label": "イベント保存",
+       "style": "solid"
+      },
+      {
+       "from": "mem",
+       "to": "rt",
+       "label": "翌朝に読む",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "mem",
+       "tone": "ok",
+       "text": "寿命を超えて再開"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ElastiCache",
+     "cells": [
+      "再取得あり",
+      "キャッシュから",
+      "自前で構築"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "現場の利用者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "cache",
+       "svc": "elasticache",
+       "label": "ElastiCache"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "同じセッション",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "cache",
+       "label": "履歴を保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cache",
+       "tone": "ng",
+       "text": "自前で運用"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大まで延長",
+     "cells": [
+      "8 時間保持",
+      "寿命で終了",
+      "なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "現場の利用者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "16 時間後",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "rt",
+       "tone": "ng",
+       "text": "8 時間で終了"
+      }
+     ],
+     "cross": [
+      "user>rt"
+     ]
+    },
+    {
+     "label": "毎回新セッション",
+     "cells": [
+      "毎回再取得",
+      "Memory から",
+      "なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "現場の利用者"
+      },
+      {
+       "id": "rt",
+       "svc": "agentcore",
+       "label": "Runtime"
+      },
+      {
+       "id": "mem",
+       "svc": "agentcore",
+       "label": "Memory"
+      },
+      {
+       "id": "bkt",
+       "svc": "s3",
+       "label": "図面バケット"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "rt",
+       "label": "新しい ID",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "bkt",
+       "label": "毎回 2 GB",
+       "style": "solid"
+      },
+      {
+       "from": "rt",
+       "to": "mem",
+       "label": "イベント保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bkt",
+       "tone": "ng",
+       "text": "図面を毎回取り直す"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アイドルが続いたときセッションの作業領域はどうなるか?",
+    "アイドル時間を延ばしても越えられない上限は何か?",
+    "セッションを越えて会話を残すにはどの機能を使うか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "会話の履歴と図面の場所を ElastiCache に保存し、戻ってきたときにキャッシュから読み込んで続ける構成です。",
+     "低いレイテンシーで状態を共有する必要があり、キャッシュの運用を自社で引き受けられるときに使います。",
+     "キャッシュを自前で構築して運用することになり、条件に反します。セッションが終われば作業領域の図面は消えるため、2 GB の再取得も避けられません。",
+     "正解はセッションのアイドル時間とマネージドの記憶で、自前の基盤なしに図面と会話の両方を保ちます。"
+    ],
+    "2": [
+     "idleRuntimeSessionTimeout を最大の 28800 秒に延ばし、同じセッションを翌朝まで保とうとする構成です。",
+     "1 日の勤務の中で長く席を外す利用者の作業を、同じセッションで保ちたいときに使います。",
+     "セッションには最大 8 時間の寿命があり、アイドル時間を延ばしても 16 時間後には終了しています。翌朝の再開には会話をセッションの外に残す必要があります。",
+     "正解はアイドル時間の延長に加えて AgentCore Memory に会話を残すため、寿命を越えた再開にも対応します。"
+    ],
+    "3": [
+     "要求のたびに新しい runtimeSessionId で処理し、会話は AgentCore Memory から毎回読み戻す構成です。",
+     "要求ごとに状態を持たない短い処理で、作業領域を引き継ぐ必要がない場面で使います。",
+     "会話は戻せても、新しいセッションごとに作業領域が空になり、2 GB の図面を毎回取り直すことになります。20 分の離席で再取得が起きる問題も悪化します。",
+     "正解は同じセッションをアイドル時間の延長で保つため、図面を展開したまま会話を続けられます。"
+    ]
+   }
+  }
+ }
+}

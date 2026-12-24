@@ -1,0 +1,2145 @@
+{
+ "AIP-C01-X116": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "SCP で呼び出しログの設定の変更と削除をセキュリティチームのロール以外に禁止する",
+  "q": "ある保険会社は、AWS Organizations の 40 のメンバーアカウントで Amazon Bedrock を使っており、各アカウントでモデル呼び出しログを有効にして、プロンプトと応答を 7 年間保管する方針です。監査で、あるアカウントの管理者が検証中に PutModelInvocationLoggingConfiguration で記録先を変更し、2 日間ログが欠けていたことが見つかりました。今後は、各アカウントで管理者の権限を持つ利用者であってもログの設定を変更・削除できないようにし、変更はセキュリティチームの 1 つの IAM ロールにだけ許可する必要があります。アカウントごとの IAM ポリシーを個別に書き換える運用は避けたいと考えています。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "各アカウントで CloudTrail の管理イベントを EventBridge に送り、PutModelInvocationLoggingConfiguration を検知したら SNS でセキュリティチームへ通知して手作業で元に戻します。",
+   "各アカウントの管理者ロールに、PutModelInvocationLoggingConfiguration と DeleteModelInvocationLoggingConfiguration を拒否するインラインポリシーを 1 つずつ個別に追加します。",
+   "組織のルートの SCP で PutModelInvocationLoggingConfiguration と DeleteModelInvocationLoggingConfiguration を拒否し、aws:PrincipalArn で専用ロールを除外します。",
+   "呼び出しログを保存する S3 バケットに Object Lock のコンプライアンスモードを設定して保持期間を 7 年にし、記録済みのログをアカウントの管理者を含めて削除や上書きできないように保護します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "SCP は組織のルートや OU に付けると、メンバーアカウントのすべてのプリンシパルが使える権限の上限を決め、アカウントの管理者でも超えられません。ログ設定の変更と削除の 2 つのアクションを Deny し、aws:PrincipalArn の ArnNotLike でセキュリティチームのロールだけを除外すれば、40 のアカウントで IAM ポリシーを個別に書き換えずに、1 つのロール以外による変更を防げます。通知だけの構成は欠落を事後にしか直せず、インラインポリシーの個別追加は避けたい運用で、Object Lock は保存済みのログしか守れず記録先の変更は止められません。",
+  "why": {
+   "0": {
+    "why": "変更を検知して通知するだけで、管理者による設定の変更そのものは防げません。",
+    "mark": [
+     "SNS でセキュリティチームへ通知して手作業で元に戻します"
+    ]
+   },
+   "1": {
+    "why": "40 のアカウントで個別に書き換える運用になり、管理者が自分で外すこともできます。",
+    "mark": [
+     "インラインポリシーを 1 つずつ個別に追加します"
+    ]
+   },
+   "3": {
+    "why": "保存済みのログは守れますが、記録先を変える設定変更は止められません。",
+    "mark": [
+     "削除や上書きできないように保護します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html"
+  ],
+  "x": {
+   "axis": "全アカウントで設定変更を防ぎつつ 1 ロールだけ許せるか",
+   "reqs": [
+    "変更を防ぐ",
+    "1 ロール許可",
+    "個別作業なし"
+   ],
+   "choices": [
+    {
+     "label": "検知して通知",
+     "cells": [
+      "変更後に気付く",
+      "手作業で戻す",
+      "各アカウント設定"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "アカウント管理者"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "CloudTrail"
+      },
+      {
+       "id": "eb",
+       "svc": "eventbridge",
+       "label": "EventBridge"
+      },
+      {
+       "id": "sns",
+       "svc": "sns",
+       "label": "SNS"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "bedrock",
+       "label": "設定変更",
+       "style": "solid"
+      },
+      {
+       "from": "bedrock",
+       "to": "trail",
+       "label": "記録",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "eb",
+       "label": "検知",
+       "style": "solid"
+      },
+      {
+       "from": "eb",
+       "to": "sns",
+       "label": "通知",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "admin",
+       "tone": "ng",
+       "text": "変更は止まらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "IAM を個別に",
+     "cells": [
+      "拒否できる",
+      "除外は可能",
+      "40 か所を編集"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "アカウント管理者"
+      },
+      {
+       "id": "iam",
+       "svc": "iam-policy",
+       "label": "インライン"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "admin",
+       "label": "付与",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "bedrock",
+       "label": "設定変更",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iam",
+       "tone": "ng",
+       "text": "40 アカウント分の作業"
+      }
+     ],
+     "cross": [
+      "admin>bedrock"
+     ]
+    },
+    {
+     "label": "SCP で拒否",
+     "cells": [
+      "組織全体で拒否",
+      "ArnNotLike で除外",
+      "ルートに 1 つ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "org",
+       "svc": "orgs",
+       "label": "組織"
+      },
+      {
+       "id": "scp",
+       "svc": "iam-policy",
+       "label": "SCP"
+      },
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "アカウント管理者"
+      },
+      {
+       "id": "sec",
+       "svc": "iam-role",
+       "label": "セキュリティロール"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "org",
+       "to": "scp",
+       "label": "ルートに適用",
+       "style": "solid"
+      },
+      {
+       "from": "admin",
+       "to": "bedrock",
+       "label": "設定変更",
+       "style": "dashed"
+      },
+      {
+       "from": "sec",
+       "to": "bedrock",
+       "label": "設定変更",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "scp",
+       "tone": "ok",
+       "text": "管理者も変更不可"
+      }
+     ],
+     "cross": [
+      "admin>bedrock"
+     ]
+    },
+    {
+     "label": "Object Lock",
+     "cells": [
+      "設定は変えられる",
+      "対象外",
+      "バケット単位"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "admin",
+       "svc": "user",
+       "label": "アカウント管理者"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ用 S3"
+      }
+     ],
+     "edges": [
+      {
+       "from": "admin",
+       "to": "bedrock",
+       "label": "設定変更",
+       "style": "solid"
+      },
+      {
+       "from": "bedrock",
+       "to": "s3",
+       "label": "記録先が変わる",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "bedrock",
+       "tone": "ng",
+       "text": "記録先の変更を防げない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "SCP はアカウントの管理者が持つ権限にも効くか?",
+    "通知だけで記録の欠落を防げるか?",
+    "Object Lock が守る対象は何か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CloudTrail の管理イベントを EventBridge で拾い、ログ設定の変更を検知したら SNS で通知して人が元に戻す構成です。",
+     "設定の変更を止める必要はなく、誰がいつ変えたかを素早く知りたい場面で使います。",
+     "通知が届くのは変更が終わった後で、元に戻すまでの間はログが欠けます。管理者による変更そのものを防ぐという条件を満たさず、各アカウントでの設定も必要になります。",
+     "正解の SCP は、変更の API 呼び出しそのものを組織全体で拒否するため、欠落が起きる前に止められます。"
+    ],
+    "1": [
+     "各アカウントの管理者ロールに、ログ設定の変更と削除を拒否するインラインポリシーを 1 つずつ追加する構成です。",
+     "アカウントが少なく、特定のロールだけに細かい制限をかけたいときに向いています。",
+     "40 のアカウントで個別にポリシーを書き換える必要があり、避けたい運用そのものです。管理者は自分でインラインポリシーを外せるため、変更を防ぐ効果も弱くなります。",
+     "正解の SCP は組織のルートに 1 つ付けるだけで全メンバーアカウントに効き、アカウント内の管理者は外せません。"
+    ],
+    "3": [
+     "ログ用の S3 バケットに Object Lock のコンプライアンスモードを設定し、保存済みのログを 7 年間削除できないようにする構成です。",
+     "記録済みのログを保持期間中に消されたり上書きされたりしないよう守りたいときに使います。",
+     "守れるのは保存済みのオブジェクトだけで、呼び出しログの設定で記録先を変えたり無効にしたりする操作は止められません。2 日間の欠落と同じことが再び起こり得ます。",
+     "正解の SCP は、記録先の変更や削除の API そのものを拒否するため、ログの欠落を元から防げます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X117": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "非公開のコレクションをナレッジベースで使うネットワークとデータアクセスのポリシー",
+  "q": "ある製薬会社は、Amazon Bedrock Knowledge Bases のベクトルストアとして Amazon OpenSearch Serverless のコレクションを使い、約 30 万件の研究文書を取り込む予定です。セキュリティ方針により、コレクションにはインターネットからの公開アクセスを許可せず、社内の分析アプリケーションは 2 つの VPC からのみ接続させます。一方で、ナレッジベースの同期と検索は止めずに動かす必要があり、ナレッジベースのサービスロールにはコレクションのインデックスに対する操作だけを許可します。コレクションの作成後に暗号化の設定を変える予定はありません。これらの要件を満たすために必要な対応はどれですか。(2 つ選択)",
+  "o": [
+   "ネットワークポリシーで公開アクセスを無効にし、2 つの VPC の VPC エンドポイントを指定して、AWS サービスのプライベートアクセスに bedrock.amazonaws.com を加えます。",
+   "ネットワークポリシーでコレクションの公開アクセスを有効にしたまま、データアクセスポリシーにナレッジベースのサービスロールを追加し、社内の分析アプリケーションの接続はセキュリティグループで絞ります。",
+   "コレクションの暗号化ポリシーを新しいカスタマー管理キーに切り替えて保存済みのデータを暗号化し直し、公開アクセスのままでも第三者が文書を読めないようにしたうえで、同期を実行します。",
+   "データアクセスポリシーでナレッジベースのサービスロールをプリンシパルに指定し、対象のインデックスに対して aoss:ReadDocument や aoss:WriteDocument などの操作だけを許可します。",
+   "ナレッジベースの設定に 2 つの VPC のサブネットとセキュリティグループを指定し、Bedrock が VPC エンドポイントを経由してコレクションへの同期と検索を行うように構成します。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "OpenSearch Serverless では、どこから接続できるかをネットワークポリシーで、誰が何を操作できるかをデータアクセスポリシーで、別々に決めます。ネットワークポリシーで公開アクセスを無効にして 2 つの VPC の VPC エンドポイントを指定し、AWS サービスのプライベートアクセスに bedrock.amazonaws.com を加えると、インターネットに公開せずにアプリと Bedrock の両方が届きます。さらにデータアクセスポリシーでサービスロールにインデックスの操作だけを許可すれば、同期と検索が最小権限で動きます。公開アクセスを残す構成は方針に反し、暗号化キーは作成後に変えられず、ナレッジベースには VPC を指定する設定がありません。",
+  "why": {
+   "1": {
+    "why": "公開アクセスを残すため、インターネットに公開しないという方針に反します。",
+    "mark": [
+     "公開アクセスを有効にしたまま"
+    ]
+   },
+   "2": {
+    "why": "暗号化はアクセスの制限ではなく、キーもコレクションの作成後には変えられません。",
+    "mark": [
+     "公開アクセスのままでも第三者が文書を読めないように"
+    ]
+   },
+   "4": {
+    "why": "ナレッジベースには VPC のサブネットを指定してベクトルストアへ接続する設定がありません。",
+    "mark": [
+     "2 つの VPC のサブネットとセキュリティグループを指定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-network.html",
+   "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-data-access.html"
+  ],
+  "x": {
+   "axis": "非公開のまま Bedrock とアプリの両方から届くか",
+   "reqs": [
+    "公開しない",
+    "Bedrock 到達",
+    "最小権限"
+   ],
+   "choices": [
+    {
+     "label": "ネットワーク",
+     "cells": [
+      "公開アクセス無効",
+      "サービス経由で許可",
+      "経路だけを決める"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "分析アプリ"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "net",
+       "svc": "iam-policy",
+       "label": "ネットワーク"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "コレクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "vpce",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "vpce",
+       "to": "aoss",
+       "label": "非公開",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "サービス経由",
+       "style": "solid"
+      },
+      {
+       "from": "net",
+       "to": "aoss",
+       "label": "適用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "net",
+       "tone": "ok",
+       "text": "経路を限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "公開のまま",
+     "cells": [
+      "インターネット公開",
+      "届く",
+      "ロールを許可"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "分析アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "dap",
+       "svc": "iam-policy",
+       "label": "データアクセス"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "コレクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "inet",
+       "to": "aoss",
+       "label": "公開",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "aoss",
+       "label": "接続",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "同期と検索",
+       "style": "solid"
+      },
+      {
+       "from": "dap",
+       "to": "aoss",
+       "label": "適用",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inet",
+       "tone": "ng",
+       "text": "方針に反する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "暗号化し直す",
+     "cells": [
+      "公開のまま",
+      "届く",
+      "権限は不変"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "KMS キー"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "コレクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "inet",
+       "to": "aoss",
+       "label": "公開",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "aoss",
+       "label": "キー変更",
+       "style": "dashed"
+      },
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "同期",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kms",
+       "tone": "ng",
+       "text": "作成後は変更不可"
+      }
+     ],
+     "cross": [
+      "kms>aoss"
+     ]
+    },
+    {
+     "label": "データアクセス",
+     "cells": [
+      "経路は別で設定",
+      "ロールを許可",
+      "インデックス限定"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "dap",
+       "svc": "iam-policy",
+       "label": "データアクセス"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "コレクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dap",
+       "to": "aoss",
+       "label": "適用",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "aoss",
+       "label": "同期と検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "dap",
+       "tone": "ok",
+       "text": "操作を最小限に"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "KB に VPC 設定",
+     "cells": [
+      "経路は未定義",
+      "VPC 設定がない",
+      "権限は不変"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "sg",
+       "svc": "security-group",
+       "label": "セキュリティG"
+      },
+      {
+       "id": "vpce",
+       "svc": "vpce",
+       "label": "VPC エンドポイント"
+      },
+      {
+       "id": "aoss",
+       "svc": "opensearch",
+       "label": "コレクション"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "sg",
+       "label": "VPC 指定",
+       "style": "dashed"
+      },
+      {
+       "from": "sg",
+       "to": "vpce",
+       "label": "経由",
+       "style": "dashed"
+      },
+      {
+       "from": "vpce",
+       "to": "aoss",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "設定項目がない"
+      }
+     ],
+     "cross": [
+      "kb>sg"
+     ]
+    }
+   ],
+   "review": [
+    "接続元と操作の権限はそれぞれ何で決めるか?",
+    "非公開のコレクションへ Bedrock はどう届くか?",
+    "暗号化キーはいつ決まるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "公開アクセスを有効にしたコレクションに、データアクセスポリシーでサービスロールを追加し、アプリはセキュリティグループで絞る構成です。",
+     "公開アクセスを許容でき、認証と認可だけで守ればよい検証用のコレクションで使われます。",
+     "コレクションのエンドポイントがインターネットから到達できる状態のままで、公開しないという方針に反します。セキュリティグループはコレクション側の接続元を絞る仕組みでもありません。",
+     "正解の組み合わせは、ネットワークポリシーで公開を止めたうえで、VPC エンドポイントと Bedrock だけに経路を開きます。"
+    ],
+    "2": [
+     "暗号化ポリシーをカスタマー管理キーに切り替えて保存データを暗号化し直し、公開アクセスのまま同期する構成です。",
+     "保存データの暗号化キーを自社で管理したいとき、コレクションを作る前に暗号化ポリシーで指定します。",
+     "暗号化のキーはコレクションの作成時に決まり、後から切り替えられません。暗号化は接続元を制限しないため、公開アクセスを残すことにもなり、方針を満たしません。",
+     "正解の組み合わせは、暗号化ではなくネットワークポリシーとデータアクセスポリシーで、経路と操作を絞ります。"
+    ],
+    "4": [
+     "ナレッジベースに VPC のサブネットとセキュリティグループを指定し、VPC エンドポイント経由でコレクションへ接続させる構成です。",
+     "VPC の設定を持てるのは、カスタマイズジョブやバッチ推論ジョブなど、VPC 設定の項目があるリソースです。",
+     "ナレッジベースにはベクトルストアへの接続に使う VPC の設定項目がなく、この方法では Bedrock からの経路を作れません。サービスロールの操作の権限も決まりません。",
+     "正解の組み合わせは、ネットワークポリシーで Bedrock をサービスとして許可し、データアクセスポリシーで操作を決めます。"
+    ]
+   },
+   "alone": {
+    "0": "単独では Bedrock がコレクションへ届く経路はできますが、サービスロールに操作の権限がなく、データアクセスポリシーが補います。",
+    "3": "単独では操作の権限は付きますが、非公開のコレクションへ Bedrock が届く経路がなく、ネットワークポリシーが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "到達経路",
+     "該当なし",
+     "該当なし",
+     "操作の権限",
+     "該当なし"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X118": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "SageMaker AI のネットワーク分離と ML ストレージの KMS 暗号化の組み合わせ",
+  "q": "ある銀行は、自社で微調整した 70 億パラメータのモデルを Amazon SageMaker AI のリアルタイムエンドポイントで提供し、2 つのプライベートサブネットにある社内アプリケーションから呼び出しています。監査で、推論コンテナにサードパーティのライブラリが含まれるため、コンテナからインターネットや他の AWS サービスへ通信できないことを示すよう求められました。さらに、推論インスタンスに付く ML ストレージボリュームは、銀行が管理して 1 年ごとにローテーションするカスタマー管理キーで暗号化する必要があります。モデルの成果物は引き続き S3 から読み込み、推論のコードは変更しません。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "CreateModel の VpcConfig にプライベートサブネットを指定し、セキュリティグループのアウトバウンドをすべて許可したまま、CreateEndpointConfig の KmsKeyId にカスタマー管理キーを設定します。",
+   "CreateModel で EnableNetworkIsolation を true にし、CreateEndpointConfig の KmsKeyId にカスタマー管理キーを設定して、成果物は SageMaker AI 自身が S3 から読み込みます。",
+   "CreateModel で EnableNetworkIsolation を true にし、ML ストレージボリュームはエンドポイントの作成後に、アカウントで EBS のデフォルト暗号化を有効にしてカスタマー管理キーに切り替えます。",
+   "CreateModel で EnableNetworkIsolation を true にし、コンテナが成果物を自分で取得できるよう、S3 のゲートウェイエンドポイントとバケットポリシーで推論コンテナからの読み取りを許可します。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "CreateModel で EnableNetworkIsolation を true にすると、推論コンテナはインターネットにも VPC 内の AWS サービスにも外向きの通信ができなくなります。それでもモデルの成果物は SageMaker AI 自身が S3 から取得してコンテナに渡すため、推論のコードを変えずに読み込めます。ML ストレージボリュームの暗号化は CreateEndpointConfig の KmsKeyId で指定するため、銀行が管理しローテーションするカスタマー管理キーを使えます。アウトバウンドを許可したままでは通信を止められず、EBS のデフォルト暗号化は SageMaker AI のボリュームの指定方法ではなく、コンテナ自身による S3 の取得は分離した状態では成り立ちません。",
+  "why": {
+   "0": {
+    "why": "ネットワーク分離をしておらず、コンテナから AWS サービスなどへの通信を止められません。",
+    "mark": [
+     "アウトバウンドをすべて許可したまま"
+    ]
+   },
+   "2": {
+    "why": "ML ストレージボリュームのキーはエンドポイント設定の KmsKeyId で指定するもので、EBS の既定設定では決まりません。",
+    "mark": [
+     "EBS のデフォルト暗号化を有効にして"
+    ]
+   },
+   "3": {
+    "why": "ネットワーク分離したコンテナは S3 にも通信できず、カスタマー管理キーの指定もありません。",
+    "mark": [
+     "推論コンテナからの読み取りを許可します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/mkt-algo-model-internet-free.html",
+   "https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_CreateEndpointConfig.html"
+  ],
+  "x": {
+   "axis": "外向きの通信を止めつつ CMK と S3 読込を両立できるか",
+   "reqs": [
+    "外部通信なし",
+    "CMK で暗号化",
+    "S3 から読込"
+   ],
+   "choices": [
+    {
+     "label": "VPC だけ",
+     "cells": [
+      "外へ出られる",
+      "KmsKeyId で指定",
+      "読み込める"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "ctr",
+       "svc": "ecr",
+       "label": "推論コンテナ"
+      },
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "外部"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ctr",
+       "label": "推論",
+       "style": "solid"
+      },
+      {
+       "from": "ctr",
+       "to": "inet",
+       "label": "外向き通信",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ep",
+       "label": "暗号化",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ctr",
+       "tone": "ng",
+       "text": "通信を止められない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "分離と KmsKeyId",
+     "cells": [
+      "分離で遮断",
+      "KmsKeyId で指定",
+      "SageMaker が取得"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "ctr",
+       "svc": "ecr",
+       "label": "推論コンテナ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデル成果物"
+      },
+      {
+       "id": "kms",
+       "svc": "kms",
+       "label": "CMK"
+      },
+      {
+       "id": "inet",
+       "svc": "internet",
+       "label": "外部"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ctr",
+       "label": "推論",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "ep",
+       "label": "成果物を取得",
+       "style": "solid"
+      },
+      {
+       "from": "kms",
+       "to": "ep",
+       "label": "暗号化",
+       "style": "solid"
+      },
+      {
+       "from": "ctr",
+       "to": "inet",
+       "label": "外向き通信",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ctr",
+       "tone": "ok",
+       "text": "外へ出られない"
+      }
+     ],
+     "cross": [
+      "ctr>inet"
+     ]
+    },
+    {
+     "label": "EBS 既定暗号化",
+     "cells": [
+      "分離で遮断",
+      "指定されない",
+      "SageMaker が取得"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "ctr",
+       "svc": "ecr",
+       "label": "推論コンテナ"
+      },
+      {
+       "id": "ebs",
+       "svc": "ebs",
+       "label": "EBS 既定暗号化"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ctr",
+       "label": "推論",
+       "style": "solid"
+      },
+      {
+       "from": "ebs",
+       "to": "ep",
+       "label": "既定キー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ebs",
+       "tone": "ng",
+       "text": "ボリュームに効かない"
+      }
+     ],
+     "cross": [
+      "ebs>ep"
+     ]
+    },
+    {
+     "label": "コンテナが取得",
+     "cells": [
+      "分離で遮断",
+      "指定がない",
+      "取得できない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "社内アプリ"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "エンドポイント"
+      },
+      {
+       "id": "ctr",
+       "svc": "ecr",
+       "label": "推論コンテナ"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "モデル成果物"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "ep",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "ctr",
+       "label": "推論",
+       "style": "solid"
+      },
+      {
+       "from": "ctr",
+       "to": "s3",
+       "label": "読み取り",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ctr",
+       "tone": "ng",
+       "text": "分離中は届かない"
+      }
+     ],
+     "cross": [
+      "ctr>s3"
+     ]
+    }
+   ],
+   "review": [
+    "ネットワーク分離で止まるのは誰の通信か?",
+    "成果物を S3 から取るのはコンテナ自身か?",
+    "ML ストレージボリュームのキーはどこで指定するか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "モデルを VPC のプライベートサブネットに置き、アウトバウンドを許可したまま、エンドポイント設定でボリュームのキーを指定する構成です。",
+     "VPC 内のデータベースや VPC エンドポイント経由の AWS サービスに、推論コンテナから接続させたいときに使います。",
+     "コンテナの外向き通信は VPC の経路のまま許可されており、NAT や VPC エンドポイントがあれば外部や他の AWS サービスへ届きます。通信できないことを示すという監査の条件を満たしません。",
+     "正解の構成は、ネットワーク分離でコンテナの外向き通信そのものを止めたうえで、同じ KmsKeyId の指定で暗号化します。"
+    ],
+    "2": [
+     "ネットワーク分離を有効にし、ボリュームの暗号化はアカウントの EBS のデフォルト暗号化でカスタマー管理キーに切り替える構成です。",
+     "EBS のデフォルト暗号化は、利用者のアカウントで新しく作る EC2 の EBS ボリュームを自動で暗号化したいときに使います。",
+     "SageMaker AI の ML ストレージボリュームのキーは、エンドポイント設定の KmsKeyId で指定します。アカウントの EBS の既定設定では、銀行が管理するキーで暗号化したことを示せません。",
+     "正解の構成は、CreateEndpointConfig の KmsKeyId で、ローテーションするカスタマー管理キーを明示的に指定します。"
+    ],
+    "3": [
+     "ネットワーク分離を有効にしたうえで、推論コンテナが S3 のゲートウェイエンドポイント経由で成果物を自分で読み取る構成です。",
+     "ゲートウェイエンドポイントとバケットポリシーは、VPC 内のアプリケーションから S3 へ閉じた経路で読み書きしたいときに使います。",
+     "ネットワーク分離したコンテナは S3 にも通信できないため、成果物を自分で取得できません。ボリュームをカスタマー管理キーで暗号化する指定も含まれていません。",
+     "正解の構成では、成果物は SageMaker AI が S3 から取得してコンテナに渡すため、分離したままで読み込めます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X119": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Access Analyzer のポリシー生成で実行ロールを最小権限にする",
+  "q": "あるメディア企業の記事要約サービスは、Lambda 関数の実行ロールに bedrock:* を付けたまま 6 か月間運用してきました。セキュリティ監査で過剰な権限を指摘され、30 日以内に実際の利用に合わせた最小権限のポリシーへ置き換えるよう求められています。関数はモデルの呼び出しやガードレールの参照など複数の Bedrock の API を状況に応じて呼び分けており、開発チームはどのアクションを使っているかを網羅した一覧を持っていません。組織の CloudTrail の証跡には 90 日分以上の記録が残っており、ポリシーを手作業でゼロから書く工数は避け、置き換えの作業は確認と調整だけで済ませたいと考えています。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "IAM のアクセスアドバイザーで実行ロールの最終アクセス日時を確認し、90 日間使われていないサービスを外したうえで、bedrock:* はそのまま残して実行ロールに付け直します。",
+   "Amazon GuardDuty で実行ロールによる異常な API 呼び出しを検出するように設定し、検出結果が出た API だけを拒否する明示的な Deny のステートメントを実行ロールに追加します。",
+   "IAM Access Analyzer の外部アクセスのアナライザーを作成し、組織の外と共有されているリソースの検出結果を確認して、Lambda 関数の実行ロールの信頼ポリシーを修正します。",
+   "IAM Access Analyzer のポリシー生成で組織の証跡と過去 90 日の期間を指定して実行ロールの利用履歴を分析させ、生成されたポリシーを確認・調整して実行ロールに付け替えます。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "IAM Access Analyzer のポリシー生成は、指定した CloudTrail の証跡と期間 (最大 90 日) から、そのロールが実際に使ったサービスとアクションを洗い出し、ポリシーの下書きを作ります。組織の証跡に 90 日分以上の記録があるため、アクションの一覧がなくても実際の利用に合わせた下書きを得られ、確認と調整だけで 30 日以内に置き換えられます。アクセスアドバイザーはサービス単位で bedrock:* が残り、GuardDuty は脅威の検出で権限を絞る仕組みではなく、外部アクセスのアナライザーは組織外との共有を調べるもので過剰な権限を見ません。",
+  "why": {
+   "0": {
+    "why": "サービス単位の確認なので、使っている Bedrock の bedrock:* は絞れないまま残ります。",
+    "mark": [
+     "bedrock:* はそのまま残して"
+    ]
+   },
+   "1": {
+    "why": "異常な呼び出しを拒否するだけで、普段使わないアクションの許可は残ります。",
+    "mark": [
+     "検出結果が出た API だけを拒否する"
+    ]
+   },
+   "2": {
+    "why": "外部アクセスのアナライザーは組織外との共有を調べるもので、過剰な権限は対象外です。",
+    "mark": [
+     "組織の外と共有されているリソースの検出結果を確認して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html",
+   "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_last-accessed.html"
+  ],
+  "x": {
+   "axis": "利用履歴から最小権限の下書きを作れるか",
+   "reqs": [
+    "アクション単位",
+    "下書きを自動",
+    "30 日以内"
+   ],
+   "choices": [
+    {
+     "label": "アクセスアドバイザー",
+     "cells": [
+      "サービス単位",
+      "手作業で編集",
+      "短時間で可能"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "dev",
+       "svc": "user",
+       "label": "セキュリティ担当"
+      },
+      {
+       "id": "adv",
+       "svc": "iam",
+       "label": "アクセスアドバイザー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "dev",
+       "to": "adv",
+       "label": "確認",
+       "style": "solid"
+      },
+      {
+       "from": "adv",
+       "to": "role",
+       "label": "最終アクセス",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bedrock",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "bedrock:* が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "GuardDuty で拒否",
+     "cells": [
+      "異常だけ拒否",
+      "作られない",
+      "設定は短時間"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "gd",
+       "svc": "guardduty",
+       "label": "GuardDuty"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "gd",
+       "to": "role",
+       "label": "検出",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "bedrock",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gd",
+       "tone": "ng",
+       "text": "権限は絞れない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "外部アクセス",
+     "cells": [
+      "対象外",
+      "作られない",
+      "設定は短時間"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "アナライザー"
+      },
+      {
+       "id": "ext",
+       "svc": "aws-account",
+       "label": "外部アカウント"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "aa",
+       "to": "ext",
+       "label": "共有を検出",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "ext",
+       "label": "信頼",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ng",
+       "text": "過剰な権限は見ない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ポリシー生成",
+     "cells": [
+      "使った操作を抽出",
+      "証跡から生成",
+      "確認して適用"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "aa",
+       "svc": "accessanalyzer",
+       "label": "アナライザー"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "bedrock",
+       "svc": "bedrock",
+       "label": "Bedrock"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "bedrock",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "aa",
+       "label": "90 日分",
+       "style": "solid"
+      },
+      {
+       "from": "aa",
+       "to": "role",
+       "label": "下書き",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aa",
+       "tone": "ok",
+       "text": "実利用から生成"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "サービス単位とアクション単位の違いは何か?",
+    "生成の元になる記録と期間は何か?",
+    "外部アクセスと未使用の権限は同じ分析か?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "アクセスアドバイザーで最終アクセス日時を見て、使われていないサービスを外し、bedrock:* は残す構成です。",
+     "長く使われていないサービスの権限を、ロールからまとめて外したいときの手がかりに使います。",
+     "Bedrock は使われているサービスなので bedrock:* が残り、過剰な権限という指摘は解消しません。アクション単位に絞るには、結局ポリシーを手作業で書くことになります。",
+     "正解のポリシー生成は、証跡から実際に使ったアクションまで洗い出し、そのまま下書きとして使えます。"
+    ],
+    "1": [
+     "GuardDuty で実行ロールの異常な API 呼び出しを検出し、検出された API だけを明示的な Deny で拒否する構成です。",
+     "GuardDuty は認証情報の不正利用や不審な操作など、脅威の兆候を見つけて調査したいときに使います。",
+     "検出結果に出た API を拒否しても、普段使わない多くのアクションの許可は bedrock:* のまま残ります。実際の利用に合わせた最小権限のポリシーにはなりません。",
+     "正解のポリシー生成は、許可する側を実際の利用だけに絞った下書きを作るため、過剰な許可を取り除けます。"
+    ],
+    "2": [
+     "外部アクセスのアナライザーで組織外と共有されたリソースを見つけ、実行ロールの信頼ポリシーを直す構成です。",
+     "S3 バケットや KMS キー、ロールなどが、意図せず組織外のアカウントに開かれていないかを調べたいときに使います。",
+     "調べるのはリソースの共有範囲で、実行ロールが持つアクセス許可が多すぎるかどうかは分析しません。信頼ポリシーを直しても、bedrock:* の許可はそのまま残ります。",
+     "正解のポリシー生成は、同じ Access Analyzer でも利用履歴を元に許可ポリシーそのものを作り直します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X120": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "Verified Permissions の Cedar ポリシーでエージェントの操作を認可する",
+  "q": "ある物流会社は、Amazon Bedrock Agents のエージェントに、出荷の取り消しや返金額の変更など 8 つの操作をアクショングループの Lambda 関数として持たせています。利用者は約 3,000 人で、役職と担当倉庫によって実行してよい操作が異なり、例えば返金額の変更は 5 万円以下なら担当者、それを超えると管理者だけに許可する必要があります。この認可のルールは業務部門が四半期ごとに見直すため、Lambda 関数のコードを再デプロイせずに変更でき、どのルールで許可したかを監査で示せるようにしたいと考えています。プロンプトの指示で拒否させる方法はモデルの判断に依存するため採用しません。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "アプリが sessionAttributes で役職と担当倉庫を渡し、Lambda 関数が Verified Permissions の IsAuthorized を呼んで Cedar のポリシーで可否を判断します。",
+   "エージェントの指示に役職ごとの許可ルールと 5 万円の金額の上限を書き、利用者の役職を会話の最初に伝えて、許可されない操作のアクショングループをモデルが呼ばないように判断させます。",
+   "Lambda 関数のコードに役職と担当倉庫と返金額の条件分岐を実装し、ルールが変わるたびにコードを修正してテストし、CodePipeline で四半期ごとに再デプロイする運用にします。",
+   "8 つの操作ごとに別のエージェントを 1 つずつ作成し、IAM ポリシーで役職ごとに呼び出せるエージェントを分けたうえで、返金額の上限は Bedrock のガードレールの拒否トピックで判定させます。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Amazon Verified Permissions は、Cedar で書いた認可ポリシーをコードの外で管理し、IsAuthorized の呼び出しに対して許可か拒否と、判断の根拠になったポリシーを返します。アプリケーションが InvokeAgent の sessionAttributes で役職と担当倉庫を渡すと、アクショングループの Lambda 関数がそれと返金額を使って判断を依頼できます。5 万円という金額の条件も Cedar で書け、四半期ごとの見直しはポリシーの更新だけで済み、Lambda 関数を再デプロイしません。エージェントの指示に頼る方法はモデルの判断に依存し、コードへの実装は再デプロイが要り、拒否トピックは金額の大小を判定する仕組みではありません。",
+  "why": {
+   "1": {
+    "why": "許可の判断をモデルに任せるため、採用しないとしたプロンプト頼みの方式です。",
+    "mark": [
+     "モデルが呼ばないように判断させます"
+    ]
+   },
+   "2": {
+    "why": "ルールを変えるたびにコードを直して再デプロイする必要があります。",
+    "mark": [
+     "CodePipeline で四半期ごとに再デプロイする"
+    ]
+   },
+   "3": {
+    "why": "拒否トピックは話題を拒否する機能で、金額の上限を判定できません。",
+    "mark": [
+     "ガードレールの拒否トピックで判定させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/verifiedpermissions/latest/userguide/what-is-avp.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-session-state.html"
+  ],
+  "x": {
+   "axis": "コードを変えずに属性と金額で操作を認可できるか",
+   "reqs": [
+    "モデルに頼らない",
+    "再デプロイなし",
+    "根拠を示す"
+   ],
+   "choices": [
+    {
+     "label": "Verified Permissions",
+     "cells": [
+      "関数で判断",
+      "ポリシーを更新",
+      "判断の根拠を返す"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "操作の関数"
+      },
+      {
+       "id": "avp",
+       "svc": "verifiedpermissions",
+       "label": "認可ポリシー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "usr",
+       "to": "app",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "属性を渡す",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "操作",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "avp",
+       "label": "認可を依頼",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "avp",
+       "tone": "ok",
+       "text": "Cedar で判断"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "エージェントの指示",
+     "cells": [
+      "モデルが判断",
+      "指示を更新",
+      "記録が残らない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "usr",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "操作の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "usr",
+       "to": "app",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "役職を伝える",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "操作",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "モデル次第"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "コードに実装",
+     "cells": [
+      "関数で判断",
+      "毎回再デプロイ",
+      "ログ次第"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "操作の関数"
+      },
+      {
+       "id": "pipe",
+       "svc": "codepipeline",
+       "label": "再デプロイ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "操作",
+       "style": "solid"
+      },
+      {
+       "from": "pipe",
+       "to": "fn",
+       "label": "四半期ごと",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pipe",
+       "tone": "ng",
+       "text": "再デプロイが要る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "拒否トピック",
+     "cells": [
+      "金額は判定不可",
+      "設定を更新",
+      "根拠が残らない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "user",
+       "label": "業務アプリ"
+      },
+      {
+       "id": "iam",
+       "svc": "iam-policy",
+       "label": "IAM ポリシー"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "gr",
+       "svc": "bedrock",
+       "label": "ガードレール"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "操作の関数"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iam",
+       "to": "app",
+       "label": "呼べる範囲",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "依頼",
+       "style": "solid"
+      },
+      {
+       "from": "gr",
+       "to": "agent",
+       "label": "拒否トピック",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "操作",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gr",
+       "tone": "ng",
+       "text": "金額を比べられない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "認可の判断をどこで行えばモデルに依存しないか?",
+    "ルールの変更でコードを触らずに済む置き場所は?",
+    "利用者の属性を関数へどう届けるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "エージェントの指示に役職ごとの許可ルールと 5 万円の金額の上限を書き、会話で伝えた役職を元にモデルに操作の可否を判断させる構成です。",
+     "指示による誘導は、応答の口調や手順の順序など、誤っても重大でない振る舞いを整えたいときに使います。",
+     "操作を許可するかどうかをモデルが判断するため、問題文が採用しないとしたプロンプト頼みの方式に当たります。利用者が会話で役職を偽ることもでき、どのルールで許可したかも示せません。",
+     "正解の構成は、Lambda 関数が Verified Permissions に判断を依頼するため、モデルの判断に関係なく許可と拒否が決まります。"
+    ],
+    "2": [
+     "Lambda 関数のコードに役職と担当倉庫と金額の条件分岐を書き、ルールが変わるたびに修正して再デプロイする構成です。",
+     "ルールがほとんど変わらず、開発チームだけが保守する小さな仕組みでは、コードに書くほうが単純です。",
+     "四半期ごとの見直しのたびにコードの修正と再デプロイが必要になり、コードを再デプロイせずに変えるという条件を満たしません。業務部門がルールを直接見直すこともできません。",
+     "正解の構成では、ルールは Cedar のポリシーとしてコードの外にあり、ポリシーの更新だけで変更できます。"
+    ],
+    "3": [
+     "操作ごとにエージェントを分けて IAM で呼べる範囲を役職で区切り、返金額の上限はガードレールの拒否トピックで判定させる構成です。",
+     "拒否トピックは、投資助言など扱わない話題を入力や応答から見つけて、会話を止めたいときに使います。",
+     "拒否トピックは話題を見分ける機能で、返金額が 5 万円を超えるかどうかを比べられません。エージェントを 8 つに分けると、担当倉庫の条件も別の仕組みで扱う必要があります。",
+     "正解の構成は、役職と担当倉庫と金額の条件を 1 つの認可ポリシーで扱い、エージェントは 1 つのまま運用できます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X121": {
+  "d": 3,
+  "t": "セキュリティ・監査",
+  "lv": 4,
+  "tier": "expert",
+  "date": "2026-12-23",
+  "c": "組織の証跡のログファイル整合性検証で Bedrock の操作記録の改ざんがないことを示す",
+  "q": "ある公共機関は、AWS Organizations の 15 のアカウントで Amazon Bedrock のガードレールやナレッジベースを運用しています。外部の監査人から、今後は Bedrock に関する管理操作の記録が保存後に変更・削除されていないことを証明するよう求められ、記録は少なくとも 1 年間保管し、監査のたびに 15 のアカウント分をまとめて検証できるようにします。記録は監査専用のログアーカイブアカウントの S3 バケットに集め、新しいアカウントが組織に加わったときも自動で記録の対象に含める必要があります。記録が改ざんされていないことを検証する仕組みは自前で作らず、AWS が提供する方法で示したいと考えています。これらの要件を満たす対応を選択してください。",
+  "o": [
+   "各アカウントで個別に CloudTrail の証跡を作成してログアーカイブアカウントのバケットに送り、S3 のバージョニングを有効にして、変更があれば以前のバージョンを監査人に示します。",
+   "管理アカウントで組織の証跡を作成してログアーカイブアカウントに送り、Lambda 関数で各ログファイルの SHA-256 ハッシュを計算して DynamoDB に保存し、監査のときに照合します。",
+   "管理アカウントで組織の証跡を作成してログファイルの整合性検証を有効にし、ログアーカイブアカウントに届くダイジェストファイルを使って AWS CLI の validate-logs で検証します。",
+   "管理アカウントで組織の証跡を作成してログアーカイブアカウントに送り、Amazon Macie でバケットを毎日スキャンして、ログファイルに変更があれば検出結果として通知させます。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "CloudTrail のログファイルの整合性検証を有効にすると、配信したログファイルのハッシュを記録して署名したダイジェストファイルが 1 時間ごとに届き、AWS CLI の validate-logs でログが変更・削除されていないかを検証できます。管理アカウントで組織の証跡を作れば、15 のアカウントに加えて後から組織に加わるアカウントも自動で対象になり、ログアーカイブアカウントのバケットに集められます。各アカウントの個別の証跡は新しいアカウントを自動で含めず、ハッシュを自前で計算する方法は自前の仕組みを作らない条件に反し、Macie は機密データを見つけるサービスで改ざんの検証はしません。",
+  "why": {
+   "0": {
+    "why": "個別の証跡では新しいアカウントが自動で対象にならず、バージョニングは改ざんがないことの証明になりません。",
+    "mark": [
+     "各アカウントで個別に CloudTrail の証跡を作成して"
+    ]
+   },
+   "1": {
+    "why": "ハッシュの計算と照合を自前で作ることになり、AWS が提供する方法で示す条件に反します。",
+    "mark": [
+     "Lambda 関数で各ログファイルの SHA-256 ハッシュを計算して"
+    ]
+   },
+   "3": {
+    "why": "Macie は機密データの検出に使うサービスで、ログファイルの改ざんを検証しません。",
+    "mark": [
+     "Amazon Macie でバケットを毎日スキャンして"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html"
+  ],
+  "x": {
+   "axis": "新しいアカウントも含め AWS の仕組みで改ざんを検証できるか",
+   "reqs": [
+    "新規も自動",
+    "改ざんを証明",
+    "自前で作らない"
+   ],
+   "choices": [
+    {
+     "label": "個別の証跡",
+     "cells": [
+      "手作業で追加",
+      "証明にならない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "acct",
+       "svc": "aws-account",
+       "label": "メンバー"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログアーカイブ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acct",
+       "to": "trail",
+       "label": "個別に作成",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "acct",
+       "tone": "ng",
+       "text": "新規は対象外"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ハッシュを自前",
+     "cells": [
+      "組織で自動",
+      "照合で確認",
+      "自前の仕組み"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログアーカイブ"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "ハッシュ計算"
+      },
+      {
+       "id": "ddb",
+       "svc": "dynamodb",
+       "label": "ハッシュ表"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "trail",
+       "label": "組織の証跡",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "s3",
+       "to": "fn",
+       "label": "起動",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "ddb",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "自前で保守する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "整合性検証",
+     "cells": [
+      "組織で自動",
+      "ダイジェストで検証",
+      "CloudTrail の機能"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログアーカイブ"
+      },
+      {
+       "id": "cli",
+       "svc": "user",
+       "label": "監査人"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "trail",
+       "label": "組織の証跡",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "ログとダイジェスト",
+       "style": "solid"
+      },
+      {
+       "from": "cli",
+       "to": "s3",
+       "label": "CLI で検証",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "trail",
+       "tone": "ok",
+       "text": "署名付きで検証"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "Macie で監視",
+     "cells": [
+      "組織で自動",
+      "検証しない",
+      "AWS の機能"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "mgmt",
+       "svc": "orgs",
+       "label": "管理アカウント"
+      },
+      {
+       "id": "trail",
+       "svc": "cloudtrail",
+       "label": "組織の証跡"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログアーカイブ"
+      },
+      {
+       "id": "macie",
+       "svc": "macie",
+       "label": "Macie"
+      }
+     ],
+     "edges": [
+      {
+       "from": "mgmt",
+       "to": "trail",
+       "label": "組織の証跡",
+       "style": "solid"
+      },
+      {
+       "from": "trail",
+       "to": "s3",
+       "label": "配信",
+       "style": "solid"
+      },
+      {
+       "from": "macie",
+       "to": "s3",
+       "label": "スキャン",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "macie",
+       "tone": "ng",
+       "text": "機密データの検出"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ダイジェストファイルには何が記録されるか?",
+    "組織の証跡は後から加わるアカウントを含むか?",
+    "バージョニングで改ざんがないことを示せるか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "各アカウントで個別に証跡を作ってログアーカイブアカウントへ送り、S3 のバージョニングで以前の版を残す構成です。",
+     "組織を使っていないアカウントや、証跡ごとに対象のイベントを細かく変えたい場合に使われます。",
+     "新しいアカウントが組織に加わっても証跡は自動で作られず、作り忘れが起こります。バージョニングは以前の版を残すだけで、ログが変更されていないことの証明にはなりません。",
+     "正解の構成は組織の証跡で新しいアカウントも自動で含め、署名付きのダイジェストファイルで改ざんがないことを検証します。"
+    ],
+    "1": [
+     "組織の証跡のログファイルごとに Lambda 関数で SHA-256 のハッシュを計算して DynamoDB に保存し、監査時に照合する構成です。",
+     "CloudTrail 以外の独自のログなど、AWS の検証機能が使えないファイルの完全性を確かめたいときの方法です。",
+     "ハッシュの計算・保存・照合の仕組みを自前で作って保守することになり、問題文の条件に反します。ハッシュの表自体が改ざんされていないことも別に示す必要があります。",
+     "正解の構成は、CloudTrail が署名したダイジェストファイルと validate-logs を使うため、自前の仕組みを持ちません。"
+    ],
+    "3": [
+     "組織の証跡でログを集め、Macie でログアーカイブのバケットを毎日スキャンして、変化があれば通知させる構成です。",
+     "Macie は S3 バケットの中から個人情報などの機密データを見つけ、公開設定の問題を知らせたいときに使います。",
+     "Macie はオブジェクトの内容から機密データを探すサービスで、ログファイルが配信後に変更されたかどうかを検証しません。監査人に改ざんがないことを示す材料になりません。",
+     "正解の構成は、ログファイルの整合性検証のダイジェストファイルで、変更や削除の有無を直接検証できます。"
+    ]
+   }
+  }
+ }
+}
