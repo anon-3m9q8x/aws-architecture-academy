@@ -1,0 +1,1955 @@
+{
+ "AIP-C01-S164": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "Converse の system フィールドで応答の方針を毎回渡す",
+  "q": "ある旅行会社は、予約サイトの問い合わせ窓口に Amazon Bedrock の Converse API を使った回答機能を組み込んでいます。開発チームは「丁寧語で答え、料金の確約はしない」という応答の方針を、利用者の質問とは分けて毎回モデルに伝えたいと考えています。方針の文章が利用者の発言として会話履歴に混ざると、画面に履歴を表示するときに不要な行が出てしまいます。この要件を満たす方法を選択してください。",
+  "o": [
+   "Converse API の system フィールドに方針の文章を text ブロックとして指定し、messages には利用者の質問だけを入れて呼び出します。",
+   "方針の文章を messages の先頭に assistant ロールのメッセージとして追加し、その後に利用者の質問を続けて Converse API を呼び出します。",
+   "inferenceConfig の stopSequences に方針の文章を指定し、モデルが方針に反する内容を書き始めた時点で生成を止めるようにします。",
+   "方針の文章を利用者の質問の前に連結して 1 つの user メッセージにし、画面側で先頭の方針部分を削って履歴を表示します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Converse API の system フィールドは、会話のメッセージとは別にモデルへ指示や役割を渡すための場所で、text ブロックとして方針を指定できます。方針を毎回 system に入れれば、messages には利用者の質問と応答だけが残るため、履歴の表示に不要な行が混ざりません。assistant ロールに置くとモデル自身の発言として扱われ、stopSequences は生成を止める文字列の指定で方針の伝達には使えません。user メッセージへの連結は履歴に方針が混ざり、画面側の加工も必要になります。",
+  "why": {
+   "1": {
+    "why": "assistant の発言として扱われ、方針の指示として渡せません。",
+    "mark": [
+     "assistant ロールのメッセージとして追加し"
+    ]
+   },
+   "2": {
+    "why": "stopSequences は生成を止める文字列で、方針を伝える仕組みではありません。",
+    "mark": [
+     "stopSequences に方針の文章を指定し"
+    ]
+   },
+   "3": {
+    "why": "方針が利用者の発言として履歴に混ざり、画面側の加工が必要です。",
+    "mark": [
+     "1 つの user メッセージにし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html"
+  ],
+  "x": {
+   "axis": "方針を会話の発言と分けて渡せるか",
+   "reqs": [
+    "毎回方針を渡す",
+    "履歴に混ぜない"
+   ],
+   "choices": [
+    {
+     "label": "system 指定",
+     "cells": [
+      "system で渡す",
+      "質問だけ残る"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "system と質問",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "方針と質問を分離"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "assistant に置く",
+     "cells": [
+      "発言扱い",
+      "履歴に混ざる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "発言として",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "モデルの発言扱い"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "停止文字列",
+     "cells": [
+      "伝わらない",
+      "履歴に混ざらない"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "停止文字列",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "方針",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "方針を伝えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "質問に連結",
+     "cells": [
+      "毎回渡せる",
+      "履歴に混ざる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "問い合わせ処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "方針+質問",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "画面側で削る"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "system フィールドと messages は何を分けるための仕組みですか?",
+    "assistant ロールの内容をモデルはどう扱いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "方針の文章を assistant ロールのメッセージとして messages の先頭に置き、その後に利用者の質問を続けて送る構成です。",
+     "過去の応答を履歴として送り返し、複数ターンの会話の流れをモデルに伝えたいときに使う形です。",
+     "assistant ロールの内容はモデル自身が以前に話した発言として扱われるため、守るべき方針として伝わりにくくなります。方針が履歴の一部にもなり、表示に不要な行が出ます。",
+     "正解の system フィールドは会話とは別の指示として方針を渡すため、履歴に混ざらずに毎回適用できます。"
+    ],
+    "2": [
+     "inferenceConfig の stopSequences に方針の文章を設定し、その文字列が出力された時点で生成を止める構成です。",
+     "区切り文字などの決まった文字列のあとに続く余分な生成を止めたいときに使う設定です。",
+     "stopSequences はモデルに指示を伝える仕組みではないため、丁寧語で答えることや料金を確約しないことをモデルに守らせられません。方針の文章が出力されることもまずありません。",
+     "正解の system フィールドは方針そのものをモデルへの指示として渡し、応答の書き方を方針に沿わせます。"
+    ],
+    "3": [
+     "方針の文章を利用者の質問の前につなげて 1 つの user メッセージにし、表示時に画面側で方針部分を削る構成です。",
+     "system フィールドを持たない古い呼び出し方で、指示と入力を 1 つの文章にまとめて渡す場合の書き方です。",
+     "方針が利用者の発言として会話履歴に入るため、履歴に不要な行が混ざるという問題をそのまま抱えます。画面側で削る処理も増え、方針の文章を変えるたびに直す必要があります。",
+     "正解の system フィールドは方針を履歴の外で渡すため、messages には利用者の質問と応答だけが残ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S165": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "inferenceConfig の temperature を下げて応答のばらつきを抑える",
+  "q": "ある保険会社は、契約者から届いた問い合わせ文を「住所変更」「解約」「請求」などのカテゴリーに分類する処理に Amazon Bedrock の Converse API を使っています。同じ問い合わせ文を何度か送ると、呼び出しのたびに違うカテゴリーが返ることがあり、集計の結果が安定しません。プロンプトとモデルは変えずに、応答のばらつきを小さくしたいと考えています。この要件を満たす方法を選択してください。",
+  "o": [
+   "inferenceConfig の maxTokens を大きくし、モデルがカテゴリーを選ぶ前に十分な長さの説明を書けるようにして呼び出します。",
+   "Converse API の代わりに ConverseStream を使い、届いた断片のうち最初に現れたカテゴリー名だけを採用して集計に使います。",
+   "inferenceConfig の temperature を 0 に近い値に下げ、確率の高い語が選ばれやすくなるようにして Converse API を呼び出します。",
+   "同じ問い合わせ文で Converse API を 1 回だけ呼び出し、その応答を DynamoDB に保存してから次回以降も同じ結果を返します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "temperature は次の語を選ぶときの確率分布の広がりを調整する推論パラメータで、値を下げると確率の高い語が選ばれやすくなり、同じ入力に対する応答のばらつきが小さくなります。Converse API では inferenceConfig の temperature で指定でき、プロンプトとモデルを変えずに分類結果を安定させるという条件を満たします。maxTokens は出力の長さの上限でばらつきは減らず、ConverseStream は届き方が変わるだけです。保存した結果を返す方法は、新しい問い合わせ文のばらつきを抑えません。",
+  "why": {
+   "0": {
+    "why": "maxTokens は出力の上限で、カテゴリーのばらつきは減りません。",
+    "mark": [
+     "maxTokens を大きくし"
+    ]
+   },
+   "1": {
+    "why": "ストリーミングは届き方を変えるだけで、生成の結果は同じようにばらつきます。",
+    "mark": [
+     "ConverseStream を使い"
+    ]
+   },
+   "3": {
+    "why": "同じ文の再送にしか効かず、新しい問い合わせのばらつきは残ります。",
+    "mark": [
+     "DynamoDB に保存してから次回以降も同じ結果を返します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-parameters.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InferenceConfiguration.html"
+  ],
+  "x": {
+   "axis": "生成のばらつきを決める設定はどれか",
+   "reqs": [
+    "ばらつき縮小",
+    "モデル据え置き"
+   ],
+   "choices": [
+    {
+     "label": "maxTokens 増",
+     "cells": [
+      "ばらつき残る",
+      "モデル据え置き"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "分類処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "上限を拡大",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "長さだけ変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ストリーミング",
+     "cells": [
+      "ばらつき残る",
+      "モデル据え置き"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "分類処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "届き方だけ変わる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "temperature 低",
+     "cells": [
+      "ばらつき縮小",
+      "モデル据え置き"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "分類処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "低い温度",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "高確率の語を選ぶ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "結果を保存",
+     "cells": [
+      "新規は残る",
+      "モデル据え置き"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "分類処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "結果の保存"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "1 回だけ",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "db",
+       "label": "保存",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "新しい文に効かない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "temperature の値は語の選ばれ方にどう影響しますか?",
+    "保存した結果は新しい問い合わせ文にも使えますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "inferenceConfig の maxTokens を大きくし、カテゴリーを選ぶ前の説明をモデルが長く書けるようにする構成です。",
+     "長い要約や詳しい説明が途中で切れてしまうときに、出力できるトークン数の上限を広げる設定です。",
+     "maxTokens は出力の長さの上限を決めるだけで、どの語が選ばれるかの確率には影響しません。説明が長くなるぶん出力トークンが増え、カテゴリーのばらつきは残ります。",
+     "正解の temperature の調整は語の選び方そのものを確率の高い側に寄せるため、同じ入力への応答が安定します。"
+    ],
+    "1": [
+     "Converse API を ConverseStream に置き換え、届いた断片の中で最初に出てきたカテゴリー名を集計に使う構成です。",
+     "生成中の文章を画面に少しずつ表示し、利用者の待ち時間の体感を短くしたいときに使う呼び出し方です。",
+     "ストリーミングは応答の届き方を変えるだけで、生成される内容は通常の呼び出しと同じようにばらつきます。最初の断片だけを採用すると、説明中の語を誤って拾うおそれもあります。",
+     "正解の temperature の調整は生成の段階でばらつきを抑えるため、届き方に関係なく結果が安定します。"
+    ],
+    "3": [
+     "同じ問い合わせ文ごとに 1 回だけ Converse API を呼び出し、その結果を DynamoDB に保存して次回以降は保存した値を返す構成です。",
+     "同じ入力が何度も届く処理で、呼び出しの回数と料金を減らしたいときに使うキャッシュの考え方です。",
+     "効果があるのはまったく同じ文章が再び届いたときだけで、新しい問い合わせ文の分類は毎回ばらつきます。最初の 1 回で外れたカテゴリーが返ると、その誤りが保存されて使われ続けます。",
+     "正解の temperature の調整はすべての呼び出しでばらつきを抑えるため、新しい問い合わせ文の分類も安定します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S166": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "Converse は会話を保持しないため履歴を保存して messages で送り返す",
+  "q": "ある自治体は、住民からの手続きの相談に答えるチャット機能を AWS Lambda と Amazon Bedrock の Converse API で作りました。試験運用で「先ほどの件ですが」と続けて質問すると、モデルが前のやり取りを踏まえずに答えることがわかりました。Lambda 関数は呼び出しのたびに新しい状態で動くため、関数のメモリには会話を残せません。会話の流れを踏まえた応答にする方法を選択してください。",
+  "o": [
+   "Converse API の呼び出しに会話 ID を付けて送り、Amazon Bedrock 側に前のやり取りを保持させてから次の質問を送ります。",
+   "各ターンの質問と応答を Amazon DynamoDB に保存し、次の呼び出しで過去のメッセージを messages に順番どおりに含めて送ります。",
+   "各ターンの質問と応答を Amazon S3 に保存し、Amazon Athena で集計した会話の件数を system フィールドに入れて呼び出します。",
+   "Lambda 関数の予約済み同時実行数を 1 に設定し、同じ実行環境で前の会話をグローバル変数に残してから次の呼び出しに使います。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Converse API は呼び出しの間で会話を保持しないため、複数ターンの会話では過去の user と assistant のメッセージを順番どおりに messages に含めて毎回送り返します。Lambda 関数のメモリには状態を残せないという条件があるので、各ターンを DynamoDB に保存し、次の呼び出しで読み出して渡せば、前のやり取りを踏まえた応答になります。Converse API に会話 ID で履歴を保持させる仕組みはありません。会話の件数だけでは内容が伝わらず、同時実行数を 1 にしても実行環境が残る保証はありません。",
+  "why": {
+   "0": {
+    "why": "Converse API には会話 ID で履歴を保持させる仕組みがありません。",
+    "mark": [
+     "Amazon Bedrock 側に前のやり取りを保持させて"
+    ]
+   },
+   "2": {
+    "why": "件数だけでは前のやり取りの内容がモデルに伝わりません。",
+    "mark": [
+     "集計した会話の件数を system フィールドに入れて"
+    ]
+   },
+   "3": {
+    "why": "実行環境が残る保証はなく、利用者が増えると処理が詰まります。",
+    "mark": [
+     "予約済み同時実行数を 1 に設定し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Message.html"
+  ],
+  "x": {
+   "axis": "会話の履歴をどこに残して渡すか",
+   "reqs": [
+    "前の発言を反映",
+    "関数に状態なし"
+   ],
+   "choices": [
+    {
+     "label": "会話 ID 指定",
+     "cells": [
+      "反映されない",
+      "状態なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "会話処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "app",
+       "label": "続きの質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "会話 ID",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "履歴を保持しない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "履歴を送り返す",
+     "cells": [
+      "過去分を渡す",
+      "DynamoDB 保存"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "会話処理"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "会話履歴"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "app",
+       "label": "続きの質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "db",
+       "label": "読み書き",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "過去分と質問",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "流れを踏まえる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "件数を渡す",
+     "cells": [
+      "内容が届かない",
+      "状態なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "会話処理"
+      },
+      {
+       "id": "s3",
+       "svc": "s3",
+       "label": "ログ保存"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "s3",
+       "label": "保存",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "件数のみ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "内容が届かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同時実行 1",
+     "cells": [
+      "残る保証なし",
+      "メモリに依存"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "会話処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "u",
+       "to": "app",
+       "label": "続きの質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "前回分",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "環境は入れ替わる"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Converse API は前回の呼び出しの内容を覚えていますか?",
+    "Lambda の実行環境は呼び出しの間で必ず残りますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Converse API の呼び出しに会話 ID を付けて送り、前のやり取りを Amazon Bedrock 側に覚えさせてから次の質問を送る構成です。",
+     "セッションを持つ仕組み、たとえば Amazon Bedrock のエージェントでセッション ID を指定して会話を続けるときの考え方です。",
+     "Converse API には会話 ID で履歴を保持させる仕組みがなく、呼び出しごとに独立して処理されます。前のやり取りを渡さない限り、モデルは続きの質問を単独の質問として扱います。",
+     "正解の DynamoDB に保存した履歴を messages で送り返す方法は、呼び出しのたびに過去の流れをモデルに渡します。"
+    ],
+    "2": [
+     "各ターンを Amazon S3 に保存し、Amazon Athena で数えた会話の件数を system フィールドに入れて呼び出す構成です。",
+     "保存した会話のログを集計し、相談の件数や傾向を分析して運用の改善に使いたいときに向いています。",
+     "モデルに届くのは会話の件数だけで、前にどんな相談をしたかという内容は伝わりません。集計の処理も挟まるため応答が遅くなり、続きの質問の意味を正しく読み取れません。",
+     "正解の方法は過去の質問と応答そのものを順番どおりに渡すため、「先ほどの件」が何を指すかをモデルが理解できます。"
+    ],
+    "3": [
+     "Lambda 関数の予約済み同時実行数を 1 にし、前の会話をグローバル変数に残して次の呼び出しで使う構成です。",
+     "初期化に時間のかかる接続や設定を実行環境に残し、次の呼び出しで再利用して処理を速くしたいときの使い方です。",
+     "実行環境はいつ入れ替わるかわからないため、前の会話が残る保証はなく、関数のメモリに状態を残せないという条件にも反します。同時実行数が 1 だと住民の相談が重なったときに処理が詰まります。",
+     "正解の DynamoDB に履歴を保存する方法は、実行環境が変わっても会話を読み出せ、同時実行数も絞りません。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S167": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "stopReason が tool_use のときツールを実行し toolResult を返す",
+  "q": "ある家電量販店は、店舗の在庫を答えるチャット機能を Amazon Bedrock の Converse API とツール利用で作っています。toolConfig に在庫照会のツールを定義して呼び出すと、応答の stopReason が tool_use になり、toolUse ブロックに商品コードが入って返ってきました。在庫は Amazon DynamoDB の表から取得できます。モデルに在庫の数を踏まえた最終的な回答を書かせる方法を選択してください。",
+  "o": [
+   "toolUse ブロックの商品コードを system フィールドに入れ、toolConfig を外したうえで同じ質問をもう一度 Converse API に送ります。",
+   "stopReason が tool_use の応答を誤りとして扱い、inferenceConfig の maxTokens を増やしてから同じリクエストを再送します。",
+   "在庫の数を DynamoDB から取得し、その値を新しい会話の最初の user メッセージに入れて Converse API を呼び出します。",
+   "アプリ側で在庫を取得し、toolUseId を付けた toolResult ブロックを user メッセージで返し、それまでの履歴と一緒に送ります。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Converse API のツール利用では、モデルはツールを自分で実行せず、stopReason を tool_use にして toolUse ブロックで呼び出したいツールと入力を返します。アプリ側が DynamoDB から在庫を取得し、同じ toolUseId を付けた toolResult ブロックを user メッセージに入れ、それまでの履歴と一緒に送ると、モデルは結果を踏まえた最終回答を書きます。商品コードだけを渡し直しても在庫の数は届きません。tool_use は誤りではなく、新しい会話に移るとツール呼び出しとの対応が失われます。",
+  "why": {
+   "0": {
+    "why": "在庫の数がモデルに届かず、回答に反映されません。",
+    "mark": [
+     "商品コードを system フィールドに入れ"
+    ]
+   },
+   "1": {
+    "why": "tool_use は誤りではなく、ツール結果を待っている状態です。",
+    "mark": [
+     "誤りとして扱い"
+    ]
+   },
+   "2": {
+    "why": "新しい会話ではツール呼び出しとの対応と元の質問の流れが失われます。",
+    "mark": [
+     "新しい会話の最初の user メッセージに入れて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html"
+  ],
+  "x": {
+   "axis": "ツールの結果をモデルにどう返すか",
+   "reqs": [
+    "在庫の数を渡す",
+    "呼び出しと対応"
+   ],
+   "choices": [
+    {
+     "label": "コードを再送",
+     "cells": [
+      "数が届かない",
+      "対応が切れる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "受付処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "商品コード",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "在庫の数がない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "誤りとして再送",
+     "cells": [
+      "数が届かない",
+      "対応が切れる"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "受付処理"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "在庫データ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "同じ要求",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "db",
+       "label": "照会",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "ツール未実行"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "新しい会話",
+     "cells": [
+      "数を渡す",
+      "対応が切れる"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "受付処理"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "在庫データ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "db",
+       "label": "照会",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "新しい会話",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "流れが失われる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "toolResult",
+     "cells": [
+      "数を渡す",
+      "toolUseId"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "u",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "受付処理"
+      },
+      {
+       "id": "db",
+       "svc": "dynamodb",
+       "label": "在庫データ"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "db",
+       "label": "照会",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "toolResult",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "結果で回答"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "モデルはツールを自分で実行しますか?",
+    "toolUseId は何と何を結び付けるための値ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "toolUse ブロックの商品コードを system フィールドに移し、toolConfig を外して同じ質問をもう一度送る構成です。",
+     "モデルへの指示や前提を会話とは別に渡したいときに、system フィールドを使う場面の書き方です。",
+     "モデルが欲しいのは在庫の照会結果ですが、この方法では商品コードしか渡らず、在庫の数は届きません。ツールの定義も外すため、モデルは在庫を踏まえた回答を書けません。",
+     "正解の toolResult ブロックは DynamoDB から取得した在庫の数を、ツール呼び出しへの答えとして渡します。"
+    ],
+    "1": [
+     "stopReason が tool_use の応答を失敗とみなし、maxTokens を増やして同じリクエストを送り直す構成です。",
+     "stopReason が max_tokens で応答が途中で切れたときに、出力の上限を広げて再実行する場面の対処です。",
+     "tool_use は誤りではなく、アプリ側がツールを実行して結果を返すのを待っている状態です。同じリクエストを送り直しても、モデルは再びツールの呼び出しを返すだけです。",
+     "正解の toolResult ブロックで結果を返す方法は、ツールの呼び出しに答えてモデルに最終回答を書かせます。"
+    ],
+    "2": [
+     "DynamoDB から在庫の数を取得し、その値を入れた user メッセージで新しい会話として Converse API を呼び出す構成です。",
+     "ツール利用を使わず、事前に必要な情報を集めてからプロンプトに入れて渡すときの単純な流れです。",
+     "元の質問、モデルのツール呼び出し、その結果という流れが切れるため、モデルは在庫の数が何に対する答えかを判断しにくくなります。ツール利用の手順にも沿いません。",
+     "正解の toolResult ブロックは toolUseId で呼び出しと結果を対応付け、それまでの履歴と一緒に送ります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S168": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "ConverseStream 用のストリーミング呼び出し権限を追加する",
+  "q": "ある出版社は、原稿の要約を返す AWS Lambda 関数で Amazon Bedrock の Converse API を使ってきました。画面に要約を少しずつ表示するため、呼び出しを ConverseStream に切り替えたところ、AccessDeniedException が返るようになりました。関数の実行ロールには、対象モデルに対する bedrock:InvokeModel だけを許可するポリシーが付いています。最小限の変更でストリーミングを動かす方法を選択してください。",
+  "o": [
+   "実行ロールのポリシーに、同じモデルの ARN を対象とする bedrock:InvokeModelWithResponseStream の許可を追加します。",
+   "Amazon Bedrock のコンソールで対象モデルのモデルアクセスをいったん外し、改めて有効化してから ConverseStream を呼び出します。",
+   "Service Quotas で対象モデルの 1 分あたりのリクエスト数の引き上げを申請し、承認されてから ConverseStream を呼び出します。",
+   "Lambda 関数の関数 URL を作成して認証タイプを NONE にし、ブラウザーから関数 URL を通して ConverseStream を呼び出します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Converse API の呼び出しには bedrock:InvokeModel、ConverseStream の呼び出しには bedrock:InvokeModelWithResponseStream の権限が必要です。実行ロールには前者しかないため、同じモデルの ARN を対象に後者を追加すれば、ほかの設定を変えずにストリーミングが動きます。Converse で呼べているのでモデルアクセスは有効で、付け直しても権限の不足は直りません。クォータは呼び出しの量の上限で拒否の理由とは別です。関数 URL の認証を外すのは呼び出し元の話で、関数からモデルへの権限は変わりません。",
+  "why": {
+   "1": {
+    "why": "Converse で呼べており、モデルアクセスは問題ではありません。",
+    "mark": [
+     "モデルアクセスをいったん外し"
+    ]
+   },
+   "2": {
+    "why": "クォータは量の上限で、アクセス拒否の原因ではありません。",
+    "mark": [
+     "引き上げを申請し"
+    ]
+   },
+   "3": {
+    "why": "呼び出し元の認証を変えても、ロールの権限不足は残ります。",
+    "mark": [
+     "認証タイプを NONE にし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html"
+  ],
+  "x": {
+   "axis": "ストリーミングに必要な権限は何か",
+   "reqs": [
+    "拒否を解消",
+    "最小限の変更"
+   ],
+   "choices": [
+    {
+     "label": "権限を追加",
+     "cells": [
+      "拒否が消える",
+      "ポリシーのみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "ストリームを許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセス再設定",
+     "cells": [
+      "拒否が残る",
+      "設定を戻すだけ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "権限不足のまま"
+      }
+     ],
+     "cross": [
+      "app>fm"
+     ]
+    },
+    {
+     "label": "クォータ申請",
+     "cells": [
+      "拒否が残る",
+      "承認待ち"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "量の上限は無関係"
+      }
+     ],
+     "cross": [
+      "app>fm"
+     ]
+    },
+    {
+     "label": "関数 URL 公開",
+     "cells": [
+      "拒否が残る",
+      "公開が増える"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "role",
+       "to": "app",
+       "label": "権限",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次呼び出し",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "認証を外すだけ"
+      }
+     ],
+     "cross": [
+      "app>fm"
+     ]
+    }
+   ],
+   "review": [
+    "Converse と ConverseStream で必要なアクションは同じですか?",
+    "Converse で呼べるならモデルアクセスはどうなっていますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "Amazon Bedrock のコンソールで対象モデルのモデルアクセスを外し、もう一度有効化してから呼び出す構成です。",
+     "そのモデルをアカウントでまだ使えない状態のときに、利用を有効にする手順として使います。",
+     "Converse API では同じモデルを呼べているため、モデルアクセスはすでに有効です。拒否の原因は実行ロールに ConverseStream 用のアクションが許可されていないことで、付け直しても直りません。",
+     "正解の権限の追加は、実行ロールに足りないアクションだけを補うため、最小限の変更で拒否が解消します。"
+    ],
+    "2": [
+     "Service Quotas で対象モデルの 1 分あたりのリクエスト数の引き上げを申請し、承認後に呼び出す構成です。",
+     "呼び出しの量が上限に達して ThrottlingException が続くときに、処理できる量を増やす手順です。",
+     "クォータは呼び出しの量の上限で、AccessDeniedException は権限が足りないことを示します。承認を待っても実行ロールの権限は変わらないため、ストリーミングは拒否されたままです。",
+     "正解の権限の追加は拒否の原因そのものを直すため、申請や承認を待たずにストリーミングが動きます。"
+    ],
+    "3": [
+     "関数 URL を作って認証タイプを NONE にし、ブラウザーから関数を呼んで ConverseStream を使う構成です。",
+     "認証を別の仕組みで行う前提で、関数を HTTPS のエンドポイントとして手早く公開したいときに使います。",
+     "関数 URL の認証は関数を誰が呼べるかの設定で、関数からモデルを呼ぶ実行ロールの権限には影響しません。拒否は残ったまま、誰でも関数を呼べる状態になります。",
+     "正解の権限の追加は、関数を公開することなく、実行ロールにストリーミングの呼び出しを許可します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S169": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "再試行の指数バックオフとクロスリージョン推論で混雑時の失敗を減らす",
+  "q": "あるメディア企業は、記事の翻訳を AWS Lambda から Amazon Bedrock の Converse API で行っています。ニュースが集中する時間帯に ThrottlingException が多発し、翻訳が抜けることがあります。翻訳の品質を保つため、モデルの種類は変えずに、一時的な混雑による失敗を吸収しつつ、処理できる量を増やしたいと考えています。この要件を満たす方法を 2 つ選択してください。(2 つ選択)",
+  "o": [
+   "inferenceConfig の maxTokens を大きくし、1 回の呼び出しでより多くの記事をまとめて翻訳するようにします。",
+   "AWS SDK の再試行の設定で standard か adaptive のモードを使い、指数バックオフで間隔を空けて再試行します。",
+   "Converse API を ConverseStream に切り替え、応答を逐次受け取ることで 1 回あたりの呼び出しの負荷を下げます。",
+   "Lambda 関数の予約済み同時実行数を引き上げ、混雑した時間帯により多くの呼び出しを同時に送るようにします。",
+   "同じモデルのクロスリージョン推論プロファイルの ID を modelId に指定し、複数のリージョンに処理を分散させます。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "ThrottlingException は一時的な混雑で起きるため、AWS SDK の standard か adaptive の再試行モードで指数バックオフを使うと、間隔を空けた再試行で失敗を吸収できます。さらに、同じモデルのクロスリージョン推論プロファイルを modelId に指定すると、リクエストが複数のリージョンに振り分けられ、モデルを変えずに処理できる量が増えます。maxTokens を増やすとトークンの消費が増え、ストリーミングも消費は同じです。同時実行数の引き上げは呼び出しを増やし、混雑を悪化させます。",
+  "why": {
+   "0": {
+    "why": "1 回あたりのトークンが増え、上限に早く達します。",
+    "mark": [
+     "maxTokens を大きくし"
+    ]
+   },
+   "2": {
+    "why": "ストリーミングでもリクエストとトークンの消費は同じです。",
+    "mark": [
+     "ConverseStream に切り替え"
+    ]
+   },
+   "3": {
+    "why": "同時の呼び出しが増え、スロットリングが悪化します。",
+    "mark": [
+     "予約済み同時実行数を引き上げ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html",
+   "https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html"
+  ],
+  "x": {
+   "axis": "失敗の吸収と処理量の拡大をどう両立するか",
+   "reqs": [
+    "失敗を吸収",
+    "処理量を増やす"
+   ],
+   "choices": [
+    {
+     "label": "maxTokens 増",
+     "cells": [
+      "吸収しない",
+      "消費が増える"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "翻訳処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "長い要求",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "上限に早く達する"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "指数バックオフ",
+     "cells": [
+      "再試行で吸収",
+      "量は同じ"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "翻訳処理"
+      },
+      {
+       "id": "sdk",
+       "svc": null,
+       "label": "SDK の再試行"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "sdk",
+       "label": "失敗時",
+       "style": "solid"
+      },
+      {
+       "from": "sdk",
+       "to": "fm",
+       "label": "間隔を空ける",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sdk",
+       "tone": "ok",
+       "text": "一時的な失敗を吸収"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ストリーミング",
+     "cells": [
+      "吸収しない",
+      "消費は同じ"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "翻訳処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "逐次受信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "負荷は変わらない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "同時実行を増",
+     "cells": [
+      "吸収しない",
+      "混雑が悪化"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "翻訳処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "同時に多数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "拒否が増える"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "推論プロファイル",
+     "cells": [
+      "吸収は別途",
+      "複数リージョン"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "翻訳処理"
+      },
+      {
+       "id": "prof",
+       "svc": "bedrock",
+       "label": "推論プロファイル"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "東京"
+      },
+      {
+       "id": "fm2",
+       "svc": "bedrock",
+       "label": "大阪"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "prof",
+       "label": "modelId",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "fm",
+       "label": "振り分け",
+       "style": "solid"
+      },
+      {
+       "from": "prof",
+       "to": "fm2",
+       "label": "振り分け",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "prof",
+       "tone": "ok",
+       "text": "処理量を分散"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "ThrottlingException は時間を置けば成功する可能性がありますか?",
+    "ストリーミングにするとトークンの消費は減りますか?",
+    "同時の呼び出しを増やすと混雑はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "maxTokens を大きくして、1 回の呼び出しで複数の記事をまとめて翻訳させる構成です。",
+     "長い文章の翻訳や要約で、出力が途中で切れるときに上限を広げる場面で使う設定です。",
+     "1 回あたりの入力と出力のトークンが増えるため、トークンの上限に早く達し、スロットリングが起きやすくなります。まとめた呼び出しが失敗すると、抜ける記事もまとめて増えます。",
+     "正解の指数バックオフとクロスリージョン推論は、失敗の吸収と処理量の分散をそれぞれ受け持ちます。"
+    ],
+    "2": [
+     "Converse API を ConverseStream に替え、翻訳の結果を逐次受け取る構成です。",
+     "生成中の文章を画面に少しずつ表示し、利用者の待ち時間の体感を短くしたいときに使います。",
+     "ストリーミングは応答の届き方を変えるだけで、リクエストの数もトークンの消費も変わりません。混雑時のスロットリングは同じように起き、失敗を吸収する仕組みもありません。",
+     "正解の 2 つは再試行の間隔と処理先のリージョンを変えることで、混雑時の失敗に直接対処します。"
+    ],
+    "3": [
+     "Lambda 関数の予約済み同時実行数を引き上げ、混雑時に多くの呼び出しを同時に送る構成です。",
+     "関数側の同時実行が足りず、イベントの処理が遅れているときに関数の処理能力を広げる設定です。",
+     "制限を受けているのは Amazon Bedrock 側のため、同時の呼び出しを増やすと拒否がさらに増えます。再試行もないので、失敗した翻訳はそのまま抜けます。",
+     "正解の 2 つは呼び出しを間隔を空けて送り直し、処理を複数のリージョンに分けるため混雑を和らげます。"
+    ]
+   },
+   "alone": {
+    "1": "単独では一時的な失敗は吸収できるものの、処理できる量は増えず、クロスリージョン推論プロファイルが補います。",
+    "4": "単独では処理できる量は増えるものの、それでも起きる一時的な失敗が残り、指数バックオフの再試行が補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "失敗の吸収",
+     "該当なし",
+     "該当なし",
+     "処理量の分散"
+    ]
+   }
+  }
+ },
+ "AIP-C01-S170": {
+  "d": 2,
+  "t": "API設計・ストリーミング",
+  "lv": 2,
+  "tier": "standard",
+  "date": "2026-12-23",
+  "c": "埋め込みモデルは Converse ではなく InvokeModel で呼び出す",
+  "q": "ある不動産会社は、物件を登録するたびに紹介文のベクトルを作り、自社の検索の仕組みに保存したいと考えています。モデルには Amazon Titan Text Embeddings V2 を使い、登録を処理する AWS Lambda 関数から 1 件ずつ同期的に呼び出す予定です。開発者は、ほかの生成処理と同じく Converse API で呼び出そうとしています。紹介文のベクトルを得る方法を選択してください。",
+  "o": [
+   "Converse API の modelId に埋め込みモデルの ID を指定し、応答の text ブロックに入った数値の並びをベクトルとして読み取ります。",
+   "Amazon Bedrock Knowledge Bases の RetrieveAndGenerate を呼び出し、応答に含まれる引用の情報から紹介文のベクトルを取り出します。",
+   "InvokeModel で埋め込みモデルを呼び出し、本文に inputText として紹介文を入れて、応答の embedding からベクトルを読み取ります。",
+   "Converse API で生成モデルを呼び出し、紹介文を数値の配列に変換して JSON で出力するよう指示して、その配列を保存します。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API はメッセージをやり取りする生成モデル向けの API で、Titan Text Embeddings V2 のような埋め込みモデルには使えません。埋め込みモデルは InvokeModel で呼び出し、リクエスト本文の inputText に紹介文を入れると、応答本文の embedding にベクトルが返ります。1 件ずつ同期的に呼ぶという条件にも合います。RetrieveAndGenerate は検索結果をもとに回答を生成する API で、ベクトルは返しません。生成モデルに数値を書かせても、検索に使える埋め込みにはなりません。",
+  "why": {
+   "0": {
+    "why": "Converse API は埋め込みモデルに対応していません。",
+    "mark": [
+     "Converse API の modelId に埋め込みモデルの ID を指定し"
+    ]
+   },
+   "1": {
+    "why": "回答と引用を返す API で、ベクトルは返しません。",
+    "mark": [
+     "RetrieveAndGenerate を呼び出し"
+    ]
+   },
+   "3": {
+    "why": "生成モデルが書く数値は、意味を表す埋め込みになりません。",
+    "mark": [
+     "数値の配列に変換して JSON で出力するよう指示して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-supported-models-features.html"
+  ],
+  "x": {
+   "axis": "埋め込みモデルを呼ぶ API はどれか",
+   "reqs": [
+    "ベクトルを得る",
+    "同期で 1 件ずつ"
+   ],
+   "choices": [
+    {
+     "label": "Converse で呼ぶ",
+     "cells": [
+      "対応していない",
+      "同期で呼ぶ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "登録処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "埋め込みモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "Converse",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ng",
+       "text": "Converse 非対応"
+      }
+     ],
+     "cross": [
+      "app>fm"
+     ]
+    },
+    {
+     "label": "回答生成 API",
+     "cells": [
+      "ベクトルなし",
+      "同期で呼ぶ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "登録処理"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "質問と検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "回答と引用だけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "InvokeModel",
+     "cells": [
+      "embedding",
+      "同期で呼ぶ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "登録処理"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "埋め込みモデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "inputText",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "app",
+       "label": "embedding",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "ベクトルを返す"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "生成で数値化",
+     "cells": [
+      "意味を表さない",
+      "同期で呼ぶ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "登録処理"
+      },
+      {
+       "id": "gen",
+       "svc": "bedrock",
+       "label": "生成モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gen",
+       "label": "数値化の指示",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gen",
+       "tone": "ng",
+       "text": "埋め込みではない"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "Converse API はどの種類のモデルを呼ぶための API ですか?",
+    "生成モデルが書いた数値は意味の近さを表しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Converse API の modelId に埋め込みモデルの ID を入れ、応答の text ブロックの数値をベクトルとして読む構成です。",
+     "複数の生成モデルを同じ形式で呼び分けたいときに、Converse API で modelId を切り替えて使う形です。",
+     "Converse API はメッセージをやり取りする生成モデル向けで、埋め込みモデルには対応していないため呼び出しが失敗します。応答の text ブロックにベクトルが入ることもありません。",
+     "正解の InvokeModel は埋め込みモデル固有の本文で呼び出し、応答の embedding からベクトルを受け取れます。"
+    ],
+    "1": [
+     "Knowledge Bases の RetrieveAndGenerate を呼び、応答に含まれる引用の情報から紹介文のベクトルを取り出す構成です。",
+     "取り込んだ文書を検索し、その結果にもとづく回答と引用元を 1 回の呼び出しで得たいときに使います。",
+     "RetrieveAndGenerate が返すのは生成された回答と引用元の情報で、ベクトルそのものは含まれません。登録する物件の紹介文のベクトルを作る用途には合いません。",
+     "正解の InvokeModel は紹介文を埋め込みモデルに直接渡し、そのベクトルを応答で受け取ります。"
+    ],
+    "3": [
+     "Converse API で生成モデルを呼び、紹介文を数値の配列に変えて JSON で出すよう指示する構成です。",
+     "決まった形の JSON を生成させ、アプリ側で項目を読み取りたいときに使う指示の書き方です。",
+     "生成モデルが書く数値は文章の意味を表すように学習されたものではなく、検索で類似度を比べても意味のある結果になりません。出力トークンも大きく増えます。",
+     "正解の InvokeModel で呼ぶ埋め込みモデルは、意味の近い文章ほど近いベクトルを返すよう作られています。"
+    ]
+   }
+  }
+ }
+}
