@@ -19,7 +19,6 @@ const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
 const toArch = (sc) => sceneToArch(sc, svcDesc);
 import { BUILD } from "./data/build.js";
-import { LAB_QUESTIONS, CATEGORY as LAB_CAT, MODE as LAB_MODE } from "./data/command-lab/index.js";
 import { PATTERNS, EXERCISES, patternScene } from "./data/sap-patterns.js";
 import { $, el, slider, store, searchClear } from "./ui.js";
 
@@ -731,9 +730,7 @@ function openDetail(s) {
   const groups = groupsOf(s.id);
   const comps = compsOf(s.id);
   const exts = extOf(s.id);
-  const pbs = BUILD.filter((pb) => pb.palette.includes(s.id) && pb.slots.some((x) => x.any.includes(s.id)));
-  const labs = LAB_QUESTIONS.filter((q) => q.services.includes(s.id));
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ...(pbs.length || labs.length ? [["practice", "問題演習"]] : []), ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -1123,40 +1120,6 @@ function openDetail(s) {
   if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
   secD.append(dz);
 
-  // このサービスを使う構築問題と、コマンド・ポリシー演習(メモの直前に置く)
-  const practice = el("div", "pt-list");
-  if (pbs.length) {
-    const b = el("div", "ex-box wide");
-    b.append(el("h3", "", "このサービスを使う構築問題"));
-    const ul = el("div", "ex-pbs");
-    pbs.forEach((pb) => {
-      const a = el("a", "ex-pb", `${pb.level}${pb.mode === "fix" ? " · 障害対応" : ""} · ${pb.title} →`);
-      a.href = `#build/${pb.id}`;
-      ul.append(a);
-    });
-    b.append(ul);
-    practice.append(b);
-  }
-  // コマンド・ポリシー演習のうち、このサービスを扱う問題
-  if (labs.length) {
-    const done = store.get("aaa.commandLab.progress.v1", null)?.items || {};
-    const b = el("div", "ex-box wide");
-    b.append(el("h3", "", `このサービスのコマンド・ポリシー演習(${labs.length} 問)`));
-    const ul = el("div", "ex-pbs ex-labs");
-    labs.forEach((q) => {
-      const a = el("a", `ex-pb ex-lab${done[q.id]?.cleared ? " is-clear" : ""}`, `${done[q.id]?.cleared ? "✓ " : ""}${LAB_CAT[q.category].short} · ${LAB_MODE[q.mode].label} · ${q.title} →`);
-      a.href = `#command-lab/${q.id}`;
-      ul.append(a);
-    });
-    b.append(ul);
-    practice.append(b);
-  }
-  let secP = null;
-  if (practice.childElementCount) {
-    secP = section("practice", "問題で確かめる", "PRACTICE");
-    secP.append(practice);
-  }
-
   // 6. メモ(旧・学習ノート)
   const secM = section("memo", "自分のメモ", "MY NOTES");
   {
@@ -1190,7 +1153,7 @@ function openDetail(s) {
   const pnTop = pn.cloneNode(true);
   pnTop.classList.add("ex-pn-top");
   pnTop.setAttribute("aria-label", "前後の項目(ページの上)");
-  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secK, secS, secD, secP, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secK, secS, secD, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -1200,7 +1163,7 @@ function openDetail(s) {
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secK, secS, secD, secP, secM]).filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secK, secS, secD, secM]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
