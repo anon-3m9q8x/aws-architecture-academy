@@ -358,6 +358,364 @@
   },
   "date": "2026-12-11"
  },
+ "SCS-C03-A107": {
+  "d": 3,
+  "t": "ネットワークエッジのセキュリティ",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "CloudFront の VPC オリジンで内部 ALB を配信元にし管理 SG からの受信だけ許す",
+  "q": "ある不動産ポータルの企業は、Amazon CloudFront の配信元にインターネット向けの Application Load Balancer(ALB)を使っています。監査で、配信元の ALB にパブリック IP アドレスがあり、CloudFront を通らずに直接届く経路が残っていると指摘されました。ALB はプライベートサブネットに置き、インターネットから直接届かない状態にする必要があります。ALB のセキュリティグループは、必要な送信元だけを許す最小限の設定にしなければなりません。アプリケーションのコードは変更できません。これらの要件を満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "配信元の ALB を内部向けにしてプライベートサブネットに作り直し、CloudFront の VPC オリジンとして登録して、ディストリビューションのオリジンに指定します。",
+   "配信元の ALB はインターネット向けのまま残し、セキュリティグループで CloudFront のマネージドプレフィックスリストからの受信だけを許可します。",
+   "ALB のセキュリティグループに、VPC オリジン用に CloudFront が作成したマネージドセキュリティグループからの HTTPS の受信を許可するルールを加えます。",
+   "配信元の ALB に CloudFront のオリジンアクセスコントロール(OAC)を作成して関連付け、ALB の側で CloudFront からの署名付き要求だけを受け付けます。",
+   "ALB のセキュリティグループに、0.0.0.0/0 からの HTTPS の受信を許可するルールを加え、CloudFront のエッジから届く要求を受け付けられるようにします。"
+  ],
+  "a": [
+   0,
+   2
+  ],
+  "e": "要件は、(1) ALB をプライベートサブネットに置きインターネットから直接届かなくする、(2) セキュリティグループを最小限にする、(3) コードを変えない、の 3 つです。CloudFront の VPC オリジンを使うと、内部向けの ALB をプライベートサブネットに置いたまま配信元にでき、CloudFront は VPC 内に作るネットワークインターフェイスから ALB に接続します。このとき CloudFront が作るマネージドセキュリティグループからの受信だけを ALB に許すと、(2) も満たします。インターネット向けのまま残す案は (1) に反します。OAC は ALB には使えません。0.0.0.0/0 の許可は (2) に反します。仮に ALB をインターネット向けのまま残してよいなら、マネージドプレフィックスリストでの制限が正解になります。",
+  "why": {
+   "1": {
+    "why": "ALB がインターネット向けのままでパブリック IP アドレスが残り、プライベートサブネットに置く要件を満たしません。",
+    "mark": [
+     "インターネット向けのまま残し"
+    ]
+   },
+   "3": {
+    "why": "OAC は S3 や Lambda の関数 URL などに使う仕組みで、ALB の配信元には使えません。",
+    "mark": [
+     "オリジンアクセスコントロール(OAC)を作成して関連付け"
+    ]
+   },
+   "4": {
+    "why": "すべての送信元からの受信を許すため、セキュリティグループを最小限にする要件に反します。",
+    "mark": [
+     "0.0.0.0/0 からの HTTPS の受信を許可する"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html",
+   "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-origin.html"
+  ],
+  "date": "2026-12-11",
+  "x": {
+   "axis": "ALB を公開せずに CloudFront だけから届かせるには",
+   "reqs": [
+    "非公開",
+    "最小限の SG",
+    "コード不変"
+   ],
+   "choices": [
+    {
+     "label": "VPC オリジン",
+     "cells": [
+      "非公開",
+      "該当なし",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Web サーバーA"
+      },
+      {
+       "id": "ec2b",
+       "svc": "ec2",
+       "label": "Web サーバーB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "VPC オリジン",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2a",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2b",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ok",
+       "text": "プライベートに配置"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プレフィックスリスト",
+     "cells": [
+      "公開のまま",
+      "絞れる",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "公開 ALB"
+      },
+      {
+       "id": "ec2a",
+       "svc": "ec2",
+       "label": "Web サーバーA"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "エッジから",
+       "style": "solid"
+      },
+      {
+       "from": "alb",
+       "to": "ec2a",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "パブリック IP が残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "管理 SG を許可",
+     "cells": [
+      "該当なし",
+      "絞れる",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "sg",
+       "svc": "vpc",
+       "label": "管理 SG"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "sg",
+       "label": "ENI に付与",
+       "style": "solid"
+      },
+      {
+       "from": "sg",
+       "to": "alb",
+       "label": "HTTPS を許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sg",
+       "tone": "ok",
+       "text": "送信元を限定"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ALB に OAC",
+     "cells": [
+      "公開のまま",
+      "不明",
+      "変えない"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "公開 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "OAC で署名",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "ALB は OAC 非対応"
+      }
+     ],
+     "cross": [
+      "cf>alb"
+     ]
+    },
+    {
+     "label": "全開放",
+     "cells": [
+      "該当なし",
+      "広すぎる",
+      "変えない"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "cf",
+       "svc": "cloudfront",
+       "label": "CloudFront"
+      },
+      {
+       "id": "net",
+       "svc": "internet",
+       "label": "インターネット"
+      },
+      {
+       "id": "alb",
+       "svc": "alb",
+       "label": "内部 ALB"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cf",
+       "to": "alb",
+       "label": "HTTPS",
+       "style": "solid"
+      },
+      {
+       "from": "net",
+       "to": "alb",
+       "label": "許可される",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "alb",
+       "tone": "ng",
+       "text": "0.0.0.0/0 を許可"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "配信元をプライベートサブネットに置いたまま CloudFront につなぐには、どの機能を使うでしょうか?",
+    "VPC オリジンを使うとき、ALB のセキュリティグループで許すべき送信元は何でしょうか?",
+    "OAC はどの種類の配信元に使えるでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "配信元の ALB をインターネット向けのまま残し、セキュリティグループで CloudFront のマネージドプレフィックスリストからの受信だけを許可する構成です。",
+     "マネージドプレフィックスリストは、公開した配信元への直接アクセスを減らしたいときに手軽に使える方法です。",
+     "受信元は絞れますが、ALB はパブリック IP アドレスを持ったままで、「ALB はプライベートサブネットに置き、インターネットから直接届かない状態にする」を満たしません。",
+     "正解は ALB を内部向けにして VPC オリジンにするため、パブリック IP アドレスそのものがなくなります。"
+    ],
+    "3": [
+     "配信元の ALB に OAC を作って関連付け、ALB の側で CloudFront からの署名付き要求だけを受け付ける構成です。",
+     "OAC は、S3 バケットや Lambda の関数 URL などを CloudFront 経由だけで読めるようにするときに使います。",
+     "OAC は ALB を配信元にする場合には使えず、ALB に署名を検証させることもできません。「インターネットから直接届かない状態にする」という要件にも応えません。",
+     "正解は VPC オリジンで ALB をプライベートサブネットに置くため、ネットワークの経路として直接の到達をなくせます。"
+    ],
+    "4": [
+     "ALB のセキュリティグループで 0.0.0.0/0 からの HTTPS を受け付け、CloudFront のエッジからの要求を通す構成です。",
+     "すべての送信元を許す設定は、誰でも直接アクセスする公開の Web サーバーで使われます。",
+     "「必要な送信元だけを許す最小限の設定にしなければなりません」に反します。VPC オリジンの接続は VPC 内のネットワークインターフェイスから届くため、全開放は不要です。",
+     "正解は CloudFront が作るマネージドセキュリティグループだけを許すため、送信元を最小限に絞れます。"
+    ]
+   },
+   "alone": {
+    "0": "VPC オリジンにしただけでは、ALB のセキュリティグループが CloudFront からの接続を受け付けるとは限らず、受信の許可が別に必要です。",
+    "2": "セキュリティグループに許可を加えるだけでは、ALB はインターネット向けのままで、CloudFront が VPC 内から接続する経路もできません。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "配置と接続",
+     "該当なし",
+     "受信の許可",
+     "該当なし",
+     "該当なし"
+    ]
+   }
+  }
+ },
  "SCS-C03-A108": {
   "tier": "advanced",
   "lv": 3,
