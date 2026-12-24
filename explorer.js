@@ -708,7 +708,7 @@ function openDetail(s) {
   const exts = extOf(s.id);
   const labSet = labsFor(s.id);
   const hasLab = labSet.labs.length + labSet.faults.length > 0;
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["anim", "連携アニメーション"], ["design", "設計パターン"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ["design", "設計パターン"], ...(hasLab ? [["lab", "操作ラボ"]] : []), ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -744,7 +744,8 @@ function openDetail(s) {
   });
 
   // 1. アニメーション
-  const secA = section("anim", "他サービスとの連携アニメーション", "IN MOTION");
+  const secA = el("div", "ex-link-anim"); // 「連携」の先頭に置く
+  secA.append(el("h3", "ex-link-h", "アニメーションで見る"));
   const anims = animsFor(s);
   const pick = el("div", "ex-anims");
   pick.setAttribute("role", "tablist");
@@ -1038,29 +1039,43 @@ function openDetail(s) {
       play.type = "button";
       play.addEventListener("click", () => {
         loadAnim("auto", false);
+        secA.style.scrollMarginTop = `${tabLine()}px`;
         secA.scrollIntoView({ behavior: "smooth", block: "start" });
       });
       c.append(play);
     }
     rl.append(c);
   });
-  secC.append(rl);
+  secC.append(secA, el("h3", "ex-link-h", "つながるサービスと理由"), rl);
 
   // 4. 設計パターン(SAP 正解構成図から整理した既習パターン)と、このサービスを使う構築問題
   const secD = section("design", `SAP 設計パターン(${pats.length} 件)`, "DESIGN PATTERNS");
   const dz = el("div", "pt-list");
-  // アニメーションは選んだパターンのカードの中(説明の下)に出す。再生枠は 1 つを使い回す
+  // アニメーションは選んだパターンのカードの中(説明の下)に出す。再生枠は 1 つを使い回す。
+  // 最初は閉じておき、ボタンで開閉する
   const patStage = el("div", "ex-player");
   const patBtns = new Map();
-  function loadPattern(p, auto) {
+  let openPat = null;
+  const paintPat = () => patBtns.forEach((b, id) => {
+    b.textContent = id === openPat ? "✕ アニメーションを閉じる" : "▶ この流れを再生";
+    b.setAttribute("aria-expanded", String(id === openPat));
+  });
+  function togglePattern(p) {
+    if (openPat === p.id) {
+      patPlayer?.destroy();
+      patPlayer = null;
+      patStage.remove();
+      openPat = null;
+      return paintPat();
+    }
+    openPat = p.id;
     const btn = patBtns.get(p.id);
     const before = btn.getBoundingClientRect().top;
     btn.closest(".pt-item").append(patStage);
-    patBtns.forEach((b, id) => { b.textContent = id === p.id ? "▶ 最初から再生" : "▶ この流れを再生"; });
-    if (!patPlayer) patPlayer = new ArchPlayer(patStage, { autoView: true, kinds: EDGE_KIND, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
-    if (auto) player?.pause();
-    patPlayer.load(toArch(patternScene(p, metaOf)), { autoplay: auto });
-    if (!auto) return;
+    paintPat();
+    if (!patPlayer) patPlayer = new ArchPlayer(patStage, { kinds: EDGE_KIND, meta: apMeta, onNode: (id) => id !== s.id && byId.has(id) && (location.hash = `services/${id}`) });
+    player?.pause();
+    patPlayer.load(toArch(patternScene(p, metaOf)), { autoplay: true });
     // 上のカードから枠が移っても、押したボタンの位置を画面内で動かさない
     window.scrollBy({ top: btn.getBoundingClientRect().top - before, behavior: "instant" });
     patStage.style.scrollMarginTop = `${tabLine()}px`; // 固定タブの下に隠さない
@@ -1075,12 +1090,13 @@ function openDetail(s) {
     top.append(ttl, el("span", "muted", p.f));
     const play = el("button", "ex-play", "▶ この流れを再生");
     play.type = "button";
+    play.setAttribute("aria-expanded", "false");
     patBtns.set(p.id, play);
-    play.addEventListener("click", () => loadPattern(p, true));
+    play.addEventListener("click", () => togglePattern(p));
     c.append(top, chain(p), patternFacts(p), play);
     dz.append(c);
   });
-  if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。連携タブの組み合わせから学べます。"));
+  if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
   const pbs = BUILD.filter((pb) => pb.palette.includes(s.id) && pb.slots.some((x) => x.any.includes(s.id)));
   if (pbs.length) {
     const b = el("div", "ex-box wide");
@@ -1172,18 +1188,17 @@ function openDetail(s) {
     a.append(el("small", "", t === "←" ? "推奨順：前の項目" : "推奨順：次の項目"), el("b", "", `${t === "←" ? "← " : ""}${o.name}${t === "→" ? " →" : ""}`));
     pn.append(a);
   }
-  detail.replaceChildren(...(s.foundation ? [back, hero, tabs, secB, secM, trust, pn] : [back, hero, tabs, secB, secA, secD, secL, secK, secS, secC, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, hero, tabs, secB, secM, trust, pn] : [back, hero, tabs, secB, secC, secD, secL, secK, secS, secM, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
   if (anims.length) loadAnim(anims[0].key, false);
-  if (pats.length && !s.foundation) loadPattern(pats[0], false);
   requestAnimationFrame(() => tabSlide(true));
   // スクロールに合わせてタブの選択を移動。
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
   // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = (s.foundation ? [secB, secM] : [secB, secA, secD, secL, secK, secS, secC, secM]).filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secD, secL, secK, secS, secM]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;

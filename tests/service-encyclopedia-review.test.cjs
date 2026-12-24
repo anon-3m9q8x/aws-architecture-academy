@@ -100,7 +100,7 @@ test('encyclopedia: browser displays every service and separates blue/green comp
       assert.ok(await page.locator('#sec-about').isVisible(),s.id);
       assert.equal(await page.locator('.ex-beginner-example').textContent(),s.example,s.id);
       assert.equal(await page.locator('.ex-beginner').evaluate(n=>n.previousElementSibling?.querySelector('h3')?.textContent),'公式ドキュメントでの位置づけ',s.id);
-      if(s.foundation) assert.equal(await page.locator('#sec-anim').count(),0,s.id);
+      if(s.foundation) assert.equal(await page.locator('.ex-player').count(),0,s.id);
     }
     await page.evaluate(()=>location.hash='#services/s3');
     await page.waitForFunction(()=>document.querySelector('.ex-hero h1')?.textContent.includes('S3'));
