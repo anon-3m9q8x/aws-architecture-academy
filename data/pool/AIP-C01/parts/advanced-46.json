@@ -1,0 +1,2420 @@
+{
+ "AIP-C01-A305": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "ConverseStream だけ拒否される原因をストリーミング用の IAM アクションで直す",
+  "q": "ある保険会社は、契約者向けのチャット画面から AWS Lambda 関数を経由して Amazon Bedrock の Converse API を呼び出しており、回答の生成に問題はありません。表示の待ち時間を短くするため、同じ関数の呼び出しを ConverseStream API に切り替えたところ、すべての要求が AccessDeniedException で失敗するようになりました。関数の実行ロールの IAM ポリシーでは、対象のモデルの ARN に対して bedrock:InvokeModel だけが許可されています。権限は必要最小限に保ち、モデルや呼び出し先のリージョンは変えない方針です。この問題を解決する方法を選択してください。",
+  "o": [
+   "実行ロールのポリシーで、対象のモデルの ARN に対する bedrock:Converse を追加で許可し、ConverseStream の呼び出しが Converse と同じアクションで判定されるようにします。",
+   "実行ロールのポリシーで、bedrock:InvokeModel の Resource をすべてのモデル (*) に広げ、ストリーミングで使われるモデルの ARN も許可の対象に含めます。",
+   "実行ロールのポリシーで、対象のモデルの ARN に対する bedrock:InvokeModelWithResponseStream を追加で許可し、ストリーミングでの呼び出しを認めます。",
+   "実行ロールのポリシーで、bedrock:GetFoundationModel を追加で許可し、モデルがストリーミングに対応しているかを関数が呼び出し前に確認できるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Converse API の呼び出しには bedrock:InvokeModel が必要ですが、ConverseStream API の呼び出しには bedrock:InvokeModelWithResponseStream が必要です。問題文では Converse は成功し、ConverseStream に切り替えた後だけ AccessDeniedException が返っているため、ストリーミング用のアクションが許可されていないことが原因です。対象のモデルの ARN に限って追加すれば、最小権限のまま解決できます。bedrock:Converse という別の IAM アクションはなく、Resource を広げても許可されるアクションは変わりません。GetFoundationModel はモデル情報の取得だけを許可します。",
+  "why": {
+   "0": {
+    "why": "Converse API は bedrock:InvokeModel で判定され、bedrock:Converse というアクションはありません。",
+    "mark": [
+     "bedrock:Converse を追加で許可し"
+    ]
+   },
+   "1": {
+    "why": "Resource を広げても許可されるアクションは InvokeModel のままで、最小権限にも反します。",
+    "mark": [
+     "Resource をすべてのモデル (*) に広げ"
+    ]
+   },
+   "3": {
+    "why": "モデル情報の取得を許可するだけで、ストリーミングでの呼び出しは引き続き拒否されます。",
+    "mark": [
+     "bedrock:GetFoundationModel を追加で許可し"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference-call.html",
+   "https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonbedrock.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "ストリーミングの呼び出しに必要なアクションは何か",
+   "reqs": [
+    "ストリーミング",
+    "最小権限",
+    "モデル維持"
+   ],
+   "choices": [
+    {
+     "label": "bedrock:Converse を追加",
+     "cells": [
+      "拒否されたまま",
+      "対象モデルのみ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "ストリーム呼出",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "存在しないアクション"
+      }
+     ],
+     "cross": [
+      "fn>fm"
+     ]
+    },
+    {
+     "label": "Resource を * に拡大",
+     "cells": [
+      "拒否されたまま",
+      "全モデルに拡大",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "ストリーム呼出",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ng",
+       "text": "アクションは同じ"
+      }
+     ],
+     "cross": [
+      "fn>fm"
+     ]
+    },
+    {
+     "label": "応答ストリームを許可",
+     "cells": [
+      "許可される",
+      "対象モデルのみ",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "ストリーム呼出",
+       "style": "solid"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "role",
+       "tone": "ok",
+       "text": "ストリーム用を許可"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "モデル情報の取得を許可",
+     "cells": [
+      "拒否されたまま",
+      "対象モデルのみ",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "チャット関数"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "実行ロール"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fn",
+       "to": "fm",
+       "label": "ストリーム呼出",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "fn",
+       "label": "権限",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "呼び出しは拒否"
+      }
+     ],
+     "cross": [
+      "fn>fm"
+     ]
+    }
+   ],
+   "review": [
+    "Converse と ConverseStream は同じ IAM アクションで判定されますか?",
+    "Resource を広げると、許可されるアクションは変わりますか?",
+    "失敗が切り替えの後だけに起きている点から何がわかりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "実行ロールに bedrock:Converse というアクションを追加し、ConverseStream を許可しようとする構成です。",
+     "Converse API の権限を考える場面で思い浮かびやすい名前ですが、Converse API の呼び出しは bedrock:InvokeModel で判定されます。",
+     "bedrock:Converse という IAM アクションはないため、追加しても何も許可されません。ConverseStream に必要なストリーミング用のアクションが欠けたままで、AccessDeniedException は解消しません。",
+     "正解の bedrock:InvokeModelWithResponseStream の追加は、ConverseStream の判定に使われるアクションそのものを許可します。"
+    ],
+    "1": [
+     "bedrock:InvokeModel の対象をすべてのモデルに広げ、どのモデルでも呼び出せるようにする構成です。",
+     "複数のモデルを切り替えて使うアプリケーションで、許可するモデルを個別に列挙したくないときに使われます。",
+     "対象を広げても許可されるのは InvokeModel のままで、ストリーミング用のアクションは許可されません。さらに不要なモデルまで呼び出せるようになり、権限を必要最小限に保つ方針にも反します。",
+     "正解は対象のモデルの ARN に限ったまま、ストリーミング用のアクションだけを追加します。"
+    ],
+    "3": [
+     "実行ロールに bedrock:GetFoundationModel を追加し、モデルの対応状況を関数から確認できるようにする構成です。",
+     "GetFoundationModel は、モデルの入出力の種類やストリーミングへの対応といった情報を事前に調べたいときに使います。",
+     "情報を取得できるようになるだけで、ConverseStream の呼び出しに必要なアクションは許可されないままです。呼び出しは引き続き AccessDeniedException で失敗します。",
+     "正解は呼び出しの判定に使われる bedrock:InvokeModelWithResponseStream を許可し、失敗そのものを解消します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A306": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "離席後に文脈が消える原因をエージェントのアイドルセッションタイムアウトで直す",
+  "q": "ある旅行会社は、Amazon Bedrock Agents で作成したエージェントを予約相談の窓口に使っており、アプリケーションは会話ごとに同じ sessionId を指定して InvokeAgent を呼び出しています。利用者が行程の候補を家族と相談するために 20 分ほど画面を離れてから質問を続けると、エージェントがそれまでの希望条件を覚えていない応答を返します。調べると、エージェントのアイドルセッションタイムアウトは作成時の既定の値のままでした。アプリケーションのコードは変更せずに、同じ会話の中で文脈を保つ必要があります。この問題を解決する方法を選択してください。",
+  "o": [
+   "エージェントのアイドルセッションタイムアウト (idleSessionTTLInSeconds) を想定する離席時間より長くし、エージェントを準備して新しいバージョンをエイリアスに割り当てます。",
+   "エージェントのメモリを有効にして保持日数を設定し、セッションが終わった後に作られる要約を次の呼び出しで参照させて、離席前の希望条件を引き継がせます。",
+   "InvokeAgent の sessionState の sessionAttributes に離席前の希望条件を毎回入れて送り、セッションが切れた後もアプリケーションから文脈を渡し直します。",
+   "エージェントが使う基盤モデルの推論設定で最大トークン数を引き上げ、長い会話履歴をプロンプトに収めて離席前の希望条件が切り捨てられないようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "Amazon Bedrock Agents のセッションは、アイドルセッションタイムアウトの時間内に会話がないと終了し、それまでの会話の文脈は使われなくなります。問題文では 20 分ほどの離席の後だけ希望条件が失われ、タイムアウトは既定の値のままなので、これが原因です。idleSessionTTLInSeconds を離席時間より長くし、準備したバージョンをエイリアスに割り当てれば、同じ sessionId のままコードを変えずに文脈を保てます。メモリは memoryId の指定が必要な会話をまたぐ要約で、sessionAttributes の利用はコードの変更になります。",
+  "why": {
+   "1": {
+    "why": "メモリの利用には呼び出しで memoryId を指定するコード変更が必要で、残るのも要約だけです。",
+    "mark": [
+     "セッションが終わった後に作られる要約を次の呼び出しで参照させて"
+    ]
+   },
+   "2": {
+    "why": "希望条件を毎回送る処理をアプリケーションに加えることになり、コードを変えない条件に反します。",
+    "mark": [
+     "sessionAttributes に離席前の希望条件を毎回入れて送り"
+    ]
+   },
+   "3": {
+    "why": "原因はセッションの終了で、出力の長さの上限を上げても文脈は戻りません。",
+    "mark": [
+     "最大トークン数を引き上げ"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_CreateAgent.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-create.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "離席後も同じ会話の文脈を保てるか",
+   "reqs": [
+    "文脈の維持",
+    "コード変更なし"
+   ],
+   "choices": [
+    {
+     "label": "タイムアウトを延長",
+     "cells": [
+      "セッションが続く",
+      "設定とエイリアス"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "alias",
+       "svc": "bedrock",
+       "label": "エイリアス"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "20 分後に質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "alias",
+       "label": "同じ会話ID",
+       "style": "solid"
+      },
+      {
+       "from": "alias",
+       "to": "agent",
+       "label": "新バージョン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "セッションを維持"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メモリを有効化",
+     "cells": [
+      "要約のみ残る",
+      "memoryId が必要"
+     ],
+     "ok": [
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "mem",
+       "svc": "bedrock",
+       "label": "メモリ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "20 分後に質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "同じ会話ID",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "mem",
+       "label": "要約",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "memoryId の追加"
+      }
+     ],
+     "cross": [
+      "agent>mem"
+     ]
+    },
+    {
+     "label": "属性で毎回再送",
+     "cells": [
+      "文脈を渡し直す",
+      "コードを変更"
+     ],
+     "ok": [
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "20 分後に質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "属性を毎回送信",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "コードの変更"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "最大トークン数を拡大",
+     "cells": [
+      "セッション終了",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "20 分後に質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "同じ会話ID",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "文脈は消えたまま"
+      }
+     ],
+     "cross": [
+      "app>agent"
+     ]
+    }
+   ],
+   "review": [
+    "希望条件が失われるのは、どれくらい時間が空いたときですか?",
+    "同じ sessionId でも文脈が消えるのはどんなときですか?",
+    "設定の変更をエイリアスに反映するには何が必要ですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "エージェントのメモリを有効にし、終わったセッションの要約を保持日数のあいだ残して次の会話で参照する構成です。",
+     "メモリは、日をまたいで同じ利用者と会話するときに、過去のセッションの要点を引き継ぎたい場面で使います。",
+     "メモリを使うには InvokeAgent で memoryId を指定する必要があり、コードを変えない条件に反します。残るのも要約で、同じ会話の中の細かな希望条件をそのまま保つ用途ではありません。",
+     "正解のタイムアウトの延長は、セッション自体を終わらせずに同じ sessionId の文脈をそのまま保ちます。"
+    ],
+    "2": [
+     "InvokeAgent の sessionState の sessionAttributes に希望条件を入れ、呼び出しのたびにアプリケーションから渡す構成です。",
+     "sessionAttributes は、利用者の ID や契約の種別など、会話を通じて保ちたい値をアプリケーションから渡すときに使います。",
+     "希望条件を集めて毎回送る処理をアプリケーションに加える必要があり、コードを変更しない条件に反します。会話の流れそのものも戻りません。",
+     "正解はエージェントの設定だけを変え、アプリケーションのコードには手を入れずに文脈を保ちます。"
+    ],
+    "3": [
+     "基盤モデルの推論設定で最大トークン数を引き上げ、長い会話でも内容が切り捨てられにくくする構成です。",
+     "最大トークン数は、応答が途中で切れるときに、生成できる出力の長さの上限を広げたい場面で使います。",
+     "文脈が消える原因はアイドルセッションタイムアウトによるセッションの終了であり、出力の上限を変えても終了したセッションの文脈は戻りません。",
+     "正解はセッションが終了するまでの時間そのものを延ばし、離席の後も文脈を保ちます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A307": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "データソースの削除後もベクトルが残る原因をデータ削除ポリシーで直す",
+  "q": "ある法律事務所は、Amazon Bedrock のナレッジベースに複数のデータソースを登録しています。検証環境で旧版の判例集のデータソースを削除したところ、その後も RetrieveAndGenerate の回答に旧版を出典とする引用が含まれ続けました。設定を確認すると、データソースのデータ削除ポリシーが RETAIN になっていました。本番環境でも同じ設定の旧版のデータソースを削除する予定で、ほかのデータソースのベクトルは残したまま、旧版に由来するデータが回答に使われないようにする必要があります。最も適切な方法を選択してください。",
+  "o": [
+   "データソースを削除した後に、残りのデータソースで同期 (StartIngestionJob) を実行し、ナレッジベース全体のベクトルを最新の状態に作り直します。",
+   "データソースを削除する前に、S3 バケットポリシーで旧版の判例集の読み取りを拒否し、ナレッジベースからの読み取りを止めてからデータソースを削除します。",
+   "RetrieveAndGenerate の呼び出しで numberOfResults を減らし、旧版に由来する引用が上位の検索結果に入りにくくしてからデータソースを削除します。",
+   "削除の前に UpdateDataSource でデータ削除ポリシーを DELETE に変更してからデータソースを削除し、旧版に由来するベクトルもベクトルストアから消します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "データソースのデータ削除ポリシーが RETAIN のときは、データソースを削除してもベクトルストアに書き込まれたデータは残り、検索の対象になり続けます。問題文の検証環境で引用が残ったのはこのためです。本番環境では削除の前に UpdateDataSource でポリシーを DELETE に変えてから削除すれば、旧版に由来するベクトルだけが消え、ほかのデータソースのベクトルには影響しません。残りのデータソースの同期は削除済みのデータソースのベクトルを消さず、読み取りの拒否や件数の削減は保存済みのベクトルを残したままです。",
+  "why": {
+   "0": {
+    "why": "同期は各データソースの内容を反映するだけで、削除済みのデータソースのベクトルは消えません。",
+    "mark": [
+     "残りのデータソースで同期 (StartIngestionJob) を実行し"
+    ]
+   },
+   "1": {
+    "why": "読み取りを止めても、すでにベクトルストアに書き込まれたデータは残ります。",
+    "mark": [
+     "S3 バケットポリシーで旧版の判例集の読み取りを拒否し"
+    ]
+   },
+   "2": {
+    "why": "件数を減らしても旧版のベクトルは残り、上位に入れば引用され続けます。",
+    "mark": [
+     "numberOfResults を減らし"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_UpdateDataSource.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_DeleteDataSource.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "削除時にベクトルも消える設定になっているか",
+   "reqs": [
+    "旧版を除外",
+    "他は残す"
+   ],
+   "choices": [
+    {
+     "label": "削除後に残りを同期",
+     "cells": [
+      "旧版が残る",
+      "残る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds1",
+       "svc": "s3",
+       "label": "旧版の判例集"
+      },
+      {
+       "id": "ds2",
+       "svc": "s3",
+       "label": "現行の資料"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds2",
+       "to": "kb",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "書き込み",
+       "style": "solid"
+      },
+      {
+       "from": "ds1",
+       "to": "vs",
+       "label": "旧ベクトル",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "旧版のベクトルが残る"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "読み取りを拒否して削除",
+     "cells": [
+      "旧版が残る",
+      "残る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds1",
+       "svc": "s3",
+       "label": "旧版の判例集"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "ds1",
+       "to": "kb",
+       "label": "読み取り拒否",
+       "style": "dashed"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "保存済み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "保存済みは残る"
+      }
+     ],
+     "cross": [
+      "ds1>kb"
+     ]
+    },
+    {
+     "label": "検索件数を削減",
+     "cells": [
+      "旧版が残る",
+      "残る"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "件数を削減",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "検索",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "上位なら引用される"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ポリシーを DELETE に変更",
+     "cells": [
+      "旧版を削除",
+      "残る"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "ds1",
+       "svc": "s3",
+       "label": "旧版の判例集"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "ds1",
+       "label": "DELETE で削除",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "旧ベクトルを削除",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ok",
+       "text": "旧版だけ消える"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "RETAIN のまま削除すると、ベクトルストアには何が残りますか?",
+    "同期は削除済みのデータソースのベクトルにも作用しますか?",
+    "削除の前にしておくべき設定の変更は何でしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "データソースを削除した後に、残りのデータソースで取り込みジョブを実行してベクトルを作り直そうとする構成です。",
+     "同期は、データソースの S3 に追加・更新・削除した文書の変化をベクトルストアに反映したいときに使います。",
+     "同期は対象のデータソースの内容だけを扱うため、すでに削除したデータソースのベクトルは消えません。RETAIN で残ったベクトルは検索され続け、旧版の引用も残ります。",
+     "正解はデータ削除ポリシーを DELETE にしてから削除するため、旧版に由来するベクトルも一緒に消えます。"
+    ],
+    "1": [
+     "S3 のバケットポリシーで旧版の文書の読み取りを拒否し、ナレッジベースから読めなくしてからデータソースを削除する構成です。",
+     "バケットポリシーの拒否は、特定のプリンシパルに文書を読ませたくないときのアクセス制御に使います。",
+     "読み取りを止めても、過去の同期でベクトルストアに書き込まれたデータは消えません。RETAIN のまま削除すれば旧版のベクトルが残り、引用され続けます。",
+     "正解は削除の時点でベクトルストアからも旧版のデータを消す設定に変えておきます。"
+    ],
+    "2": [
+     "RetrieveAndGenerate で取得する検索結果の件数を減らし、旧版の引用が回答に入りにくくする構成です。",
+     "numberOfResults は、回答に渡す検索結果の量を調整し、関係の薄いチャンクを減らしたいときに使います。",
+     "旧版のベクトルはベクトルストアに残っているため、質問に近ければ上位に入り引用されます。件数の調整では旧版に由来するデータを回答から外せません。",
+     "正解は旧版に由来するベクトルそのものを消すため、検索の件数に関係なく回答に使われなくなります。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A308": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "Aurora をベクトルストアに登録できない原因を RDS Data API の有効化で直す",
+  "q": "ある製造会社は、既存の Amazon Aurora PostgreSQL 互換のクラスターに pgvector のテーブルを用意し、Amazon Bedrock のナレッジベースのベクトルストアとして登録しようとしています。データベースの認証情報は AWS Secrets Manager に保存し、ナレッジベースのサービスロールにはそのシークレットの読み取りとクラスターへのアクセスを許可しました。しかし、ナレッジベースの作成時にクラスターへ接続できないというエラーが返されます。クラスターの設定を確認すると、RDS Data API が無効になっていました。ベクトルストアを別のサービスに移さずに解決する方法を選択してください。",
+  "o": [
+   "クラスターのセキュリティグループで PostgreSQL のポート 5432 への受信をすべての送信元から許可し、ナレッジベースがネットワーク経由で接続できるようにします。",
+   "Aurora クラスターで RDS Data API を有効にし、ナレッジベースが Data API を通じてシークレットの認証情報でクラスターにアクセスできるようにします。",
+   "クラスターの前段に RDS Proxy を作成してシークレットを関連付け、ナレッジベースのベクトルストアの接続先をプロキシのエンドポイントに変更します。",
+   "クラスターをパブリックアクセス可能に変更し、サービスロールに rds-db:connect を許可して、IAM データベース認証でナレッジベースから接続させます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Amazon Bedrock のナレッジベースは、Aurora PostgreSQL 互換のベクトルストアへ RDS Data API を通じてアクセスし、Secrets Manager のシークレットの認証情報を使います。問題文ではシークレットとサービスロールの権限はそろっており、Data API が無効なことだけが残っているため、クラスターで Data API を有効にすれば接続できます。ナレッジベースはポートへの直接接続やプロキシ経由で Aurora に接続するわけではないため、セキュリティグループの開放や RDS Proxy では解決せず、パブリックアクセスと IAM データベース認証の組み合わせも接続方式が異なります。",
+  "why": {
+   "0": {
+    "why": "ナレッジベースは Data API でアクセスするため、ポートを開けても解決せず、開放の範囲も過大です。",
+    "mark": [
+     "ポート 5432 への受信をすべての送信元から許可し"
+    ]
+   },
+   "2": {
+    "why": "ナレッジベースの接続先にプロキシは指定できず、Data API が無効なままです。",
+    "mark": [
+     "ベクトルストアの接続先をプロキシのエンドポイントに変更します"
+    ]
+   },
+   "3": {
+    "why": "接続の方式が異なり、Data API が無効なままでは接続できず、公開の範囲も広がります。",
+    "mark": [
+     "IAM データベース認証でナレッジベースから接続させます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-setup.html",
+   "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.VectorDB.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "ナレッジベースが Aurora に入る経路は何か",
+   "reqs": [
+    "接続の成立",
+    "Aurora 維持",
+    "公開しない"
+   ],
+   "choices": [
+    {
+     "label": "ポート 5432 を開放",
+     "cells": [
+      "接続できない",
+      "維持",
+      "全送信元に開放"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "db",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "db",
+       "label": "ポート直接",
+       "style": "dashed"
+      },
+      {
+       "from": "kb",
+       "to": "sec",
+       "label": "認証情報",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "経路が違う"
+      }
+     ],
+     "cross": [
+      "kb>db"
+     ]
+    },
+    {
+     "label": "Data API を有効化",
+     "cells": [
+      "接続できる",
+      "維持",
+      "公開しない"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "sec",
+       "svc": "secrets",
+       "label": "シークレット"
+      },
+      {
+       "id": "db",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "db",
+       "label": "Data API",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "sec",
+       "label": "認証情報",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ok",
+       "text": "Data API で接続"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "RDS Proxy を経由",
+     "cells": [
+      "接続できない",
+      "維持",
+      "公開しない"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "px",
+       "svc": "rdsproxy",
+       "label": "RDS Proxy"
+      },
+      {
+       "id": "db",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "px",
+       "label": "接続先を変更",
+       "style": "dashed"
+      },
+      {
+       "from": "px",
+       "to": "db",
+       "label": "接続",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "px",
+       "tone": "ng",
+       "text": "指定できない"
+      }
+     ],
+     "cross": [
+      "kb>px"
+     ]
+    },
+    {
+     "label": "IAM DB 認証で公開",
+     "cells": [
+      "接続できない",
+      "維持",
+      "公開になる"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "role",
+       "svc": "iam-role",
+       "label": "サービスロール"
+      },
+      {
+       "id": "db",
+       "svc": "aurora",
+       "label": "Aurora"
+      }
+     ],
+     "edges": [
+      {
+       "from": "kb",
+       "to": "db",
+       "label": "IAM 認証",
+       "style": "dashed"
+      },
+      {
+       "from": "role",
+       "to": "kb",
+       "label": "DB 認証許可",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "db",
+       "tone": "ng",
+       "text": "接続方式が違う"
+      }
+     ],
+     "cross": [
+      "kb>db"
+     ]
+    }
+   ],
+   "review": [
+    "ナレッジベースはどの API を通じて Aurora にアクセスしますか?",
+    "権限とシークレットがそろっているのに、残る設定は何でしょうか?",
+    "ネットワークを開放すると、接続方式の問題は解決しますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "クラスターのセキュリティグループで PostgreSQL のポートをすべての送信元に開け、ネットワーク経由の接続を通そうとする構成です。",
+     "セキュリティグループの受信ルールは、アプリケーションのサーバーなど決まった送信元からデータベースへ直接接続させたいときに使います。",
+     "ナレッジベースは Data API を通じて Aurora にアクセスするため、ポートを開けても Data API が無効なままでは接続できません。すべての送信元に開放することで不要な公開も生じます。",
+     "正解の Data API の有効化は、ナレッジベースが実際に使う経路そのものを使えるようにします。"
+    ],
+    "2": [
+     "RDS Proxy をクラスターの前段に置いてシークレットを関連付け、接続先をプロキシに切り替える構成です。",
+     "RDS Proxy は、Lambda 関数など接続数が急増しやすいアプリケーションでデータベース接続をプールしたいときに使います。",
+     "ナレッジベースのベクトルストアの設定では、クラスターの ARN とシークレットを指定して Data API でアクセスするため、プロキシを接続先にはできません。Data API が無効なまま問題が残ります。",
+     "正解はクラスターで Data API を有効にするだけで、既存の設定のまま接続を成立させます。"
+    ],
+    "3": [
+     "クラスターをパブリックアクセス可能にし、IAM データベース認証の権限を付けてナレッジベースから接続させる構成です。",
+     "IAM データベース認証は、パスワードを使わずに IAM の認証トークンでデータベースへ直接ログインさせたいときに使います。",
+     "ナレッジベースは Data API とシークレットでアクセスするため、この接続方式は使われず、Data API が無効なままでは接続できません。クラスターを公開することでリスクも増えます。",
+     "正解はクラスターを公開せずに Data API を有効にし、ナレッジベースの接続方式に合わせます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A309": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "制御を返すアクションの結果を invocationId と結び付けてエージェントに返す",
+  "q": "ある物流会社は、Amazon Bedrock Agents のアクショングループを Lambda 関数を使わずに制御を返す (RETURN_CONTROL) 設定にし、配送状況の照会をアプリケーション側で実行しています。InvokeAgent の応答ストリームで returnControl イベントを受け取ると、アプリケーションは社内システムを照会し、その結果を新しい質問の文章として inputText に入れて送り直しています。ところが、エージェントが同じ照会を何度も求めたり、照会の結果を無視した回答を返したりします。アクショングループの設定は変えずに直す方法を選択してください。",
+  "o": [
+   "照会の結果を sessionState の sessionAttributes に入れて InvokeAgent を呼び出し、エージェントがセッションの属性として結果を参照できるようにします。",
+   "照会の結果を sessionState の promptSessionAttributes に入れて inputText と一緒に送り、次の推論のプロンプトに結果が含まれるようにします。",
+   "エージェントのアイドルセッションタイムアウトを延ばし、照会に時間がかかった場合でも同じ sessionId のまま結果を inputText で送り直せるようにします。",
+   "照会の結果を sessionState の returnControlInvocationResults に入れ、invocationId を指定して同じセッションで InvokeAgent を呼び出します。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "制御を返す設定のアクショングループでは、エージェントが returnControl イベントで呼び出すべき関数とパラメータ、invocationId を返します。アプリケーションは処理の結果を sessionState の returnControlInvocationResults に入れ、同じ invocationId と sessionId で InvokeAgent を呼び出すことで、エージェントはその結果を要求したアクションの結果として受け取り、推論を続けます。問題文のように inputText で送り直すと新しい質問として扱われ、照会の要求が繰り返されます。sessionAttributes や promptSessionAttributes も、要求したアクションの結果としては扱われません。",
+  "why": {
+   "0": {
+    "why": "セッションの属性として渡すだけで、要求したアクションの結果としては扱われません。",
+    "mark": [
+     "sessionAttributes に入れて InvokeAgent を呼び出し"
+    ]
+   },
+   "1": {
+    "why": "プロンプトの属性として渡すだけで、returnControl の要求に対する結果にはなりません。",
+    "mark": [
+     "promptSessionAttributes に入れて inputText と一緒に送り"
+    ]
+   },
+   "2": {
+    "why": "結果を新しい質問として送る点が変わらず、照会の要求が繰り返されます。",
+    "mark": [
+     "同じ sessionId のまま結果を inputText で送り直せる"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-returncontrol.html",
+   "https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_SessionState.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "アプリで実行した結果をどの項目で返すか",
+   "reqs": [
+    "結果の受け渡し",
+    "設定を維持"
+   ],
+   "choices": [
+    {
+     "label": "sessionAttributes",
+     "cells": [
+      "結果と扱われない",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "sys",
+       "svc": "ec2",
+       "label": "配送システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "制御を返す",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "sys",
+       "label": "照会",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "属性で渡す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "要求と結び付かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロンプト属性で渡す",
+     "cells": [
+      "結果と扱われない",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "sys",
+       "svc": "ec2",
+       "label": "配送システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "制御を返す",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "sys",
+       "label": "照会",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "プロンプト属性",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "要求と結び付かない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "タイムアウトを延長",
+     "cells": [
+      "新しい質問になる",
+      "維持"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "sys",
+       "svc": "ec2",
+       "label": "配送システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "制御を返す",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "sys",
+       "label": "照会",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "inputText",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ng",
+       "text": "照会を再要求"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "呼び出し結果で返す",
+     "cells": [
+      "結果として受領",
+      "維持"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "sys",
+       "svc": "ec2",
+       "label": "配送システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "app",
+       "label": "制御を返す",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "sys",
+       "label": "照会",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "agent",
+       "label": "結果を返す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "agent",
+       "tone": "ok",
+       "text": "invocationId で照合"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "returnControl イベントには、結果を返すときに使う何が含まれますか?",
+    "inputText で送った文章を、エージェントは何として扱いますか?",
+    "結果をアクションの要求と結び付けるには、どの項目を使いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "照会の結果を sessionState の sessionAttributes に入れ、セッションの属性として InvokeAgent に渡す構成です。",
+     "sessionAttributes は、利用者の ID など会話全体で保ちたい値をアクションの Lambda 関数やエージェントに渡したいときに使います。",
+     "属性として渡した値は、エージェントが要求した照会の結果としては扱われません。エージェントは結果を受け取っていないと判断し、同じ照会を求め続けます。",
+     "正解の returnControlInvocationResults は、invocationId で要求と結果を結び付けて渡します。"
+    ],
+    "1": [
+     "照会の結果を promptSessionAttributes に入れ、inputText と一緒に送ってプロンプトに含めようとする構成です。",
+     "promptSessionAttributes は、現在の日時など一度の呼び出しのプロンプトにだけ加えたい値を渡すときに使います。",
+     "inputText は新しい質問として扱われ、結果も要求したアクションの戻り値とは結び付きません。照会の要求が繰り返される問題は解消しません。",
+     "正解は結果をアクションの戻り値として返すため、エージェントはそのまま推論を続けられます。"
+    ],
+    "2": [
+     "アイドルセッションタイムアウトを延ばし、照会に時間がかかってもセッションを保ったまま結果を inputText で送る構成です。",
+     "アイドルセッションタイムアウトは、利用者が時間を空けて会話を続けるときに、セッションの文脈を保ちたい場面で使います。",
+     "セッションが切れていることが原因ではないため、延ばしても状況は変わりません。結果を新しい質問として送る点が残り、照会の要求が繰り返されます。",
+     "正解は結果を送る項目そのものを returnControlInvocationResults に改めます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A310": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "アクションの Lambda 関数が既定のタイムアウトで止まる原因を直す",
+  "q": "ある小売企業は、Amazon Bedrock Agents のアクショングループに AWS Lambda 関数を設定し、関数から社内の在庫システムの API を呼び出して在庫数を回答させています。在庫システムの応答には通常 6〜8 秒かかります。エージェントは在庫の質問に対して情報を取得できなかったと答え、関数の Amazon CloudWatch Logs には「Task timed out after 3.00 seconds」が記録されています。関数のタイムアウトは作成時の設定のまま変更していません。在庫システムには手を加えずに解決する方法を選択してください。",
+  "o": [
+   "エージェントのアイドルセッションタイムアウトを延ばし、アクショングループの Lambda 関数が応答を返すまでのあいだセッションが保たれるようにします。",
+   "Lambda 関数の予約済み同時実行数を引き上げ、エージェントからの呼び出しが同時に重なったときでも関数が待たされずに起動できるようにします。",
+   "アクショングループの Lambda 関数のタイムアウトを在庫システムの応答時間より長い値に引き上げ、関数が照会の結果を返し終えられるようにします。",
+   "Lambda 関数のメモリを大きな値に引き上げて割り当てられる CPU の性能を高め、在庫システムの応答を待つ時間を短くできるようにします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Lambda 関数のタイムアウトは作成時の既定で 3 秒であり、それを超えると関数の実行は打ち切られます。問題文では在庫システムの応答に 6〜8 秒かかり、ログに 3 秒でのタイムアウトが記録されているため、関数のタイムアウトを応答時間より長くすれば、関数が結果を返してエージェントが回答できます。アイドルセッションタイムアウトは会話の間隔に関する設定で、関数の実行時間には作用しません。同時実行数は呼び出しの重なりへの対策で、メモリを増やしても外部システムの応答を待つ時間は縮まりません。",
+  "why": {
+   "0": {
+    "why": "会話の間隔に関する設定で、関数が 3 秒で打ち切られる問題は変わりません。",
+    "mark": [
+     "エージェントのアイドルセッションタイムアウトを延ばし"
+    ]
+   },
+   "1": {
+    "why": "同時実行数は呼び出しの重なりへの対策で、1 回の実行時間の上限は変わりません。",
+    "mark": [
+     "予約済み同時実行数を引き上げ"
+    ]
+   },
+   "3": {
+    "why": "待ち時間は在庫システムの応答によるもので、CPU を増やしても短くなりません。",
+    "mark": [
+     "メモリを大きな値に引き上げて"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/agents-lambda.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "関数が 3 秒で打ち切られるのをどう防ぐか",
+   "reqs": [
+    "結果を返す",
+    "在庫系は不変"
+   ],
+   "choices": [
+    {
+     "label": "セッションを延長",
+     "cells": [
+      "3 秒で打ち切り",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "在庫の関数"
+      },
+      {
+       "id": "inv",
+       "svc": "ec2",
+       "label": "在庫システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "inv",
+       "label": "照会 6〜8 秒",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "3 秒で停止"
+      }
+     ],
+     "cross": [
+      "fn>inv"
+     ]
+    },
+    {
+     "label": "同時実行数を拡大",
+     "cells": [
+      "3 秒で打ち切り",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "在庫の関数"
+      },
+      {
+       "id": "inv",
+       "svc": "ec2",
+       "label": "在庫システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "inv",
+       "label": "照会 6〜8 秒",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "実行時間は同じ"
+      }
+     ],
+     "cross": [
+      "fn>inv"
+     ]
+    },
+    {
+     "label": "関数のタイムアウト延長",
+     "cells": [
+      "結果を返せる",
+      "変更なし"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "在庫の関数"
+      },
+      {
+       "id": "inv",
+       "svc": "ec2",
+       "label": "在庫システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "inv",
+       "label": "照会 6〜8 秒",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ok",
+       "text": "応答まで待てる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メモリを拡大",
+     "cells": [
+      "3 秒で打ち切り",
+      "変更なし"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "bedrock",
+       "label": "エージェント"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "在庫の関数"
+      },
+      {
+       "id": "inv",
+       "svc": "ec2",
+       "label": "在庫システム"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "inv",
+       "label": "照会 6〜8 秒",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "inv",
+       "tone": "ng",
+       "text": "待ち時間は不変"
+      }
+     ],
+     "cross": [
+      "fn>inv"
+     ]
+    }
+   ],
+   "review": [
+    "ログに記録された 3 秒という値は、どの設定の既定値ですか?",
+    "在庫システムの応答時間と関数の実行時間の上限はどう関係しますか?",
+    "外部の応答を待つ時間は、関数の性能を上げると縮みますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "エージェントのアイドルセッションタイムアウトを延ばし、関数の応答を待つあいだセッションを保とうとする構成です。",
+     "アイドルセッションタイムアウトは、利用者が時間を空けて会話を続けても文脈を保ちたいときに使います。",
+     "打ち切られているのは Lambda 関数の実行であり、セッションではありません。関数は引き続き 3 秒で停止し、在庫数を返せません。",
+     "正解は関数のタイムアウトそのものを延ばし、在庫システムの応答まで実行を続けさせます。"
+    ],
+    "1": [
+     "Lambda 関数の予約済み同時実行数を引き上げ、呼び出しが重なっても関数を起動できるようにする構成です。",
+     "予約済み同時実行数は、ほかの関数に同時実行の枠を取られずに一定数の実行を確保したいときに使います。",
+     "同時実行数を増やしても、1 回の実行が 3 秒で打ち切られる点は変わりません。ログの症状はスロットリングではなくタイムアウトです。",
+     "正解は 1 回の実行に許す時間を延ばし、ログに出ている打ち切りを解消します。"
+    ],
+    "3": [
+     "Lambda 関数のメモリを引き上げ、割り当てられる CPU を増やして処理を速くしようとする構成です。",
+     "メモリの引き上げは、関数の中での計算やデータの変換が重く、処理そのものが遅いときに使います。",
+     "待ち時間は在庫システムの応答によるもので、関数の CPU を増やしても 6〜8 秒の応答は縮みません。3 秒の上限も変わらず、打ち切りが続きます。",
+     "正解は外部の応答時間に合わせて関数のタイムアウトを延ばします。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A311": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "PDF の表やグラフが検索されない原因をデータソースのパース方法で直す",
+  "q": "ある金融会社は、決算資料の PDF を Amazon S3 に置き、既定の設定で作成した Amazon Bedrock のナレッジベースのデータソースから取り込んでいます。本文の文章に関する質問には正しく答えますが、資料の中の表やグラフにだけ載っている数値を尋ねると、根拠が見つからないという回答になります。検索結果のチャンクを確認すると、表やグラフの内容がほとんど含まれておらず、該当するページの本文の一部だけが入っていました。前処理のコードを自前で開発せずに、表やグラフの内容も検索できるようにする方法を選択してください。",
+  "o": [
+   "パース方法に基盤モデルによる解析を指定したデータソースを作成して同期し、表やグラフの内容もテキストとして取り込まれるようにします。",
+   "チャンキング戦略に階層チャンキングを指定したデータソースを作成して同期し、回答に渡す親チャンクに表やグラフの前後の文章をまとめて含められるようにします。",
+   "Retrieve の検索の種類にハイブリッド検索を指定し、表やグラフに載っている数値をキーワードとしても照合して、該当する箇所を検索結果に含められるようにします。",
+   "固定サイズのチャンクの上限を大きくしたデータソースを作成して同期し、表やグラフを含むページ全体が分割されずに 1 つのチャンクに収まるようにします。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "ナレッジベースの既定のパーサーは文書のテキストを抽出するため、PDF の表やグラフの内容は十分に取り込まれないことがあります。データソースのパース方法に基盤モデルによる解析を指定すると、表や図の内容もテキストに変換して取り込めます。問題文ではチャンクに表やグラフの内容がほとんど含まれていないため、取り込みの段階で抽出されていないことが原因で、パース方法の変更で前処理のコードを持たずに解決できます。チャンキングや検索の種類を変えても、抽出されていない内容は検索の対象になりません。",
+  "why": {
+   "1": {
+    "why": "分割の単位が変わるだけで、抽出されていない表やグラフの内容は取り込まれません。",
+    "mark": [
+     "チャンキング戦略に階層チャンキングを指定した"
+    ]
+   },
+   "2": {
+    "why": "検索の照合方法を変えても、チャンクに入っていない数値は見つかりません。",
+    "mark": [
+     "検索の種類にハイブリッド検索を指定し"
+    ]
+   },
+   "3": {
+    "why": "チャンクを大きくしても、抽出されていない表やグラフの内容は含まれません。",
+    "mark": [
+     "固定サイズのチャンクの上限を大きくした"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/kb-advanced-parsing.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "表やグラフの内容が取り込まれているか",
+   "reqs": [
+    "表と図を取得",
+    "自前コード不要"
+   ],
+   "choices": [
+    {
+     "label": "パース方法を変更",
+     "cells": [
+      "テキストで取得",
+      "設定のみ"
+     ],
+     "ok": [
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pdf",
+       "svc": "s3",
+       "label": "決算資料"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "解析モデル"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pdf",
+       "to": "kb",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "fm",
+       "label": "表と図を解析",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "書き込み",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fm",
+       "tone": "ok",
+       "text": "表と図をテキスト化"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "階層チャンキング",
+     "cells": [
+      "抽出されない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pdf",
+       "svc": "s3",
+       "label": "決算資料"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pdf",
+       "to": "kb",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "親子チャンク",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "表と図は抜けたまま"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "ハイブリッド検索",
+     "cells": [
+      "抽出されない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "アプリ"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "kb",
+       "label": "Retrieve",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "キーワード照合",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "vs",
+       "tone": "ng",
+       "text": "数値がチャンクにない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "チャンクを大きく",
+     "cells": [
+      "抽出されない",
+      "設定のみ"
+     ],
+     "ok": [
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "pdf",
+       "svc": "s3",
+       "label": "決算資料"
+      },
+      {
+       "id": "kb",
+       "svc": "bedrock",
+       "label": "ナレッジベース"
+      },
+      {
+       "id": "vs",
+       "svc": "opensearch",
+       "label": "ベクトルストア"
+      }
+     ],
+     "edges": [
+      {
+       "from": "pdf",
+       "to": "kb",
+       "label": "同期",
+       "style": "solid"
+      },
+      {
+       "from": "kb",
+       "to": "vs",
+       "label": "大きなチャンク",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "kb",
+       "tone": "ng",
+       "text": "表と図は抜けたまま"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "表やグラフの内容は、どの段階で失われていますか?",
+    "チャンクの分け方を変えると、抽出される内容は増えますか?",
+    "画像や表をテキストに変えるには、どの設定を使いますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "階層チャンキングで親チャンクと子チャンクを作り、表やグラフの前後の文章をまとめて扱おうとする構成です。",
+     "階層チャンキングは、細かいチャンクで検索しつつ、回答には周辺の文脈を含む大きなチャンクを渡したいときに使います。",
+     "分割の単位を変えても、パーサーが抽出していない表やグラフの内容はどのチャンクにも入りません。数値を尋ねる質問への回答は改善しません。",
+     "正解のパース方法の変更は、取り込みの段階で表やグラフの内容をテキストとして抽出します。"
+    ],
+    "2": [
+     "Retrieve の検索の種類をハイブリッド検索にし、数値をキーワードとしても照合しようとする構成です。",
+     "ハイブリッド検索は、型番や固有名詞などの完全一致が重要な語を、意味の近さと組み合わせて探したいときに使います。",
+     "表やグラフの数値がチャンクに含まれていないため、照合の方法を変えても見つかりません。原因は検索ではなく取り込みの段階にあります。",
+     "正解は取り込みの段階で表やグラフをテキスト化し、検索の対象に含めます。"
+    ],
+    "3": [
+     "固定サイズのチャンクの上限を大きくし、表やグラフを含むページ全体を 1 つのチャンクに収める構成です。",
+     "チャンクを大きくするのは、短いチャンクでは文脈が途切れて回答に必要な説明が欠けるときに使います。",
+     "既定のパーサーが表やグラフの内容を抽出していないため、チャンクを大きくしてもその内容は含まれません。関係の薄い文章が増えて検索の精度が下がるおそれもあります。",
+     "正解は抽出そのものを基盤モデルによる解析に任せ、表やグラフの内容を取り込みます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-A312": {
+  "d": 5,
+  "t": "トラブルシューティング",
+  "lv": 3,
+  "tier": "advanced",
+  "c": "スロットリングするモデルをメトリクスで特定し米国内の推論プロファイルで分散する",
+  "q": "ある医療情報サービス会社は、問診票の要約に Amazon Bedrock の基盤モデルをオンデマンドで呼び出しています。午前中の受付が集中する時間帯だけ、一部の要求が ThrottlingException で失敗し、SDK の再試行を使っても要約の待ち時間が長くなります。まず、どのモデルの呼び出しが制限されているのかを時間帯とあわせて特定したいと考えています。そのうえで、常時稼働の容量を購入せずに、米国内のリージョンだけで処理を分散して受け付けられる量を増やす必要があります。これらを満たす手順の組み合わせを選択してください。(2 つ選択)",
+  "o": [
+   "AWS Health ダッシュボードで Amazon Bedrock のイベントを確認し、スロットリングが起きた時間帯のサービスの障害から制限されたモデルを特定します。",
+   "CloudWatch の AWS/Bedrock 名前空間で InvocationThrottles メトリクスを ModelId ごとに表示し、制限が起きたモデルと時間帯を特定します。",
+   "対象のモデルのプロビジョンドスループットを購入してモデルユニットを割り当て、プロビジョニング済みモデルの ARN を要約の呼び出し先に指定します。",
+   "グローバルのクロスリージョン推論プロファイルを要約の呼び出し先に指定し、世界中の商用リージョンに要求を分散して受け付けられる量を増やします。",
+   "米国の地理的範囲のクロスリージョン推論プロファイル (us. で始まる ID) を要約の呼び出し先に指定し、米国内の複数のリージョンに要求を分散します。"
+  ],
+  "a": [
+   1,
+   4
+  ],
+  "e": "Amazon Bedrock は CloudWatch の AWS/Bedrock 名前空間に InvocationThrottles などのメトリクスを ModelId ごとに発行するため、制限されているモデルと時間帯を特定できます。そのうえで米国の地理的範囲のクロスリージョン推論プロファイルを呼び出し先にすれば、米国内の複数のリージョンに要求が分散され、常時稼働の容量を買わずに受け付けられる量を増やせます。Health ダッシュボードはサービス側の障害を知らせるもので、アカウントのスロットリングは分かりません。プロビジョンドスループットは常時の容量の購入で、グローバルのプロファイルは米国外にも送ります。",
+  "why": {
+   "0": {
+    "why": "サービスの障害を知らせるもので、アカウントの呼び出しの制限はモデルごとに分かりません。",
+    "mark": [
+     "AWS Health ダッシュボードで Amazon Bedrock のイベントを確認し"
+    ]
+   },
+   "2": {
+    "why": "常時稼働の容量を購入することになり、要件に反します。",
+    "mark": [
+     "プロビジョンドスループットを購入して"
+    ]
+   },
+   "3": {
+    "why": "米国外のリージョンにも要求が送られ、米国内だけで処理する要件に反します。",
+    "mark": [
+     "世界中の商用リージョンに要求を分散して"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "制限の特定と米国内での分散をどう両立するか",
+   "reqs": [
+    "モデルを特定",
+    "米国内で分散",
+    "容量を買わない"
+   ],
+   "choices": [
+    {
+     "label": "Health で確認",
+     "cells": [
+      "特定できない",
+      "該当なし",
+      "購入なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "hl",
+       "svc": "health",
+       "label": "Health"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "fm",
+       "to": "hl",
+       "label": "障害の通知",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "hl",
+       "tone": "ng",
+       "text": "制限は見えない"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "メトリクスで特定",
+     "cells": [
+      "ModelId で特定",
+      "該当なし",
+      "購入なし"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約の関数"
+      },
+      {
+       "id": "fm",
+       "svc": "bedrock",
+       "label": "基盤モデル"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "CloudWatch"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "fm",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fm",
+       "to": "cw",
+       "label": "制限の件数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "cw",
+       "tone": "ok",
+       "text": "モデルと時間帯"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "プロビジョンド購入",
+     "cells": [
+      "該当なし",
+      "単一リージョン",
+      "常時の容量"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約の関数"
+      },
+      {
+       "id": "pt",
+       "svc": "bedrock",
+       "label": "専用の容量"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "pt",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "pt",
+       "tone": "ng",
+       "text": "常時の容量を購入"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "グローバルの推論",
+     "cells": [
+      "該当なし",
+      "米国外にも送る",
+      "購入なし"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約の関数"
+      },
+      {
+       "id": "gp",
+       "svc": "bedrock",
+       "label": "グローバル"
+      },
+      {
+       "id": "r1",
+       "svc": "bedrock",
+       "label": "米国リージョン"
+      },
+      {
+       "id": "r2",
+       "svc": "bedrock",
+       "label": "米国外"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gp",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "gp",
+       "to": "r1",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "gp",
+       "to": "r2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "r2",
+       "tone": "ng",
+       "text": "米国外に送信"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "米国の推論プロファイル",
+     "cells": [
+      "該当なし",
+      "米国内で分散",
+      "購入なし"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "要約の関数"
+      },
+      {
+       "id": "gp",
+       "svc": "bedrock",
+       "label": "us. プロファイル"
+      },
+      {
+       "id": "r1",
+       "svc": "bedrock",
+       "label": "米国東部"
+      },
+      {
+       "id": "r2",
+       "svc": "bedrock",
+       "label": "米国西部"
+      }
+     ],
+     "edges": [
+      {
+       "from": "app",
+       "to": "gp",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "gp",
+       "to": "r1",
+       "label": "転送",
+       "style": "solid"
+      },
+      {
+       "from": "gp",
+       "to": "r2",
+       "label": "転送",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gp",
+       "tone": "ok",
+       "text": "米国内に分散"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "アカウントの呼び出しの制限は、どこにモデルごとの数値として出ますか?",
+    "米国内だけで分散するには、どの範囲のプロファイルを選びますか?",
+    "常時稼働の容量を買わない条件で外れる対策はどれでしょうか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "AWS Health ダッシュボードで Amazon Bedrock のイベントを確認し、障害の情報から制限されたモデルを推測する構成です。",
+     "Health ダッシュボードは、AWS 側の障害や計画メンテナンスが自分のリソースに影響しているかを確かめたいときに使います。",
+     "表示されるのはサービス側のイベントで、自社のアカウントで発生したスロットリングの件数はモデルごとに分かりません。時間帯とモデルを特定する要件を満たしません。",
+     "正解の InvocationThrottles メトリクスは、制限された呼び出しを ModelId ごとに時系列で示します。"
+    ],
+    "2": [
+     "対象のモデルにプロビジョンドスループットを購入し、専用のモデルユニットで呼び出しを受ける構成です。",
+     "プロビジョンドスループットは、カスタムモデルの利用や、常に一定以上の処理量を確保したいときに使います。",
+     "購入した容量は使わない時間帯にも課金され、常時稼働の容量を購入しないという要件に反します。午前中だけの集中に対しては過剰です。",
+     "正解の米国の推論プロファイルは、オンデマンドのまま米国内の複数のリージョンに要求を分散します。"
+    ],
+    "3": [
+     "グローバルのクロスリージョン推論プロファイルを使い、世界中の商用リージョンに要求を分散する構成です。",
+     "グローバルのプロファイルは、データの処理先に地理的な制約がなく、受け付けられる量を最大限に広げたいときに使います。",
+     "要求が米国外のリージョンにも送られるため、米国内のリージョンだけで処理するという要件に反します。",
+     "正解の米国の地理的範囲のプロファイルは、転送先を米国内のリージョンに限ったまま分散します。"
+    ]
+   },
+   "alone": {
+    "1": "単独では制限されているモデルと時間帯は分かるものの、受け付けられる量は増えず、米国の推論プロファイルが補います。",
+    "4": "単独では米国内で分散して受け付けられる量は増えるものの、どのモデルが制限されていたかは分からず、メトリクスが補います。"
+   },
+   "role": {
+    "head": "担う役割",
+    "cells": [
+     "該当なし",
+     "制限の特定",
+     "不足",
+     "不足",
+     "米国内の分散"
+    ]
+   }
+  }
+ }
+}

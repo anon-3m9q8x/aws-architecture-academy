@@ -1,0 +1,2055 @@
+{
+ "AIP-C01-X055": {
+  "d": 1,
+  "t": "デプロイ・運用自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "予測できる朝の集中はスケジュールで先回りし予定外の増加はターゲット追跡で追う",
+  "q": "ある保険会社は、自社で調整した文書要約モデルを SageMaker AI のリアルタイム推論エンドポイントで提供しています。平日の 9 時に代理店からの依頼が集中し、要求数はふだんの約 6 倍に跳ね上がりますが、新しいインスタンスがモデルを読み込んで要求を受けられるようになるまでに 8 分ほどかかります。夜間や休日は依頼がほとんどないため、インスタンスを 1 台まで減らして費用を抑えたいと考えています。また、予定外の繁忙にもインスタンス 1 台あたりの呼び出し数を目安に自動で追従させる必要があり、担当者が毎朝手作業で台数を変える運用は避けたいと考えています。繁忙の時間帯にはタイムアウトによる失敗も出始めています。これらの要件を満たす構成を選択してください。",
+  "o": [
+   "エンドポイントの本番バリアントにステップスケーリングのポリシーを設定し、CPU 使用率が 70% を超えたら 2 台ずつ追加して、9 時の集中も CloudWatch アラームの発火を待ってから台数を増やします。",
+   "Application Auto Scaling で InvocationsPerInstance のターゲット追跡ポリシーを設定し、平日 8 時 45 分に最小台数を上げて夕方に 1 台へ戻すスケジュールされたアクションを加えます。",
+   "9 時の集中に合わせてインスタンスタイプを大きなものに固定し、最小台数と最大台数をどちらも 6 台にしたうえで、夜間や休日もその台数のまま待ち受けて、集中時の応答の遅れを防ぎます。",
+   "EventBridge Scheduler で平日の 9 時に UpdateEndpointWeightsAndCapacities を呼び出して 6 台に変更し、18 時に 1 台へ戻すジョブを登録して、日中の変動は固定の台数で受けます。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Application Auto Scaling は SageMaker AI のエンドポイントのバリアントに対し、ターゲット追跡ポリシーとスケジュールされたアクションを併用できます。モデルの読み込みに 8 分かかるため、9 時の約 6 倍の集中には 8 時 45 分に最小台数を引き上げて先回りし、夕方に最小台数を 1 台へ戻せば夜間や休日の費用を抑えられます。予定外の繁忙は InvocationsPerInstance を目安にしたターゲット追跡が自動で追従し、手作業も不要です。アラームを待つ増設は 8 分の遅れが出て、固定の 6 台は費用がかさみます。",
+  "why": {
+   "0": {
+    "why": "アラームの発火後に増やすため、読み込みの 8 分間は集中に間に合いません。",
+    "mark": [
+     "CloudWatch アラームの発火を待ってから"
+    ]
+   },
+   "2": {
+    "why": "夜間や休日も 6 台のままで、1 台まで減らす費用の要件を満たしません。",
+    "mark": [
+     "夜間や休日もその台数のまま待ち受けて"
+    ]
+   },
+   "3": {
+    "why": "9 時の変更では読み込みが間に合わず、予定外の繁忙にも追従しません。",
+    "mark": [
+     "日中の変動は固定の台数で受けます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/sagemaker/latest/dg/endpoint-auto-scaling.html",
+   "https://docs.aws.amazon.com/autoscaling/application/userguide/application-auto-scaling-scheduled-scaling.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "集中に先回りしつつ予定外の増加にも追従できるか",
+   "reqs": [
+    "8 分前に準備",
+    "夜間は 1 台",
+    "予定外に追従"
+   ],
+   "choices": [
+    {
+     "label": "ステップ",
+     "cells": [
+      "発火後に増設",
+      "台数は減らせる",
+      "CPU で追従"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "要約モデル"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "呼び出し数"
+      },
+      {
+       "id": "aas",
+       "svc": null,
+       "label": "Auto Scaling"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "9 時に集中",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "cw",
+       "label": "CPU 使用率",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "aas",
+       "label": "アラーム",
+       "style": "solid"
+      },
+      {
+       "from": "aas",
+       "to": "ep",
+       "label": "2 台ずつ追加",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aas",
+       "tone": "ng",
+       "text": "8 分の遅れ"
+      }
+     ],
+     "cross": [
+      "aas>ep"
+     ]
+    },
+    {
+     "label": "予定+追跡",
+     "cells": [
+      "8 時 45 分に増設",
+      "夕方に 1 台",
+      "呼び出し数で追従"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "要約モデル"
+      },
+      {
+       "id": "cw",
+       "svc": "cloudwatch",
+       "label": "呼び出し数"
+      },
+      {
+       "id": "aas",
+       "svc": null,
+       "label": "Auto Scaling"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "9 時に集中",
+       "style": "solid"
+      },
+      {
+       "from": "ep",
+       "to": "cw",
+       "label": "呼び出し数",
+       "style": "solid"
+      },
+      {
+       "from": "cw",
+       "to": "aas",
+       "label": "ターゲット追跡",
+       "style": "solid"
+      },
+      {
+       "from": "aas",
+       "to": "ep",
+       "label": "事前に最小台数",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "aas",
+       "tone": "ok",
+       "text": "先回りと自動追従"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "6 台固定",
+     "cells": [
+      "常に 6 台",
+      "1 台にならない",
+      "増減しない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "要約モデル"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "いつでも 6 台",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "ep",
+       "tone": "ng",
+       "text": "夜間も費用発生"
+      }
+     ],
+     "cross": [
+      "ep"
+     ]
+    },
+    {
+     "label": "定時変更",
+     "cells": [
+      "9 時では遅い",
+      "18 時に 1 台",
+      "固定で追従せず"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "代理店"
+      },
+      {
+       "id": "ep",
+       "svc": "sagemaker",
+       "label": "要約モデル"
+      },
+      {
+       "id": "sch",
+       "svc": "eventbridge",
+       "label": "スケジューラー"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sch",
+       "to": "ep",
+       "label": "9 時に 6 台",
+       "style": "dashed"
+      },
+      {
+       "from": "user",
+       "to": "ep",
+       "label": "9 時に集中",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sch",
+       "tone": "ng",
+       "text": "読み込みが間に合わない"
+      }
+     ],
+     "cross": [
+      "sch>ep"
+     ]
+    }
+   ],
+   "review": [
+    "新しいインスタンスが要求を受けられるまでの時間は、増設の時刻にどう影響しますか?",
+    "予定された集中と予定外の繁忙を、同じ仕組みで扱う必要はありますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "CPU 使用率のアラームが発火してから、ステップスケーリングでインスタンスを 2 台ずつ追加していく構成です。",
+     "ステップスケーリングは、指標の超過幅に応じて増やす台数を段階的に変えたい場合に使います。",
+     "増設はアラームの発火後に始まり、モデルの読み込みに 8 分かかるため、9 時に一気に来る約 6 倍の集中には間に合いません。",
+     "正解は 8 時 45 分に最小台数を引き上げて先回りするため、集中の時点で準備が終わっています。"
+    ],
+    "2": [
+     "大きなインスタンスタイプを 6 台に固定し、夜間や休日も同じ台数で待ち受ける構成です。",
+     "台数の固定は、要求量が一日中ほぼ一定で、増減の仕組みが不要な場合に使います。",
+     "依頼がほとんどない夜間や休日も 6 台分の費用がかかり、1 台まで減らして費用を抑える要件を満たしません。",
+     "正解は夕方に最小台数を 1 台へ戻し、ターゲット追跡で必要な分だけ増やすため、費用と応答を両立できます。"
+    ],
+    "3": [
+     "EventBridge Scheduler から 9 時と 18 時に API を呼び出し、バリアントの台数を固定の値に書き換える構成です。",
+     "定時の台数変更は、増減の時刻と台数が決まっていて、ほかの変動を考えなくてよい場合に使います。",
+     "9 時に変更しても読み込みの 8 分間は増えた台数が使えず、日中は固定の台数なので予定外の繁忙にも追従しません。",
+     "正解はスケジュールで 15 分前に最小台数を上げ、ターゲット追跡で予定外の増加にも自動で応じます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X056": {
+  "d": 1,
+  "t": "デプロイ・運用自動化",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Retry の上限待ち時間とジッターでスロットリングの再試行を分散させる",
+  "q": "ある出版社は、毎晩 3,000 本の記事の要約を作るワークフローを Step Functions の標準ワークフローで運用しています。Map 状態の中で Amazon Bedrock の InvokeModel を最適化統合で呼び出していますが、同時に 50 件を処理すると数パーセントの呼び出しがスロットリングのエラーで失敗し、ワークフロー全体が止まってしまいます。再試行は最大 5 回までとし、待ち時間は 1 回ごとに長くしつつ 1 回あたり 60 秒を上限にしたいと考えています。また、多数の反復が同じ時刻にそろって再試行し、再びスロットリングを起こすことも避けたいと考えています。再試行のための独自のコードを書かずにこれらの要件を満たす設定を選択してください。",
+  "o": [
+   "Map 状態の中のタスクに Catch を設定してスロットリングのエラーを受け取り、Wait 状態で 60 秒待ってから同じタスクへ戻るループを作って、反復ごとに戻る回数を数えて 5 回までに抑えます。",
+   "InvokeModel を呼び出す Lambda 関数を間に挟み、関数の中で SDK の再試行回数を 5 回に増やしてから呼び出して、それでも失敗した場合は関数の例外としてワークフローに返して、その反復を失敗にします。",
+   "タスクに Retry を設定してスロットリングのエラーを ErrorEquals に指定し、MaxAttempts を 5、BackoffRate を 2.0 にして、IntervalSeconds を 60 秒に固定して待ち時間をそろえます。",
+   "タスクの Retry でスロットリングのエラーを ErrorEquals に指定し、MaxAttempts を 5、BackoffRate を 2.0、MaxDelaySeconds を 60 にして JitterStrategy を FULL にします。"
+  ],
+  "a": [
+   3
+  ],
+  "e": "Step Functions のタスクの Retry では、ErrorEquals で対象のエラーを絞り、MaxAttempts で回数を、BackoffRate で待ち時間の伸び方を指定できます。MaxDelaySeconds を 60 にすれば指数的に伸びる待ち時間を 1 回 60 秒に抑えられ、JitterStrategy を FULL にすると待ち時間がばらつくため、50 件の反復が同時に再試行してまたスロットリングを起こす事態を避けられます。いずれも設定だけで済み独自のコードは不要です。IntervalSeconds を 60 秒にして倍率を掛けると上限を超え、Catch のループは待ち時間が一定でそろいます。",
+  "why": {
+   "0": {
+    "why": "待ち時間が 60 秒で一定のため長くならず、反復の再試行もそろいます。",
+    "mark": [
+     "Wait 状態で 60 秒待ってから"
+    ]
+   },
+   "1": {
+    "why": "独自の関数を挟むうえ、再試行の時刻のばらつきや上限を設定で示せません。",
+    "mark": [
+     "Lambda 関数を間に挟み"
+    ]
+   },
+   "2": {
+    "why": "60 秒から倍に伸びて上限を超え、ジッターがなく再試行の時刻がそろいます。",
+    "mark": [
+     "IntervalSeconds を 60 秒に固定して待ち時間をそろえます"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html",
+   "https://docs.aws.amazon.com/step-functions/latest/dg/connect-bedrock.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "待ち時間の上限とばらつきを設定だけで与えられるか",
+   "reqs": [
+    "5 回まで",
+    "60 秒が上限",
+    "時刻を分散"
+   ],
+   "choices": [
+    {
+     "label": "Catch ループ",
+     "cells": [
+      "回数を数える",
+      "60 秒で一定",
+      "そろって再試行"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map 状態"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "InvokeModel"
+      },
+      {
+       "id": "wait",
+       "svc": "stepfn",
+       "label": "Wait 状態"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "wait",
+       "label": "Catch",
+       "style": "solid"
+      },
+      {
+       "from": "wait",
+       "to": "br",
+       "label": "60 秒後に再実行",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "wait",
+       "tone": "ng",
+       "text": "待ち時間が伸びない"
+      }
+     ],
+     "cross": [
+      "wait>br"
+     ]
+    },
+    {
+     "label": "関数を挟む",
+     "cells": [
+      "SDK で 5 回",
+      "設定で示せない",
+      "コードに依存"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map 状態"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "呼び出し関数"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "InvokeModel"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "fn",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "br",
+       "label": "SDK の再試行",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "sfn",
+       "label": "例外を返す",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "独自のコード"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "固定の間隔",
+     "cells": [
+      "MaxAttempts 5",
+      "60 秒を超える",
+      "ジッターなし"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map 状態"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "InvokeModel"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "sfn",
+       "label": "倍で再試行",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ng",
+       "text": "上限超えと同時再試行"
+      }
+     ],
+     "cross": [
+      "br>sfn"
+     ]
+    },
+    {
+     "label": "上限とジッター",
+     "cells": [
+      "MaxAttempts 5",
+      "上限 60 秒",
+      "FULL で分散"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "sfn",
+       "svc": "stepfn",
+       "label": "Map 状態"
+      },
+      {
+       "id": "br",
+       "svc": "bedrock",
+       "label": "InvokeModel"
+      }
+     ],
+     "edges": [
+      {
+       "from": "sfn",
+       "to": "br",
+       "label": "呼び出し",
+       "style": "solid"
+      },
+      {
+       "from": "br",
+       "to": "sfn",
+       "label": "ばらして再試行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "sfn",
+       "tone": "ok",
+       "text": "設定だけで分散"
+      }
+     ],
+     "cross": []
+    }
+   ],
+   "review": [
+    "指数的に伸びる待ち時間に上限を付けるには、どの項目を使えますか?",
+    "多数の反復が同じ時刻に再試行すると、クォータにはどんな影響が出ますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Catch でスロットリングのエラーを受け取り、Wait 状態で一定時間待ってから同じタスクへ戻るループを状態の組み合わせで作る構成です。",
+     "Catch は、再試行をあきらめた後に別の状態へ進めて、後始末や通知を行いたい場合に使います。",
+     "待ち時間が毎回 60 秒で長くならず、ばらつきもないため、50 件の反復が同じ時刻に戻ってまたスロットリングを起こします。",
+     "正解は Retry の設定だけで待ち時間を伸ばしつつ 60 秒で止め、FULL のジッターで時刻を分散します。"
+    ],
+    "1": [
+     "Bedrock の呼び出しを Lambda 関数で包み、関数の中の SDK の再試行の回数を増やしてから呼び出す構成です。",
+     "SDK の再試行の設定は、アプリケーションのコードから直接 API を呼び出す場合の一時的な失敗に備えるときに使います。",
+     "関数という独自のコードが増えるうえ、待ち時間の上限や反復の間のばらつきをワークフローの設定として示せず、保守の対象が増えます。",
+     "正解は最適化統合のまま Retry の項目を設定するだけで、回数と上限とジッターをそろえて指定できます。"
+    ],
+    "2": [
+     "Retry で回数と倍率を指定しつつ、最初の待ち時間を 60 秒に固定して再試行の時刻をそろえる構成です。",
+     "IntervalSeconds と BackoffRate は、再試行の最初の待ち時間とその伸び方を決めたい場合に使います。",
+     "60 秒から倍に伸びるため 2 回目以降は上限の 60 秒を超え、ジッターがないので反復の再試行が同じ時刻に集中します。",
+     "正解は MaxDelaySeconds で待ち時間を 60 秒に抑え、JitterStrategy の FULL で再試行の時刻をばらつかせます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X063": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "同意画面のない SaaS へはクライアントクレデンシャルの送信認証で接続する",
+  "q": "ある人材サービス会社は、社内の採用支援エージェントから SaaS の応募者管理システムの REST API を呼び出せるようにするため、AgentCore Gateway でツールを公開する計画です。応募者管理システムは OAuth 2.0 のクライアントクレデンシャル方式だけに対応しており、利用者ごとの同意画面は使いません。エージェントが Gateway を呼び出す際は、社内の Amazon Cognito ユーザープールが発行した JWT を検証して呼び出し元を限定する必要があります。API の操作は約 40 個あり、OpenAPI 仕様書がすでに用意されています。クライアントシークレットをエージェントのコードや環境変数に置かずにこれらの要件を満たす構成を選択してください。",
+  "o": [
+   "Gateway の受信認証に Cognito を発行元とする JWT オーソライザーを設定し、OpenAPI 仕様書をターゲットに登録して、送信認証には AgentCore Identity の OAuth 資格情報プロバイダーをクライアントクレデンシャルで関連付けます。",
+   "Gateway の受信認証に Cognito を発行元とする JWT オーソライザーを設定し、OpenAPI 仕様書をターゲットに登録して、送信認証には AgentCore Identity の OAuth 資格情報プロバイダーを認可コードの 3LO で関連付けます。",
+   "Gateway の受信認証に IAM の署名を使い、40 個の操作ごとに Lambda 関数を作ってターゲットに登録して、各関数の環境変数に保存したクライアントシークレットでアクセストークンを取得して API を呼び出します。",
+   "Gateway の受信認証に Cognito を発行元とする JWT オーソライザーを設定し、OpenAPI 仕様書をターゲットに登録して、送信認証にはクライアントシークレットを API キーの資格情報プロバイダーに保存してヘッダーで渡します。"
+  ],
+  "a": [
+   0
+  ],
+  "e": "AgentCore Gateway は、受信認証で JWT オーソライザーを使って Cognito などの発行元のトークンを検証し、OpenAPI 仕様書をターゲットにして REST API の操作をツールとして公開できます。送信認証に AgentCore Identity の OAuth 資格情報プロバイダーを関連付ければ、クライアントシークレットはサービス側で保管され、Gateway がクライアントクレデンシャルでアクセストークンを取得して API を呼び出します。40 個の操作を仕様書から一括で扱え、シークレットをコードや環境変数に置きません。3LO は利用者の同意画面を前提とし、API キーの方式ではアクセストークンを取得しません。",
+  "why": {
+   "1": {
+    "why": "3LO は利用者の同意を得る方式で、同意画面のない SaaS の要件に合いません。",
+    "mark": [
+     "認可コードの 3LO で関連付けます"
+    ]
+   },
+   "2": {
+    "why": "Cognito の JWT を検証せず、シークレットを環境変数に置くことになります。",
+    "mark": [
+     "各関数の環境変数に保存したクライアントシークレット"
+    ]
+   },
+   "3": {
+    "why": "シークレットをそのままヘッダーで渡すだけで、OAuth のアクセストークンを取得しません。",
+    "mark": [
+     "API キーの資格情報プロバイダーに保存してヘッダーで渡します"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-outbound-auth.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "受信と送信の認証をそれぞれ要件に合わせられるか",
+   "reqs": [
+    "JWT を検証",
+    "同意画面なし",
+    "秘密を置かない"
+   ],
+   "choices": [
+    {
+     "label": "2LO で接続",
+     "cells": [
+      "JWT オーソライザー",
+      "クライアント認証",
+      "Identity が保管"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "採用エージェント"
+      },
+      {
+       "id": "cog",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "idn",
+       "svc": "agentcore",
+       "label": "Identity"
+      },
+      {
+       "id": "saas",
+       "svc": null,
+       "label": "応募者管理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cog",
+       "to": "agent",
+       "label": "JWT を発行",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "JWT で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "idn",
+       "label": "トークンを要求",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "saas",
+       "label": "アクセストークン",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "gw",
+       "tone": "ok",
+       "text": "受信も送信も設定で"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "3LO で接続",
+     "cells": [
+      "JWT オーソライザー",
+      "同意画面が前提",
+      "Identity が保管"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "採用エージェント"
+      },
+      {
+       "id": "cog",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "idn",
+       "svc": "agentcore",
+       "label": "Identity"
+      },
+      {
+       "id": "saas",
+       "svc": null,
+       "label": "応募者管理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cog",
+       "to": "agent",
+       "label": "JWT を発行",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "JWT で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "idn",
+       "label": "認可コードを要求",
+       "style": "dashed"
+      },
+      {
+       "from": "gw",
+       "to": "saas",
+       "label": "同意待ち",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "idn",
+       "tone": "ng",
+       "text": "同意画面が必要"
+      }
+     ],
+     "cross": [
+      "idn"
+     ]
+    },
+    {
+     "label": "関数を 40 個",
+     "cells": [
+      "JWT を検証しない",
+      "関数で取得",
+      "環境変数に秘密"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "採用エージェント"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "fn",
+       "svc": "lambda",
+       "label": "操作の関数"
+      },
+      {
+       "id": "saas",
+       "svc": null,
+       "label": "応募者管理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "IAM の署名",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "fn",
+       "label": "操作ごと",
+       "style": "solid"
+      },
+      {
+       "from": "fn",
+       "to": "saas",
+       "label": "環境変数の秘密",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "fn",
+       "tone": "ng",
+       "text": "秘密が環境変数に"
+      }
+     ],
+     "cross": [
+      "fn"
+     ]
+    },
+    {
+     "label": "API キー",
+     "cells": [
+      "JWT オーソライザー",
+      "トークン取得なし",
+      "Identity が保管"
+     ],
+     "ok": [
+      true,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "agent",
+       "svc": "agentcore",
+       "label": "採用エージェント"
+      },
+      {
+       "id": "cog",
+       "svc": "cognito",
+       "label": "ユーザープール"
+      },
+      {
+       "id": "gw",
+       "svc": "agentcore",
+       "label": "Gateway"
+      },
+      {
+       "id": "idn",
+       "svc": "agentcore",
+       "label": "Identity"
+      },
+      {
+       "id": "saas",
+       "svc": null,
+       "label": "応募者管理"
+      }
+     ],
+     "edges": [
+      {
+       "from": "cog",
+       "to": "agent",
+       "label": "JWT を発行",
+       "style": "solid"
+      },
+      {
+       "from": "agent",
+       "to": "gw",
+       "label": "JWT で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "gw",
+       "to": "saas",
+       "label": "秘密をヘッダー",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "saas",
+       "tone": "ng",
+       "text": "OAuth でない"
+      }
+     ],
+     "cross": [
+      "gw>saas"
+     ]
+    }
+   ],
+   "review": [
+    "呼び出し元を確かめる認証と、SaaS に接続する認証は、それぞれどこで設定しますか?",
+    "利用者の同意を求めない OAuth 2.0 の方式はどれですか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "受信は JWT オーソライザーで検証し、送信は認可コードのフローで利用者の同意を得てから SaaS のトークンを取得する構成です。",
+     "3LO は、利用者本人の権限で SaaS のデータを扱うため、利用者ごとに同意を得たい場合に使います。",
+     "応募者管理システムはクライアントクレデンシャル方式だけに対応し、同意画面を使わないため、認可コードのフローではトークンを取得できません。",
+     "正解はクライアントクレデンシャルの OAuth 資格情報プロバイダーを関連付け、同意なしでアクセストークンを取得します。"
+    ],
+    "2": [
+     "Gateway を IAM の署名で受け、操作ごとに作った Lambda 関数が環境変数のシークレットでトークンを取得する構成です。",
+     "Lambda のターゲットは、API の前後に独自の変換や集約の処理を挟みたい場合に使います。",
+     "Cognito の JWT を検証しないため呼び出し元を限定できず、40 個の関数の環境変数にシークレットを置くことになり、要件に反します。",
+     "正解は OpenAPI 仕様書から操作をまとめて公開し、シークレットを AgentCore Identity に保管して Gateway が取得します。"
+    ],
+    "3": [
+     "受信は JWT オーソライザーで検証し、送信はクライアントシークレットを API キーとして保存してヘッダーで渡す構成です。",
+     "API キーの資格情報プロバイダーは、固定のキーをヘッダーやクエリーで渡す方式の API に接続する場合に使います。",
+     "応募者管理システムは OAuth 2.0 のアクセストークンを求めるため、シークレットをそのまま渡しても認証されず API を呼び出せません。",
+     "正解は OAuth 資格情報プロバイダーでクライアントクレデンシャルを使い、取得したアクセストークンで API を呼び出します。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X064": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "Swarm の引き継ぎ回数と時間の上限と往復検知で暴走を止める",
+  "q": "ある旅行会社は、Strands Agents の Swarm で、旅程・宿泊・交通・料金の 4 つの専門エージェントが自律的に作業を引き継ぐ見積もり機能を作りました。テストでは、宿泊と料金のエージェントが同じ質問を互いに投げ合い続け、応答が返らないまま課金が増える事象が起きました。引き継ぎは 1 件の見積もりで最大 15 回とし、全体の処理は 10 分、各エージェントの 1 回の処理は 3 分で打ち切りたいと考えています。さらに、少数のエージェントの間で同じ往復が続いたら早めに検知して止めたいと考えています。見積もりは 1 日に約 2,000 件あり、1 件の暴走が費用に大きく響きます。自律的な引き継ぎを残し、指示文の調整に頼らずにこれらの要件を満たす設定を選択してください。",
+  "o": [
+   "Swarm を Graph に置き換えて 4 つのエージェントの順序を固定し、宿泊から料金への辺だけを残して逆向きの辺を削除して、各ノードの処理が 3 分を超えたら外部の Lambda 関数でプロセスを止めます。",
+   "各エージェントのシステムプロンプトに同じ相手へ 2 回以上引き継がないよう書き、Swarm の呼び出し元で 10 分のタイマーを設けて、時間を超えたらアプリケーション側で受け取った応答を破棄して利用者に再試行を促します。",
+   "Swarm の max_handoffs を 15、execution_timeout を 600 秒、node_timeout を 180 秒にし、repetitive_handoff_detection_window で往復の繰り返しを検知します。",
+   "Swarm の max_iterations を 15 に設定して反復の回数を制限し、各エージェントの会話マネージャーをスライディングウィンドウ型にして、古い往復の履歴を落として同じ質問の繰り返しを減らします。"
+  ],
+  "a": [
+   2
+  ],
+  "e": "Strands Agents の Swarm には、引き継ぎの上限の max_handoffs、全体の制限時間の execution_timeout、エージェントごとの制限時間の node_timeout があり、直近の引き継ぎの範囲で関わる固有のエージェント数が少ないと往復の繰り返しとして検知する設定もあります。15 回、600 秒、180 秒を指定して往復の検知を有効にすれば、自律的な引き継ぎを残したまま、宿泊と料金の投げ合いを早めに止められます。Graph への置き換えは自律的な引き継ぎを失い、指示文やアプリ側のタイマーでは課金の増加を確実には抑えられません。",
+  "why": {
+   "0": {
+    "why": "順序を固定するため自律的な引き継ぎが失われ、停止も独自の仕組みになります。",
+    "mark": [
+     "Swarm を Graph に置き換えて"
+    ]
+   },
+   "1": {
+    "why": "指示文の調整に頼り、時間を超えてもエージェントの処理は止まりません。",
+    "mark": [
+     "システムプロンプトに同じ相手へ 2 回以上引き継がないよう書き"
+    ]
+   },
+   "3": {
+    "why": "時間の上限と往復の検知がなく、10 分と 3 分の打ち切りを満たしません。",
+    "mark": [
+     "古い往復の履歴を落として"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/prescriptive-guidance/latest/agentic-ai-frameworks/strands-agents.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "自律的な引き継ぎを残したまま回数と時間を区切れるか",
+   "reqs": [
+    "自律を残す",
+    "15 回と時間",
+    "往復を検知"
+   ],
+   "choices": [
+    {
+     "label": "Graph",
+     "cells": [
+      "順序を固定",
+      "関数で停止",
+      "往復がなくなる"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "graph",
+       "svc": null,
+       "label": "Graph"
+      },
+      {
+       "id": "hotel",
+       "svc": null,
+       "label": "宿泊"
+      },
+      {
+       "id": "price",
+       "svc": null,
+       "label": "料金"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "呼び出し元"
+      }
+     ],
+     "edges": [
+      {
+       "from": "hotel",
+       "to": "price",
+       "label": "一方向の辺",
+       "style": "solid"
+      },
+      {
+       "from": "price",
+       "to": "hotel",
+       "label": "削除した辺",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "graph",
+       "label": "3 分で停止",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "graph",
+       "tone": "ng",
+       "text": "自律の引き継ぎなし"
+      }
+     ],
+     "cross": [
+      "price>hotel"
+     ]
+    },
+    {
+     "label": "指示文",
+     "cells": [
+      "自律を残す",
+      "外側のタイマー",
+      "指示に頼る"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "swarm",
+       "svc": null,
+       "label": "Swarm"
+      },
+      {
+       "id": "hotel",
+       "svc": null,
+       "label": "宿泊"
+      },
+      {
+       "id": "price",
+       "svc": null,
+       "label": "料金"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "呼び出し元"
+      }
+     ],
+     "edges": [
+      {
+       "from": "hotel",
+       "to": "price",
+       "label": "引き継ぎ",
+       "style": "solid"
+      },
+      {
+       "from": "price",
+       "to": "hotel",
+       "label": "投げ返し",
+       "style": "dashed"
+      },
+      {
+       "from": "app",
+       "to": "swarm",
+       "label": "10 分で破棄",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "swarm",
+       "tone": "ng",
+       "text": "処理は止まらない"
+      }
+     ],
+     "cross": [
+      "price>hotel"
+     ]
+    },
+    {
+     "label": "上限と検知",
+     "cells": [
+      "自律を残す",
+      "15 回と 600 秒",
+      "検知の範囲"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "swarm",
+       "svc": null,
+       "label": "Swarm"
+      },
+      {
+       "id": "hotel",
+       "svc": null,
+       "label": "宿泊"
+      },
+      {
+       "id": "price",
+       "svc": null,
+       "label": "料金"
+      }
+     ],
+     "edges": [
+      {
+       "from": "swarm",
+       "to": "hotel",
+       "label": "引き継ぎ",
+       "style": "solid"
+      },
+      {
+       "from": "hotel",
+       "to": "price",
+       "label": "15 回まで",
+       "style": "solid"
+      },
+      {
+       "from": "swarm",
+       "to": "price",
+       "label": "180 秒で打ち切り",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "swarm",
+       "tone": "ok",
+       "text": "往復を検知して停止"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "反復の制限",
+     "cells": [
+      "自律を残す",
+      "時間の上限なし",
+      "検知しない"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "swarm",
+       "svc": null,
+       "label": "Swarm"
+      },
+      {
+       "id": "hotel",
+       "svc": null,
+       "label": "宿泊"
+      },
+      {
+       "id": "price",
+       "svc": null,
+       "label": "料金"
+      }
+     ],
+     "edges": [
+      {
+       "from": "hotel",
+       "to": "price",
+       "label": "引き継ぎ",
+       "style": "solid"
+      },
+      {
+       "from": "price",
+       "to": "hotel",
+       "label": "往復が続く",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "swarm",
+       "tone": "ng",
+       "text": "時間で止まらない"
+      }
+     ],
+     "cross": [
+      "price>hotel"
+     ]
+    }
+   ],
+   "review": [
+    "Swarm を止める条件として、回数と時間のほかに何を見られますか?",
+    "引き継ぎの順序を固定すると、Swarm を選んだ理由はどうなりますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "Swarm をやめて Graph で 4 つのエージェントの順序を固定し、逆向きの辺を消して往復そのものを起こさなくする構成です。",
+     "Graph は、処理の順序や条件付きの分岐を決めておき、毎回同じ流れで実行したい場合に使います。",
+     "順序を固定すると各エージェントが状況に応じて相手を選ぶ自律的な引き継ぎが失われ、3 分の打ち切りも独自の関数での停止に頼ります。",
+     "正解は Swarm のまま回数と時間の上限と往復の検知を設定し、自律的な引き継ぎを残して暴走を止めます。"
+    ],
+    "1": [
+     "システムプロンプトで同じ相手への引き継ぎを控えさせ、呼び出し元のタイマーで時間切れの応答を捨てる構成です。",
+     "指示文の調整は、エージェントの振る舞いの傾向を変えたいが厳密な上限までは要らない場合に使います。",
+     "モデルが指示に従う保証はなく、応答を捨ててもエージェントの処理は続くため、課金の増加と 3 分の打ち切りの要件を満たせません。",
+     "正解は Swarm の設定で 15 回、600 秒、180 秒の上限と往復の検知を与え、処理そのものを止めます。"
+    ],
+    "3": [
+     "反復の回数だけを 15 回に制限し、会話マネージャーで古い履歴を落として同じ質問を減らそうとする構成です。",
+     "スライディングウィンドウ型の会話マネージャーは、長い会話でコンテキストの上限を超えないように履歴を保ちたい場合に使います。",
+     "全体の 10 分と各エージェントの 3 分の打ち切りがなく、履歴を落とすとかえって同じ質問を繰り返しやすくなり、往復の検知もできません。",
+     "正解は時間の上限と往復の検知も設定するため、少数のエージェント間の投げ合いを早めに止められます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X065": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "並列のツール要求には全 toolUse の結果を 1 つのメッセージで返す",
+  "q": "ある家電メーカーは、Amazon Bedrock の Converse API を使い、在庫照会と配送日照会の 2 つのツールを持つサポートエージェントを自社のコードで実装しています。モデルが 1 回の応答で 2 つのツールを同時に要求すると、次の呼び出しで ValidationException が返って会話が止まる事象が週に 30 件ほど発生しています。ログを見ると、アプリケーションは応答の stopReason が tool_use のときに最初の toolUse ブロックだけを実行し、その結果を返していました。ツールの実行時間はそれぞれ 2 秒ほどで、両方を順に実行しても応答時間の目標に収まります。会話の文脈を保ったまま、ツールの選び方をモデルに任せてこの事象を解消する方法を選択してください。",
+  "o": [
+   "toolConfig の toolChoice で毎回 1 つのツールを指定し、モデルが同時に複数のツールを要求しないようにしてから、返った toolUse ブロックを実行して結果を返します。",
+   "応答のアシスタントのメッセージを履歴に加え、含まれるすべての toolUse ブロックを実行して、各 toolUseId を付けた toolResult ブロックを 1 つのユーザーのメッセージにまとめて返します。",
+   "応答のアシスタントのメッセージを履歴に加え、含まれる toolUse ブロックを 1 つずつ実行して、toolResult ブロックを別々のユーザーのメッセージに分けて順に Converse を呼び出します。",
+   "2 つ目以降の toolUse ブロックを捨てて履歴からも取り除き、最初のツールの toolResult だけを返したうえで、残りの照会はモデルに改めて要求させるようにします。"
+  ],
+  "a": [
+   1
+  ],
+  "e": "Converse API では、モデルが 1 回の応答で複数の toolUse ブロックを返すことがあり、アプリケーションは各ツールを実行して、対応する toolUseId を付けた toolResult ブロックを次のユーザーのメッセージで返します。要求されたすべてのツールの結果がそろっていないと、次の呼び出しが ValidationException になります。2 つのツールは各 2 秒ほどで順に実行しても目標に収まるため、結果を 1 つのメッセージにまとめれば文脈を保ったまま解消できます。toolChoice で固定するとツールの選択をモデルに任せられません。",
+  "why": {
+   "0": {
+    "why": "ツールを毎回指定するため、ツールの選び方をモデルに任せる条件に反します。",
+    "mark": [
+     "toolChoice で毎回 1 つのツールを指定し"
+    ]
+   },
+   "2": {
+    "why": "結果を別々のメッセージに分けると、最初の呼び出しで結果の不足として拒否されます。",
+    "mark": [
+     "別々のユーザーのメッセージに分けて"
+    ]
+   },
+   "3": {
+    "why": "モデルの要求を履歴から消すため会話の文脈が崩れ、照会も二度手間になります。",
+    "mark": [
+     "履歴からも取り除き"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-inference-call.html",
+   "https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "1 回の応答の複数のツール要求に正しく応えられるか",
+   "reqs": [
+    "エラー解消",
+    "文脈を保つ",
+    "選択は任せる"
+   ],
+   "choices": [
+    {
+     "label": "ツール固定",
+     "cells": [
+      "同時要求を防ぐ",
+      "履歴は保つ",
+      "選択を奪う"
+     ],
+     "ok": [
+      true,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "自社コード"
+      },
+      {
+       "id": "conv",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "stock",
+       "svc": null,
+       "label": "在庫照会"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "conv",
+       "label": "ツールを指定",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "stock",
+       "label": "1 つだけ実行",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "conv",
+       "tone": "ng",
+       "text": "選択を任せない"
+      }
+     ],
+     "cross": [
+      "conv"
+     ]
+    },
+    {
+     "label": "まとめて返す",
+     "cells": [
+      "結果がそろう",
+      "履歴を保つ",
+      "モデルが選ぶ"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "自社コード"
+      },
+      {
+       "id": "conv",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "stock",
+       "svc": null,
+       "label": "在庫照会"
+      },
+      {
+       "id": "ship",
+       "svc": null,
+       "label": "配送日照会"
+      }
+     ],
+     "edges": [
+      {
+       "from": "user",
+       "to": "app",
+       "label": "質問",
+       "style": "solid"
+      },
+      {
+       "from": "conv",
+       "to": "app",
+       "label": "2 つを要求",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "stock",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ship",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "conv",
+       "label": "まとめて返す",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ok",
+       "text": "toolUseId ごとに結果"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "分けて返す",
+     "cells": [
+      "結果が不足する",
+      "履歴は保つ",
+      "モデルが選ぶ"
+     ],
+     "ok": [
+      false,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "自社コード"
+      },
+      {
+       "id": "conv",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "stock",
+       "svc": null,
+       "label": "在庫照会"
+      },
+      {
+       "id": "ship",
+       "svc": null,
+       "label": "配送日照会"
+      }
+     ],
+     "edges": [
+      {
+       "from": "conv",
+       "to": "app",
+       "label": "2 つを要求",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "stock",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "ship",
+       "label": "実行",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "conv",
+       "label": "1 件ずつ送る",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "conv",
+       "tone": "ng",
+       "text": "1 件目で拒否"
+      }
+     ],
+     "cross": [
+      "app>conv"
+     ]
+    },
+    {
+     "label": "要求を捨てる",
+     "cells": [
+      "エラーは出ない",
+      "文脈が崩れる",
+      "二度手間"
+     ],
+     "ok": [
+      true,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "user",
+       "svc": "user",
+       "label": "利用者"
+      },
+      {
+       "id": "app",
+       "svc": "lambda",
+       "label": "自社コード"
+      },
+      {
+       "id": "conv",
+       "svc": "bedrock",
+       "label": "Converse API"
+      },
+      {
+       "id": "stock",
+       "svc": null,
+       "label": "在庫照会"
+      }
+     ],
+     "edges": [
+      {
+       "from": "conv",
+       "to": "app",
+       "label": "2 つを要求",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "stock",
+       "label": "最初だけ実行",
+       "style": "solid"
+      },
+      {
+       "from": "app",
+       "to": "conv",
+       "label": "要求を削除",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "app",
+       "tone": "ng",
+       "text": "履歴を改変"
+      }
+     ],
+     "cross": [
+      "app>conv"
+     ]
+    }
+   ],
+   "review": [
+    "モデルの 1 回の応答に toolUse が複数あるとき、結果はどこに入れて返しますか?",
+    "アシスタントの要求を履歴から消すと、次の推論にどんな影響が出ますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "0": [
+     "toolChoice で毎回特定の 1 つのツールを指定し、モデルが同時に複数のツールを要求しない状態にしてから実行する構成です。",
+     "toolChoice での指定は、次の応答で特定のツールを必ず呼び出させたい場合に使います。",
+     "毎回アプリケーションがツールを決めるため、在庫と配送日のどちらを照会するかをモデルに任せる条件に反し、質問に合わないツールも呼ばれます。",
+     "正解はモデルの要求をそのまま受け、すべての toolUse を実行して結果をまとめて返すため、選択をモデルに任せられます。"
+    ],
+    "2": [
+     "すべての toolUse を実行しつつ、結果を 1 件ずつ別のユーザーのメッセージにして Converse を繰り返し呼び出す構成です。",
+     "toolResult を返す処理は、モデルが要求したツールの実行結果を次の推論の入力に渡す場合に使います。",
+     "1 回目の呼び出しの時点では、もう一方の toolUseId に対応する結果が欠けているため、これまでと同じく ValidationException で拒否されます。",
+     "正解は 2 つの toolResult を 1 つのユーザーのメッセージにまとめ、要求されたすべての結果を一度にそろえて返します。"
+    ],
+    "3": [
+     "モデルが要求した 2 つ目以降のツールを履歴から消し、最初のツールの結果だけを返して残りを要求し直させる構成です。",
+     "履歴の整理は、会話が長くなってコンテキストの上限に近づいた場合に古いやり取りを減らすときに使います。",
+     "モデル自身の要求を書き換えるため会話の文脈が崩れ、同じ照会をもう一度要求させる往復で応答も遅れ、文脈を保つ条件に反します。",
+     "正解は履歴を書き換えず、要求されたすべてのツールを実行して結果を返すため、文脈を保ったまま会話を続けられます。"
+    ]
+   }
+  }
+ },
+ "AIP-C01-X066": {
+  "d": 2,
+  "t": "エージェント・マルチエージェント",
+  "lv": 4,
+  "tier": "expert",
+  "c": "専門エージェントを別の Runtime に分けて実行ロールと呼び出し権限を絞る",
+  "q": "ある銀行は、問い合わせを受けるオーケストレーターのエージェントと、口座照会と融資審査の補助を行う 2 つの専門エージェントを 1 つのコンテナにまとめて AgentCore Runtime で動かしています。監査で、口座照会しか行わない処理にも融資審査用のデータベースへのアクセス権限が付いていることが指摘されました。融資審査の専門エージェントは月末に呼び出しが約 4 倍に増え、更新も月に 2 回ほど行うため、ほかのエージェントと切り離して配置と切り戻しをしたいと考えています。監査の指摘は次の四半期までに是正する必要があります。エージェント間の呼び出しは AWS の認証で行い、最小権限を守る必要があります。これらの要件を満たす組み合わせはどれですか。(2 つ選択)",
+  "o": [
+   "3 つのエージェントをそれぞれ別の AgentCore Runtime としてデプロイし、Runtime ごとに必要なデータベースだけにアクセスできる実行ロールを設定します。",
+   "3 つのエージェントを 1 つの Runtime のままにして、コンテナの中でエージェントごとに異なる IAM ユーザーのアクセスキーを環境変数から読み込んで使い分けます。",
+   "3 つのエージェントを 1 つの Runtime のままにして、融資審査用に別のエンドポイントを作り、エンドポイントごとに異なる実行ロールを割り当てて権限を分けます。",
+   "オーケストレーターの実行ロールに、2 つの専門エージェントの Runtime に対する InvokeAgentRuntime だけを許可し、IAM の認証で専門エージェントを呼び出します。",
+   "専門エージェントの Runtime の受信認証を外部の ID プロバイダーの JWT に切り替え、オーケストレーターは利用者のトークンを転送して呼び出します。"
+  ],
+  "a": [
+   0,
+   3
+  ],
+  "e": "AgentCore Runtime では実行ロールを Runtime ごとに設定し、バージョンとエンドポイントも Runtime ごとに管理します。3 つのエージェントを別の Runtime に分ければ、口座照会には口座のデータだけ、融資審査には審査のデータだけの権限を与えられ、融資審査は月 2 回の更新や月末の約 4 倍の負荷にも単独で配置と切り戻しができます。さらにオーケストレーターの実行ロールに 2 つの Runtime への InvokeAgentRuntime だけを許可すれば、AWS の認証で最小権限の呼び出しになります。エンドポイントは版を指すだけで実行ロールを分けられず、アクセスキーの埋め込みや JWT への切り替えは要件に合いません。",
+  "why": {
+   "1": {
+    "why": "長期のアクセスキーを環境変数に置くうえ、配置と切り戻しも分けられません。",
+    "mark": [
+     "IAM ユーザーのアクセスキーを環境変数から読み込んで"
+    ]
+   },
+   "2": {
+    "why": "実行ロールは Runtime に設定するもので、エンドポイントごとには分けられません。",
+    "mark": [
+     "エンドポイントごとに異なる実行ロールを割り当てて"
+    ]
+   },
+   "4": {
+    "why": "AWS の認証で呼び出す要件に反し、呼び出せる相手も IAM で絞れません。",
+    "mark": [
+     "外部の ID プロバイダーの JWT に切り替え"
+    ]
+   }
+  },
+  "src": [
+   "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html",
+   "https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_CreateAgentRuntime.html"
+  ],
+  "date": "2026-12-23",
+  "x": {
+   "axis": "権限と配置の単位をエージェントごとに分けられるか",
+   "reqs": [
+    "権限を分ける",
+    "単独で配置",
+    "AWS で認証"
+   ],
+   "choices": [
+    {
+     "label": "Runtime 分割",
+     "cells": [
+      "ロールを個別に",
+      "版を個別に管理",
+      "認証は別途"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "orch",
+       "svc": "agentcore",
+       "label": "受付"
+      },
+      {
+       "id": "acct",
+       "svc": "agentcore",
+       "label": "口座照会"
+      },
+      {
+       "id": "loan",
+       "svc": "agentcore",
+       "label": "融資審査"
+      },
+      {
+       "id": "db1",
+       "svc": "dynamodb",
+       "label": "口座データ"
+      },
+      {
+       "id": "db2",
+       "svc": "rds",
+       "label": "審査データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "acct",
+       "to": "db1",
+       "label": "口座だけ",
+       "style": "solid"
+      },
+      {
+       "from": "loan",
+       "to": "db2",
+       "label": "審査だけ",
+       "style": "solid"
+      },
+      {
+       "from": "orch",
+       "to": "loan",
+       "label": "呼び出し",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "loan",
+       "tone": "ok",
+       "text": "単独で更新できる"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "アクセスキー",
+     "cells": [
+      "キーで分ける",
+      "一緒に配置",
+      "長期キー"
+     ],
+     "ok": [
+      false,
+      false,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "one",
+       "svc": "agentcore",
+       "label": "共有 Runtime"
+      },
+      {
+       "id": "iamu",
+       "svc": "iam",
+       "label": "IAM ユーザー"
+      },
+      {
+       "id": "db1",
+       "svc": "dynamodb",
+       "label": "口座データ"
+      },
+      {
+       "id": "db2",
+       "svc": "rds",
+       "label": "審査データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "iamu",
+       "to": "one",
+       "label": "環境変数のキー",
+       "style": "dashed"
+      },
+      {
+       "from": "one",
+       "to": "db1",
+       "label": "口座",
+       "style": "solid"
+      },
+      {
+       "from": "one",
+       "to": "db2",
+       "label": "審査",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "iamu",
+       "tone": "ng",
+       "text": "長期の鍵を埋め込む"
+      }
+     ],
+     "cross": [
+      "iamu>one"
+     ]
+    },
+    {
+     "label": "エンドポイント",
+     "cells": [
+      "ロールは共通",
+      "版は共通",
+      "IAM で呼ぶ"
+     ],
+     "ok": [
+      false,
+      false,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "one",
+       "svc": "agentcore",
+       "label": "共有 Runtime"
+      },
+      {
+       "id": "db1",
+       "svc": "dynamodb",
+       "label": "口座データ"
+      },
+      {
+       "id": "db2",
+       "svc": "rds",
+       "label": "審査データ"
+      }
+     ],
+     "edges": [
+      {
+       "from": "one",
+       "to": "db1",
+       "label": "同じロール",
+       "style": "solid"
+      },
+      {
+       "from": "one",
+       "to": "db2",
+       "label": "同じロール",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "one",
+       "tone": "ng",
+       "text": "ロールは Runtime 単位"
+      }
+     ],
+     "cross": [
+      "one>db2"
+     ]
+    },
+    {
+     "label": "呼び出し許可",
+     "cells": [
+      "呼び先を限定",
+      "配置は別途",
+      "IAM で認証"
+     ],
+     "ok": [
+      true,
+      true,
+      true
+     ],
+     "nodes": [
+      {
+       "id": "orch",
+       "svc": "agentcore",
+       "label": "受付"
+      },
+      {
+       "id": "acct",
+       "svc": "agentcore",
+       "label": "口座照会"
+      },
+      {
+       "id": "loan",
+       "svc": "agentcore",
+       "label": "融資審査"
+      }
+     ],
+     "edges": [
+      {
+       "from": "orch",
+       "to": "acct",
+       "label": "IAM で呼ぶ",
+       "style": "solid"
+      },
+      {
+       "from": "orch",
+       "to": "loan",
+       "label": "IAM で呼ぶ",
+       "style": "solid"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orch",
+       "tone": "ok",
+       "text": "2 つの Runtime だけ"
+      }
+     ],
+     "cross": []
+    },
+    {
+     "label": "JWT 転送",
+     "cells": [
+      "IAM で絞れない",
+      "配置は別途",
+      "AWS 認証でない"
+     ],
+     "ok": [
+      false,
+      true,
+      false
+     ],
+     "nodes": [
+      {
+       "id": "orch",
+       "svc": "agentcore",
+       "label": "受付"
+      },
+      {
+       "id": "acct",
+       "svc": "agentcore",
+       "label": "口座照会"
+      },
+      {
+       "id": "loan",
+       "svc": "agentcore",
+       "label": "融資審査"
+      },
+      {
+       "id": "idp",
+       "svc": null,
+       "label": "外部 IdP"
+      }
+     ],
+     "edges": [
+      {
+       "from": "idp",
+       "to": "orch",
+       "label": "利用者のトークン",
+       "style": "solid"
+      },
+      {
+       "from": "orch",
+       "to": "loan",
+       "label": "トークンを転送",
+       "style": "dashed"
+      }
+     ],
+     "callouts": [
+      {
+       "at": "orch",
+       "tone": "ng",
+       "text": "AWS の認証でない"
+      }
+     ],
+     "cross": [
+      "orch>loan"
+     ]
+    }
+   ],
+   "review": [
+    "実行ロールやバージョンは、Runtime とエンドポイントのどちらの単位で決まりますか?",
+    "オーケストレーターが呼び出せる相手は、どこで絞り込めますか?"
+   ]
+  },
+  "w": {
+   "wrong": {
+    "1": [
+     "1 つの Runtime のまま、コンテナの中でエージェントごとに IAM ユーザーのアクセスキーを読み込んで使い分ける構成です。",
+     "IAM ユーザーのアクセスキーは、ロールを引き受けられない外部の環境から一時的でない認証が必要な場合に限って使います。",
+     "長期のアクセスキーをコンテナの環境変数に置くことになり、融資審査のエージェントだけを月 2 回更新したり切り戻したりすることもできません。",
+     "正解は Runtime ごとの実行ロールで一時的な認証情報を使い、Runtime を分けてエージェントごとに配置します。"
+    ],
+    "2": [
+     "1 つの Runtime のまま融資審査用のエンドポイントを追加し、エンドポイントごとに権限を分けようとする構成です。",
+     "Runtime のエンドポイントは、検証済みのバージョンを指して呼び出し先の版を固定したり切り替えたりする場合に使います。",
+     "実行ロールは Runtime に設定するため、エンドポイントを増やしても同じ権限のままで、同じコンテナの版を指すので配置も分けられません。",
+     "正解は Runtime 自体を分けるため、実行ロールもバージョンもエージェントごとに独立して管理できます。"
+    ],
+    "4": [
+     "専門エージェントの受信認証を外部の ID プロバイダーの JWT にして、オーケストレーターが利用者のトークンを転送する構成です。",
+     "JWT の受信認証は、アプリケーションの利用者を外部の ID プロバイダーで認証して Runtime を直接呼ばせる場合に使います。",
+     "エージェント間を AWS の認証で呼び出す要件に反し、オーケストレーターが呼べる Runtime を IAM のポリシーで絞り込む最小権限も実現できません。",
+     "正解はオーケストレーターの実行ロールに 2 つの Runtime への呼び出しだけを許可し、IAM の認証で呼び出します。"
+    ]
+   },
+   "alone": {
+    "0": "この選択肢単独では、オーケストレーターが呼び出せる Runtime が絞られず、「InvokeAgentRuntime だけを許可する」が補います。",
+    "3": "この選択肢単独では、データベースの権限と配置の単位が分かれず、「別の AgentCore Runtime としてデプロイする」が補います。"
+   },
+   "role": {
+    "head": "役割",
+    "cells": [
+     "権限と配置の分離",
+     "該当なし",
+     "該当なし",
+     "呼び出しの限定",
+     "該当なし"
+    ]
+   }
+  }
+ }
+}
