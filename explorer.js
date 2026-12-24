@@ -1,6 +1,6 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
-import { conceptFigures, conceptPoints } from "./concept-figures.js";
+import { conceptFigures, pointsOf } from "./concept-figures.js";
 import { kindFigures } from "./kind-figures.js";
 import { overviewBullets, sentences } from "./overview-bullets.js";
 import { compareBullets } from "./compare-bullets.js";
@@ -912,7 +912,7 @@ function openDetail(s) {
   }
   if (s.tip) {
     const b = el("div", "ex-box tip wide");
-    const pts = conceptPoints[s.id];
+    const pts = pointsOf(s.id);
     b.append(el("h3", "", "試験・設計のポイント"), pts ? termList(pts.map(([term, text]) => ({ term, text }))) : el("p", "", s.tip));
     grid2.append(b);
   }

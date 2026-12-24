@@ -2,6 +2,7 @@
 // 責任の色は共通: 黄 = 自分、しま = 選ぶのは自分で作業は AWS、緑 = AWS。
 import { el } from "./ui.js";
 import { drawFigure } from "./kind-figures.js";
+import { FOUNDATION_FIGURES } from "./data/foundation-figures.js";
 import { byId } from "./services.js";
 
 const box = (title, cls = "") => {
@@ -305,7 +306,7 @@ function roleFigures() {
   ];
 }
 // 「試験・設計のポイント」を箇条書きで出す項目: [見出し, 文]
-export const conceptPoints = {
+const conceptPoints = {
   "iam-policy": [
     ["認証と認可は別", "誰がログインしたかと、どの操作を許すかを分けて設計する。"],
     ["Deny が最優先", "例外なく禁止したい操作（CloudTrail の停止、HTTPS 以外の通信など）は Deny で縛る。"],
@@ -318,4 +319,5 @@ export const conceptPoints = {
     ["外部の会社には外部 ID", "SaaS などに貸すロールは、信頼ポリシーの条件に sts:ExternalId を入れる。"],
   ],
 };
-export const conceptFigures = (id) => ({ "aws-account": accountFigures, "shared-responsibility": responsibilityFigures, "managed-service": managedFigures, "iam-policy": policyFigures, "iam-role": roleFigures })[id]?.() || [];
+export const conceptFigures = (id) => ({ "aws-account": accountFigures, "shared-responsibility": responsibilityFigures, "managed-service": managedFigures, "iam-policy": policyFigures, "iam-role": roleFigures })[id]?.() || (FOUNDATION_FIGURES[id]?.figs || []).map(drawFigure);
+export const pointsOf = (id) => conceptPoints[id] || FOUNDATION_FIGURES[id]?.points;
