@@ -7,6 +7,7 @@ import { LINKS } from "./data/links.js";
 import { cues } from "./data/cues.js";
 import { EXTRA_SAP } from "./data/services-sap.js";
 import { EXTRA_2026 } from "./data/services-2026.js";
+import { LINK_REASONS } from "./data/link-reasons.js";
 import { LINKS_SAP } from "./data/links-sap.js";
 import { PATTERNS } from "./data/sap-patterns.js";
 import { VARIANTS } from "./data/variants.js?v=20261209s3transfer";
@@ -83,6 +84,8 @@ function addRel(a, b, label, dir) {
   if (list.some((r) => r.id === b)) return;
   list.push({ id: b, label, dir, detail: linkDetail(a, b) });
 }
+// なぜつなぐのか(1 文)
+export const linkReason = (a, b) => LINK_REASONS[`${a}|${b}`] || LINK_REASONS[`${b}|${a}`] || "";
 export function linkDetail(a, b) {
   return LINKS[`${a}|${b}`] || LINKS[`${b}|${a}`] || LINKS_SAP[`${a}|${b}`] || LINKS_SAP[`${b}|${a}`] || null;
 }

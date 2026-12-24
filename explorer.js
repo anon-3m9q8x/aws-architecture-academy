@@ -1,7 +1,7 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
 import { LAYERS, MODELS } from "./data/service-models.js";
-import { SERVICES, CATS, byId, relsOf, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
+import { SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
 import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyclopedia-learning.js?v=20261209learning";
 import { memo } from "./memo.js";
 import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
@@ -1006,6 +1006,14 @@ function openDetail(s) {
     const dir = el("span", "ex-dir", r.dir === "in" ? `${o.name} → ${s.name}` : `${s.name} → ${o.name}`);
     top.append(nm, dir);
     c.append(top, el("p", "ex-rel-label", r.label));
+    const why = linkReason(s.id, r.id);
+    if (why) {
+      const w = el("p", "ex-rel-why");
+      // つながずに使い分ける組み合わせ(比較)は、見出しを変える
+      const versus = /(選ぶ|選び分ける|役割を見分ける|違うことを知る)ため。$/.test(why);
+      w.append(el("b", "", versus ? "関連する理由" : "なぜつなぐ？"), el("span", "", why));
+      c.append(w);
+    }
     if (r.detail) {
       const dl = el("dl", "ex-rel-dl");
       for (const [k2, t] of [["how", "つながり方"], ["need", "必要な設定・権限"], ["exam", "試験の視点"]]) {
