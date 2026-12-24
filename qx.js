@@ -8,7 +8,7 @@ import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.j
 const VER = "20261222pooltab";
 const cache = new Map();
 const poolCache = new Map();
-const POOL_LIVE = new Set(["SAA-C03", "SAP-C03", "SOA-C03"]);
+const POOL_LIVE = new Set(["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01"]);
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
 // 新規問題(data/pool の保管問題。ID の末尾が S/A/X + 3 桁)か
 const isPoolQ = (qid) => POOL_LIVE.has(codeOf(qid)) && /-[SAX]\d{3}$/.test(qid);

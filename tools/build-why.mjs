@@ -51,7 +51,7 @@ if (!only.length) {
 }
 // 演習に出す保管問題(data/pool/<試験>/<段階>.json、tools/apply-added.mjs の POOL_LIVE と同じ)の理由
 if (!only.length) {
-  for (const code of ["SAA-C03", "SAP-C03", "SOA-C03"])
+  for (const code of ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01"])
     for (const t of ["standard", "advanced", "expert"]) {
       const f = path.join(root, "data/pool", code, `${t}.json`);
       if (!fs.existsSync(f)) continue;

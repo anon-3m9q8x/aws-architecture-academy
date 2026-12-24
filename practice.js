@@ -1202,7 +1202,7 @@ function renderOverview() {
   }
   const picking = code === "all" || code === "goal";
   if (kind === "pool" && !picking && !poolLoaded.has(code)) {
-    box.append(certBack(), el("p", "exam-ov-h", POOL_COUNT[code] ? "問題データを読み込み中…" : `${code} の新規問題は準備中です。「資格を選びなおす」から SAA-C03・SAP-C03・SOA-C03 を選んでください。`));
+    box.append(certBack(), el("p", "exam-ov-h", POOL_COUNT[code] ? "問題データを読み込み中…" : `${code} の新規問題は準備中です。「資格を選びなおす」から SAA-C03・SAP-C03・SOA-C03・AIP-C01 を選んでください。`));
     return;
   }
   if ((kind === "expert" || kind === "pool") && picking) {

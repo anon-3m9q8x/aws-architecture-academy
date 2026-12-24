@@ -39,7 +39,7 @@ test("新規問題: 資格試験の問題と重ならず、展開しても答え
   const { POOL_COUNT, loadPool } = await import("../data/pool-questions.js");
   const { questions } = await import("../data/questions.js");
   const live = new Set(questions.map((q) => q.id));
-  assert.deepEqual(Object.keys(POOL_COUNT), ["SAA-C03", "SAP-C03", "SOA-C03"]);
+  assert.deepEqual(Object.keys(POOL_COUNT), ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01"]);
   for (const [code, n] of Object.entries(POOL_COUNT)) {
     const list = await loadPool(code);
     assert.equal(list.length, n, code);

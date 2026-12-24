@@ -1,4 +1,4 @@
-// 「新規問題」タブ用のデータ(data/pool-web)を作る。資格試験の問題(data/question-set.json)に選ばれていない保管問題(SAA・SAP・SOA)が対象。
+// 「新規問題」タブ用のデータ(data/pool-web)を作る。資格試験の問題(data/question-set.json)に選ばれていない保管問題(SAA・SAP・SOA・AIP)が対象。
 //   node tools/build-pool-web.mjs   (tools/apply-added.mjs の最後にも実行される)
 // 出力: <試験>.js(問題・解説・選択肢の理由)、<試験>.qx.json / .exp.json(構成図・4 段落解説)、index.js(問題数と読み込み口)。
 // 演習を開いたときには index.js だけを読み、本体は資格を選んだときに読み込む。
@@ -17,7 +17,7 @@ const out = path.join(root, "data/pool-web");
 fs.mkdirSync(out, { recursive: true });
 const set = questionSet();
 const lines = [];
-for (const code of ["SAA-C03", "SAP-C03", "SOA-C03"]) {
+for (const code of ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01"]) {
   const bank = fs.readFileSync(path.join(root, `data/bank/${code}.js`), "utf8");
   const { topics } = JSON.parse(bank.slice(bank.indexOf("export default ") + 15).trim().replace(/;$/, ""));
   const keep = new Set(set[code]);
