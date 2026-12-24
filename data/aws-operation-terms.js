@@ -1,5 +1,5 @@
 import { DMS_OPERATION_TERMS, DMS_SETTINGS_FOR_QUESTION } from "./dms-operation-terms.js";
-import { AWS_COMMAND_REFERENCE } from "./aws-command-reference.js";
+import { AWS_COMMAND_REFERENCE } from "./aws-command-reference.js?v=20261224detail";
 
 // Operations use AWS's exact identifiers. Word meanings are specific to the operation.
 const s3 = "https://docs.aws.amazon.com/AmazonS3/latest/userguide/";
