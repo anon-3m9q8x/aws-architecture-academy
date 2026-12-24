@@ -433,8 +433,6 @@ export const LINK_REASONS = {
   "gamelift|cognito": "本人確認したプレイヤーだけを、対戦に参加させるため。",
   "agentcore|cognito": "AIエージェントを、許可した利用者だけに使わせるため。",
   "continuum|guardduty": "脅威の兆候と弱点を合わせ、対応の優先度を決めるため。",
-  "continuum|securityhub": "見つけた問題を、他の検出結果とまとめて扱うため。",
-  "continuum|inspector": "動いている環境の弱点も合わせて確認するため。",
   "controltower|orgs": "多数のアカウントを、同じ規則でまとめて管理するため。",
   "controltower|config": "規則から外れた設定を、早く見つけるため。",
   "controltower|cloudtrail": "全アカウントの操作記録を、漏れなく残すため。",

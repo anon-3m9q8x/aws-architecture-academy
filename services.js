@@ -10,7 +10,7 @@ import { EXTRA_2026 } from "./data/services-2026.js";
 import { LINK_REASONS } from "./data/link-reasons.js";
 import { LINKS_SAP } from "./data/links-sap.js";
 import { PATTERNS } from "./data/sap-patterns.js";
-import { VARIANTS, VARIANT_PART } from "./data/variants.js?v=20261224ver";
+import { VARIANTS, VARIANT_PART } from "./data/variants.js?v=20261224ver2";
 export { VARIANT_PART };
 import { FEATURES } from "./data/features.js";
 import { COMPARE } from "./data/compare-groups.js";

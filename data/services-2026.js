@@ -61,7 +61,7 @@ export const EXTRA_2026 = {
   continuum: { n: "Continuum", f: "AWS Continuum", c: "セキュリティ", d: D + "continuum/latest/userguide/what-is.html",
     s: "コードやアプリの脆弱性を見つけ、優先度を付け、実際に悪用できるかを検証し、修正まで進める AI を使ったセキュリティサービスです。旧 AWS Security Agent のペネトレーションテストとコードスキャンを含みます。",
     p: "脆弱性の大量の検出結果から、本当に危険なものを素早く直す", ft: ["ペネトレーションテスト(旧 Security Agent)", "コードスキャン", "隔離環境での悪用可能性の検証", "脅威モデリング(STRIDE)", "元に戻せる緩和策と修正の提案"], u: "リリース前の侵入テスト、脆弱性バックログの削減",
-    t: "「AI によるペネトレーションテスト」「脆弱性の検証と修正」→ Continuum。ワークロードの脆弱性スキャンは Inspector", l: [["guardduty", "既存の検出と組み合わせる"], ["securityhub", "検出結果と連携"], ["inspector", "ワークロードの脆弱性スキャン"]] },
+    t: "「AI によるペネトレーションテスト」「脆弱性の検証と修正」→ Continuum。ワークロードの脆弱性スキャンは Inspector", l: [["guardduty", "脅威の検出結果を調査に使う(プレビュー)"]] },
 
   /* ---------- アプリ統合 ---------- */
   b2bi: { n: "B2B Data Interchange", f: "AWS B2B Data Interchange", c: "アプリ統合", d: D + "b2bi/latest/userguide/what-is-b2bi.html",
@@ -90,7 +90,7 @@ export const EXTRA_2026 = {
     s: "障害の調査と予防、コード変更のリスク確認を行う AI エージェントです(DevOps Agent から AWS Ops Agent に改名)。テレメトリ・コード・デプロイ情報を関連付けて根本原因を特定し、緩和策を提案します。",
     p: "障害時の原因調査を短縮し、再発を防ぐ", ft: ["根本原因の調査", "アプリのトポロジーの把握", "緩和策と予防策の提案", "CloudWatch・Datadog・GitHub などと連携"], u: "オンコール対応、障害の振り返り",
     t: "「AI が障害の原因を調査」→ Ops Agent(旧 DevOps Agent)。監視データの収集は CloudWatch", l: [["cloudwatch", "メトリクス・ログを分析"], ["xray", "トレースから原因を追う"], ["codepipeline", "デプロイとの関連を調べる"]] },
-  waagent: { n: "Well-Architected Agent", f: "AWS Well-Architected optimization (旧 AWS Well-Architected Agent)", c: "運用・管理", d: D + "wellarchitected/latest/userguide/intro.html",
+  waagent: { n: "Well-Architected Agent", f: "AWS Well-Architected optimization (旧 AWS Well-Architected Agent)", c: "運用・管理", d: D + "wellarchitected/latest/userguide/optimization.html",
     s: "AWS 環境を Well-Architected のベストプラクティスで継続的に評価し、影響と労力で優先度を付けた改善策を提案する AI サービスです。現在の名称は Well-Architected optimization です(アプリ単位の推奨はベータ)。",
     p: "設計レビューを継続的・自動的に行う", ft: ["コスト・セキュリティ・回復性・性能の評価", "CLI / IaC による修正案", "CloudFormation・Terraform のデプロイ前レビュー", "MCP サーバーから利用"], u: "定期的な設計レビュー、IaC のレビュー",
     t: "Well-Architected Tool の画面から使う AI の自動分析。利用には Business Support+ 以上が必要", l: [["watool", "Well-Architected Tool の発展形"], ["trustedadvisor", "ベストプラクティスのチェック"], ["cfn", "テンプレートを事前レビュー"]] },
@@ -103,7 +103,7 @@ export const EXTRA_2026 = {
     p: "インフラ運用を AWS にアウトソースする", ft: ["24 時間 365 日の監視と対応", "パッチ・バックアップ", "変更管理", "セキュリティとコンプライアンス"], u: "運用要員が足りない企業の本番運用",
     t: "「運用そのものを AWS に任せたい」→ AMS", l: [["ssm", "パッチと運用作業"], ["backup", "バックアップ"], ["cloudwatch", "監視"]] },
   idr: { n: "Incident Detection and Response", f: "AWS Incident Detection and Response", c: "運用・管理", d: D + "IDR/latest/userguide/what-is-idr.html",
-    s: "Enterprise Support の利用者向けに、重要なワークロードを AWS のインシデント管理エンジニアが 24 時間監視し、障害時にすぐ対応を始めるサービスです。",
+    s: "Enterprise Support(有料の追加)と Unified Operations(追加料金なし)の利用者向けに、重要なワークロードを AWS のインシデント管理エンジニアが 24 時間監視し、障害時にすぐ対応を始めるサービスです。",
     p: "重要システムの障害対応を AWS と一緒に行う", ft: ["事前の監視設計(ランブック)", "プロアクティブな監視", "障害時のエスカレーション"], u: "決済・EC などのミッションクリティカルなシステム",
     t: "「重要ワークロードの障害を AWS が 24 時間監視・対応」→ Incident Detection and Response", l: [["cloudwatch", "アラームを監視"], ["health", "AWS 側の障害と関連付け"]] },
 
@@ -206,7 +206,7 @@ export const EXTRA_2026 = {
     s: "エンドツーエンドで暗号化されたメッセージ、通話、ファイル共有を提供する、企業・政府機関向けのコミュニケーションサービスです。",
     p: "機密性の高い社内コミュニケーションを安全に行う", ft: ["エンドツーエンド暗号化", "データ保持(コンプライアンス)", "管理者による制御", "外部組織との連携"], u: "政府・防衛・金融の機密連絡",
     t: "「エンドツーエンド暗号化のメッセージング」「保持要件」→ Wickr", l: [["s3", "データ保持の保存先"], ["kms", "保持データの暗号化"]] },
-  supplychain: { n: "Supply Chain", f: "AWS Supply Chain", c: "エンドユーザー・業務", d: "https://aws.amazon.com/products/connect/decisions/",
+  supplychain: { n: "Supply Chain", f: "AWS Supply Chain", c: "エンドユーザー・業務", d: D + "connect-decisions/legacy/userguide/what-is-service.html",
     s: "ERP などに散らばったサプライチェーンのデータを統合し、在庫リスクの可視化・需要計画・補充の推奨を行うアプリケーションです。",
     p: "在庫不足や過剰を早く見つけて対処する", ft: ["データレイクへの統合", "在庫の可視化とリスク検知", "需要計画・補充計画", "生成 AI のアシスタント"], u: "小売・製造業の在庫管理",
     t: "「サプライチェーンのデータ統合と需要計画」→ AWS Supply Chain(次世代版は Amazon Connect Decisions)", l: [["s3", "データの取り込み"], ["connectdecisions", "AI エージェントによる計画"]] },

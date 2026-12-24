@@ -10,10 +10,10 @@ import { LEARNING_STAGES, LEARNING_ORDER, LEARNING_POSITION } from "./data/encyc
 import { memo } from "./memo.js";
 import { readMarks, marksStale, ngLevel, isGood, rateOf, GOOD_MIN, GOOD_RATE } from "./svc-marks.js?v=20261218marks";
 import { normalizeScene, serviceScene } from "./flow.js";
-import { ArchPlayer } from "./arch-player.js?v=20261224ver";
-import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261224ver";
+import { ArchPlayer } from "./arch-player.js?v=20261224ver2";
+import { sceneToArch, prepArch, sceneToPlayer, toReference, EDGE_KIND } from "./arch-adapter.js?v=20261224ver2";
 import { SCENES as REVIEWED } from "./data/scenes/index.js?v=20261202b";
-import { ARCHITECTURES } from "./data/architectures.js?v=20261224ver";
+import { ARCHITECTURES } from "./data/architectures.js?v=20261224ver2";
 import { PRACTICE } from "./data/practice/index.js?v=20261204c";
 const svcDesc = (id) => byId.get(id)?.summary || "";
 const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });

@@ -3,6 +3,11 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-24 サービス図鑑: 前回確かめられなかった 20 件を追加で照合
+- 根拠が見つからない記述(ROSA のコミットメント契約、DX の「数週間以上」、Migration Evaluator の RVTools、Continuum と Security Hub・Inspector の連携)を直すか消す。
+- RabbitMQ の対応プロトコル、Incident Detection and Response の対象プラン、Well-Architected optimization のプレビュー表記、QuickSight のデータ準備を公式資料に合わせる。
+- 残りは Supply Chain の新規受付と WorkSpaces Core の対応リージョンの 2 件。
+
 ## 2026-12-24 サービス図鑑: 全294項目の説明とアニメーションを公式資料と照合
 - 説明・連携・比較・関連機能・設計パターンの主要な事実を AWS 公式資料と照合し、誤りと古い記述を修正する(Lambda の上限 30 分、提供終了・新規受付終了、改名など)。
 - 照合結果(状態・提供範囲・使った資料・確かめられなかった点)を `data/verification.js` に置き、「教材情報」とアニメーションの下に表示する。照合は AI によるもので、専門家の査読ではない。

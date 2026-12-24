@@ -2,7 +2,7 @@
 // data/aws-animation/*.json 形式(拡張あり)を SVG で再生する。依存なしの ES モジュール。
 import { SVC_ICONS } from './data/service-icons.js?v=20261130a';
 import { MOTION } from './data/service-motion.js?v=20261130a';
-import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261224ver';
+import { STATE_AXES, initialStates } from './arch-adapter.js?v=20261224ver2';
 import { computeInternal, renderInternal } from './components/internal-viewer.js?v=20261130g';
 const NS = 'http://www.w3.org/2000/svg';
 const SPEEDS = [0.5, 1, 1.5, 2];

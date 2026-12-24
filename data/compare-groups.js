@@ -205,11 +205,11 @@ export const COMPARE = [
     intro: "必要なときだけ SQL か、常設の DWH か、大規模な処理基盤か、検索・可視化かで選びます。",
     pts: {
       athena: ["S3 のデータにサーバーレスで SQL。スキャン量で課金", "頻繁で複雑な結合が多いなら Redshift"],
-      redshift: ["常設の DWH で多数の利用者の集計", "たまにしか使わないなら割高"],
+      redshift: ["常設の DWH で多数の利用者の集計", "常設のクラスターは止めない限り課金。たまに使うなら Athena か Redshift Serverless"],
       emr: ["Spark・Hadoop などの大規模処理を細かく制御", "クラスターの設計が必要(Serverless もあり)"],
       glue: ["サーバーレスの ETL とデータカタログ", "対話的な分析の道具ではない"],
       opensearch: ["全文検索、ログの分析、ベクトル検索", "DWH の代わりではない"],
-      quicksight: ["BI ダッシュボードの共有", "データの変換処理はしない"],
+      quicksight: ["BI ダッシュボードの共有", "計算項目や表の結合はできるが、大規模な ETL は Glue など"],
     },
     cases: [
       ["S3 のログを必要なときだけ SQL で調べる", "athena", "サーバーレス"],

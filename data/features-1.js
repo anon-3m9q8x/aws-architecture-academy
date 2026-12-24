@@ -90,7 +90,7 @@ export const F1 = {
   ],
   rosa: [
     ["ROSA は Red Hat OpenShift を AWS 上で動かすマネージドサービスで、==Red Hat と AWS が共同でサポート==します。コントロールプレーンを Red Hat 側の AWS アカウントで管理する HCP 構成と、自分のアカウントに置く classic 構成があります。", "オンプレミスで OpenShift を使っている企業が、同じプラットフォームのまま AWS へ移る。", "「OpenShift をそのまま」→ ROSA。素の Kubernetes でよいなら EKS。!!OpenShift のサブスクリプション料金が別途かかる!!。"],
-    ["ROSA の料金(OpenShift のサービス料金と、ワーカーノードの EC2 など)は、==AWS の請求書にまとめて請求==されます。AWS のコミットメント契約に含められます。", "Red Hat と別契約を結ばず、調達を AWS に一本化したいとき。", "請求の統合は AWS Marketplace と同じ考え方。EC2 部分には Savings Plans などの割引も適用できる。"],
+    ["ROSA の料金(OpenShift のサービス料金と、ワーカーノードの EC2 など)は、==AWS の請求書にまとめて請求==されます。サービス料金には 1 年・3 年契約の割引もあります。", "Red Hat と別契約を結ばず、調達を AWS に一本化したいとき。", "請求の統合は AWS Marketplace と同じ考え方。EC2 部分には Savings Plans などの割引も適用できる。"],
     ["ROSA のワーカーノードは利用者の VPC 内で動くため、==RDS、S3、DynamoDB、IAM、CloudWatch== などの AWS サービスと直接連携できます。AWS Controllers for Kubernetes(ACK)も使えます。", "OpenShift 上のアプリから AWS のマネージドデータベースやストレージを使う。", "Pod から AWS の権限を使うには ==STS(IAM ロール)と連携==する構成が推奨。長期のアクセスキーをクラスターに置かない。"],
   ],
   sar: [
