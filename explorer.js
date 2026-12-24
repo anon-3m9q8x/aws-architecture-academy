@@ -799,8 +799,7 @@ function openDetail(s) {
   // 2. 解説
   const secB = section("about", "サービスの解説", "OVERVIEW");
   const grid2 = el("div", "ex-about");
-  const def = el("div", "ex-box wide");
-  def.append(el("h3", "", "公式ドキュメントでの位置づけ"), el("p", "", s.summary));
+  // 概要(s.summary)はサービス名の下に出しているため、ここでは繰り返さない
   if (s.notice) {
     const notice = el("div", "ex-box wide");
     notice.append(el("h3", "", "最新仕様・提供状況の注意"), el("p", "", s.notice[0]));
@@ -811,9 +810,8 @@ function openDetail(s) {
     notice.append(a);
     grid2.append(notice);
   }
-  grid2.append(def);
   const beginner = el("div", "ex-box wide ex-beginner");
-  beginner.append(el("h3", "", "初学者向け：イメージで理解する"), el("p", "ex-beginner-example", s.example), el("p", "muted ex-beginner-note", "イメージをつかむための比喩・利用例です。正確な仕様や制限は上の公式解説・公式資料を確認してください。"));
+  beginner.append(el("h3", "", "初学者向け：イメージで理解する"), el("p", "ex-beginner-example", s.example), el("p", "muted ex-beginner-note", "イメージをつかむための比喩・利用例です。正確な仕様や制限はサービス名の下の説明・公式資料を確認してください。"));
   grid2.append(beginner);
   if (s.id === "cloud-basics") grid2.append(serviceModels());
   if (s.foundation) {
