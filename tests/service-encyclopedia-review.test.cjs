@@ -109,6 +109,7 @@ test('encyclopedia: browser displays every service and separates blue/green comp
       assert.equal(await page.locator('.ex-hero .ex-sum').textContent(),s.summary,s.id);
       assert.equal(await page.locator('#sec-about h3').filter({hasText:'公式ドキュメントでの位置づけ'}).count(),0,s.id);
       if(s.foundation) assert.equal(await page.locator('.ex-player').count(),0,s.id);
+      assert.equal(await page.locator('.ex-player:visible').count(),0,'アニメーションは最初は閉じておく: '+s.id);
     }
     await page.evaluate(()=>location.hash='#services/s3');
     await page.waitForFunction(()=>document.querySelector('.ex-hero h1')?.textContent.includes('S3'));

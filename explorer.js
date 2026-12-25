@@ -20,7 +20,7 @@ const apMeta = (id) => ({ ...(metaOf(id) || {}), cat: byId.get(id)?.cat });
 const toArch = (sc) => sceneToArch(sc, svcDesc);
 import { BUILD } from "./data/build.js";
 import { PATTERNS, EXERCISES, patternScene } from "./data/sap-patterns.js";
-import { $, el, slider, store, searchClear } from "./ui.js";
+import { $, el, slider, store, searchClear, animFold } from "./ui.js";
 
 let scenes = [];
 // 上部バーの高さ(スマホでは 2 段になる)を CSS 変数に反映し、固定表示のタブが上部バーの下に隠れないようにする
@@ -826,8 +826,8 @@ function openDetail(s) {
   const animSlide = slider(pick, ".ex-anim", (b) => b.dataset.k === curAnim);
   const stage = el("div", "ex-player");
   const animNote = el("p", "muted ex-anim-note");
-  secA.append(pick, stage, animNote);
-  if (!anims.length) stage.append(el("p", "muted", "このサービスの連携アニメーションはまだありません。"));
+  const animBox = animFold([pick, stage, animNote], { onOpen: () => loadAnim(curAnim, true), onClose: () => player?.pause() });
+  secA.append(anims.length ? animBox.box : el("p", "muted", "このサービスの連携アニメーションはまだありません。"));
   function loadAnim(k, auto, focus) {
     const a = anims.find((x) => x.key === k);
     if (!a) return;
@@ -1089,6 +1089,7 @@ function openDetail(s) {
     play.type = "button";
     play.setAttribute("aria-label", `${o.name} を関連図で見る`);
     play.addEventListener("click", () => {
+      animBox.show();
       loadAnim("auto", false, r.id);
       secA.style.scrollMarginTop = `${tabLine()}px`;
       secA.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1186,7 +1187,6 @@ function openDetail(s) {
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
-  if (anims.length) loadAnim(anims[0].key, false);
   requestAnimationFrame(() => tabSlide(true));
   // スクロールに合わせてタブの選択を移動。
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
@@ -1250,6 +1250,16 @@ function openDetail(s) {
   $("page-label").textContent = `サービス図鑑 / ${s.name}`;
 }
 
+// シナリオ・設計パターンのページのアニメーション。開いたときに読み込んで再生する
+function pagePlayer(stage, arch, canOpen) {
+  return animFold([stage], {
+    onOpen: () => {
+      if (!player) player = new ArchPlayer(stage, { meta: apMeta, onNode: (id) => canOpen(id) && (location.hash = `services/${id}`) });
+      player.load(arch(), { autoplay: true });
+    },
+    onClose: () => player?.pause(),
+  }).box;
+}
 function openScene(sc) {
   dropPlayers();
   view.hidden = true;
@@ -1273,12 +1283,10 @@ function openScene(sc) {
   });
   const note = el("div", "ex-box tip");
   note.append(el("h3", "", "この構成を選ぶ場面"), el("p", "", sc.rule || ""), el("p", "muted", sc.note || ""));
-  detail.replaceChildren(back, hero, stage, row, note);
+  detail.replaceChildren(back, hero, pagePlayer(stage, () => toArch(sc), (id) => byId.has(id)), row, note);
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
-  player = new ArchPlayer(stage, { meta: apMeta, onNode: (id) => byId.has(id) && (location.hash = `services/${id}`) });
-  player.load(toArch(sc));
   store.set("aaa.resume.scene", sc.id);
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -1337,12 +1345,10 @@ function openPattern(p) {
     a.append(el("small", "", lab), el("b", "", `${o.id} ${o.t}`));
     pn.append(a);
   }
-  detail.replaceChildren(back, hero, stage, sceneCheck(p.id), row, flowBox, patternFacts(p, { full: true }), ...extra, note, pn);
+  detail.replaceChildren(back, hero, pagePlayer(stage, () => toArch(patternScene(p, metaOf)), (id) => byId.has(id) && !["user", "onprem", "internet"].includes(id)), sceneCheck(p.id), row, flowBox, patternFacts(p, { full: true }), ...extra, note, pn);
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
-  player = new ArchPlayer(stage, { meta: apMeta, onNode: (id) => byId.has(id) && !["user", "onprem", "internet"].includes(id) && (location.hash = `services/${id}`) });
-  player.load(toArch(patternScene(p, metaOf)));
   window.scrollTo({ top: 0, behavior: "instant" });
   document.title = `${p.id} ${p.t} | 設計パターン | AWS Architecture Academy`;
   $("page-label").textContent = `サービス図鑑 / ${p.id} ${p.t}`;

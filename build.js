@@ -5,7 +5,7 @@ import { PATTERNS } from "./data/sap-patterns.js";
 import { SOURCE_LIST } from "./data/build-refs.js";
 import { byId, metaOf, linkDetail } from "./services.js";
 import { FlowPlayer, problemScene, fitFont } from "./flow.js";
-import { $, el, slider, store, toast } from "./ui.js";
+import { $, el, slider, store, toast, animFold } from "./ui.js";
 
 const KEY = "aaa.build.v1";
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -513,10 +513,16 @@ function openProblem(pb) {
         board.scrollIntoView({ behavior: "smooth", block: "center" });
         toast("模範解答を反映しました");
       });
-      ans.append(el("h3", "", "模範解答の動き"), stage, ex, apply);
       player?.destroy();
-      player = new FlowPlayer(stage, { meta: metaOf, onNode: (id) => byId.has(id) && (location.hash = `services/${id}`) });
-      player.load(problemScene(pb, metaOf), { autoplay: true });
+      player = null;
+      const fold = animFold([stage], {
+        onOpen: () => {
+          if (!player) player = new FlowPlayer(stage, { meta: metaOf, onNode: (id) => byId.has(id) && (location.hash = `services/${id}`) });
+          player.load(problemScene(pb, metaOf), { autoplay: true });
+        },
+        onClose: () => player?.pause(),
+      });
+      ans.append(el("h3", "", "模範解答の動き"), fold.box, ex, apply);
     });
     result.replaceChildren(box);
     result.classList.remove("enter");

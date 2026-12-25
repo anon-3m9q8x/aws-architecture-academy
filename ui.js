@@ -134,3 +134,19 @@ export function labelsFor(order, letters) {
 }
 
 export { store } from "./storage.js";
+
+// アニメーションの開閉。最初は閉じておき、ボタンで開く。onOpen / onClose で再生と一時停止を行う
+export function animFold(content, { onOpen, onClose } = {}) {
+  const box = el("div", "anim-fold"), body = el("div", "anim-fold-body"), b = el("button", "anim-toggle");
+  b.type = "button";
+  body.append(...content);
+  const paint = (open) => {
+    body.hidden = !open;
+    b.textContent = open ? "✕ アニメーションを閉じる" : "▶ アニメーションを見る";
+    b.setAttribute("aria-expanded", String(open));
+  };
+  paint(false);
+  b.addEventListener("click", () => { const open = body.hidden; paint(open); (open ? onOpen : onClose)?.(); });
+  box.append(b, body);
+  return { box, show: () => paint(true) };
+}

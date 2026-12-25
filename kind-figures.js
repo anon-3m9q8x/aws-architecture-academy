@@ -1,5 +1,5 @@
 // 詳しい解説(ダイアログ)のうち、図で説明する項目。キーは「サービス ID/項目名」。
-import { el } from "./ui.js";
+import { el, animFold } from "./ui.js";
 
 const box = (title) => {
   const b = el("div", "ex-box wide kf");
@@ -202,7 +202,8 @@ const RENDER = {
 };
 export function drawFigure(f) {
   const b = box(f.h);
-  b.append(...RENDER[f.t](f));
+  const body = RENDER[f.t](f);
+  b.append(...(f.t === "az" ? [animFold(body).box] : body)); // 動く図は閉じておく
   if (f.why) b.append(add(el("div", "kf-why"), el("b", "kf-why-t", f.why.h), add(el("ul"), ...f.why.items.map(([a, c]) => item("li", "", a, c)))));
   if (f.note) b.append(el("p", "kf-note", f.note));
   return b;
@@ -248,7 +249,7 @@ export function vsFigure(serviceId, name) {
   if (!f) return [];
   const out = [el("h4", "kf-vs-h", f.h)];
   if (f.runs) {
-    out.push(add(el("div", "kf-runs"), ...f.runs.map((r) => {
+    out.push(animFold([add(el("div", "kf-runs"), ...f.runs.map((r) => {
       const road = el("div", "kf-road");
       r.nodes.forEach(([a, b]) => road.append(item("div", "kf-stop", a, b)));
       // 証明(XML / JWT)は STS まで。STS で 3 点セットに替わって AWS へ進む
@@ -258,7 +259,7 @@ export function vsFigure(serviceId, name) {
         road.append(token);
       });
       return add(el("div", `kf-run ${r.cls}`), el("b", "kf-run-t", r.name), road, el("p", "kf-run-end", r.end));
-    })));
+    }))]).box);
   }
   if (f.th) out.push(el("h4", "kf-vs-h", f.th));
   const t = el("table", "kf-vs");
