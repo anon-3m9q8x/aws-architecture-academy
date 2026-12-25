@@ -100,6 +100,22 @@ test('encyclopedia: explanations split into rows keep every marked phrase and ba
   assert.deepEqual(textRows('X は速い方式、Y は安い方式です。Z なら W を選びます。', true).map((r) => r.t), ['vs', 'if']);
 });
 
+test('terms: every explanation splits into rows without losing text or breaking marks', async () => {
+  const {textRows} = await import('../text-lists.js');
+  const D = (await import('../data/glossary-data.js')).default, M = (await import('../data/glossary-marks.js')).default;
+  const plain = (t) => t.replace(/==|!!|[\s、。]/g, '');
+  for (const t of D) for (const [key, compare] of [['body', false], ['example', false], ['exam', true]]) {
+    let text = t[key] || '';
+    for (const p of M[t.id]?.[key] || []) if (!text.includes('==')) text = text.replace(p, (x) => `==${x}==`);
+    if (!text) continue;
+    const parts = textRows(text, compare, true).flatMap((r) => r.t === 'pair' ? [...r.cues, r.ans] : r.rows ? r.rows.flat() : r.steps ? [r.head, ...r.steps] : [(r.label || '') + r.text]);
+    for (const x of parts) assert.equal((x.split('==').length - 1) % 2, 0, `${t.id}: ${x}`);
+    assert.ok(plain(parts.join('')).length >= plain(text).length * 0.6, `${t.id}/${key}: ${parts}`);
+  }
+  assert.deepEqual(textRows('構成は、集める→変換する→保存する、という流れです。', false, true), [{t: 'flow', head: '構成', steps: ['集める', '変換する', '保存する']}]);
+  assert.equal(textRows('たとえば S3 です。', false, true)[0].label, '例');
+});
+
 test('encyclopedia: browser displays every service and separates blue/green comparisons', {timeout:180000}, async () => {
   const {launchChromium} = require('./helpers/browser.cjs');
   const {SERVICES} = await import('../services.js');

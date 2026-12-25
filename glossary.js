@@ -7,6 +7,7 @@ import DATA from "./data/glossary-data.js?v=20261208g";
 import MARKS from "./data/glossary-marks.js?v=20261208g";
 import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261224detail";
 import { byId as svcById } from "./services.js";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225terms";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
 export const termById = new Map(TERMS.map((t) => [t.id, t]));
@@ -67,22 +68,20 @@ export function termify(text, parent, seen = new Set()) {
   return parent;
 }
 
-/** 重要ライン(黄色のマーカー)と注意(オレンジ)を付けながら、用語をボタンにして parent に追加する */
-function markify(text, parent, seen, marks, warns) {
+/** 重要ラインと注意の範囲を、文章の中の記号(==重要== / !!注意!!)にする */
+export function withMarks(text, marks, warns) {
   const rs = [];
-  const add = (list, kind) => (list || []).forEach((p) => { const i = p ? text.indexOf(p) : -1; if (i >= 0) rs.push([i, i + p.length, kind]); });
-  add(warns, "w");
-  add(marks, "m");
+  const add = (list, sign) => (list || []).forEach((p) => { const i = p ? text.indexOf(p) : -1; if (i >= 0) rs.push([i, i + p.length, sign]); });
+  add(warns, "!!");
+  add(marks, "==");
   rs.sort((a, b) => a[0] - b[0]);
-  let pos = 0;
-  for (const [s, e, kind] of rs) {
+  let out = "", pos = 0;
+  for (const [s, e, sign] of rs) {
     if (s < pos) continue;
-    if (s > pos) termify(text.slice(pos, s), parent, seen);
-    parent.append(termify(text.slice(s, e), el(kind === "m" ? "mark" : "strong", kind === "m" ? "kmark" : "kwarn"), seen));
+    out += text.slice(pos, s) + sign + text.slice(s, e) + sign;
     pos = e;
   }
-  if (pos < text.length) termify(text.slice(pos), parent, seen);
-  return parent;
+  return out + text.slice(pos);
 }
 
 /* ---------- 解説のダイアログ ---------- */
@@ -204,7 +203,16 @@ export function openTerm(id, push = true) {
   const sec = (title, text, key) => {
     if (!text) return;
     const d = el("div", "term-sec");
-    d.append(el("h3", "", title), markify(text, el("p"), seen, mk[key], mk.warn));
+    const rich = (tag, part) => {
+      const box = el(tag);
+      part.split(/(==[^=]+?==|!![^!]+?!!)/).forEach((x) => {
+        const m = x.match(/^(==|!!)(.+)\1$/s);
+        if (m) box.append(termify(m[2], el(m[1] === "==" ? "mark" : "strong", m[1] === "==" ? "kmark" : "kwarn"), seen));
+        else if (x) termify(x, box, seen);
+      });
+      return box;
+    };
+    d.append(el("h3", "", title), ...textBlocks(textRows(withMarks(text, mk[key], mk.warn), key === "exam", true), rich));
     dlg.append(d);
   };
   const detail = t.detail;
