@@ -22,8 +22,8 @@ import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(学習用)は削除済み。履歴に残る kind:"composite" の記録は問題が見つからないものとして読み飛ばす
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225cards";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225cards";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225target";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225target";
 import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261224detail";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
@@ -111,8 +111,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222pooltab";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225cards";
-import { fillQx } from "./qx.js?v=20261225cards";
+import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225target";
+import { fillQx } from "./qx.js?v=20261225target";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
 import "./review.js?v=20261222pooltab";
@@ -707,6 +707,18 @@ function renderWeak() {
 }
 
 /* ---------- 出題条件 ---------- */
+/** 「出題対象」(③)で選んだ問題だけを残す判定。すべての問題なら null */
+function modeFilter() {
+  const last = latest(), wc = wrongCounts(), favs = favSet();
+  return {
+    unseen: (q) => !last.has(q.id),
+    weak: (q) => ["weak", "shaky"].includes(mastery(q.id)),
+    almost: (q) => mastery(q.id) === "almost",
+    wrong: (q) => last.has(q.id) && !last.get(q.id).correct,
+    repeat: (q) => (wc.get(q.id) || 0) >= REPEAT,
+    fav: (q) => favs.has(q.id),
+  }[$("quiz-mode").value] || null;
+}
 function pool() {
   const code = $("quiz-cert").value;
   const dom = $("quiz-domain").value;
@@ -722,12 +734,13 @@ function pool() {
       : !svc && code !== "all"
         ? qsOf(code)
         : bankQ();
-  const diff = $("quiz-difficulty").value;
+  const diff = $("quiz-difficulty").value, inMode = modeFilter();
   return base.filter(
     (q) =>
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
       (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
       (diff === "all" || q.difficulty === Number(diff)) &&
+      (!inMode || inMode(q)) &&
       (!presetIds || presetIds.has(q.id)) &&
       (presetIds || matchSvc(q)),
   );
@@ -848,7 +861,7 @@ function focusService(id, code) {
   const sel = $("quiz-cert");
   if ([...sel.options].some((o) => o.value === code)) sel.value = code;
   fillDomains();
-  ["quiz-domain", "quiz-difficulty"].forEach((x) => ($(x).value = "all"));
+  ["quiz-domain", "quiz-difficulty", "quiz-mode"].forEach((x) => ($(x).value = "all"));
   renderOverview();
   setSvcFilter({ id, text: svcName(id) });
   $("svc-focus")?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -875,7 +888,7 @@ function updatePool() {
   const waiting = kind === "pool" && !presetIds && poolCodes().some((c) => !poolLoaded.has(c));
   const count = waiting ? poolCodes().reduce((n, c) => n + POOL_COUNT[c], 0) : pool().length;
   const real = $("quiz-limit").value === "real" && count ? ` → 本番形式で ${Math.min(count, realCount())} 問をランダムに出題(制限時間 ${realMinutes()} 分・解説は終了後に表示)` : "";
-  $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : " — 条件を変更してください"}${real}`);
+  $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : " — 条件を変更してください"}${waiting && $("quiz-mode").value !== "all" ? "(出題対象は、はじめるを押したときに絞り込みます)" : ""}${real}`);
   $("quiz-start").disabled = !count;
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
@@ -1364,7 +1377,7 @@ function pickReal(cands, n) {
   const code = $("quiz-cert").value;
   const ex = examByCode.get(code);
   if (!ex || $("quiz-domain").value !== "all" || presetIds || cands.length <= n) return cands.slice(0, n);
-  if (UPPER.includes(code) && $("quiz-difficulty").value === "all") {
+  if (UPPER.includes(code) && $("quiz-difficulty").value === "all" && $("quiz-mode").value === "all") {
     const plan=mixedPlan(cands,ex,n);
     if(plan.selected.length) return plan.selected;
   }
@@ -1415,7 +1428,7 @@ renderKindProgress();
 fillDomains();
 renderOverview();
 syncKind();
-["quiz-cert", "quiz-domain", "quiz-difficulty", "quiz-limit"].forEach((id) =>
+["quiz-cert", "quiz-domain", "quiz-difficulty", "quiz-mode", "quiz-limit"].forEach((id) =>
   $(id)?.addEventListener("change", updatePool),
 );
 // ノートなどから「このサービスの問題」を出題する
@@ -1425,7 +1438,7 @@ window.addEventListener("practice-preset", (e) => {
   svcFilter = null;
   if ($("quiz-svc")) $("quiz-svc").value = "";
   $("preset-label").textContent = e.detail?.label || "";
-  ["quiz-cert", "quiz-difficulty"].forEach((id) => ($(id).value = "all"));
+  ["quiz-cert", "quiz-difficulty", "quiz-mode"].forEach((id) => ($(id).value = "all"));
   if (!$("quiz-cert").value) $("quiz-cert").value = defaultCert(); // 目標に集中しているときは「すべて」が無い
   fillDomains();
   renderOverview();

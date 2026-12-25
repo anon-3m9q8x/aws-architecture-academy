@@ -1,9 +1,9 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
-import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261225cards";
+import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261225target";
 import { conceptFigures, pointsOf } from "./concept-figures.js";
 import { kindFigures, vsFigure, featureFigures } from "./kind-figures.js";
 import { overviewBullets, sentences } from "./overview-bullets.js";
-import { textRows, textBlocks as blocksOf } from "./text-lists.js?v=20261225cards";
+import { textRows, textBlocks as blocksOf } from "./text-lists.js?v=20261225target";
 import { compareBullets } from "./compare-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
 import { VARIANT_PART, SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
