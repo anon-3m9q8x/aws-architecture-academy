@@ -1,6 +1,6 @@
 // 自動生成: tools/build-web-data.mjs(直接編集しない)
 export default [
- "practice.js?v=20261224detail",
+ "practice.js?v=20261224tabs",
  "data/technical-review.js?v=20261211pj",
  "storage.js",
  "data/pool-questions.js?v=20261222pooltab",
@@ -65,7 +65,7 @@ export default [
  "data/link-reasons.js",
  "data/links-sap.js",
  "data/sap-patterns.js",
- "data/variants.js?v=20261224ver2",
+ "data/variants.js?v=20261225sts",
  "data/features.js",
  "data/compare-groups.js",
  "data/comparison-review.js",
@@ -113,7 +113,7 @@ export default [
  "data/variants/part-06.js?v=20261224ver2",
  "data/variants/part-07.js?v=20261224ver2",
  "data/variants/part-08.js?v=20261224ver2",
- "data/variants/part-09.js?v=20261224ver2",
+ "data/variants/part-09.js?v=20261225sts",
  "data/variants/part-10.js?v=20261224ver2",
  "data/variants/part-11.js?v=20261224ver2",
  "data/variants/part-12.js?v=20261224ver2",

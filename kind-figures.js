@@ -181,10 +181,46 @@ const VS = {
       ["③ 結果", ["ロールの権限に変わる", "一時認証情報の 3 点セットを受け取る"]],
     ],
   },
+  "sts/AssumeRoleWithSAML / AssumeRoleWithWebIdentity": {
+    h: "動きの違い：人がログインするか、プログラムが自動で替えるか",
+    // 上は人のログインを待って 1 回だけ進み、下は人なしで実行のたびに進む(動きそのものに差をつける)
+    runs: [
+      { cls: "is-saml", name: "AssumeRoleWith\u200bSAML", proof: "XML", nodes: [["社員", "ログインする"], ["社内の IdP", "証明を発行"], ["STS", "証明を確認"], ["AWS", "画面で操作"]], end: "人がログインしたときに 1 回替える" },
+      { cls: "is-web", name: "AssumeRoleWith\u200bWebIdentity", proof: "JWT", nodes: [["GitHub など", "処理が始まる"], ["OIDC の IdP", "証明を発行"], ["STS", "証明を確認"], ["AWS", "API で操作"]], end: "人の操作なしで、実行のたびに替える" },
+    ],
+    th: "見分けるポイント",
+    heads: ["AssumeRoleWith\u200bSAML", "AssumeRoleWith\u200bWebIdentity"],
+    rows: [
+      ["使うのは", ["人", "社員が会社の ID でサインイン"], ["プログラム", "GitHub Actions・EKS（IRSA）"]],
+      ["渡す証拠", ["SAML アサーション", "XML 形式"], ["OIDC の ID トークン", "JWT 形式"]],
+      ["IAM に登録", ["SAML プロバイダー", "IdP のメタデータ（XML）を登録"], ["OIDC プロバイダー", "発行元の URL を登録"]],
+      ["信頼ポリシーで絞る", ["SAML:aud など", "例：AWS へのサインイン用だけ"], ["aud・sub", "例：特定のリポジトリだけ"]],
+      ["両方に共通", ["AWS のアクセスキーなしで呼べる", "期限つきの 3 点セットを受け取る（既定は 1 時間）"]],
+    ],
+    pick: { h: "直接呼ばずに、別のサービスを選ぶ場面", rows: [
+      ["社員が複数アカウントを使う", "シングルサインオン", "IAM Identity Center", "割り当てを一括管理"],
+      ["スマホアプリの利用者", "Google などでログイン", "Cognito ID プール", "認証情報を配る"],
+    ] },
+  },
 };
 export function vsFigure(serviceId, name) {
   const f = VS[`${serviceId}/${name}`];
   if (!f) return [];
+  const out = [el("h4", "kf-vs-h", f.h)];
+  if (f.runs) {
+    out.push(add(el("div", "kf-runs"), ...f.runs.map((r) => {
+      const road = el("div", "kf-road");
+      r.nodes.forEach(([a, b]) => road.append(item("div", "kf-stop", a, b)));
+      // 証明(XML / JWT)は STS まで。STS で 3 点セットに替わって AWS へ進む
+      [["is-proof", r.proof], ["is-cred", "3点セット"]].forEach(([c, text]) => {
+        const token = el("span", `kf-token ${c}`, text);
+        token.setAttribute("aria-hidden", "true");
+        road.append(token);
+      });
+      return add(el("div", `kf-run ${r.cls}`), el("b", "kf-run-t", r.name), road, el("p", "kf-run-end", r.end));
+    })));
+  }
+  if (f.th) out.push(el("h4", "kf-vs-h", f.th));
   const t = el("table", "kf-vs");
   const head = el("tr");
   head.append(el("td"), ...f.heads.map((h) => Object.assign(el("th", "", h), { scope: "col" })));
@@ -200,7 +236,9 @@ export function vsFigure(serviceId, name) {
     body.append(tr);
   });
   t.append(body);
-  return [el("h4", "kf-vs-h", f.h), t];
+  out.push(t);
+  if (f.pick) out.push(el("h4", "kf-vs-h", f.pick.h), add(el("div", "kf"), ...RENDER.pick(f.pick)));
+  return out;
 }
 
 const FIGURES = { "iam/一時的な認証情報(AWS STS)": stsFigures };
