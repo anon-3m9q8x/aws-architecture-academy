@@ -10,7 +10,7 @@ const cache = new Map();
 const poolCache = new Map();
 const POOL_LIVE = new Set(["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01", "SCS-C03"]);
 const codeOf = (qid) => qid.split("-").slice(0, 2).join("-");
-// 新規問題(data/pool の保管問題。ID の末尾が S/A/X + 3 桁)か
+// 追加問題(data/pool の保管問題。ID の末尾が S/A/X + 3 桁)か
 const isPoolQ = (qid) => POOL_LIVE.has(codeOf(qid)) && /-[SAX]\d{3}$/.test(qid);
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 // 補強データ(<試験>.json)と、不正解解説の 4 段落型・複数選択の分担(<試験>.exp.json)をまとめて読む
@@ -22,7 +22,7 @@ function loadQx(qid) {
     if (!poolCache.has(code)) poolCache.set(code, Promise.all([getJson(`data/qx/pool/${code}.json?v=${VER}`), getJson(`data/qx/pool/${code}.exp.json?v=${VER}`)]));
     return poolCache.get(code).then(([d, e]) => {
       if (d[qid]) return [d[qid], e[qid] || null];
-      // 「新規問題」タブの問題は別ファイル(data/pool-web)
+      // 「追加問題」タブの問題は別ファイル(data/pool-web)
       const rest = code + ".rest";
       if (!poolCache.has(rest)) poolCache.set(rest, Promise.all([getJson(`data/pool-web/${code}.qx.json?v=${VER}`), getJson(`data/pool-web/${code}.exp.json?v=${VER}`)]));
       return poolCache.get(rest).then(([x, w]) => [x[qid] || null, w[qid] || null]);
@@ -207,7 +207,7 @@ export function fillQx(q, { top, slots, end, order, labels, sel }) {
       const ax = el("p", "qx-axis");
       ax.append(el("b", "", "判断軸"), document.createTextNode(x.axis));
       top.append(ax, table(q, x, order, labels, sel, role));
-      // 新規問題は構成図 OFF のときも、補強データのある選択肢ごとに構成図を出す
+      // 追加問題は構成図 OFF のときも、補強データのある選択肢ごとに構成図を出す
       if (diagramOn() || isPoolQ(q.id)) slots.forEach(([i, slot]) => x.choices[i] && slot.append(svgDiagram(x.choices[i], q.choices[i].correct)));
       if (x.review?.length) {
         const rv = el("div", "qx-review");

@@ -1,4 +1,4 @@
-// 保管中の新規問題(data/pool/<試験>/<段階>.json)の検査: node tools/check-pool.mjs <試験コード> [ファイル...]
+// 保管中の追加問題(data/pool/<試験>/<段階>.json)の検査: node tools/check-pool.mjs <試験コード> [ファイル...]
 // 段階: standard(通常)/ advanced(上級)/ expert(最高難易度)。形式は data/pool/README.md。
 // 問題本体(q/o/a/e/why/src)は tools/check-added.mjs と同じ基準、補強データ x は data/qx/README.md、
 // 不正解の 4 段落 w は data/qx/<試験>.exp.json と同じ基準で検査する。エラーが 1 件でもあれば終了コード 1。

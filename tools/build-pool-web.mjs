@@ -1,4 +1,4 @@
-// 「新規問題」タブ用のデータ(data/pool-web)を作る。資格試験の問題(data/question-set.json)に選ばれていない保管問題(SAA・SAP・SOA・AIP・SCS)のうち、data/pool-set.json に載せた問題が対象。
+// 「追加問題」タブ用のデータ(data/pool-web)を作る。資格試験の問題(data/question-set.json)に選ばれていない保管問題(SAA・SAP・SOA・AIP・SCS)のうち、data/pool-set.json に載せた問題が対象。
 // 資格ごとの上限は通常 300・上級 200・最高難易度 150 問。
 //   node tools/build-pool-web.mjs   (tools/apply-added.mjs の最後にも実行される)
 // 出力: <試験>.js(問題・解説・選択肢の理由)、<試験>.qx.json / .exp.json(構成図・4 段落解説)、index.js(問題数と読み込み口)。

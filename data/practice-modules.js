@@ -1,6 +1,6 @@
 // 自動生成: tools/build-web-data.mjs(直接編集しない)
 export default [
- "practice.js?v=20261225pool",
+ "practice.js?v=20261225soon",
  "data/technical-review.js?v=20261211pj",
  "storage.js",
  "data/pool-questions.js?v=20261225pool",

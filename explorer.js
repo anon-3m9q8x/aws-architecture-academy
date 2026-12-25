@@ -1,7 +1,7 @@
 // サービス図鑑: 一覧 → タップでサービスの解説ページへ。連携アニメーション・解説・連携・SAP 設計パターンを 1 ページに統合。
 import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261224detail";
 import { conceptFigures, pointsOf } from "./concept-figures.js";
-import { kindFigures, vsFigure } from "./kind-figures.js";
+import { kindFigures, vsFigure, featureFigures } from "./kind-figures.js";
 import { overviewBullets, sentences } from "./overview-bullets.js";
 import { compareBullets } from "./compare-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
@@ -966,7 +966,7 @@ function openDetail(s) {
         const it = el("button", "kind-item");
         it.type = "button";
         it.setAttribute("aria-haspopup", "dialog");
-        it.append(el("b", "", v[0]), ...(v[2] ? [el("p", "", plainMarks(v[2]))] : []), ...(v[6]?.length || k === "主要" ? [el("p", "kind-excerpt", plainMarks(v[3]))] : []), el("span", "kind-more", v[6]?.length ? "詳しく(図解・違い) ›" : "詳しく ›"));
+        it.append(el("b", "", v[0]), ...(v[2] ? [el("p", "", plainMarks(v[2]))] : []), ...(v[6]?.length || k === "主要" ? [el("p", "kind-excerpt", plainMarks(v[3]))] : []), el("span", "kind-more", v[6]?.length || k === "主要" ? "詳しく(図解・違い) ›" : "詳しく ›"));
         it.addEventListener("click", () => openKind(s, kinds.indexOf(v)));
         ul.append(it);
       });
@@ -1523,7 +1523,17 @@ function openKind(s, i) {
   const pt = el("div", "ex-box tip wide");
   pt.append(el("h3", "", "試験・設計のポイント"), richMarks("p", point));
   grid.append(ov);
-  if (kind !== "主要") kindFigures(s.id, name, VARIANT_PART[s.id]).then((figs) => ov.isConnected && ov.after(...figs)).catch(() => {}); // 図が読めなくても文章は読める
+  // 図が読めなくても文章は読める
+  if (kind !== "主要") kindFigures(s.id, name, VARIANT_PART[s.id]).then((figs) => ov.isConnected && ov.after(...figs)).catch(() => {});
+  else featureFigures(s.id, name).then(({ figs, vs: diff }) => {
+    if (!ov.isConnected) return;
+    ov.after(...figs);
+    if (!diff) return;
+    const cf = el("div", "ex-box wide kind-vs");
+    cf.append(el("h3", "", "混同しやすいもの・違い"), richMarks("p", diff));
+    grid.append(cf);
+    if (/==|!!/.test(diff) && !legend.isConnected) head.append(legend);
+  }).catch(() => {});
   grid.append(pt);
   if (vs) {
     const cf = el("div", "ex-box wide kind-vs");

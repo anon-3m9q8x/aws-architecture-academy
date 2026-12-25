@@ -35,7 +35,7 @@ test("どの資格もちょうど 300 問で、出題する問題は question-se
   for (const id of Object.values(set).flat()) assert.ok(ids.has(id), id);
 });
 
-test("新規問題: 資格試験の問題と重ならず、展開しても答え・解説・難易度がそろう", async () => {
+test("追加問題: 資格試験の問題と重ならず、展開しても答え・解説・難易度がそろう", async () => {
   const { POOL_COUNT, loadPool } = await import("../data/pool-questions.js");
   const { questions } = await import("../data/questions.js");
   const live = new Set(questions.map((q) => q.id));

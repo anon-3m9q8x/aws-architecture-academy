@@ -75,6 +75,15 @@ test('encyclopedia: all existing pair decisions, complete records and valid bidi
   assert.ok(!compsOf('location').some(c=>c.a==='route53'||c.b==='route53'));
 });
 
+test('encyclopedia: every main feature has figures and a comparison', async () => {
+  const {SERVICES} = await import('../services.js');
+  const {FEATURE_PART} = await import('../data/feature-figures/index.js');
+  for (const s of SERVICES) for (const name of s.features.filter(Boolean)) {
+    const {FF} = await import(`../data/feature-figures/part-${FEATURE_PART[s.id]}.js`);
+    assert.ok(FF[s.id]?.[name]?.figs.length && FF[s.id][name].vs, `${s.id}/${name}`);
+  }
+});
+
 test('encyclopedia: browser displays every service and separates blue/green comparisons', {timeout:180000}, async () => {
   const {launchChromium} = require('./helpers/browser.cjs');
   const {SERVICES} = await import('../services.js');

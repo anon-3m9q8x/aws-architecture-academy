@@ -138,14 +138,14 @@ const otherQuestionRoutes = new Map([
   ...BUILD.map((q) => [normalizeQuestionNumber(q.id), `build/${q.id}`]),
   ...LAB_QUESTIONS.map((q) => [normalizeQuestionNumber(q.id), `command-lab/${q.id}`]),
 ]);
-let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / pool = 新規問題(SAA・SAP・SOA。資格を選んだときに読み込む)
+let kind = "exam"; // 演習の種類: exam = 資格試験の問題 / service = サービス知識(試験外) / expert = 上級チャレンジ(試験より難しい) / pool = 追加問題(SAA・SAP・SOA。資格を選んだときに読み込む)
 const isSvc = (q) => q.kind === "service";
 const isExpert = (q) => q?.kind === "expert";
 const isPool = (q) => q?.kind === "pool";
-// 新規問題の難易度の呼び名(難易度 2 / 3 / 4 = 通常 / 上級 / 最高)
+// 追加問題の難易度の呼び名(難易度 2 / 3 / 4 = 通常 / 上級 / 最高)
 const POOL_DIFF = ["", "", "通常", "上級", "最高"];
 const diffName = (q) => (isPool(q) ? POOL_DIFF[q.difficulty] : DIFFICULTY[q.difficulty]);
-/** 資格ごとの実施数・定着度に含めない別枠の問題(上級チャレンジ・新規問題など) */
+/** 資格ごとの実施数・定着度に含めない別枠の問題(上級チャレンジ・追加問題など) */
 const isExtra = (q) => isExpert(q) || isPool(q) || q?.kind === "reserved";
 const bankQ = () => (kind === "service" ? serviceQuestions : kind === "expert" ? expertQuestions : kind === "pool" ? [...poolLoaded.values()].flat() : questions);
 const expertQs = new Map();
@@ -334,7 +334,7 @@ function masteryCounts() {
 }
 const DOMAINS = [...new Set(questions.map((q) => q.domain)), "サービス知識(試験外)"];
 /* ---------- 問題の種類(資格試験・サービス知識・上級チャレンジ) ---------- */
-const KIND_LIST = [["exam", "資格試験の問題"], ["service", "サービス知識"], ["expert", "上級チャレンジ"], ["pool", "新規問題"]];
+const KIND_LIST = [["exam", "資格試験の問題"], ["service", "サービス知識"], ["expert", "上級チャレンジ"], ["pool", "追加問題"]];
 const kindOfQ = (q) => (!q ? "" : isSvc(q) ? "service" : isExpert(q) ? "expert" : isPool(q) ? "pool" : q.kind === "reserved" ? "" : "exam");
 const kindBank = { exam: () => questions, service: () => serviceQuestions, expert: () => expertQuestions, pool: () => [...poolLoaded.values()].flat() };
 /** 選択中の資格(すべて / 目標の資格 / 試験コード)に含まれる問題か。サービス知識は資格に属さないので常に含める */
@@ -344,12 +344,12 @@ function inSelectedCert(q) {
   const codes = code === "goal" ? goalCodes() : [code];
   return codes.some((c) => q.exams?.[c]);
 }
-/** 選択中の資格のうち、新規問題がある資格 */
+/** 選択中の資格のうち、追加問題がある資格 */
 function poolCodes() {
   const code = $("quiz-cert")?.value || "all";
   return Object.keys(POOL_COUNT).filter((c) => code === "all" || (code === "goal" ? goalCodes().includes(c) : c === code));
 }
-/** 解いたことのある新規問題の数(本体を読み込む前は回答履歴の番号から数える) */
+/** 解いたことのある追加問題の数(本体を読み込む前は回答履歴の番号から数える) */
 const poolDone = (c) => (poolLoaded.has(c) ? poolLoaded.get(c).filter((q) => lastMap.has(q.id)).length : new Set(retiredAttempts.filter((a) => isPoolId(a.id) && a.id.startsWith(c)).map((a) => a.id)).size);
 /** 設定画面の「問題の種類」カードに、問題数と解いた数(割合・帯グラフ)を表示する。
  *  母数は、選択中の資格に用意されている、その種類の問題の数 */
@@ -434,7 +434,7 @@ function stats() {
   const agg = new Map();
   for (const a of attempts) {
     const q = questionMap.get(a.id);
-    const d = isSvc(q) ? "サービス知識(試験外)" : isExpert(q) ? "上級チャレンジ" : isPool(q) ? "新規問題" : q.domain;
+    const d = isSvc(q) ? "サービス知識(試験外)" : isExpert(q) ? "上級チャレンジ" : isPool(q) ? "追加問題" : q.domain;
     const r = agg.get(d) || agg.set(d, [0, 0]).get(d);
     r[0]++;
     if (a.correct) r[1]++;
@@ -897,7 +897,7 @@ let presetIds = null;
 /** 演習を始めた時点の、問題ごとの前回の結果(今回の回答で上書きしない) */
 let prevResults = new Map();
 function updatePool() {
-  // 新規問題を資格を選ばずに始めるときは、始めるボタンを押してから読み込む
+  // 追加問題を資格を選ばずに始めるときは、始めるボタンを押してから読み込む
   const waiting = kind === "pool" && !presetIds && poolCodes().some((c) => !poolLoaded.has(c));
   const count = waiting ? poolCodes().reduce((n, c) => n + POOL_COUNT[c], 0) : pool().length;
   const real = $("quiz-limit").value === "real" && count ? ` → 本番形式で ${Math.min(count, realCount())} 問をランダムに出題(制限時間 ${realMinutes()} 分・解説は終了後に表示)` : "";
@@ -1174,7 +1174,7 @@ function difficultyPick(list) {
   box.hidden = levels.length < 2;
   const names = kind === "pool" ? POOL_DIFF : DIFFICULTY;
   box.append(el("p", "exam-ov-weight-label", "難易度を選ぶ"));
-  // 新規問題は、資格の一覧と同じカードの形で難易度を並べる(問題数と実施数つき)
+  // 追加問題は、資格の一覧と同じカードの形で難易度を並べる(問題数と実施数つき)
   const card = kind === "pool";
   const row = el("div", card ? "exam-chips diff-chips" : "diff-pick-row");
   [["all", "すべて", list.length], ...levels.map((l) => [String(l), names[l], list.filter((q) => q.difficulty === l).length])].forEach(([v, name, n]) => {
@@ -1225,18 +1225,29 @@ function renderOverview() {
   }
   const picking = code === "all" || code === "goal";
   if (kind === "pool" && !picking && !poolLoaded.has(code)) {
-    box.append(certBack(), el("p", "exam-ov-h", POOL_COUNT[code] ? "問題データを読み込み中…" : `${code} の新規問題は準備中です。「資格を選びなおす」から SAA-C03・SAP-C03・SOA-C03・AIP-C01・SCS-C03 を選んでください。`));
+    box.append(certBack(), el("p", "exam-ov-h", POOL_COUNT[code] ? "問題データを読み込み中…" : `${code} の追加問題は準備中です。「資格を選びなおす」から SAA-C03・SAP-C03・SOA-C03・AIP-C01・SCS-C03 を選んでください。`));
     return;
   }
   if ((kind === "expert" || kind === "pool") && picking) {
-    // 上級チャレンジ・新規問題: 資格ごとの問題数と、解いた数
+    // 上級チャレンジ・追加問題: 資格ごとの問題数と、解いた数
     const grid = el("div", "exam-chips");
     const only = code === "goal" ? goalCodes() : null;
+    const soons = []; // 準備中の資格は、選べる資格の後ろに並べる
     EXAMS.forEach((e) => {
       const list = expertQs.get(e.code) || [];
       const total = kind === "pool" ? POOL_COUNT[e.code] || 0 : list.length;
       if (only && !only.includes(e.code)) return;
-      if (!total) return;
+      if (!total) {
+        // まだ問題のない資格は「準備中」の押せないカードにする(受験が終了した旧版は出さない)
+        if (retired(e)) return;
+        const soon = el("button", "exam-chip expert-chip exam-chip-soon");
+        soon.type = "button";
+        soon.disabled = true;
+        soon.append(el("b", "", e.code), el("span", "", "準備中"));
+        soon.title = `${e.name}(準備中)`;
+        soons.push(soon);
+        return;
+      }
       const done = list.filter((q) => lastMap.has(q.id));
       const ok = done.filter((q) => lastMap.get(q.id).correct).length;
       const doneText = kind === "pool" ? (poolDone(e.code) ? `実施 ${poolDone(e.code)}` : "未実施") : done.length ? `実施 ${done.length} · 正解 ${ok}` : "未実施";
@@ -1250,8 +1261,9 @@ function renderOverview() {
       });
       grid.append(b);
     });
+    grid.append(...soons);
     box.append(
-      el("p", "exam-ov-h", kind === "pool" ? "新規問題は、SAA・SAP・SOA 向けに新しく作った問題のうち、「資格試験の問題」に入っていないものです。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格を選ぶと、難易度と分野を選べます。" : "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・成績の集計とは別枠で記録されます。"),
+      el("p", "exam-ov-h", kind === "pool" ? "追加問題は、新しく作った問題のうち、「資格試験の問題」に入っていないものです。全問に構成図・比較表と、不正解の選択肢ごとの解説が付いています。資格を選ぶと、難易度と分野を選べます。" : "上級チャレンジは、試験の想定レベルより一段難しい専門的な問題です。複数のサービスの制約が絡む設計、拮抗するトレードオフ、障害の根本原因の特定などを扱います。通常の資格問題演習・成績の集計とは別枠で記録されます。"),
       grid,
     );
     return;
@@ -1338,7 +1350,7 @@ $("quiz-cert").addEventListener("change", () => {
   needPool();
 });
 $("quiz-difficulty").addEventListener("change", () => renderOverview());
-/** 新規問題: 選んだ資格の問題データを読み込む */
+/** 追加問題: 選んだ資格の問題データを読み込む */
 function needPool() {
   const code = $("quiz-cert").value;
   if (kind !== "pool" || !POOL_COUNT[code] || poolLoaded.has(code)) return;
@@ -1347,7 +1359,7 @@ function needPool() {
     if (kind === "pool" && $("quiz-cert").value === code) $("exam-overview").replaceChildren(certBack(), el("p", "exam-ov-h", "問題データを読み込めませんでした。通信を確認して、資格を選びなおしてください。"));
   });
 }
-/* 新規問題を読み込んだら、出題対象と回答履歴に加えて表示し直す */
+/* 追加問題を読み込んだら、出題対象と回答履歴に加えて表示し直す */
 window.addEventListener("pool-ready", (e) => {
   const { code, list } = e.detail;
   list.forEach((q) => { questionMap.set(q.id, q); allQuestions.push(q); });
@@ -1425,7 +1437,7 @@ function syncKind() {
   list.forEach((q) => byCount.set(formatOf(q), (byCount.get(formatOf(q)) || 0) + 1));
   const fmtName = (n) => n === "matching" ? "対応付け" : n === "ordering" ? "並べ替え" : n === "1" ? "単一" : `${n}つ選択`;
   const types = [...byCount.keys()].sort().map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
-  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "pool" ? `新規問題 ${poolCodes().reduce((n, c) => n + POOL_COUNT[c], 0).toLocaleString()}問` : types;
+  $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "pool" ? `追加問題 ${poolCodes().reduce((n, c) => n + POOL_COUNT[c], 0).toLocaleString()}問` : types;
   $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(o.value) || 0}問）`));
   syncReal();
 }
@@ -1952,8 +1964,8 @@ function render() {
     why.hidden = !q.why;
     meta.replaceChildren(prev, xp, xl, tp, why);
   } else if (isPool(q)) {
-    const np = el("span", "pill expert-pill pool-pill", "新規問題");
-    np.title = "SAA・SAP・SOA の新規問題(AI 作成・独立した査読の前)。資格ごとの実施数には含めません。";
+    const np = el("span", "pill expert-pill pool-pill", "追加問題");
+    np.title = "追加問題(AI 作成・独立した査読の前)。資格ごとの実施数には含めません。";
     meta.replaceChildren(prev, np, lv, tp);
   } else meta.replaceChildren(prev, pr, lv, tp);
   if (hideAnswers()) { meta.replaceChildren(); $("quiz-domain-label").textContent = `${code || "試験"} · 本番形式`; }
@@ -2566,7 +2578,7 @@ function showResult() {
       isSvc(q)
         ? el("span", "sum-tag", `サービス知識 · ${q.domain} · ${DIFFICULTY[q.difficulty]}`)
         : isPool(q)
-        ? el("span", "sum-tag", `${examFor(q)} · 新規問題 · 難易度 ${diffName(q)}`)
+        ? el("span", "sum-tag", `${examFor(q)} · 追加問題 · 難易度 ${diffName(q)}`)
         : Object.assign(el("span", `sum-tag band-${probBand(probability(q, examFor(q)))}`, `${examFor(q)} · ${q.mockVersion>=3?"難度未校正":DIFFICULTY[q.difficulty]} · 重要度 ${importanceOf(q, examFor(q)) || "—"}`), { title: importanceReason(q, examFor(q)) }),
       el("span", "go", "見直す →"),
     );
@@ -3123,7 +3135,7 @@ function updateSvcMarks() {
       updatePool();
       updateSvcMarks();
       warm([...expertQuestions], () => {});
-      // 新規問題を解いた記録・お気に入り・中断中の演習があれば、その資格の問題も読み込んで一覧や集計に出す
+      // 追加問題を解いた記録・お気に入り・中断中の演習があれば、その資格の問題も読み込んで一覧や集計に出す
       const used = [retiredAttempts, store.get("aaa.practice.favs.v1", []), (store.get(PAUSE_KEY, null)?.ids || []).map((id) => ({ id }))].flat();
       new Set(used.filter((x) => x && isPoolId(String(x.id)) && !questionMap.has(x.id)).map((x) => x.id.slice(0, 7))).forEach((c) => loadPool(c).catch((err) => console.error(err)));
     });

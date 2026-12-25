@@ -19,7 +19,7 @@ const ATT = "aaa.practice.attempts.v1";
 const MAX = 40;
 const all = [...questions, ...serviceQuestions];
 export const qById = new Map(all.map((q) => [q.id, q]));
-// 新規問題はあとから読み込まれる(data/pool-questions.js)。読み込まれたら記録・復習の対象に加える
+// 追加問題はあとから読み込まれる(data/pool-questions.js)。読み込まれたら記録・復習の対象に加える
 window.addEventListener("pool-ready", (e) => {
   e.detail.list.forEach((q) => qById.set(q.id, q));
   queueMicrotask(() => window.dispatchEvent(new Event("learning-update")));

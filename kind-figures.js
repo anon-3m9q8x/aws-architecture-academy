@@ -1,5 +1,6 @@
 // 詳しい解説(ダイアログ)のうち、図で説明する項目。キーは「サービス ID/項目名」。
 import { el, animFold } from "./ui.js";
+import { FEATURE_PART } from "./data/feature-figures/index.js?v=20261225a";
 
 const box = (title) => {
   const b = el("div", "ex-box wide kf");
@@ -290,4 +291,12 @@ export async function kindFigures(serviceId, name, part) {
   if (!part) return [];
   const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261225net`);
   return (FIGS[serviceId]?.[name] || []).map(drawFigure);
+}
+// 主な機能の図と「混同しやすいもの・違い」(data/feature-figures/part-NN.js)
+export async function featureFigures(serviceId, name) {
+  const part = FEATURE_PART[serviceId];
+  if (!part) return { figs: [] };
+  const { FF } = await import(`./data/feature-figures/part-${part}.js?v=20261225a`);
+  const v = FF[serviceId]?.[name];
+  return { figs: (v?.figs || []).map(drawFigure), vs: v?.vs };
 }
