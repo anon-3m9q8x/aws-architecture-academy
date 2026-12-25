@@ -22,8 +22,8 @@ import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(学習用)は削除済み。履歴に残る kind:"composite" の記録は問題が見つからないものとして読み飛ばす
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225cols";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225cols";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225onepage";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225onepage";
 import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261224detail";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
@@ -111,8 +111,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222pooltab";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225cols";
-import { fillQx } from "./qx.js?v=20261225cols";
+import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225onepage";
+import { fillQx } from "./qx.js?v=20261225onepage";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
 import "./review.js?v=20261222pooltab";
@@ -1266,14 +1266,13 @@ function renderOverview() {
   const every = qsOf(code);
   const diff = $("quiz-difficulty").value;
   const qs = diff === "all" ? every : every.filter((q) => q.difficulty === Number(diff));
-  box.append(certBack());
   const head = el("div", "exam-ov-top");
   const link = el("a", "", "公式試験ガイド ↗");
   link.href = ex.guide;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   const pg = kind === "exam" ? examProgress(code) : { done: every.filter((q) => lastMap.has(q.id)).length, total: every.length, answers: every.reduce((n, q) => n + (totalMap.get(q.id) || 0), 0) };
-  head.append(el("b", "", `${ex.code} ${ex.name}`), el("span", "exam-ov-done", `今までに ${pg.done} / ${pg.total} 問を実施(回答 ${pg.answers} 回)`), el("span", "muted", `採点対象 ${ex.scored} 問${ex.scoredEstimated ? "(推定)" : ""}${ex.retire ? ` · ${ex.retire} で受験終了` : ""}`), link);
+  head.append(certBack(), el("b", "", `${ex.code} ${ex.name}`), el("span", "exam-ov-done", `今までに ${pg.done} / ${pg.total} 問を実施(回答 ${pg.answers} 回)`), el("span", "muted", `採点対象 ${ex.scored} 問${ex.scoredEstimated ? "(推定)" : ""}${ex.retire ? ` · ${ex.retire} で受験終了` : ""}`), link);
   const table = el("div", "exam-ov-rows");
   const curDom = $("quiz-domain").value;
   const allRow = el("button", "exam-ov-row exam-ov-all");
