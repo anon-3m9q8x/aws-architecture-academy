@@ -773,7 +773,7 @@ function openDetail(s) {
   const groups = groupsOf(s.id);
   const comps = compsOf(s.id);
   const exts = extOf(s.id);
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ...(kindItems(s).length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["links", "連携"], ["design", "設計パターン"], ["memo", "メモ"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -925,25 +925,6 @@ function openDetail(s) {
     grid2.append(b);
   }
   // 目的・使いどころは画面に出さない(データは検索・一覧の説明・問題作成で使う)
-  if (s.features?.length) {
-    const b = el("div", "ex-box wide ex-feats");
-    const ul = el("ul", "feat-list");
-    s.features.forEach((f, i) => {
-      const li = el("li");
-      if (s.featureDetails[i]) {
-        // 種類・発展形と同じく、クリック(タップ)で詳しい解説を前面に表示する
-        const btn = el("button", "feat-item");
-        btn.type = "button";
-        btn.setAttribute("aria-haspopup", "dialog");
-        btn.append(el("span", "feat-name", f), el("span", "kind-more", "詳しく ›"));
-        btn.addEventListener("click", () => openKind(s, i, "features"));
-        li.append(btn);
-      } else li.textContent = f;
-      ul.append(li);
-    });
-    b.append(el("h3", "", "主な機能"), ul);
-    grid2.append(b);
-  }
   if (s.tip) {
     const b = el("div", "ex-box tip wide");
     const pts = pointsOf(s.id);
@@ -964,15 +945,16 @@ function openDetail(s) {
   }
   secB.append(grid2);
 
-  // 2-2. 種類・発展形(例: EBS のボリュームタイプ)
+  // 2-2. 主な機能と種類・発展形(例: EBS のボリュームタイプ)
   let secK = null;
-  if (s.variants.length) {
-    secK = section("kinds", `種類・発展形・関連機能(${s.variants.length})`, "VARIANTS");
-    const order = ["種類", "機能", "発展"];
-    const label = { 種類: "種類 · 同じサービス内の選択肢", 機能: "機能 · 押さえておく関連機能", 発展: "発展形 · 上位版・派生サービス" };
+  const kinds = kindItems(s);
+  if (kinds.length) {
+    secK = section("kinds", `種類・発展形・関連機能(${kinds.length})`, "VARIANTS");
+    const order = ["主要", "種類", "機能", "発展"];
+    const label = { 主要: "主な機能 · まず押さえる基本", 種類: "種類 · 同じサービス内の選択肢", 機能: "機能 · 押さえておく関連機能", 発展: "発展形 · 上位版・派生サービス" };
     const wrapK = el("div", "kind-groups");
     order.forEach((k) => {
-      const items = s.variants.filter((v) => v[1] === k);
+      const items = kinds.filter((v) => v[1] === k);
       if (!items.length) return;
       const g = el("div", `kind-group k-${k}`);
       g.append(el("h3", "", label[k]));
@@ -981,8 +963,8 @@ function openDetail(s) {
         const it = el("button", "kind-item");
         it.type = "button";
         it.setAttribute("aria-haspopup", "dialog");
-        it.append(el("b", "", v[0]), el("p", "", plainMarks(v[2])), ...(v[6]?.length ? [el("p", "kind-excerpt", plainMarks(v[3]))] : []), el("span", "kind-more", v[6]?.length ? "詳しく(図解・違い) ›" : "詳しく ›"));
-        it.addEventListener("click", () => openKind(s, s.variants.indexOf(v)));
+        it.append(el("b", "", v[0]), ...(v[2] ? [el("p", "", plainMarks(v[2]))] : []), ...(v[6]?.length || k === "主要" ? [el("p", "kind-excerpt", plainMarks(v[3]))] : []), el("span", "kind-more", v[6]?.length ? "詳しく(図解・違い) ›" : "詳しく ›"));
+        it.addEventListener("click", () => openKind(s, kinds.indexOf(v)));
         ul.append(it);
       });
       g.append(ul);
@@ -1484,19 +1466,13 @@ function kindDialog() {
   document.body.append(d);
   return (kindDlg = d);
 }
-// 主な機能を種類・発展形と同じ形 [名前, 区分, 一言, 詳しい説明, 使いどころ, ポイント] にそろえる
-function featureItems(s) {
-  return s.features.map((f, i) => {
-    const d = s.featureDetails[i];
-    if (!d) return null;
-    return [f, "主要", "", d[0], d[1], d[2]]; // 一言は概要と重複するので出さない
-  });
-}
+// 「種類・発展形」の欄に並べる項目。主な機能も同じ形 [名前, 区分, 一言, 詳しい説明, 使いどころ, ポイント] にそろえて先頭に置く
+const kindItems = (s) => [...s.features.map((f, i) => [f, "主要", "", ...s.featureDetails[i]]), ...s.variants]; // 主な機能の一言は概要と重複するので空
 // 提供終了・新規受付終了を知らせる行だけを取り出す(ほかの欄に書いてあるときは繰り返さない)
 const RETIRE = /(受付|受け付け|サポート|提供|プラグイン|コンソール|連携する方式).{0,16}(終了|終え)|日に(サポート|提供|新規|終了|廃止)|終了予定|既存の利用者/;
 const retireNotes = (specs, rest) => (RETIRE.test(rest) ? [] : (specs || []).filter((t) => RETIRE.test(t)));
-function openKind(s, i, from = "variants") {
-  const list = from === "features" ? featureItems(s) : s.variants;
+function openKind(s, i) {
+  const list = kindItems(s);
   const v = list[i];
   if (!v) return;
   const [name, kind, short, detail, use, point, specs, vs] = v;
@@ -1536,7 +1512,7 @@ function openKind(s, i, from = "variants") {
   const pt = el("div", "ex-box tip wide");
   pt.append(el("h3", "", "試験・設計のポイント"), richMarks("p", point));
   grid.append(ov);
-  if (from === "variants") kindFigures(s.id, name, VARIANT_PART[s.id]).then((figs) => ov.isConnected && ov.after(...figs)).catch(() => {}); // 図が読めなくても文章は読める
+  if (kind !== "主要") kindFigures(s.id, name, VARIANT_PART[s.id]).then((figs) => ov.isConnected && ov.after(...figs)).catch(() => {}); // 図が読めなくても文章は読める
   grid.append(pt);
   if (vs) {
     const cf = el("div", "ex-box wide kind-vs");
@@ -1552,8 +1528,8 @@ function openKind(s, i, from = "variants") {
   const pi = step(-1), ni = step(1);
   prev.disabled = pi < 0;
   next.disabled = ni < 0;
-  prev.addEventListener("click", () => openKind(s, pi, from));
-  next.addEventListener("click", () => openKind(s, ni, from));
+  prev.addEventListener("click", () => openKind(s, pi));
+  next.addEventListener("click", () => openKind(s, ni));
   const pos = el("span", "kind-dlg-pos", `${i + 1} / ${list.length}`);
   foot.append(prev, pos, next);
   if (s.doc) {
