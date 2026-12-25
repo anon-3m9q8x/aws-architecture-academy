@@ -49,16 +49,17 @@ function stsFigures() {
 
   // 3. 頼み方(API)の違い
   const api = box("主な頼み方：誰が頼むかで選ぶ");
-  const list = el("div", "kf-apis");
+  const list = el("div", "kf-apis"), cols = ["頼む人", "使う API", "もらえる権限"];
+  list.append(colHead(cols));
   [
     ["AWS の中のユーザー・ロール", "別アカウントの操作など", "AssumeRole", true],
     ["社内 AD などの利用者", "SAML で認証", "AssumeRoleWithSAML", true],
     ["GitHub Actions・Kubernetes", "OIDC で認証", "AssumeRoleWithWebIdentity", true],
     ["IAM ユーザー本人", "MFA 済みの証明がほしい", "GetSessionToken", false],
-  ].forEach(([who, why, name, changes]) => list.append(add(el("div", "kf-api"),
+  ].forEach(([who, why, name, changes]) => list.append(labeled(add(el("div", "kf-api"),
     item("div", "kf-who", who, why),
     el("code", "", name),
-    item("div", `kf-res ${changes ? "is-pass" : "is-same"}`, changes ? "ロールの権限に変わる" : "本人のまま"))));
+    item("div", `kf-res ${changes ? "is-pass" : "is-same"}`, changes ? "ロールの権限に変わる" : "本人のまま")), cols)));
   api.append(list);
 
   // 4. 漏えいしたとき
@@ -77,6 +78,9 @@ function stsFigures() {
 // データで書いた図(data/kind-figures/part-NN.js)を組み立てる。書き方は tools/check-kind-figures.mjs の先頭を参照
 const TONE = { ok: "is-pass", ng: "is-ng", self: "is-self", aws: "is-aws", key: "is-key", off: "is-same" };
 const tone = (t) => TONE[t] || "";
+// 3 列の図の見出し。広い画面では一番上に 1 行、スマホでは各欄の左に出す(data-label)
+const colHead = (cols) => add(el("div", "kf-cols"), ...cols.map((c) => el("span", "", c)));
+const labeled = (row, cols) => { [...row.children].forEach((x, i) => (x.dataset.label = cols[i])); return row; };
 const NO = "①②③④⑤⑥⑦⑧";
 const RENDER = {
   // 登場するものの間のやりとりを、時間の順に並べる
@@ -103,11 +107,11 @@ const RENDER = {
     g.append(el("span", "kf-op", "＝"), item("div", `kf-side ${tone(result[2] || "ok")}`, result[0], result[1]));
     return [g];
   },
-  // 条件 → 選ぶもの → 結果
-  pick({ rows }) {
-    const g = el("div", "kf-apis");
-    rows.forEach(([who, why, name, res, t]) => g.append(add(el("div", "kf-api"),
-      item("div", "kf-who", who, why), el("strong", "kf-name", name), item("div", `kf-res ${tone(t || "ok")}`, res))));
+  // 条件 → 選ぶもの → 結果。cols は 3 列の見出し
+  pick({ rows, cols }) {
+    const g = add(el("div", "kf-apis"), colHead(cols));
+    rows.forEach(([who, why, name, res, t]) => g.append(labeled(add(el("div", "kf-api"),
+      item("div", "kf-who", who, why), el("strong", "kf-name", name), item("div", `kf-res ${tone(t || "ok")}`, res)), cols)));
     return [g];
   },
   // 2 つの場合を上下に並べ、箱のつながりの違いを見せる
@@ -197,7 +201,7 @@ const VS = {
       ["信頼ポリシーで絞る", ["SAML:aud など", "例：AWS へのサインイン用だけ"], ["aud・sub", "例：特定のリポジトリだけ"]],
       ["両方に共通", ["AWS のアクセスキーなしで呼べる", "期限つきの 3 点セットを受け取る（既定は 1 時間）"]],
     ],
-    pick: { h: "直接呼ばずに、別のサービスを選ぶ場面", rows: [
+    pick: { h: "直接呼ばずに、別のサービスを選ぶ場面", cols: ["場面", "選ぶサービス", "できること"], rows: [
       ["社員が複数アカウントを使う", "シングルサインオン", "IAM Identity Center", "割り当てを一括管理"],
       ["スマホアプリの利用者", "Google などでログイン", "Cognito ID プール", "認証情報を配る"],
     ] },
@@ -247,6 +251,6 @@ export async function kindFigures(serviceId, name, part) {
   const own = FIGURES[`${serviceId}/${name}`];
   if (own) return own();
   if (!part) return [];
-  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261224ver2`);
+  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261225cols`);
   return (FIGS[serviceId]?.[name] || []).map(drawFigure);
 }

@@ -6,7 +6,7 @@
 // 図は { t: 型, h: 見出し(〜26字), note?: 補足(〜90字), … }。色 tone: "ok" 緑 / "ng" 赤 / "self" 黄 / "aws" 濃緑 / "key" 紫 / "off" 灰
 //  flow … lanes: [[名前〜12, 補足〜16, tone?] ×2〜4], steps: [[from, to, 主文〜18, 補足〜28|"", tone?] ×2〜6]  番号は 1 始まり。from=to はその場の処理
 //  sum  … parts: [[名前〜16, 補足〜22, code?〜28] ×2〜3], op?: "＋"|"×"|"または", result: [名前〜12, 補足〜16, tone?]
-//  pick … rows: [[条件〜18, 補足〜22, 選ぶもの〜26, 結果〜18, tone?] ×2〜5]
+//  pick … cols: [1 列目, 2 列目, 3 列目 の見出し 各〜10] 例 ["目的", "使うサービス", "できること"], rows: [[条件〜18, 補足〜22, 選ぶもの〜26, 結果〜18, tone?] ×2〜5]
 //  ab   … a / b: [ラベル〜20, [箱 ×2〜5], 結末〜44, "ng"|"ok"]  箱 = 文字〜12 または [文字〜12, 補足〜14, tone?]。a と b は箱のつながりを変える
 //  time … bars: [[ラベル〜14, [[開始0-100, 終了0-100, 文字, tone?], …]] ×1〜5], mark?: [位置0-100, 文字〜18]  文字は幅 10 につき 2 字まで
 //  nest … root: [名前〜18, 補足〜26|"", [子…], tone?]  深さ 3 まで、子は 1〜4 個
@@ -44,7 +44,7 @@ for (const f of fs.readdirSync(path.join(data, "variants")).filter((x) => /^part
       if (x.op !== undefined && !["＋", "×", "または"].includes(x.op)) err("op が不正");
       const [a, b, t] = len(x.result, 1, 3, "result"); str(a, 12, "result"); opt(b, 16, "result 補足"); tone(t);
     },
-    pick(x) { len(x.rows, 2, 5, "rows").forEach(([a, b, c, d, t]) => { str(a, 18, "条件"); opt(b, 22, "条件 補足"); str(c, 26, "選ぶもの"); str(d, 18, "結果"); tone(t); }); },
+    pick(x) { len(x.cols, 3, 3, "cols").forEach((c) => str(c, 10, "列見出し")); len(x.rows, 2, 5, "rows").forEach(([a, b, c, d, t]) => { str(a, 18, "条件"); opt(b, 22, "条件 補足"); str(c, 26, "選ぶもの"); str(d, 18, "結果"); tone(t); }); },
     ab(x) {
       const sig = [x.a, x.b].map((c) => {
         const [l, ch, e, t] = len(c, 4, 4, "a / b"); str(l, 20, "ラベル"); str(e, 44, "結末"); if (!["ng", "ok"].includes(t)) err("a / b の最後は ng か ok");
