@@ -3,11 +3,11 @@
 // ・findTerms(text) で文章中の用語を見つけ、termify() で用語をクリックできるボタンにする(資格問題演習で使用)
 // ・openTerm(id) で解説のダイアログを開く(構成要素の用語・関係するサービスへ移動できる)
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
-import DATA from "./data/glossary-data.js?v=20261225onepage";
-import MARKS from "./data/glossary-marks.js?v=20261225onepage";
+import DATA from "./data/glossary-data.js?v=20261225round";
+import MARKS from "./data/glossary-marks.js?v=20261225round";
 import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261224detail";
 import { byId as svcById } from "./services.js";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225onepage";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225round";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
 export const termById = new Map(TERMS.map((t) => [t.id, t]));
@@ -106,7 +106,7 @@ function lightDismiss(d) {
 const shards = new Map();
 function loadDetail(t) {
   if (!shards.has(t.shard)) {
-    const url = new URL(`./data/command-detail/${t.shard}.json?v=20261225onepage`, import.meta.url);
+    const url = new URL(`./data/command-detail/${t.shard}.json?v=20261225round`, import.meta.url);
     shards.set(t.shard, fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
   }
   return shards.get(t.shard).then((list) => {

@@ -22,8 +22,8 @@ import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(学習用)は削除済み。履歴に残る kind:"composite" の記録は問題が見つからないものとして読み飛ばす
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225onepage";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225onepage";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225round";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225round";
 import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261224detail";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
@@ -111,8 +111,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222pooltab";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225onepage";
-import { fillQx } from "./qx.js?v=20261225onepage";
+import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225round";
+import { fillQx } from "./qx.js?v=20261225round";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
 import "./review.js?v=20261222pooltab";
@@ -709,17 +709,72 @@ function renderWeak() {
 /* ---------- 出題条件 ---------- */
 /** 「出題対象」(③)で選んだ問題だけを残す判定。すべての問題なら null */
 function modeFilter() {
-  const last = latest(), wc = wrongCounts(), favs = favSet();
+  const last = latest(), favs = favSet();
   return {
     unseen: (q) => !last.has(q.id),
-    weak: (q) => ["weak", "shaky"].includes(mastery(q.id)),
-    almost: (q) => mastery(q.id) === "almost",
-    wrong: (q) => last.has(q.id) && !last.get(q.id).correct,
-    repeat: (q) => (wc.get(q.id) || 0) >= REPEAT,
+    // 直近の回答が不正解、または定着度が「苦手」「うろ覚え」
+    weak: (q) => (last.has(q.id) && !last.get(q.id).correct) || ["weak", "shaky"].includes(mastery(q.id)),
     fav: (q) => favs.has(q.id),
   }[$("quiz-mode").value] || null;
 }
-function pool() {
+/* ---------- 出題方式「網羅」: 始めた時点では範囲の全問が対象で、そのあと回答した問題を外していく ----------
+ * 保存するのは「いつ・どの範囲で一巡を始めたか」だけ。外す問題は回答履歴の日時から決めるので、中断・再読み込みをしても続きから進む。
+ * { on, rounds: { "種類|資格": [{ dom, diff, at }] } }(dom・diff は一巡を始めた範囲。"all" はすべて) */
+const ROUND_KEY = "aaa.practice.rounds.v1";
+const readRounds = () => {
+  const v = store.get(ROUND_KEY, null);
+  return { on: !!v?.on, rounds: v?.rounds && typeof v.rounds === "object" ? v.rounds : {} };
+};
+const roundKey = () => `${kind}|${kind === "service" ? "all" : $("quiz-cert").value}`; // サービス知識は資格に属さない
+const inDomain = (q, dom, code) => dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom);
+const inDiff = (q, diff) => diff === "all" || q.difficulty === Number(diff);
+const roundOn = () => !presetIds && $("quiz-method").value === "round";
+/** 今の一巡で回答済みかを調べる関数 */
+function roundDone() {
+  const code = $("quiz-cert").value;
+  const starts = readRounds().rounds[roundKey()] || [];
+  return (q) => {
+    const last = lastMap.get(q.id);
+    const own = last ? starts.filter((r) => inDomain(q, r.dom, code) && inDiff(q, r.diff)) : [];
+    return own.length > 0 && own.every((r) => Date.parse(last.at) >= Date.parse(r.at));
+  };
+}
+/** 一巡を始める。restart = 選んでいる分野・難易度の範囲を、もう一度最初から */
+function startRound(restart = false) {
+  const v = readRounds(), list = v.rounds[roundKey()] || [];
+  if (list.length && !restart) return;
+  const r = restart ? { dom: $("quiz-domain").value, diff: $("quiz-difficulty").value } : { dom: "all", diff: "all" };
+  // 新しい範囲に含まれる古い開始の記録は、もう使わないので消す
+  const rest = list.filter((x) => !((r.dom === "all" || r.dom === x.dom) && (r.diff === "all" || r.diff === x.diff)));
+  v.rounds[roundKey()] = [...rest, { ...r, at: new Date().toISOString() }];
+  store.set(ROUND_KEY, v);
+}
+/** ③の「網羅」の進み具合と、最初からやり直すボタン */
+function renderRound(waiting) {
+  const box = $("round-box");
+  box.hidden = !roundOn();
+  if (box.hidden) return;
+  if (waiting) return box.replaceChildren(el("span", "", "進み具合は、資格を選ぶと表示します"));
+  const all = pool(false), done = all.filter(roundDone()).length;
+  const bar = el("span", "round-bar");
+  bar.setAttribute("aria-hidden", "true");
+  const fill = el("i");
+  fill.style.width = `${all.length ? (done / all.length) * 100 : 0}%`;
+  bar.append(fill);
+  box.replaceChildren(el("span", "", done && done === all.length ? `${all.length}問を一巡しました` : `一巡 ${done} / ${all.length}問`), bar);
+  if (!done) return;
+  const again = el("button", "round-again", "最初から");
+  again.type = "button";
+  again.title = "選んでいる分野・難易度の全問を、もう一度対象に戻します(回答履歴は消えません)";
+  again.addEventListener("click", () => {
+    startRound(true);
+    updatePool();
+    $("quiz-start").focus();
+  });
+  box.append(again);
+}
+/** 出題の対象になる問題。byRound = false なら、「網羅」で外した問題も含める */
+function pool(byRound = true) {
   const code = $("quiz-cert").value;
   const dom = $("quiz-domain").value;
   const svc = kind === "service";
@@ -735,12 +790,14 @@ function pool() {
         ? qsOf(code)
         : bankQ();
   const diff = $("quiz-difficulty").value, inMode = modeFilter();
+  const done = byRound && roundOn() ? roundDone() : null;
   return base.filter(
     (q) =>
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
-      (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
-      (diff === "all" || q.difficulty === Number(diff)) &&
+      (presetIds || inDomain(q, dom, code)) &&
+      inDiff(q, diff) &&
       (!inMode || inMode(q)) &&
+      (!done || !done(q)) &&
       (!presetIds || presetIds.has(q.id)) &&
       (presetIds || matchSvc(q)),
   );
@@ -888,8 +945,9 @@ function updatePool() {
   const waiting = kind === "pool" && !presetIds && poolCodes().some((c) => !poolLoaded.has(c));
   const count = waiting ? poolCodes().reduce((n, c) => n + POOL_COUNT[c], 0) : pool().length;
   const real = $("quiz-limit").value === "real" && count ? ` → 本番形式で ${Math.min(count, realCount())} 問をランダムに出題(制限時間 ${realMinutes()} 分・解説は終了後に表示)` : "";
-  $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : " — 条件を変更してください"}${waiting && $("quiz-mode").value !== "all" ? "(出題対象は、はじめるを押したときに絞り込みます)" : ""}${real}`);
+  $("pool-count").replaceChildren(el("b", "", String(count)), `問が対象${count ? "" : roundOn() && pool(false).length ? " — 「最初から」でもう一巡できます" : " — 条件を変更してください"}${waiting && ($("quiz-mode").value !== "all" || roundOn()) ? "(出題対象・方式は、はじめるを押したときに絞り込みます)" : ""}${real}`);
   $("quiz-start").disabled = !count;
+  renderRound(waiting);
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
   renderSvcFocus();
@@ -1435,6 +1493,13 @@ syncKind();
 ["quiz-cert", "quiz-domain", "quiz-difficulty", "quiz-mode", "quiz-limit"].forEach((id) =>
   $(id)?.addEventListener("change", updatePool),
 );
+// 出題方式は次に開いたときも引き継ぐ
+$("quiz-method").value = readRounds().on ? "round" : "random";
+$("quiz-method").addEventListener("change", () => {
+  store.set(ROUND_KEY, { ...readRounds(), on: $("quiz-method").value === "round" });
+  updatePool();
+});
+updatePool();
 // ノートなどから「このサービスの問題」を出題する
 window.addEventListener("practice-preset", (e) => {
   const ids = e.detail?.ids || [];
@@ -2091,6 +2156,7 @@ $("quiz-start").addEventListener("click", async () => {
   }
   if (readPaused()?.readiness) { window.dispatchEvent(new CustomEvent("toast",{detail:"中断中の専用・初回診断を先に再開または破棄してください。"})); return; }
   const candidates = pool();
+  if (roundOn() && candidates.length) startRound();
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
