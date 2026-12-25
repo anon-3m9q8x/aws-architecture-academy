@@ -22,8 +22,8 @@ import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(学習用)は削除済み。履歴に残る kind:"composite" の記録は問題が見つからないものとして読み飛ばす
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225target";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225target";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225cols";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225cols";
 import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261224detail";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
@@ -111,8 +111,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222pooltab";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225target";
-import { fillQx } from "./qx.js?v=20261225target";
+import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225cols";
+import { fillQx } from "./qx.js?v=20261225cols";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
 import "./review.js?v=20261222pooltab";
@@ -1314,7 +1314,12 @@ function renderOverview() {
     });
     table.append(row);
   });
-  box.append(head, difficultyPick(every), el("p", "exam-ov-weight-label", "分野を選ぶ(％は試験の配点)"), table, el("p", "importance-note", `${kind === "exam" ? `${IMPORTANCE_NOTE} ` : ""}サイト内の正答率は公式スコアではありません。`));
+  // 難易度の隣に分野を並べる(幅が狭いときは縦に並ぶ)
+  const domains = el("div", "domain-pick");
+  domains.append(el("p", "exam-ov-weight-label", "分野を選ぶ(％は試験の配点)"), table);
+  const cols = el("div", "pick-cols");
+  cols.append(difficultyPick(every), domains);
+  box.append(head, cols, el("p", "importance-note", `${kind === "exam" ? `${IMPORTANCE_NOTE} ` : ""}サイト内の正答率は公式スコアではありません。`));
 }
 $("quiz-cert").addEventListener("change", () => {
   fillDomains();

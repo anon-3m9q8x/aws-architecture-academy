@@ -6,7 +6,7 @@ import "./home.js?v=20261221notitle";
 import "./certs.js?v=20261205a";
 import "./exam-info.js?v=20261203b";
 import { store } from "./storage.js";
-import practiceModules from "./data/practice-modules.js?v=20261225target";
+import practiceModules from "./data/practice-modules.js?v=20261225cols";
 const $ = (id) => document.getElementById(id);
 // タブが裏に回っている間は CSS アニメーションを止める(style.css の html.is-hidden)
 const syncHidden = () => document.documentElement.classList.toggle("is-hidden", document.hidden);
@@ -87,7 +87,7 @@ function loadPractice() {
     l.href = href;
     document.head.append(l);
   }
-  practiceLoad = import("./practice.js?v=20261225target")
+  practiceLoad = import("./practice.js?v=20261225cols")
     .then(() => {
       sec?.classList.remove("is-loading");
       sec?.removeAttribute("aria-busy");
@@ -107,7 +107,7 @@ window.addEventListener("route-change", (e) => e.detail?.page === "practice" && 
 /* サービス図鑑・構築問題・コマンド演習も、データが合わせて数 MB あるため、そのページを開いたときに読み込む(スマホでの初回表示を軽くする)。
  * 読み込み後は各モジュールが route-change を待ち受けるので、いまそのページなら改めて知らせる。 */
 const LAZY = {
-  services: () => import("./explorer.js?v=20261225target"),
+  services: () => import("./explorer.js?v=20261225cols"),
   build: () => import("./build.js?v=20261225fold").then((m) => window.addEventListener("learning-update", m.refreshRec)),
   "command-lab": () => import("./command-lab.js?v=20261211layout"),
 };
