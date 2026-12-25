@@ -304,8 +304,9 @@ test('command lab browser: routes, grading, persistence, account sync, mobile, n
     await g.page.locator('.cl-sig button').click();
     assert.match(await g.page.locator('.cl-result').innerText(), /BacklogAlarm/);
     await g.page.evaluate(() => { location.hash = 'services/kms'; });
-    await g.page.locator('.ex-lab').first().waitFor();
-    assert.ok(await g.page.locator('.ex-lab').count() >= 4);
+    // 「問題演習」の欄は図鑑から外した(2026-12-24)。ページが表示された後も出ていないこと
+    await g.page.locator('#sec-links').waitFor();
+    assert.equal(await g.page.locator('.ex-lab').count(), 0);
     // 既存機能の主要画面(AC-02)
     for (const [hash, sel] of [['services', '#services .ex-card'], ['build', '#build .bd-card'], ['practice', '#quiz-start']]) {
       await g.page.evaluate((h) => { location.hash = h; }, hash);
