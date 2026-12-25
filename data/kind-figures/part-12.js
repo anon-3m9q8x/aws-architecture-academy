@@ -66,7 +66,7 @@ export const FIGS = {
       { t: "flow", h: "必要な性能を答えると、構成が出る", lanes: [["担当者"], ["ウィザード", "Launch Wizard", "key"], ["AWS 環境"]], steps: [[1, 2, "必要な性能を入力", "メモリ量・可用性など"], [2, 1, "構成と費用を提案", "SAP 認定の EC2・EBS"], [1, 2, "確認して実行"], [2, 3, "一式を構築", "CloudFormation など", "ok"]] },
     ],
     "Microsoft ワークロード向けデプロイ(SQL Server / Active Directory)": [
-      { t: "nest", h: "複数 AZ の SQL Server を自動で組む", root: ["ウィザードが作る構成", "", [["AZ-a", "", [["SQL Server", "主", null, "key"]]], ["AZ-c", "", [["SQL Server", "待機(Always On)", null, "ok"]]], ["Active Directory", "ユーザーの管理"]], "aws"] },
+      { t: "nest", h: "複数 AZ の SQL Server を自動で組む", root: ["ウィザードが作る構成", "", [["AZ-a", "", [["SQL Server", "主", null, "key"]]], ["AZ-c", "", [["SQL Server", "待機(Always On)", null, "ok"]]], ["Active Directory", "ユーザーの管理"]], "aws"], why: { h: "なぜ 2 台目を置くのか", items: [["主が止まったら交代する", "待機側が同じデータを持っているので、すぐに引き継げる"], ["別の AZ に離す", "同じ AZ に 2 台置くと、AZ の障害で両方止まる"]] } },
       { t: "pick", h: "作ったあとの世話を誰がする？", cols: ["目的", "選ぶもの", "特徴"], rows: [["OS まで触りたい", "運用は自分", "Launch Wizard ＋ EC2", "自由度が高い"], ["運用を減らしたい", "パッチ・バックアップ", "RDS for SQL Server", "AWS に任せる", "ok"]] },
     ],
   },

@@ -10,6 +10,9 @@
 //  ab   … a / b: [ラベル〜20, [箱 ×2〜5], 結末〜44, "ng"|"ok"]  箱 = 文字〜12 または [文字〜12, 補足〜14, tone?]。a と b は箱のつながりを変える
 //  time … bars: [[ラベル〜14, [[開始0-100, 終了0-100, 文字, tone?], …]] ×1〜5], mark?: [位置0-100, 文字〜18]  文字は幅 10 につき 2 字まで
 //  nest … root: [名前〜18, 補足〜26|"", [子…], tone?]  深さ 3 まで、子は 1〜4 個
+//  net  … VPC の構成。cases: [[ラベル〜20, [[サブネット名〜12, [箱 ×1〜2], [[宛先〜14, 送り先〜14, tone?] ×1〜2]=ルートテーブル, tone?] ×1〜2], ゲートウェイ=VPC の枠線上に描く箱, 外の相手=箱, "both"|"out"|"none", 結末〜44, "ng"|"ok"] ×1〜2]  送り先の行がないときは tone "off"
+//  az   … AZ 障害の比較。from: 箱, azs: [名前, 名前], nodes: [箱 ×1〜2], a: [ラベル, 結末] = 1 つの AZ だけ, b: [ラベル, 結末] = 2 つの AZ
+//  どの型にも why: { h: 見出し〜26, items: [[理由〜18, 説明〜44] ×2〜3] } を足せる
 //  bars … rows: [[ラベル〜14, 値0-100, 説明〜18, tone?] ×2〜5]  根拠のある大小の比較だけ
 import fs from "node:fs";
 import path from "node:path";
@@ -57,6 +60,15 @@ for (const f of fs.readdirSync(path.join(data, "variants")).filter((x) => /^part
       if (x.mark) { num(x.mark[0], 0, 100, "mark"); str(x.mark[1], 18, "mark 文字"); }
     },
     nest(x) { const go = (n, d) => { if (d > 3) return err("入れ子は 3 段まで"); const [a, b, k, t] = len(n, 1, 4, "箱"); str(a, 18, "箱"); opt(b, 26, "箱 補足"); tone(t); if (k?.length) len(k, 1, 4, "子").forEach((c) => go(c, d + 1)); else if (d === 1) err("root に子がありません"); }; go(x.root, 1); },
+    net(x) {
+      const node = ([m, s, k]) => { str(m, 15, "箱"); opt(s, 14, "箱 補足"); tone(k); };
+      len(x.cases, 1, 2, "cases").forEach(([l, subs, gate, out, link, e, t]) => {
+        str(l, 20, "ラベル"); str(e, 44, "結末"); node(gate); node(out);
+        if (!["both", "out", "none"].includes(link)) err("link が不正"); if (!["ng", "ok"].includes(t)) err("cases の最後は ng か ok");
+        len(subs, 1, 2, "サブネット").forEach(([n, nodes, routes, k]) => { str(n, 12, "サブネット名"); tone(k); len(nodes, 1, 2, "箱").forEach(node); len(routes, 1, 2, "ルート").forEach(([d, g, r]) => { str(d, 14, "宛先"); str(g, 14, "送り先"); tone(r); }); });
+      });
+    },
+    az(x) { str(x.from[0], 12, "from"); len(x.azs, 2, 2, "azs").forEach((n) => str(n, 6, "AZ")); len(x.nodes, 1, 2, "箱").forEach(([m, s]) => { str(m, 12, "箱"); opt(s, 14, "箱 補足"); }); [x.a, x.b].forEach(([l, e]) => { str(l, 20, "ラベル"); str(e, 44, "結末"); }); },
     bars(x) { len(x.rows, 2, 5, "rows").forEach(([l, v, s, t]) => { str(l, 14, "ラベル"); num(v, 1, 100, "値"); str(s, 18, "説明"); tone(t); }); },
   };
   for (const [id, list] of Object.entries(PART)) {
@@ -66,7 +78,7 @@ for (const f of fs.readdirSync(path.join(data, "variants")).filter((x) => /^part
       at = `${f} ${id}/${n}`;
       if (SPECIAL.has(`${id}/${n}`)) continue;
       items++;
-      len(FIGS[id]?.[n], 1, 3, "図").forEach((x) => { figs++; if (!CHECK[x.t]) return err(`型が不正(${x.t})`); types[x.t] = (types[x.t] || 0) + 1; str(x.h, 26, "見出し"); opt(x.note, 90, "note"); try { CHECK[x.t](x); } catch (e) { err(`形が不正: ${e.message}`); } });
+      len(FIGS[id]?.[n], 1, 3, "図").forEach((x) => { figs++; if (!CHECK[x.t]) return err(`型が不正(${x.t})`); types[x.t] = (types[x.t] || 0) + 1; str(x.h, 26, "見出し"); opt(x.note, 90, "note"); if (x.why) { str(x.why.h, 26, "why 見出し"); len(x.why.items, 2, 3, "why").forEach(([a, b]) => { str(a, 18, "理由"); str(b, 44, "理由の説明"); }); } try { CHECK[x.t](x); } catch (e) { err(`形が不正: ${e.message}`); } });
     }
   }
 }

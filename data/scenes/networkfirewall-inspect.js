@@ -19,7 +19,7 @@ export const SCENE = {
   ],
   canvas: { width: 900, height: 480 },
   zones: [
-    { kind: "vpc", x: 30, y: 40, width: 660, height: 400, label: "VPC 10.0.0.0/16" },
+    { kind: "vpc", x: 30, y: 40, width: 570, height: 400, label: "VPC 10.0.0.0/16" },
     { kind: "subnet", x: 50, y: 150, width: 190, height: 190, label: "アプリ用サブネット 10.0.1.0/24" },
     { kind: "subnet", x: 280, y: 150, width: 190, height: 190, label: "ファイアウォール専用サブネット" },
   ],

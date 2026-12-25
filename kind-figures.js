@@ -154,6 +154,41 @@ const RENDER = {
     };
     return [make(root)];
   },
+  // VPC の構成。ゲートウェイは VPC の枠線の上、サブネットは VPC の中、相手は VPC の外に描く
+  net({ cases }) {
+    const LINK = { both: ["⇄", "双方向"], out: ["→", "外向きだけ"], none: ["✕", "道なし"] };
+    const arrow = ([mark, text], cls = "") => { const s = el("span", `kf-arrow ${cls}`, mark); s.setAttribute("role", "img"); s.setAttribute("aria-label", text); return s; };
+    return cases.map(([label, subnets, gate, out, link, end, t]) => {
+      const row = el("div", "kf-vpc-row");
+      subnets.forEach(([name, nodes, routes, st], i) => {
+        if (i) row.append(arrow(link === "both" ? LINK.both : LINK.out));
+        const rt = add(el("div", "kf-rt"), el("b", "", "ルートテーブル"));
+        routes.forEach(([dest, target, rtone]) => rt.append(add(el("div", `kf-rt-row ${tone(rtone)}`), el("span", "", dest), el("span", "", rtone === "off" ? target : `→ ${target}`))));
+        row.append(add(el("div", "kf-vpc-col"),
+          add(el("div", `kf-subnet ${tone(st)}`), el("b", "", name), ...nodes.map(([a, b, nt]) => item("div", `kf-node ${tone(nt)}`, a, b))), rt));
+      });
+      row.append(arrow(LINK[link], link === "none" ? "is-cut" : ""));
+      const vpc = add(el("div", "kf-vpc"), el("b", "kf-vpc-t", "VPC"), row, item("div", `kf-node kf-vpc-gate ${tone(gate[2])}`, gate[0], gate[1]));
+      return add(el("div", `kf-case ${t === "ng" ? "is-bad" : "is-good"}`), el("b", "kf-case-t", label),
+        add(el("div", "kf-net"), vpc, arrow(link === "none" ? LINK.both : LINK[link]), item("div", `kf-node kf-out ${tone(out[2])}`, out[0], out[1])), el("p", "kf-end", end));
+    });
+  },
+  // AZ が 1 つ止まったときの違い。上は通信が途中で止まり、下は残った AZ へ集まる(動きそのものに差をつける)
+  az({ from, azs, nodes, a, b }) {
+    return [a, b].map(([label, end], two) => {
+      const lanes = add(el("div", "kf-az-lanes"), ...azs.map((name, i) => {
+        const empty = i > 0 && !two, road = el("div", "kf-az-road");
+        if (!empty) for (let d = 0; d < 2; d++) { const dot = el("i", "kf-az-dot"); dot.setAttribute("aria-hidden", "true"); road.append(dot); }
+        const zone = add(el("div", "kf-az-zone"), el("b", "", name));
+        if (empty) zone.append(el("small", "", "何も置いていない"));
+        else zone.append(add(el("div", "kf-az-nodes"), ...nodes.map(([m, s]) => item("div", "kf-node", m, s))));
+        if (!i) zone.append(el("span", "kf-az-down", "✕ 停止"));
+        return add(el("div", `kf-az-lane ${empty ? "is-empty" : i ? "is-live" : "is-down"}`), road, zone);
+      }));
+      return add(el("div", `kf-case ${two ? "is-good" : "is-bad"}`), el("b", "kf-case-t", label),
+        add(el("div", "kf-az"), item("div", "kf-node kf-az-from", from[0], from[1]), lanes), el("p", "kf-end", end));
+    });
+  },
   // 大きさ・量の比較。値は 0〜100 の目安
   bars({ rows }) {
     const g = el("div", "kf-tl");
@@ -168,6 +203,7 @@ const RENDER = {
 export function drawFigure(f) {
   const b = box(f.h);
   b.append(...RENDER[f.t](f));
+  if (f.why) b.append(add(el("div", "kf-why"), el("b", "kf-why-t", f.why.h), add(el("ul"), ...f.why.items.map(([a, c]) => item("li", "", a, c)))));
   if (f.note) b.append(el("p", "kf-note", f.note));
   return b;
 }
@@ -251,6 +287,6 @@ export async function kindFigures(serviceId, name, part) {
   const own = FIGURES[`${serviceId}/${name}`];
   if (own) return own();
   if (!part) return [];
-  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261225cols`);
+  const { FIGS } = await import(`./data/kind-figures/part-${part}.js?v=20261225net`);
   return (FIGS[serviceId]?.[name] || []).map(drawFigure);
 }

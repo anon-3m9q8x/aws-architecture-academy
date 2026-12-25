@@ -20,7 +20,7 @@ export const SCENE = {
   ],
   canvas: { width: 900, height: 480 },
   zones: [
-    { kind: "vpc", x: 30, y: 30, width: 650, height: 430, label: "VPC 10.0.0.0/16" },
+    { kind: "vpc", x: 30, y: 30, width: 560, height: 430, label: "VPC 10.0.0.0/16" },
     { kind: "subnet", x: 50, y: 65, width: 420, height: 160, label: "Public subnet 10.0.0.0/24" },
     { kind: "subnet", x: 50, y: 270, width: 420, height: 170, label: "Private subnet 10.0.1.0/24" },
   ],
