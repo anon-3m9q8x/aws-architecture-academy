@@ -23,6 +23,7 @@ import { PATTERNS, EXERCISES, patternScene } from "./data/sap-patterns.js";
 import { $, el, slider, store, searchClear, animFold } from "./ui.js";
 
 let scenes = [];
+let scenesReady = false;
 // 上部バーの高さ(スマホでは 2 段になる)を CSS 変数に反映し、固定表示のタブが上部バーの下に隠れないようにする
 {
   const bar = document.querySelector(".topbar");
@@ -1389,6 +1390,7 @@ function route(id) {
   if (id.startsWith("scene:")) {
     const sc = scenes.find((x) => x.id === id.slice(6));
     if (sc) return openScene(sc);
+    if (!scenesReady) return; // 読み込み中。終わると load() がもう一度 route を呼ぶ
   }
   const s = byId.get(id);
   if (s) openDetail(s);
@@ -1421,6 +1423,7 @@ async function load() {
   } catch {
     scenes = [];
   }
+  scenesReady = true;
   renderScenes();
   window.dispatchEvent(new CustomEvent("scenes-ready", { detail: scenes }));
   if (location.hash.startsWith("#services")) {

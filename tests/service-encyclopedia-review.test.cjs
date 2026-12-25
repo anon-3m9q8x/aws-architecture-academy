@@ -99,6 +99,11 @@ test('encyclopedia: browser displays every service and separates blue/green comp
     await page.route('**/config.js',r=>r.fulfill({contentType:'text/javascript',body:'window.ACADEMY_CONFIG={enabled:false};'}));
     await page.goto('http://127.0.0.1:'+server.address().port+'/#services/bluegreen');
     await page.waitForSelector('#sec-similar',{timeout:30000});
+    const direct=await browser.newPage();
+    await direct.goto('http://127.0.0.1:'+server.address().port+'/#services/scene:HC-01');
+    await direct.waitForFunction(()=>document.querySelector('.ex-hero h1')?.textContent.includes('Probe'));
+    assert.ok(direct.url().endsWith('#services/scene:HC-01'));
+    await direct.close();
     const sec=page.locator('#sec-similar');
     for(const title of ['類似・代替機能','実装手段','関連サービス','Weighted alias','Instance Refresh']) assert.ok((await sec.innerText()).includes(title),title);
     for(const s of SERVICES){
