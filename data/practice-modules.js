@@ -1,9 +1,9 @@
 // 自動生成: tools/build-web-data.mjs(直接編集しない)
 export default [
- "practice.js?v=20261224tabs",
+ "practice.js?v=20261225pool",
  "data/technical-review.js?v=20261211pj",
  "storage.js",
- "data/pool-questions.js?v=20261222pooltab",
+ "data/pool-questions.js?v=20261225pool",
  "data/questions.js?v=20261222pooltab",
  "data/dedicated-mocks.js?v=20261211audit",
  "data/mock/current-forms.js?v=20261211audit",
@@ -33,7 +33,7 @@ export default [
  "qx.js?v=20261222pooltab",
  "svc-marks.js?v=20261218marks",
  "review.js?v=20261222pooltab",
- "data/pool-web/index.js?v=20261222pooltab",
+ "data/pool-web/index.js?v=20261225pool",
  "data/quality-questions.js",
  "data/bank-web/index.js?v=20261222pooltab",
  "data/bank/advanced-readiness.js",

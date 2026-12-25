@@ -1,6 +1,6 @@
 // 「新規問題」タブの問題(SAA・SAP・SOA・AIP・SCS)。資格ごとに、必要になったときだけ data/pool-web から読み込む。
 import { expandBank } from "./questions.js?v=20261222pooltab";
-import { POOL } from "./pool-web/index.js?v=20261222pooltab";
+import { POOL } from "./pool-web/index.js?v=20261225pool";
 
 /** 新規問題の数 { 資格: 問題数 } */
 export const POOL_COUNT = Object.fromEntries(Object.entries(POOL).map(([c, p]) => [c, p.n]));

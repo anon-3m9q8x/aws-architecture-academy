@@ -1,8 +1,8 @@
 // 自動生成: tools/build-pool-web.mjs(直接編集しない)
 export const POOL = {
-  "SAA-C03": { n: 734, load: () => import("./SAA-C03.js?v=86e6e0aceb") },
-  "SAP-C03": { n: 750, load: () => import("./SAP-C03.js?v=36ec469bb6") },
-  "SOA-C03": { n: 711, load: () => import("./SOA-C03.js?v=f387814b6a") },
-  "AIP-C01": { n: 950, load: () => import("./AIP-C01.js?v=c55e905b05") },
-  "SCS-C03": { n: 950, load: () => import("./SCS-C03.js?v=14bb61c8e5") },
+  "SAA-C03": { n: 650, load: () => import("./SAA-C03.js?v=7de412a4da") },
+  "SAP-C03": { n: 650, load: () => import("./SAP-C03.js?v=870849eccd") },
+  "SOA-C03": { n: 650, load: () => import("./SOA-C03.js?v=77f41b3ae7") },
+  "AIP-C01": { n: 650, load: () => import("./AIP-C01.js?v=85c22506d3") },
+  "SCS-C03": { n: 650, load: () => import("./SCS-C03.js?v=6a4297901b") },
 };

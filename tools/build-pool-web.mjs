@@ -1,4 +1,5 @@
-// 「新規問題」タブ用のデータ(data/pool-web)を作る。資格試験の問題(data/question-set.json)に選ばれていない保管問題(SAA・SAP・SOA・AIP・SCS)が対象。
+// 「新規問題」タブ用のデータ(data/pool-web)を作る。資格試験の問題(data/question-set.json)に選ばれていない保管問題(SAA・SAP・SOA・AIP・SCS)のうち、data/pool-set.json に載せた問題が対象。
+// 資格ごとの上限は通常 300・上級 200・最高難易度 150 問。
 //   node tools/build-pool-web.mjs   (tools/apply-added.mjs の最後にも実行される)
 // 出力: <試験>.js(問題・解説・選択肢の理由)、<試験>.qx.json / .exp.json(構成図・4 段落解説)、index.js(問題数と読み込み口)。
 // 演習を開いたときには index.js だけを読み、本体は資格を選んだときに読み込む。
@@ -16,15 +17,19 @@ const toQ = (r) => ({ question: r[5], options: Object.fromEntries(r[6].map((o, i
 const out = path.join(root, "data/pool-web");
 fs.mkdirSync(out, { recursive: true });
 const set = questionSet();
+const show = JSON.parse(fs.readFileSync(path.join(root, "data/pool-set.json"), "utf8"));
+const LIMIT = { standard: 300, advanced: 200, expert: 150 };
 const lines = [];
 for (const code of ["SAA-C03", "SAP-C03", "SOA-C03", "AIP-C01", "SCS-C03"]) {
   const bank = fs.readFileSync(path.join(root, `data/bank/${code}.js`), "utf8");
   const { topics } = JSON.parse(bank.slice(bank.indexOf("export default ") + 15).trim().replace(/;$/, ""));
-  const keep = new Set(set[code]);
+  const keep = new Set(set[code]), shown = new Set(show[code]);
   const d = { code, topics, q: [], added: {} }, why = {}, x = {}, w = {}, lv = {};
   for (const t of ["standard", "advanced", "expert"]) {
+    let n = 0;
     for (const [id, p] of Object.entries(JSON.parse(fs.readFileSync(path.join(root, `data/pool/${code}/${t}.json`), "utf8")))) {
-      if (keep.has(id)) continue;
+      if (keep.has(id) || !shown.has(id)) continue;
+      if (++n > LIMIT[t]) throw new Error(`${code} ${t}: ${LIMIT[t]} 問を超えています(data/pool-set.json)`);
       const ti = topics.indexOf(p.t);
       if (ti < 0) throw new Error(`${id}: topic ${p.t}`);
       d.q.push([id, p.d, ti, Math.min(p.lv, 3), p.c, p.q, p.o, p.a, p.e, []]);

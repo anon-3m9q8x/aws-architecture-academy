@@ -44,6 +44,8 @@ test("新規問題: 資格試験の問題と重ならず、展開しても答え
     const list = await loadPool(code);
     assert.equal(list.length, n, code);
     assert.equal(new Set(list.map((q) => q.id)).size, n, code);
+    // 資格ごとの上限: 通常 300・上級 200・最高難易度 150 問
+    for (const [lv, max] of [[2, 300], [3, 200], [4, 150]]) assert.ok(list.filter((q) => q.difficulty === lv).length <= max, `${code} ${lv}`);
     for (const q of list) {
       assert.ok(!live.has(q.id), q.id);
       assert.ok(q.kind === "pool" && [2, 3, 4].includes(q.difficulty) && q.exams[code], q.id);

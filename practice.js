@@ -1,6 +1,6 @@
 import {TECHNICAL_REVIEWS} from "./data/technical-review.js?v=20261211pj";
 import { store } from "./storage.js";
-import { POOL_COUNT, isPoolId, poolLoaded, loadPool } from "./data/pool-questions.js?v=20261222pooltab";
+import { POOL_COUNT, isPoolId, poolLoaded, loadPool } from "./data/pool-questions.js?v=20261225pool";
 import { questions, DIFFICULTY, loadWhy, loadExplanations } from "./data/questions.js?v=20261222pooltab";
 import { legacyQuestions, isDedicated, isCurrentDedicated } from "./data/dedicated-mocks.js?v=20261211audit";
 import {dedicatedSets,dedicatedQuestions,MOCK_VERSION,mockSetStatus,readinessCodes} from "./data/mock/current-forms.js?v=20261211audit";
