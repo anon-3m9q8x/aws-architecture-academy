@@ -3,6 +3,7 @@ import { TERMS, renderGlossary, openTerm, termById } from "./glossary.js?v=20261
 import { conceptFigures, pointsOf } from "./concept-figures.js";
 import { kindFigures, vsFigure, featureFigures } from "./kind-figures.js";
 import { overviewBullets, sentences } from "./overview-bullets.js";
+import { textRows } from "./text-lists.js?v=20261225lists";
 import { compareBullets } from "./compare-bullets.js";
 import { LAYERS, MODELS } from "./data/service-models.js";
 import { VARIANT_PART, SERVICES, CATS, byId, relsOf, linkReason, compsOf, extOf, metaOf, serviceCount, patternsOf, groupsOf, COMPARE, trustOf } from "./services.js";
@@ -877,7 +878,7 @@ function openDetail(s) {
   // 概要(s.summary)はサービス名の下に出しているため、ここでは繰り返さない
   if (s.notice) {
     const notice = el("div", "ex-box wide");
-    notice.append(el("h3", "", "最新仕様・提供状況の注意"), el("p", "", s.notice[0]));
+    notice.append(el("h3", "", "最新仕様・提供状況の注意"), ...textBlocks(s.notice[0]));
     const a = el("a", "cmp-ref", "公式ドキュメント ↗");
     a.href = s.notice[1];
     a.target = "_blank";
@@ -920,18 +921,18 @@ function openDetail(s) {
   const pr = PRACTICE[s.id];
   if (pr) {
     const b = el("div", "ex-box wide ex-practice");
-    b.append(el("h3", "", "なぜ必要か"), el("p", "ex-need", pr.need));
+    b.append(el("h3", "", "なぜ必要か"), ...textBlocks(pr.need));
     b.append(el("h3", "", "現場での使われ方"));
     const ul = el("ul", "ex-scenes");
     pr.scenes.forEach((x) => { const li = el("li"); li.append(el("b", "", x.who), el("p", "", x.how)); ul.append(li); });
-    b.append(ul, el("h3", "", "運用で気をつけること"), el("p", "", pr.ops), el("p", "ex-practice-note", "学習用に一般的な利用例をまとめたものです。仕様や料金は公式ドキュメントで確認してください。"));
+    b.append(ul, el("h3", "", "運用で気をつけること"), ...textBlocks(pr.ops), el("p", "ex-practice-note", "学習用に一般的な利用例をまとめたものです。仕様や料金は公式ドキュメントで確認してください。"));
     grid2.append(b);
   }
   // 目的・使いどころは画面に出さない(データは検索・一覧の説明・問題作成で使う)
   if (s.tip) {
     const b = el("div", "ex-box tip wide");
     const pts = pointsOf(s.id);
-    b.append(el("h3", "", "試験・設計のポイント"), pts ? termList(pts.map(([term, text]) => ({ term, text }))) : el("p", "", s.tip));
+    b.append(el("h3", "", "試験・設計のポイント"), pts ? termList(pts.map(([term, text]) => ({ term, text }))) : "", ...(pts ? [] : textBlocks(s.tip)));
     grid2.append(b);
   }
   if (s.cues) {
@@ -942,7 +943,7 @@ function openDetail(s) {
     grid2.append(b);
     if (s.cues.not) {
       const n = el("div", "ex-box warn");
-      n.append(el("h3", "", "選ばないとき"), el("p", "", s.cues.not));
+      n.append(el("h3", "", "選ばないとき"), ...textBlocks(s.cues.not));
       grid2.append(n);
     }
   }
@@ -1451,6 +1452,57 @@ function richMarks(tag, t = "") {
   });
   return p;
 }
+// 解説の文章を、見て分かる形の部品にする(分け方は text-lists.js)。続けて出る同じ種類の行は 1 つの表・箇条書きにまとめる
+//   pair: 問題文の言葉 → 選ぶもの / vs: 名前 | 説明 の対比 / if: 条件 なら → 選ぶもの / warn・text: 箇条書き
+function textBlocks(t, compare = false) {
+  const list = textRows(t, compare);
+  if (list.length === 1 && list[0].t === "text") return [richMarks("p", t)];
+  const out = [];
+  let now = "", box = null;
+  const start = (kind, tag, cls, head) => {
+    if (now === kind) return;
+    now = kind;
+    box = el(tag, cls);
+    if (head) {
+      const h = el("div", "tx-row tx-head");
+      h.append(...head.map((x) => el("span", "", x)));
+      box.append(h);
+    }
+    out.push(box);
+  };
+  const row = (a, b) => {
+    const r = el("div", "tx-row");
+    r.append(a, b);
+    box.append(r);
+  };
+  list.forEach((x) => {
+    if (x.t === "pair") {
+      start("pair", "div", "tx tx-pair", ["問題文の言葉", "選ぶもの"]);
+      const cues = el("div", "tx-cues");
+      cues.append(...x.cues.map((c) => richMarks("span", c)));
+      const ans = richMarks("div", x.ans);
+      ans.className = "tx-ans";
+      row(cues, ans);
+    } else if (x.rows) {
+      if (x.t === "vs") now = ""; // 対比は文ごとに別の表にする
+      start(x.t, "div", `tx tx-${x.t}`);
+      x.rows.forEach(([a, b]) => {
+        const name = richMarks("div", a);
+        name.className = "tx-name";
+        if (x.t === "if") name.append(el("small", "", " なら"));
+        const text = richMarks("div", b);
+        text.className = x.t === "if" ? "tx-ans" : "tx-text";
+        row(name, text);
+      });
+    } else {
+      start("list", "ul", "kind-points");
+      const li = richMarks("li", x.text);
+      if (x.t === "warn") li.className = "is-warn";
+      box.append(li);
+    }
+  });
+  return out;
+}
 // 背景(ダイアログの枠の外)を 1 回押しただけで閉じる。click は Safari で 1 回目のタップが届かないことがあるため、
 // 押した位置と離した位置がどちらも枠の外のとき、指・マウスを離した時点で閉じる。
 function lightDismiss(d) {
@@ -1521,7 +1573,7 @@ function openKind(s, i) {
   });
   ov.append(ul);
   const pt = el("div", "ex-box tip wide");
-  pt.append(el("h3", "", "試験・設計のポイント"), richMarks("p", point));
+  pt.append(el("h3", "", "試験・設計のポイント"), ...textBlocks(point));
   grid.append(ov);
   // 図が読めなくても文章は読める
   if (kind !== "主要") kindFigures(s.id, name, VARIANT_PART[s.id]).then((figs) => ov.isConnected && ov.after(...figs)).catch(() => {});
@@ -1530,14 +1582,14 @@ function openKind(s, i) {
     ov.after(...figs);
     if (!diff) return;
     const cf = el("div", "ex-box wide kind-vs");
-    cf.append(el("h3", "", "混同しやすいもの・違い"), richMarks("p", diff));
+    cf.append(el("h3", "", "混同しやすいもの・違い"), ...textBlocks(diff, true));
     grid.append(cf);
     if (/==|!!/.test(diff) && !legend.isConnected) head.append(legend);
   }).catch(() => {});
   grid.append(pt);
   if (vs) {
     const cf = el("div", "ex-box wide kind-vs");
-    cf.append(el("h3", "", "混同しやすいもの・違い"), richMarks("p", vs), ...vsFigure(s.id, name));
+    cf.append(el("h3", "", "混同しやすいもの・違い"), ...textBlocks(vs, true), ...vsFigure(s.id, name));
     grid.append(cf);
   }
   if (/==|!!/.test(detail + use + point + (vs || "") + notes.join(""))) head.append(legend);

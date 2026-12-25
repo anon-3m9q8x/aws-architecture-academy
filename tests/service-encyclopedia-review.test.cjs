@@ -84,6 +84,22 @@ test('encyclopedia: every main feature has figures and a comparison', async () =
   }
 });
 
+test('encyclopedia: explanations split into rows keep every marked phrase and balanced marks', async () => {
+  const {textRows} = await import('../text-lists.js');
+  const {SERVICES} = await import('../services.js');
+  const plain = (t) => t.replace(/==|!!|[\s、。]/g, '');
+  for (const s of SERVICES) for (const [t, compare] of [...s.variants.flatMap((v) => [[v[5], false], [v[7], true]]), ...s.featureDetails.filter(Boolean).map((d) => [d[2], false])]) {
+    if (!t) continue;
+    const rows = textRows(t, compare), parts = rows.flatMap((r) => r.t === 'pair' ? [...r.cues, r.ans] : r.rows ? r.rows.flat() : [r.text]);
+    for (const x of parts) for (const m of ['==', '!!']) assert.equal((x.split(m).length - 1) % 2, 0, `${s.id}: ${x}`);
+    const all = plain(parts.join(''));
+    for (const m of t.matchAll(/(==|!!)(.+?)\1/g)) for (const w of m[2].split(/[、→]|なら|は/)) assert.ok(all.includes(plain(w).replace(/(です|で|の)$/, '')), `${s.id}: ${w} / ${t}`);
+    assert.ok(all.length >= plain(t).length * 0.8, `${s.id}: ${t}`);
+  }
+  assert.deepEqual(textRows('「A」「B」→ ==C==。'), [{t: 'pair', cues: ['「A」', '「B」'], ans: '==C=='}]);
+  assert.deepEqual(textRows('X は速い方式、Y は安い方式です。Z なら W を選びます。', true).map((r) => r.t), ['vs', 'if']);
+});
+
 test('encyclopedia: browser displays every service and separates blue/green comparisons', {timeout:180000}, async () => {
   const {launchChromium} = require('./helpers/browser.cjs');
   const {SERVICES} = await import('../services.js');
