@@ -7,9 +7,9 @@
 import { store } from "./storage.js";
 import { byId } from "./services.js";
 import { servicesIn } from "./data/service-terms.js";
-import { findTerms, termById } from "./glossary.js?v=20261225marks";
+import { findTerms, termById } from "./glossary.js?v=20261225cards";
 
-const KEY = "aaa.practice.diagram"; // { on, pin } 端末ごとの表示設定(同期しない)
+const KEY = "aaa.practice.diagram"; // { on } 端末ごとの表示設定(同期しない)
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -17,25 +17,19 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* ---------- モードの切り替えと固定 ---------- */
+/* ---------- モードの切り替え ---------- */
 const saved = (() => {
   const v = store.get(KEY, null);
   return v && typeof v === "object" ? v : {};
 })();
-let pin = !!saved.pin;
-let on = pin ? !!saved.on : false; // 固定していないときは、開き直すと「構成図なし」に戻る
+let on = !!saved.on; // 前回の設定(構成図あり/なし)を引き継ぐ
 export const diagramOn = () => on;
-export const diagramPinned = () => pin;
 function persist() {
-  store.set(KEY, { on: pin ? on : false, pin });
+  store.set(KEY, { on });
   window.dispatchEvent(new Event("qdiagram-change"));
 }
 export function setDiagram(v) {
   on = !!v;
-  persist();
-}
-export function setDiagramPin(v) {
-  pin = !!v;
   persist();
 }
 
@@ -262,32 +256,12 @@ export function mainPurpose(q, i) {
   return s && s.purpose ? `${s.name}の本来の用途は「${s.purpose.replace(/。$/, "")}」です。` : "";
 }
 
-/* ---------- 切り替えの UI(設定画面のスイッチと、演習中のボタン) ---------- */
-/** 設定画面に置くスイッチ */
-export function diagramSwitch() {
-  const box = el("div", "qd-switch");
-  const mk = (label, checked, onChange, hint) => {
-    const l = el("label", "qd-sw");
-    const i = el("input");
-    i.type = "checkbox";
-    i.checked = checked;
-    i.addEventListener("change", () => onChange(i.checked));
-    const t = el("span", "qd-sw-t");
-    t.append(el("b", "", label), el("small", "", hint));
-    l.append(i, t);
-    return l;
-  };
-  box.append(
-    mk("🗺 構成図付きで問題を解く", on, setDiagram, "回答したあとの解説で、問題文と選択肢ごとの構成図を表示し、どこが違うかを比べられます。"),
-    mk("📌 このモードを固定する", pin, setDiagramPin, "オンにすると、次に開いたときも同じ設定(構成図あり/なし)で始まります。"),
-  );
-  return box;
-}
+/* ---------- 切り替えの UI(演習中のボタン) ---------- */
 /** 演習中の切り替えボタンの表示を更新 */
 export function syncToggle(btn) {
   if (!btn) return;
   btn.textContent = on ? "🗺 構成図 ON" : "🗺 構成図 OFF";
   btn.setAttribute("aria-pressed", String(on));
   btn.classList.toggle("on", on);
-  btn.title = `回答後の解説に構成図を表示するモードを切り替えます${pin ? "(固定中: 次回もこの設定)" : ""}`;
+  btn.title = `回答後の解説に構成図を表示するモードを切り替えます(次回もこの設定)`;
 }

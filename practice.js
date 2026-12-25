@@ -22,8 +22,8 @@ import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(学習用)は削除済み。履歴に残る kind:"composite" の記録は問題が見つからないものとして読み飛ばす
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225marks";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225marks";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225cards";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225cards";
 import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261224detail";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
@@ -43,17 +43,8 @@ function importanceReason(q, code) {
   const w = ex?.domains[d - 1]?.[1];
   return `公式試験ガイドの分野配点 ${w ?? "?"}% と論点の頻出度(${TIER[tier]?.[0] || "標準の論点"})からサイト独自に推定。${IMPORTANCE_NOTE}`;
 }
-/* index.html 側の旧文言(フィルタ見出し・注意書き)を実行時に学習重要度の表現へ置き換える */
+/* index.html 側の旧文言(注意書き)を実行時に学習重要度の表現へ置き換える */
 function relabelImportanceUi() {
-  const sel = document.getElementById("quiz-prob");
-  const label = sel?.closest("label");
-  if (label) {
-    const t = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
-    if (t) t.textContent = "学習重要度";
-    label.title = IMPORTANCE_NOTE;
-    const txt = { all: "すべて", high: "S・A · 最優先〜優先", mid: "B · 標準", low: "C · 余力があれば" };
-    [...sel.options].forEach((o) => txt[o.value] && (o.textContent = txt[o.value]));
-  }
   document.querySelectorAll(".study-notice b").forEach((b) => {
     if (!b.textContent.includes("出題確率")) return;
     let n = b.nextSibling;
@@ -120,8 +111,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222pooltab";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261225marks";
-import { fillQx } from "./qx.js?v=20261225marks";
+import { diagramOn, setDiagram, syncToggle } from "./qdiagram.js?v=20261225cards";
+import { fillQx } from "./qx.js?v=20261225cards";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
 import "./review.js?v=20261222pooltab";
@@ -717,11 +708,8 @@ function renderWeak() {
 
 /* ---------- 出題条件 ---------- */
 function pool() {
-  const last = latest();
-  const wc = wrongCounts();
   const code = $("quiz-cert").value;
   const dom = $("quiz-domain").value;
-  const band = $("quiz-prob").value;
   const svc = kind === "service";
   // 苦手問題などの指定出題は、種類をまたいで出す
   const goalSel = code === "goal";
@@ -734,27 +722,12 @@ function pool() {
       : !svc && code !== "all"
         ? qsOf(code)
         : bankQ();
-  const diff = $("quiz-difficulty").value, mode = $("quiz-mode").value;
-  const fmt = presetIds ? "all" : $("quiz-format")?.value || "all"; // 出題形式: all / 1（単一選択）/ 2（2つ選択）/ 3（3つ選択）
+  const diff = $("quiz-difficulty").value;
   return base.filter(
     (q) =>
-      (fmt === "all" || formatOf(q) === fmt) &&
       (presetIds || svc || code === "all" || goalSel || !!q.exams[code]) &&
       (presetIds || dom === "all" || (dom.startsWith("d:") ? q.exams[code]?.[0] === Number(dom.slice(2)) : q.domain === dom)) &&
-      (presetIds || svc || kind === "expert" || kind === "pool" || band === "all" || probBand(probability(q, examFor(q))) === band) &&
       (diff === "all" || q.difficulty === Number(diff)) &&
-      (mode === "all" ||
-        (mode === "weak"
-          ? ["weak", "shaky"].includes(mastery(q.id))
-          : mode === "almost"
-            ? mastery(q.id) === "almost"
-            : mode === "wrong"
-          ? last.has(q.id) && !last.get(q.id).correct
-          : mode === "repeat"
-            ? (wc.get(q.id) || 0) >= REPEAT
-            : mode === "fav"
-              ? favSet().has(q.id)
-              : !last.has(q.id))) &&
       (!presetIds || presetIds.has(q.id)) &&
       (presetIds || matchSvc(q)),
   );
@@ -875,7 +848,7 @@ function focusService(id, code) {
   const sel = $("quiz-cert");
   if ([...sel.options].some((o) => o.value === code)) sel.value = code;
   fillDomains();
-  ["quiz-domain", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].forEach((x) => $(x) && ($(x).value = "all"));
+  ["quiz-domain", "quiz-difficulty"].forEach((x) => ($(x).value = "all"));
   renderOverview();
   setSvcFilter({ id, text: svcName(id) });
   $("svc-focus")?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -907,15 +880,6 @@ function updatePool() {
   const chip = $("preset-chip");
   if (chip) chip.hidden = !presetIds;
   renderSvcFocus();
-  renderMoreState();
-}
-/* ---------- 詳しい条件: 既定から変えている条件の数 ---------- */
-function renderMoreState() {
-  const box = $("setup-more-state");
-  if (!box) return;
-  const n = ["quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].filter((id) => $(id) && $(id).value !== "all").length;
-  box.textContent = n ? `${n} 件を指定中` : "難易度・重要度・形式・出題対象";
-  box.classList.toggle("on", !!n);
 }
 /* ---------- 学習の記録: タブで 1 つずつ表示 ---------- */
 {
@@ -1165,7 +1129,7 @@ function certBack() {
   });
   return back;
 }
-/** 資格を選んだあとの難易度の選択(「条件を細かく指定する」の難易度と連動) */
+/** 資格を選んだあとの難易度の選択(資格の一覧と同じカードの形。問題数と実施数つき) */
 function difficultyPick(list) {
   const sel = $("quiz-difficulty");
   const box = el("div", "diff-pick");
@@ -1175,18 +1139,14 @@ function difficultyPick(list) {
   box.hidden = levels.length < 2;
   const names = kind === "pool" ? POOL_DIFF : DIFFICULTY;
   box.append(el("p", "exam-ov-weight-label", "難易度を選ぶ"));
-  // 追加問題は、資格の一覧と同じカードの形で難易度を並べる(問題数と実施数つき)
-  const card = kind === "pool";
-  const row = el("div", card ? "exam-chips diff-chips" : "diff-pick-row");
+  const row = el("div", "exam-chips diff-chips");
   [["all", "すべて", list.length], ...levels.map((l) => [String(l), names[l], list.filter((q) => q.difficulty === l).length])].forEach(([v, name, n]) => {
-    const b = el("button", card ? "exam-chip" : "diff-pick-btn");
+    const b = el("button", "exam-chip");
     b.type = "button";
     b.dataset.diff = v;
     b.append(el("b", "", name), el("span", "", `${n}問`));
-    if (card) {
-      const done = list.filter((q) => (v === "all" || q.difficulty === Number(v)) && lastMap.has(q.id)).length;
-      b.append(el("span", "exam-chip-done", done ? `実施 ${done}` : "未実施"));
-    }
+    const done = list.filter((q) => (v === "all" || q.difficulty === Number(v)) && lastMap.has(q.id)).length;
+    b.append(el("span", "exam-chip-done", done ? `実施 ${done}` : "未実施"));
     b.setAttribute("aria-pressed", String(sel.value === v));
     b.addEventListener("click", () => {
       sel.value = v;
@@ -1404,7 +1364,7 @@ function pickReal(cands, n) {
   const code = $("quiz-cert").value;
   const ex = examByCode.get(code);
   if (!ex || $("quiz-domain").value !== "all" || presetIds || cands.length <= n) return cands.slice(0, n);
-  if (UPPER.includes(code) && $("quiz-format").value === "all" && $("quiz-difficulty").value==="all" && $("quiz-prob").value==="all" && $("quiz-mode").value==="all") {
+  if (UPPER.includes(code) && $("quiz-difficulty").value === "all") {
     const plan=mixedPlan(cands,ex,n);
     if(plan.selected.length) return plan.selected;
   }
@@ -1427,19 +1387,15 @@ function pickReal(cands, n) {
 function syncKind() {
   const svc = kind === "service";
   document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
-  $("quiz-cert").closest("label").hidden = svc;
-  $("quiz-prob").closest("label").hidden = svc || kind === "expert" || kind === "pool";
-  $("quiz-domain").closest("label").firstChild.textContent = svc ? "カテゴリ" : "分野";
   const code = $("quiz-cert").value;
   $("practice-exam-pill").textContent = svc ? "サービス知識(試験外)" : code === "all" ? "全資格対応" : code === "goal" ? "目標の資格" : code;
   const list = svc || code === "all" || code === "goal" ? bankQ() : qsOf(code);
-  // 出題形式(選ぶ数)ごとの問題数。該当 0 問の形式は表示しない
+  // 出題形式(選ぶ数)ごとの問題数
   const byCount = new Map();
   list.forEach((q) => byCount.set(formatOf(q), (byCount.get(formatOf(q)) || 0) + 1));
   const fmtName = (n) => n === "matching" ? "対応付け" : n === "ordering" ? "並べ替え" : n === "1" ? "単一" : `${n}つ選択`;
   const types = [...byCount.keys()].sort().map((n) => `${fmtName(n)}${byCount.get(n)}問`).join(" / ");
   $("practice-type-pill").textContent = svc ? `サービス知識 ${list.length}問` : kind === "expert" ? `上級チャレンジ ${list.length}問` : kind === "pool" ? `追加問題 ${poolCodes().reduce((n, c) => n + POOL_COUNT[c], 0).toLocaleString()}問` : types;
-  $("quiz-format")?.querySelectorAll("option[data-base]").forEach((o) => (o.textContent = `${o.dataset.base}（${byCount.get(o.value) || 0}問）`));
   syncReal();
 }
 document.querySelectorAll("#quiz-kind [data-kind]").forEach((b) =>
@@ -1459,7 +1415,7 @@ renderKindProgress();
 fillDomains();
 renderOverview();
 syncKind();
-["quiz-cert", "quiz-domain", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode", "quiz-limit"].forEach((id) =>
+["quiz-cert", "quiz-domain", "quiz-difficulty", "quiz-limit"].forEach((id) =>
   $(id)?.addEventListener("change", updatePool),
 );
 // ノートなどから「このサービスの問題」を出題する
@@ -1469,7 +1425,7 @@ window.addEventListener("practice-preset", (e) => {
   svcFilter = null;
   if ($("quiz-svc")) $("quiz-svc").value = "";
   $("preset-label").textContent = e.detail?.label || "";
-  ["quiz-cert", "quiz-prob", "quiz-difficulty", "quiz-format", "quiz-mode"].forEach((id) => $(id) && ($(id).value = "all"));
+  ["quiz-cert", "quiz-difficulty"].forEach((id) => ($(id).value = "all"));
   if (!$("quiz-cert").value) $("quiz-cert").value = defaultCert(); // 目標に集中しているときは「すべて」が無い
   fillDomains();
   renderOverview();
@@ -2055,7 +2011,6 @@ function goTo(i, focus = true) {
 }
 /* ---------- 構成図付きで解くモードの切り替え ---------- */
 function renderDiagramSwitch() {
-  $("qd-switch-box")?.replaceChildren(diagramSwitch());
   syncToggle($("quiz-diagram-toggle"));
 }
 $("quiz-diagram-toggle")?.addEventListener("click", () => setDiagram(!diagramOn()));
@@ -3078,34 +3033,6 @@ syncDockTop();
 stats();
 updatePool();
 renderReadiness();
-
-/* 「条件を細かく指定する」: 前面に重ねて開くので、外側のクリック・Esc・閉じるボタンで閉じる */
-{
-  const more = document.getElementById("setup-more");
-  if (more) {
-    const close = () => { more.open = false; };
-    // 下に開くパネルが画面の下にはみ出さないよう、残りの高さに合わせる
-    const fit = () => {
-      if (!more.open) return;
-      const pop = more.querySelector(".setup-more-pop");
-      if (!pop) return;
-      pop.style.removeProperty("--pop-max");
-      const need = pop.scrollHeight + 16;
-      let room = window.innerHeight - more.getBoundingClientRect().bottom;
-      // 入りきらなければ、ページを下へ送ってパネル全体が見える位置にする(③の列は上端で止まる)
-      if (room < need) {
-        window.scrollBy(0, need - room);
-        room = window.innerHeight - more.getBoundingClientRect().bottom;
-      }
-      pop.style.setProperty("--pop-max", `${Math.max(220, room - 12)}px`);
-    };
-    more.addEventListener("toggle", fit);
-    window.addEventListener("resize", fit);
-    document.getElementById("setup-more-done")?.addEventListener("click", close);
-    document.addEventListener("pointerdown", (e) => { if (more.open && !more.contains(e.target)) close(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) close(); });
-  }
-}
 
 /* ---------- サービス図鑑のマーク(✗ 不正解 / ○ 正解)を回答履歴から作り直す(svc-marks.js) ---------- */
 function updateSvcMarks() {
