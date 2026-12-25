@@ -4,10 +4,10 @@
 // ・openTerm(id) で解説のダイアログを開く(構成要素の用語・関係するサービスへ移動できる)
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
 import DATA from "./data/glossary-data.js?v=20261208g";
-import MARKS from "./data/glossary-marks.js?v=20261208g";
+import MARKS from "./data/glossary-marks.js?v=20261225frame";
 import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261224detail";
 import { byId as svcById } from "./services.js";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225terms";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225frame";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
 export const termById = new Map(TERMS.map((t) => [t.id, t]));
@@ -136,6 +136,14 @@ function figure(lanes) {
   return box;
 }
 
+// 欄ごとの枠の色(styles/desk-services.css の .term-sec.is-*)
+const TONE = { "解説": "main", "どんな機能か": "main", "AWS での使われ方": "use", "使う場面": "use", "試験のポイント": "exam", "注意・違い": "warn" };
+const section = (title, cls = "") => {
+  const d = el("div", ["term-sec", TONE[title] && `is-${TONE[title]}`, cls].filter(Boolean).join(" "));
+  d.append(el("h3", "", title));
+  return d;
+};
+
 let dlg = null;
 const history = [];
 export function openTerm(id, push = true) {
@@ -177,15 +185,15 @@ export function openTerm(id, push = true) {
   dlg.append(el("p", "term-short", t.short || ""));
   const wordList = (list) => {
     if (!list?.length) return;
-    const section = el("div", "term-sec");
+    const box = section("単語ごとの意味");
     const words = el("dl", "term-operation-words");
     for (const [word, meaning] of list) {
       const name = el("dt");
       name.append(el("code", "", word));
       words.append(name, el("dd", "", meaning));
     }
-    section.append(el("h3", "", "単語ごとの意味"), words);
-    dlg.append(section);
+    box.append(words);
+    dlg.append(box);
   };
   wordList(t.words);
   const seen = new Set([t.id]);
@@ -202,7 +210,7 @@ export function openTerm(id, push = true) {
   }
   const sec = (title, text, key) => {
     if (!text) return;
-    const d = el("div", "term-sec");
+    const d = section(title);
     const rich = (tag, part) => {
       const box = el(tag);
       part.split(/(==[^=]+?==|!![^!]+?!!)/).forEach((x) => {
@@ -212,14 +220,14 @@ export function openTerm(id, push = true) {
       });
       return box;
     };
-    d.append(el("h3", "", title), ...textBlocks(textRows(withMarks(text, mk[key], mk.warn), key === "exam", true), rich));
+    d.append(...textBlocks(textRows(withMarks(text, mk[key], mk.warn), key === "exam", true), rich));
     dlg.append(d);
   };
   const detail = t.detail;
   if (detail) {
     const block = (title, node) => {
-      const d = el("div", "term-sec");
-      d.append(el("h3", "", title), node);
+      const d = section(title);
+      d.append(node);
       dlg.append(d);
     };
     block("図で見る", figure(detail.fig.lanes));
@@ -253,8 +261,7 @@ export function openTerm(id, push = true) {
   // 構成要素の用語(例: LLM-as-a-judge の「LLM」)
   const parts = (t.parts || []).filter((p) => termById.has(p) && p !== t.id);
   if (parts.length) {
-    const d = el("div", "term-sec term-parts");
-    d.append(el("h3", "", "構成する用語"));
+    const d = section("構成する用語", "term-parts");
     parts.forEach((p) => {
       const pt = termById.get(p);
       const row = el("div", "term-part");
@@ -265,11 +272,11 @@ export function openTerm(id, push = true) {
   }
   sec("AWS での使われ方", t.example, "example");
   if (t.config) {
-    const section = el("div", "term-sec");
+    const box = section("設定例（抜粋）");
     const example = el("pre", "term-operation-example");
     example.append(el("code", "", JSON.stringify(t.config, null, 2)));
-    section.append(el("h3", "", "設定例（抜粋）"), example);
-    dlg.append(section);
+    box.append(example);
+    dlg.append(box);
   }
   sec("試験のポイント", t.exam, "exam");
   if (t.source) {
@@ -281,25 +288,23 @@ export function openTerm(id, push = true) {
   }
   const svcs = (t.services || []).filter((s) => svcById.has(s));
   const users = TERMS.filter((u) => u.id !== t.id && (u.parts || []).includes(t.id));
-  if (svcs.length || users.length) {
-    const d = el("div", "term-sec term-links");
-    if (svcs.length) {
-      d.append(el("h3", "", "関係するサービス"));
-      const w = el("div", "term-chips");
-      svcs.forEach((s) => {
-        const a = el("a", "term-svc", svcById.get(s).name);
-        a.href = `#services/${s}`;
-        a.addEventListener("click", () => dlg.close());
-        w.append(a);
-      });
-      d.append(w);
-    }
-    if (users.length) {
-      d.append(el("h3", "", "この用語を含む用語"));
-      const w = el("div", "term-chips");
-      users.forEach((u) => w.append(termButton(u.id, u.term)));
-      d.append(w);
-    }
+  if (svcs.length) {
+    const d = section("関係するサービス");
+    const w = el("div", "term-chips");
+    svcs.forEach((s) => {
+      const a = el("a", "term-svc", svcById.get(s).name);
+      a.href = `#services/${s}`;
+      a.addEventListener("click", () => dlg.close());
+      w.append(a);
+    });
+    d.append(w);
+    dlg.append(d);
+  }
+  if (users.length) {
+    const d = section("この用語を含む用語");
+    const w = el("div", "term-chips");
+    users.forEach((u) => w.append(termButton(u.id, u.term)));
+    d.append(w);
     dlg.append(d);
   }
   if (!dlg.open) dlg.showModal();
