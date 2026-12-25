@@ -773,7 +773,7 @@ function openDetail(s) {
   const groups = groupsOf(s.id);
   const comps = compsOf(s.id);
   const exts = extOf(s.id);
-  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ["links", "連携"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ["memo", "メモ"]];
+  const secs = s.foundation ? [["about", "解説"], ["memo", "メモ"]] : [["about", "解説"], ...(s.variants.length ? [["kinds", "種類・発展形"]] : []), ...(groups.length || comps.length || exts.length ? [["similar", "類似・関連サービス"]] : []), ["design", "設計パターン"], ["memo", "メモ"], ["links", "連携"]];
   secs.forEach(([k, t]) => {
     const a = el("a", "ex-tab", t);
     a.href = `#sec-${k}`;
@@ -1162,7 +1162,7 @@ function openDetail(s) {
     c.append(top, chain(p), patternFacts(p), sceneCheck(p.id), play);
     dz.append(c);
   });
-  if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。上の「連携」の組み合わせから学べます。"));
+  if (!pats.length) dz.append(el("p", "muted", "このサービスが主役になる SAP 設計パターンはまだありません。下の「連携」の組み合わせから学べます。"));
   secD.append(dz);
 
   // 6. メモ(旧・学習ノート)
@@ -1198,7 +1198,7 @@ function openDetail(s) {
   const pnTop = pn.cloneNode(true);
   pnTop.classList.add("ex-pn-top");
   pnTop.setAttribute("aria-label", "前後の項目(ページの上)");
-  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secC, secK, secS, secD, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secK, secS, secD, secM, secC, trust, pn]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
@@ -1206,9 +1206,9 @@ function openDetail(s) {
   requestAnimationFrame(() => tabSlide(true));
   // スクロールに合わせてタブの選択を移動。
   // ・基準線(タブの下端)より上に見出しが来た最後のセクションを選ぶ(速くスクロールしても、その時点の位置から必ず決まる)
-  // ・ページの最下部に達したら最後のセクションを選ぶ(短い「メモ」でも選ばれる)
+  // ・ページの最下部に達したら最後のセクションを選ぶ(短いセクションでも選ばれる)
   // ・タブのクリックで動いている間は、到着するまで選択を固定する(利用者がホイール等で操作したら解除)
-  const secEls = (s.foundation ? [secB, secM] : [secB, secC, secK, secS, secD, secM]).filter(Boolean);
+  const secEls = (s.foundation ? [secB, secM] : [secB, secK, secS, secD, secM, secC]).filter(Boolean);
   const activeByScroll = () => {
     const doc = document.documentElement;
     if (window.scrollY + window.innerHeight >= doc.scrollHeight - 4) return secEls[secEls.length - 1].dataset.sec;
