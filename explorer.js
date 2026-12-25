@@ -762,10 +762,12 @@ function openDetail(s) {
     memo.toggleDone(s.id);
     paintDone();
   });
-  links.append(done);
+  // 読み終えてから押すボタンなので、ページの一番下に置く
+  const doneRow = el("div", "ex-hero-links ex-done-end");
+  doneRow.append(done);
   const learningLink = el("a", "ex-learning-position", `推奨学習順 ${idx+1}/${LEARNING_ORDER.length} · ${learningStage?.title || ""} →`);
   learningLink.href = "#services/learning";
-  hero.append(hl, sum, learningLink, links);
+  hero.append(hl, sum, learningLink, ...(links.childElementCount ? [links] : []));
   // セクションの切り替えタブ(スクロール位置と連動してスライド)
   const tabs = el("nav", "ex-tabs");
   tabs.setAttribute("aria-label", "このページの内容");
@@ -1180,7 +1182,7 @@ function openDetail(s) {
   const pnTop = pn.cloneNode(true);
   pnTop.classList.add("ex-pn-top");
   pnTop.setAttribute("aria-label", "前後の項目(ページの上)");
-  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn] : [back, pnTop, hero, tabs, secB, secK, secS, secC, secD, secM, trust, pn]).filter(Boolean));
+  detail.replaceChildren(...(s.foundation ? [back, pnTop, hero, tabs, secB, secM, trust, pn, doneRow] : [back, pnTop, hero, tabs, secB, secK, secS, secC, secD, secM, trust, pn, doneRow]).filter(Boolean));
   detail.classList.remove("enter");
   void detail.offsetWidth;
   detail.classList.add("enter");
