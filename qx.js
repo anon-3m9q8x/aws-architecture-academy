@@ -3,7 +3,7 @@
 // 補強データが無い問題は、既存のデータ(決め手の記述・まずい度の理由)から比較表を作り、構成図は文章から自動で作る(qdiagram.js)。
 import { byId } from "./services.js";
 import { rateData } from "./choice-rate.js?v=20261222pooltab";
-import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.js?v=20261225frame";
+import { diagramOn, scenarioDiagram, autoGraph, mainPurpose } from "./qdiagram.js?v=20261225fix3";
 
 const VER = "20261222pooltab";
 const cache = new Map();

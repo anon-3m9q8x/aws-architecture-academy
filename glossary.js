@@ -3,11 +3,11 @@
 // ・findTerms(text) で文章中の用語を見つけ、termify() で用語をクリックできるボタンにする(資格問題演習で使用)
 // ・openTerm(id) で解説のダイアログを開く(構成要素の用語・関係するサービスへ移動できる)
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
-import DATA from "./data/glossary-data.js?v=20261208g";
-import MARKS from "./data/glossary-marks.js?v=20261225frame";
+import DATA from "./data/glossary-data.js?v=20261225fix3";
+import MARKS from "./data/glossary-marks.js?v=20261225fix3";
 import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261224detail";
 import { byId as svcById } from "./services.js";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225frame";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225fix3";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
 export const termById = new Map(TERMS.map((t) => [t.id, t]));
