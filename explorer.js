@@ -311,7 +311,7 @@ function renderList() {
   chips.querySelectorAll(".ex-cat").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === cat)));
   catSlide();
   const q = query.trim().toLowerCase();
-  const list = SERVICES.filter((s) => (cat === "all" || (cat === "foundation" ? s.foundation : s.cat === cat)) && (!q || [s.name, s.full, s.abbr, s.cat, s.foundation ? "AWS基礎知識" : "", s.purpose, s.summary, s.useCases, ...(s.features || []), ...(s.cues?.words || []), ...s.variants.map((v) => v[0])].join(" ").toLowerCase().includes(q)));
+  const list = SERVICES.filter((s) => (cat === "all" || (cat === "foundation" ? s.foundation : s.cat === cat)) && (!q || [s.name, s.full, s.abbr, s.cat, s.foundation ? "AWS基礎知識" : "", s.purpose, s.summary, s.useCases, ...(s.featureWords || []), ...(s.cues?.words || []), ...s.variants.map((v) => v[0])].join(" ").toLowerCase().includes(q)));
   // 件数は「サービス」の数で表示(一般概念は別に数える)。ワークスペースの表示と揃える
   const nSvc = list.filter((s) => s.cat !== "一般概念").length, nGen = list.length - nSvc;
   countLine.textContent = list.length

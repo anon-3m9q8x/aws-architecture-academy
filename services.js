@@ -10,7 +10,8 @@ import { EXTRA_2026 } from "./data/services-2026.js";
 import { LINK_REASONS } from "./data/link-reasons.js";
 import { LINKS_SAP } from "./data/links-sap.js";
 import { PATTERNS } from "./data/sap-patterns.js";
-import { VARIANTS, VARIANT_PART } from "./data/variants.js?v=20261225sts";
+import { FEATURES_MERGED } from "./data/features-merged.js?v=20261225a";
+import { VARIANTS, VARIANT_PART } from "./data/variants.js?v=20261225dup";
 export { VARIANT_PART };
 import { FEATURES } from "./data/features.js";
 import { COMPARE } from "./data/compare-groups.js";
@@ -74,7 +75,12 @@ SERVICES.forEach((s) => {
   s.cues = cues[s.id] || null;
   s.variants = VARIANTS[s.id] || [];
   // 主な機能の詳しい解説(features と同じ順序): [詳しい説明, 使いどころ, 試験・設計のポイント]
-  s.featureDetails = FEATURES[s.id] || [];
+  // 種類・発展形に同じ内容がある機能は、画面には出さず検索の言葉としてだけ残す(data/features-merged.js)
+  const merged = FEATURES_MERGED[s.id] || {}, details = FEATURES[s.id] || [];
+  s.featureWords = s.features;
+  const keep = s.features.map((f, i) => i).filter((i) => !(i in merged));
+  s.featureDetails = keep.filter((i) => i < details.length).map((i) => details[i]);
+  s.features = keep.map((i) => s.features[i]);
 });
 
 // 連携(双方向に引けるようにする)

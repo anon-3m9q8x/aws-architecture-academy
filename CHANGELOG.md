@@ -3,6 +3,10 @@
 
 AWS Architecture Academy の変更記録です(新しい順)。
 
+## 2026-12-25 サービス図鑑: 「種類・発展形」と同じ内容の「主な機能」を画面から消す
+- 全サービスの主な機能 805 件を種類・発展形と読み比べ、重複する 603 件を表示しない(data/features-merged.js)。検索の言葉には残す。
+- 主な機能の側にだけあった要点 105 件は、対応する種類・発展形の解説へ移す。
+
 ## 2026-12-25 サービス図鑑: STS の「AssumeRoleWithSAML / AssumeRoleWithWebIdentity」の混同しやすいものを図に作り直す
 - 人がログインして 1 回替える SAML と、実行のたびに自動で替える WebIdentity を、動きの違う図で見せる。
 - 使うのは・渡す証拠・IAM に登録・信頼ポリシーで絞る・共通点の比較表と、IAM Identity Center や Cognito を選ぶ場面を追加。

@@ -30,6 +30,8 @@ test('encyclopedia: all existing pair decisions, complete records and valid bidi
     if(!s.foundation) assert.equal(s.example, BEGINNER_EXAMPLES[s.id],s.id);
   }
   assert.equal(new Set(SERVICES.map(s=>s.example)).size,SERVICES.length);
+  const {FEATURES_MERGED} = await import('../data/features-merged.js');
+  for(const id of Object.keys(FEATURES_MERGED)) assert.ok(byId.has(id),id);
   const {LEARNING_STAGES,LEARNING_ORDER,LEARNING_POSITION} = await import('../data/encyclopedia-learning.js');
   assert.equal(LEARNING_ORDER.length,SERVICES.length);
   assert.deepEqual(new Set(LEARNING_ORDER),new Set(byId.keys()));
@@ -40,6 +42,11 @@ test('encyclopedia: all existing pair decisions, complete records and valid bidi
     for(const f of ['id','name','summary','purpose','tip']) assert.ok(s[f], s.id+' '+f);
     if (s.cat !== '一般概念') assert.match(s.doc,/^https:\/\//,s.id);
     assert.equal(s.features.length,s.featureDetails.length,s.id);
+    // 種類・発展形と重複する主な機能は画面に出さず、検索の言葉には残す
+    for (const [f,v] of Object.entries(FEATURES_MERGED[s.id]||{})) {
+      assert.ok(s.variants[v],s.id+' '+v);
+      assert.ok(s.featureWords[f] && !s.features.includes(s.featureWords[f]),s.id+' '+f);
+    }
     assert.equal(new Set(compsOf(s.id).map(key)).size,compsOf(s.id).length,s.id);
     for (const c of compsOf(s.id)) {
       assert.ok(byId.has(c.a) && byId.has(c.b) && c.a!==c.b,key(c));
