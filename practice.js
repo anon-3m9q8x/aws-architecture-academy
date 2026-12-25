@@ -22,8 +22,8 @@ import { LAB_QUESTIONS } from "./data/command-lab/index.js";
 // 複合演習(学習用)は削除済み。履歴に残る kind:"composite" の記録は問題が見つからないものとして読み飛ばす
 import { byId as svcById } from "./services.js";
 import { findServices, servicesIn } from "./data/service-terms.js";
-import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225fix3";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225fix3";
+import { findTerms, termButton, termById, termify } from "./glossary.js?v=20261225marks";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225marks";
 import { relatedOperationIds } from "./data/aws-operation-terms.js?v=20261224detail";
 import { EXAMS, LEVELS, examByCode, probability, probBand, primaryExam, TIER } from "./data/exams.js";
 // 受験終了日を過ぎた旧版の試験か(端末の日付で判定)
@@ -120,8 +120,8 @@ function contentMeta(q) {
 import { rateTag, rateSummary, chosenAlert } from "./choice-rate.js?v=20261222pooltab";
 import { shuffledOrder, labelsFor } from "./ui.js";
 import { goalCodes, goalDate, haveCodes, daysLeft, focusOn, setFocus, openGoalDialog } from "./goal.js?v=20261117c";
-import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261225fix3";
-import { fillQx } from "./qx.js?v=20261225fix3";
+import { diagramOn, setDiagram, diagramSwitch, syncToggle } from "./qdiagram.js?v=20261225marks";
+import { fillQx } from "./qx.js?v=20261225marks";
 import { rebuildMarks } from "./svc-marks.js?v=20261218marks";
 // 「復習」「日ごとの記録」タブ(review.js)。ホームから外したあと読み込まれていなかったため、演習と一緒に読み込む
 import "./review.js?v=20261222pooltab";

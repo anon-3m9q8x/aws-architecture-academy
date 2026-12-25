@@ -7,7 +7,7 @@
 import { store } from "./storage.js";
 import { byId } from "./services.js";
 import { servicesIn } from "./data/service-terms.js";
-import { findTerms, termById } from "./glossary.js?v=20261225fix3";
+import { findTerms, termById } from "./glossary.js?v=20261225marks";
 
 const KEY = "aaa.practice.diagram"; // { on, pin } 端末ごとの表示設定(同期しない)
 const el = (tag, cls, text) => {

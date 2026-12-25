@@ -3,11 +3,11 @@
 // ・findTerms(text) で文章中の用語を見つけ、termify() で用語をクリックできるボタンにする(資格問題演習で使用)
 // ・openTerm(id) で解説のダイアログを開く(構成要素の用語・関係するサービスへ移動できる)
 // ・renderGlossary(box) で図鑑の「詳細解説」タブを描く
-import DATA from "./data/glossary-data.js?v=20261225fix3";
-import MARKS from "./data/glossary-marks.js?v=20261225fix3";
+import DATA from "./data/glossary-data.js?v=20261225marks";
+import MARKS from "./data/glossary-marks.js?v=20261225marks";
 import { AWS_OPERATION_TERMS } from "./data/aws-operation-terms.js?v=20261224detail";
 import { byId as svcById } from "./services.js";
-import { textRows, textBlocks } from "./text-lists.js?v=20261225fix3";
+import { textRows, textBlocks } from "./text-lists.js?v=20261225marks";
 
 export const TERMS = [...DATA.filter((t) => t && t.id && t.term && t.body), ...AWS_OPERATION_TERMS];
 export const termById = new Map(TERMS.map((t) => [t.id, t]));
@@ -106,7 +106,7 @@ function lightDismiss(d) {
 const shards = new Map();
 function loadDetail(t) {
   if (!shards.has(t.shard)) {
-    const url = new URL(`./data/command-detail/${t.shard}.json?v=20261224detail`, import.meta.url);
+    const url = new URL(`./data/command-detail/${t.shard}.json?v=20261225marks`, import.meta.url);
     shards.set(t.shard, fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))));
   }
   return shards.get(t.shard).then((list) => {
@@ -197,11 +197,12 @@ export function openTerm(id, push = true) {
   };
   wordList(t.words);
   const seen = new Set([t.id]);
-  const mk = MARKS[t.id] || {};
-  if (mk.body || mk.exam || mk.example || mk.warn) {
+  // 操作・設定の用語の重要ラインは、解説と一緒に data/command-detail/ に入れてある(warn = 「注意・違い」の欄)
+  const mk = t.detail?.marks || MARKS[t.id] || {};
+  if (["body", "exam", "example", "when", "warn"].some((k) => mk[k])) {
     const legend = el("p", "kind-legend term-legend");
     [["mark", "kmark", "重要", "試験で問われる要点"], ["strong", "kwarn", "注意", "ひっかけ・制限・費用"]].forEach(([tag, cls, chip, text]) => {
-      if (cls === "kwarn" && !(mk.warn || []).length) return;
+      if (cls === "kwarn" ? !mk.warn : !["body", "exam", "example", "when"].some((k) => mk[k])) return;
       const item = el("span", "kind-legend-item");
       item.append(el(tag, cls, chip), el("span", "", text));
       legend.append(item);
@@ -220,7 +221,7 @@ export function openTerm(id, push = true) {
       });
       return box;
     };
-    d.append(...textBlocks(textRows(withMarks(text, mk[key], mk.warn), key === "exam", true), rich));
+    d.append(...textBlocks(textRows(withMarks(text, key === "warn" ? [] : mk[key], t.detail && key !== "warn" ? [] : mk.warn), key === "exam", true), rich));
     dlg.append(d);
   };
   const detail = t.detail;
@@ -231,7 +232,7 @@ export function openTerm(id, push = true) {
       dlg.append(d);
     };
     block("図で見る", figure(detail.fig.lanes));
-    sec("どんな機能か", detail.body);
+    sec("どんな機能か", detail.body, "body");
     if (detail.values.length) {
       const list = el("dl", "term-values");
       for (const [value, meaning] of detail.values) {
@@ -241,8 +242,8 @@ export function openTerm(id, push = true) {
       }
       block("主な値・引数", list);
     }
-    sec("使う場面", detail.when);
-    sec("注意・違い", detail.warn);
+    sec("使う場面", detail.when, "when");
+    sec("注意・違い", detail.warn, "warn");
     if (detail.code) {
       const pre = el("pre", "term-operation-example");
       pre.tabIndex = 0;

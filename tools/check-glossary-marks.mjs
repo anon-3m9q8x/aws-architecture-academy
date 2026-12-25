@@ -3,7 +3,10 @@
 // ・語句は解説の文章にそのまま含まれていること(完全一致)・同じ欄で重ならないこと・長さ 4〜40 字
 // ・線は 1 語につき合計 1〜3 本(本当に重要な所だけ)。「。」「→」をまたがない
 import fs from "fs"; import path from "path";
-import DATA from "../data/glossary-data.js";
+import GLOSSARY from "../data/glossary-data.js";
+import { AWS_OPERATION_TERMS } from "../data/aws-operation-terms.js";
+// 操作・設定の用語のうち、解説を data/command-detail/ に分けていないものも対象にする
+const DATA = [...GLOSSARY, ...AWS_OPERATION_TERMS.filter((t) => t.shard === undefined)];
 const byId = new Map(DATA.map((t) => [t.id, t]));
 const dir = "data/glossary-marks";
 const files = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f));
@@ -30,6 +33,18 @@ for (const f of files) {
       for (let i = 1; i < r.length; i++) if (r[i][0] < r[i - 1][1]) ng(x.id, `${k} で語句が重なっています`);
     }
     if (all.length < 1 || all.length > 3) ng(x.id, `線は合計 1〜3 本: ${all.length}`);
+  }
+}
+// 操作・設定の用語: data/command-detail/*.json の marks = { body, when, warn }(それぞれ同じ名前の欄の語句)
+if (!process.argv.slice(2).length) for (const f of fs.readdirSync("data/command-detail")) {
+  for (const t of JSON.parse(fs.readFileSync(path.join("data/command-detail", f), "utf8"))) {
+    n++;
+    const all = Object.entries(t.marks || {}).flatMap(([k, ps]) => ps.map((p) => [k, p]));
+    if (all.length < 1 || all.length > 3) ng(t.term, `線は合計 1〜3 本: ${all.length}`);
+    for (const [k, p] of all) {
+      if (!["body", "when", "warn"].includes(k) || !t[k].includes(p)) ng(t.term, `${k} に含まれない: ${p}`);
+      if (p.length < 4 || p.length > 40 || /[。→]/.test(p)) ng(t.term, `${k} の長さ・文またぎ: ${p}`);
+    }
   }
 }
 const missing = files.length && !process.argv.slice(2).length ? DATA.filter((t) => !seen.has(t.id)).length : 0;
